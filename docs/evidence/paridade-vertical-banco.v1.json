@@ -575,6 +575,22 @@
       "caseId": "course-authoring-experience"
     },
     {
+      "object": "constraint:private.course_learner_passes/course_learner_passes_course_id_fkey[foreign_key]",
+      "caseId": "course-authoring-experience"
+    },
+    {
+      "object": "constraint:private.course_learner_passes/course_learner_passes_path_hash_check[check]",
+      "caseId": "course-authoring-experience"
+    },
+    {
+      "object": "constraint:private.course_learner_passes/course_learner_passes_pkey[primary_key]",
+      "caseId": "course-authoring-experience"
+    },
+    {
+      "object": "constraint:private.course_learner_passes/course_learner_passes_reading_check[check]",
+      "caseId": "course-authoring-experience"
+    },
+    {
       "object": "constraint:private.course_media/course_media_byte_size_check[check]",
       "caseId": "course-audio-media"
     },
@@ -2047,6 +2063,10 @@
       "caseId": "course-authoring-experience"
     },
     {
+      "object": "function:public.get_course_learner_pass_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_scope_kind text, p_scope_id text)",
+      "caseId": "course-authoring-experience"
+    },
+    {
       "object": "function:public.get_course_media_download_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_expected_revision bigint, p_study_unit_id text, p_content_hash text)",
       "caseId": "course-audio-media"
     },
@@ -2260,6 +2280,10 @@
     },
     {
       "object": "function:public.record_course_ai_inspection_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_target_kind text, p_target_id text, p_expected_basis_hash text, p_report jsonb, p_request_id text)",
+      "caseId": "course-authoring-experience"
+    },
+    {
+      "object": "function:public.record_course_learner_pass_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_expected_revision bigint, p_target_kind text, p_target_id text, p_basis_hash text, p_path_hash text, p_reading jsonb, p_report jsonb, p_request_id text)",
       "caseId": "course-authoring-experience"
     },
     {
@@ -2532,6 +2556,14 @@
     },
     {
       "object": "index:private.course_instructional_plans/course_instructional_plans_pkey",
+      "caseId": "course-authoring-experience"
+    },
+    {
+      "object": "index:private.course_learner_passes/course_learner_pass_lookup",
+      "caseId": "course-authoring-experience"
+    },
+    {
+      "object": "index:private.course_learner_passes/course_learner_passes_pkey",
       "caseId": "course-authoring-experience"
     },
     {
@@ -2871,6 +2903,10 @@
       "caseId": "course-authoring-experience"
     },
     {
+      "object": "rls:private.course_learner_passes=enabled",
+      "caseId": "course-authoring-experience"
+    },
+    {
       "object": "rls:private.course_media=forced",
       "caseId": "course-audio-media"
     },
@@ -3032,6 +3068,10 @@
     },
     {
       "object": "table:private.course_instructional_plans",
+      "caseId": "course-authoring-experience"
+    },
+    {
+      "object": "table:private.course_learner_passes",
       "caseId": "course-authoring-experience"
     },
     {

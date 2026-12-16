@@ -352,7 +352,7 @@ test("#357 OpenAPI preserva 56 tarefas em seis grupos e 24 operações diretas",
     openApi.info["x-aralearn-task-catalog-version"],
     COURSE_HUMAN_TASK_CATALOG_METADATA.version
   );
-  assert.equal(COURSE_HUMAN_TASK_CATALOG_METADATA.version, "11.10.0");
+  assert.equal(COURSE_HUMAN_TASK_CATALOG_METADATA.version, "11.11.0");
   assert.equal(
     openApi.info["x-aralearn-task-catalog-fingerprint"],
     COURSE_HUMAN_TASK_CATALOG_METADATA.hash
@@ -978,8 +978,8 @@ test("#272 OAuth, respostas e orçamento permanecem importáveis", () => {
   // mesma referência e parecer. O catálogo 11.10.0 também aceita em `ajustar_configuracao`
   // as referências fechadas do lote novo e do comando de desenho legado. Em
   // `materializar_parte`, a localização da tentativa pelo curso e pela
-  // microssequência permanece. No catálogo 11.10.0, com instruções completas do
-  // servidor e orientação de triagem, a medição é 102944 minificados / 212528
+  // microssequência permanece. No catálogo 11.11.0, com instruções completas do
+  // servidor e leitura do percurso, a medição é 102833 minificados / 210824
   // formatados. Tetos 104000 / 214600 mantêm cerca de 1% de folga local; não
   // são limites do editor, cuja aceitação exige conferência no cliente real.
   assert.ok(openApiText.length < 104_000, `OpenAPI ocupa ${openApiText.length} caracteres minificados.`);
@@ -1157,9 +1157,9 @@ test("#v10 envelope de tarefa válida com campo alheio informa os argumentos can
   assert.equal(error.status, 422);
   assert.equal(error.code, "invalid_action_task_binding");
   assert.match(error.message, /registrar_inspecao/u, "a mensagem deve nomear a tarefa escolhida");
-  assert.match(error.message, /aceita somente os argumentos: parecer, referencia/u);
+  assert.match(error.message, /aceita somente os argumentos: confronto, leitura, parecer, referencia/u);
   assert.match(error.message, /Use apenas campos dessa lista/u);
-  assert.match(error.message, /Obrigatórios: parecer, referencia/u);
+  assert.match(error.message, /Obrigatórios: referencia/u);
   assert.doesNotMatch(error.message, /Escolha uma tarefa deste grupo/u,
     "tarefa válida não pode receber a mensagem genérica de grupo");
   assert.doesNotMatch(error.message, /C404/u, "a mensagem não expõe valores do cliente");

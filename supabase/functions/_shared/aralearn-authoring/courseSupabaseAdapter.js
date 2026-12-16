@@ -763,6 +763,10 @@ function databaseError(status, body, { administrative = false } = {}) {
       databaseMessage.startsWith("As âncoras desta revisão de Fonte somam mais de")) {
     return new AuthoringApiError(413, "course_source_anchor_budget_exceeded", databaseMessage);
   }
+  if (code === "22023" && databaseMessage === "O parecer repete as seis verificações de outro alvo.") {
+    return new AuthoringApiError(422, "invalid_course_learner_pass",
+      "O parecer repete as seis verificações de outro alvo. Releia esta tela e justifique os julgamentos com o que ela ensina ou exige.");
+  }
   if (status === 422 || code === "22023" || code === "23514") {
     return new AuthoringApiError(422, "invalid_course_command", "Os dados do Curso são inválidos.");
   }
@@ -3474,6 +3478,29 @@ export class CourseSupabaseAdapter {
     }, { deadlineAt }));
     try { return normalizeCourseContentReview(value, { courseId, targetKind, targetId }); }
     catch { throw new AuthoringApiError(503, "course_service_unavailable", "A leitura de revisão não corresponde ao objeto."); }
+  }
+
+  async getCourseLearnerPass({ principal, courseId, scopeKind, scopeId, deadlineAt }) {
+    const value = first(await this.rpc("get_course_learner_pass_for_actor_v1", {
+      p_actor_id: principal.actorId, p_course_id: courseId, p_scope_kind: scopeKind, p_scope_id: scopeId
+    }, { deadlineAt }));
+    if (!value || value.courseId !== courseId || !Array.isArray(value.targets)) {
+      throw new AuthoringApiError(503, "course_service_unavailable", "Não foi possível conferir a cobertura atual.");
+    }
+    return value;
+  }
+
+  async recordCourseLearnerPass({ principal, courseId, targetKind, targetId, expectedRevision, basisHash,
+    pathHash, reading = null, report = null, requestId = null, deadlineAt }) {
+    const value = first(await this.rpc("record_course_learner_pass_for_actor_v1", {
+      p_actor_id: principal.actorId, p_course_id: courseId, p_expected_revision: expectedRevision,
+      p_target_kind: targetKind, p_target_id: targetId, p_basis_hash: basisHash, p_path_hash: pathHash,
+      p_reading: reading, p_report: report, p_request_id: requestId
+    }, { deadlineAt, retry: false }));
+    if (typeof value?.idempotent !== "boolean") {
+      throw new AuthoringApiError(503, "course_service_unavailable", "Repita o registro com a mesma referência e os mesmos dados.");
+    }
+    return report ? normalizeCourseContentInspection(value, { courseId, targetKind, targetId, expectedBasisHash: basisHash }) : value;
   }
 
   async getCourseContentInspection({ principal, courseId, targetKind, targetId, deadlineAt = null }) {

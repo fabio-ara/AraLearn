@@ -446,7 +446,7 @@ test("catálogo MCP publica somente as tarefas humanas correntes", () => {
     .update(JSON.stringify(COURSE_HUMAN_TASKS))
     .digest("hex");
   assert.equal(COURSE_HUMAN_TASK_CATALOG_HASH, `sha256:${actualHash}`);
-  assert.equal(COURSE_HUMAN_TASK_CATALOG_METADATA.version, "11.10.0");
+  assert.equal(COURSE_HUMAN_TASK_CATALOG_METADATA.version, "11.11.0");
   // A inspeção anuncia no próprio catálogo como recuperar uma resposta perdida:
   // a mesma referência e o mesmo parecer, sem recompor a tentativa.
   assert.match(COURSE_HUMAN_TASKS.find(({ name }) => name === "registrar_inspecao").description,
@@ -4959,4 +4959,20 @@ test("adapter usa RPCs compactas com owner, revisão, escopo e cursor ordinais",
   assert.equal(calls[1].input.p_limit, 8);
   assert.equal(calls[0].options.responseLimitBytes, 256 * 1024);
   assert.equal(calls[1].options.responseLimitBytes, 96 * 1024);
+});
+
+test("criação pelo MCP anuncia a releitura obrigatória e separa as duas etapas no contrato curto", async () => {
+  const handler = mcpHandler();
+  const { result: init } = await (await handler(request("initialize", {
+    protocolVersion: ARALEARN_MCP_PROTOCOL_VERSION,
+    capabilities: {}, clientInfo: { name: "cliente-curto", version: "1" }
+  }))).json();
+  const { result: discovery } = await (await handler(request("tools/list"))).json();
+  const schema = name => discovery.tools.find(tool => tool.name === name).inputSchema.properties;
+  assert.equal(init.protocolVersion, ARALEARN_MCP_PROTOCOL_VERSION);
+  assert.doesNotMatch(init.instructions, /Revisão de conteúdo exige pedido humano/iu);
+  assert.match(init.instructions, /cri[a-zá]*.{0,65}revi/iu);
+  assert.ok(schema("preparar_revisao").percurso);
+  assert.ok(schema("registrar_inspecao").leitura);
+  assert.ok(schema("registrar_inspecao").confronto);
 });

@@ -76,10 +76,13 @@ test("o inventário exato cobre os onze casos correntes, incluindo áudio e cóp
     id,
     inventory.objects.filter(({ caseId }) => caseId === id).length
   ]));
-  assert.equal(inventory.objects.length, 834);
+  const learnerPass = inventory.objects.filter(({ object }) => object.includes("course_learner_pass"));
+  assert.equal(learnerPass.length, 10);
+  assert.equal(inventory.objects.length - learnerPass.length, 834);
+  assert.equal(assignments.get("rls:private.course_learner_passes=enabled"), "course-authoring-experience");
   assert.deepEqual(counts, {
     "study-course-experience": 31,
-    "course-authoring-experience": 316,
+    "course-authoring-experience": 326,
     "course-source-provenance": 139,
     "course-anchored-annotations": 89,
     "course-authoring-research": 2,

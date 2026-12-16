@@ -72,6 +72,7 @@ import { createContentReviewReference, openContentReviewReference } from "./cour
 import { normalizeCourseContentReview } from "../aralearn/runtime/domain/courseContentReview.js";
 import { normalizeCourseContentInspection, normalizeCourseContentInspectionReport } from "../aralearn/runtime/domain/courseContentInspection.js";
 import { normalizeCourseInspectionTriagePage } from "../aralearn/runtime/domain/courseInspectionTriage.js";
+import { learnerResume, prepareLearnerPass, registerLearnerPass } from "./courseLearnerPassTasks.js";
 import { normalizePedagogicalAudit, projectPedagogicalAudit, requirePedagogicalAuditConsistency,
   PEDAGOGICAL_AUDIT_DIMENSIONS, hasCurrentPedagogicalAudit } from "../aralearn/runtime/domain/coursePedagogicalAudit.js";
 import { COURSE_HUMAN_ACCESS_TASK_DEFINITIONS, COURSE_HUMAN_ACCESS_TASK_HANDLERS } from "./courseHumanAccessTasks.js";
@@ -887,7 +888,7 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
   task(
     "preparar_revisao",
     "Preparar uma revisão coerente",
-    "Lê conteúdo literal e contexto da revisão; em auditoria, oportunidade é o caso autoral aplicado, operação invariável é a tarefa do requisito e dimensões são variações declaradas. resumo:true consulta estado sem validade formal.",
+    "Após salvar use percurso:true. Registre cada leitura e só depois acrescente auditoria:true para confrontar. resumo:true é triagem. Na auditoria, oportunidade é o caso aplicado, operação invariável é a tarefa do requisito e dimensões são variações declaradas.",
     inputSchema({
       curso: COURSE_SCHEMA,
       comparacao: OBSERVATION_COMPARISON_SCHEMA,
@@ -896,6 +897,7 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
       licao: POSITION_REFERENCE_SCHEMA,
       microssequencia: HUMAN_REFERENCE_SCHEMA,
       unidades: HUMAN_REFERENCE_LIST_SCHEMA,
+      percurso: { type: "boolean", enum: [true] },
       auditoria: Object.freeze({ type: "boolean", default: false,
         description: "Use true para leitura integral e parecer formal." }),
       resumo: Object.freeze({ type: "boolean",
@@ -1092,8 +1094,17 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
     { readOnly: false }
   ),
   task("registrar_inspecao", "Registrar inspeção da base lida",
-    "Base de preparar_revisao. Não edita nem declara revisão humana. Sem resposta, repita com a mesma referência e o mesmo parecer.",
-    inputSchema({ referencia: { type: "string", minLength: 1, maxLength: 2048 }, parecer: { type: "object", additionalProperties: false,
+    "Registre leitura ou envie parecer e confronto após a auditoria do percurso. Não declara revisão humana. Sem resposta, repita com a mesma referência e o mesmo parecer ou leitura.",
+    { ...inputSchema({ referencia: { type: "string", minLength: 1, maxLength: 2048 },
+      leitura: { type: "object", additionalProperties: false, required: ["trecho", "interpretacao", "premissa", "origem"],
+        properties: { trecho: { type: "string", minLength: 1, maxLength: 300 },
+          interpretacao: { type: "string", minLength: 1, maxLength: 600 },
+          premissa: { type: "string", minLength: 1, maxLength: 600 },
+          origem: { type: "string", enum: ["tela", "percurso", "pre_requisito", "sondagem", "lacuna"] },
+          apoio: { type: "string", minLength: 1, maxLength: 300 },
+          posicao: { type: "integer", minimum: 1 } } },
+      confronto: { type: "string", minLength: 1, maxLength: 600 },
+      parecer: { type: "object", additionalProperties: false,
       required: ["summary", "outcome", "findings", "checks"], properties: { summary: { type: "string", minLength: 1, maxLength: 2000 },
         outcome: { type: "string", enum: ["consistent", "needs_attention", "human_preference_retained"] },
         findings: { type: "array", description: "Pendências; consistent exige []. Positivos em summary/checks.reason.",
@@ -1105,7 +1116,7 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
               result: { type: "string", enum: ["sufficient", "insufficient", "not_applicable"] },
               reason: { type: "string", minLength: 1, maxLength: 1000 },
               evidence: { type: "array", minItems: 1, maxItems: 6, items: { type: "string", minLength: 1, maxLength: 500 } } } } } } }
-    }, ["referencia", "parecer"]), { readOnly: false }),
+    }, ["referencia"]), oneOf: [{ required: ["leitura"] }, { required: ["parecer"] }] }, { readOnly: false }),
   task("decidir_observacao", "Decidir uma observação e seus alvos",
     "Aplica a decisão humana expressa de aceitar o conteúdo vigente ou encerrar a observação sem editar. Use a referência completa da fila inspecionada; seleção parcial preserva os demais alvos. Nunca aprove por confirmação técnica de escrita.",
     inputSchema({ curso: COURSE_SCHEMA, referencia: OBSERVATION_DECISION_SCHEMA,
@@ -1298,9 +1309,9 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
 ]);
 
 export const COURSE_HUMAN_TASK_CATALOG_ID = "aralearn.human-authoring-tasks";
-export const COURSE_HUMAN_TASK_CATALOG_VERSION = "11.10.0";
+export const COURSE_HUMAN_TASK_CATALOG_VERSION = "11.11.0";
 export const COURSE_HUMAN_TASK_CATALOG_HASH =
-  "sha256:5c89c7950aa7d6aea66f6185753a5857802842fe80e8f52b2ba2b1bc4c6180a9";
+  "sha256:79749417fb30755b406abe32fe20447cbe84f489ba6709f3a57e1846b517f175";
 export const COURSE_HUMAN_TASK_CATALOG_METADATA = Object.freeze({
   id: COURSE_HUMAN_TASK_CATALOG_ID,
   version: COURSE_HUMAN_TASK_CATALOG_VERSION,
@@ -3015,6 +3026,7 @@ HUMAN_TASK_HANDLERS.retomar_curso = async ({ adapter, principal, args, deadlineA
   ]);
   const map = curricularMapFromPlan(plan);
   const confirmation = planConfirmationContext(plan);
+  const resume = await learnerResume({ adapter, principal, resolved, deadlineAt });
   const nextDecision = process.processoCorrente.foco === "content"
     ? "Continue a explicação e as fontes da microssequência no foco e na cadência vigentes."
     : process.processoCorrente.pontosDeRevisao.includes("curricular_map")
@@ -3026,6 +3038,7 @@ HUMAN_TASK_HANDLERS.retomar_curso = async ({ adapter, principal, args, deadlineA
         : "Escolha uma parte ou microssequência para continuar a produção autorizada.";
   const context = {
     criteriosDeEntrega: COURSE_AUTHORING_DELIVERY_CORE,
+    ...(resume ? { revisaoPedagogica: resume.status } : {}),
     ...compactAuthoringProcessContext(process),
     ...(focusedRequest
       ? focusedReviewPlan(plan, part, [], focalMicrosequences(focal))
@@ -3036,7 +3049,7 @@ HUMAN_TASK_HANDLERS.retomar_curso = async ({ adapter, principal, args, deadlineA
   return result(`Retomei o curso “${resolved.course.title}”.`, {
     deepLink: courseDeepLink(adapter, resolved.course, "planning",
       part?.id ? [["authoringPartId", part.id]] : []),
-    nextDecision,
+    nextDecision: resume?.nextDecision ?? nextDecision,
     context: await paginateHumanReadContext(withoutTechnicalState(shareHumanAuditContext(context, resolved.course)), { state: continuation })
   });
 };
@@ -3772,6 +3785,11 @@ async function presentPreparedReviewPage({ adapter, principal, preparedRead = nu
 HUMAN_TASK_HANDLERS.preparar_revisao = async ({
   adapter, principal, args, deadlineAt, preparedRead = null
 }) => {
+  if (args.percurso !== undefined) {
+    const resolved = await resolveTaskContext({ adapter, principal, args, deadlineAt,
+      planReader: input => adapter.getCourseInspectionTriageOutline(input) });
+    return await prepareLearnerPass({ adapter, principal, args, resolved, deadlineAt, result, project: withoutTechnicalState });
+  }
   if (args.resumo === true) return await prepareInspectionTriage({ adapter, principal, args, deadlineAt });
   if (args.resumo !== undefined && typeof args.resumo !== "boolean") {
     fail("invalid_human_task_argument", "resumo precisa ser booleano.");
@@ -4573,6 +4591,9 @@ HUMAN_TASK_HANDLERS.declarar_revisao = async ({ adapter, principal, args, deadli
 };
 
 HUMAN_TASK_HANDLERS.registrar_inspecao = async ({ adapter, principal, args, deadlineAt }) => {
+  if (args.leitura !== undefined || args.confronto !== undefined || args.referencia?.startsWith?.("lp.")) {
+    return await registerLearnerPass({ adapter, principal, args, deadlineAt, result });
+  }
   const { courseId, targetKind, targetId, basisHash, requestId } =
     openContentReviewReference(args.referencia, principal, "ai_inspection");
   const report = normalizeCourseContentInspectionReport(args.parecer);

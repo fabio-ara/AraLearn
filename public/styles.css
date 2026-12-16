@@ -2185,6 +2185,18 @@ button.account-settings-back[hidden] {
   gap: 12px;
 }
 
+/* Os botões passam juntos para a linha seguinte se uma palavra inteira
+   da mensagem já não cabe ao lado deles com a fonte escolhida. */
+.card-answer-dock .inline-feedback.has-actions {
+  flex-wrap: wrap;
+}
+
+.card-answer-dock .inline-feedback.has-actions > p {
+  flex: 1 1 min-content;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
 .feedback-icons {
   display: flex;
   align-items: center;

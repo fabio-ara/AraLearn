@@ -4,6 +4,7 @@ import { chatGptAction, courseAction, CHATGPT_ACTION_ORIGIN,
   LOCAL_APPLICATION_ORIGIN } from "../support/localSupabaseE2e.js";
 import { wireClient, channelFixtures, materializeChannelPart } from "../../supabase/tests/course-authoring-channels-local-smoke.mjs";
 import { COURSE_HUMAN_TASKS } from "../../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js";
+import { COURSE_AUTHORING_SERVER_INSTRUCTIONS } from "../../supabase/functions/_shared/aralearn-authoring/courseKnowledge.js";
 import { humanMaterializationUnitPlan, reconcileHumanExplanation, explanationContentBasis } from
   "../../supabase/functions/_shared/aralearn-authoring/courseHumanMaterialization.js";
 import { inspectExplanationReconciliation } from "../../src/domain/courseExplanationReconciliation.js";
@@ -199,7 +200,7 @@ test("smoke MCP conserva ferramentas semânticas e o protocolo sem envelope Acti
     const payload = JSON.parse(options.body);
     calls.push({ url, ...options, payload });
     const result = payload.method === "tools/list" ? { tools: COURSE_HUMAN_TASKS }
-      : payload.method === "initialize" ? { protocolVersion: "2025-11-25", capabilities: {} }
+      : payload.method === "initialize" ? { protocolVersion: "2025-11-25", capabilities: {}, instructions: COURSE_AUTHORING_SERVER_INSTRUCTIONS }
         : { structuredContent: { result: "resposta sintética MCP" } };
     return response({ jsonrpc: "2.0", id: payload.id, result });
   });

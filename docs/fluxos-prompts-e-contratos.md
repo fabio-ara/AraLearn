@@ -192,7 +192,7 @@ da leitura exata; candidato ou base alterados tornam a referência obsoleta e
 nada é gravado. Conclusão sem unidades e recuperação somente leitura não exigem
 preparação.
 
-O contrato de autoria corrente é o catálogo **11.10.0**. `materializar_parte`
+O contrato de autoria corrente é o catálogo **11.11.0**. `materializar_parte`
 recebe o foco de **uma microssequência** e somente unidades novas ou
 explicitamente alteradas desse foco. A parte é resolvida pelo servidor; ela
 continua sendo agrupamento operacional, não alvo pedagógico. IDs de instâncias,
@@ -359,11 +359,16 @@ registra a inspeção do objeto e tem operação própria.
 
 ### Auditoria pedagógica focal
 
-A inspeção por IA é uma segunda leitura crítica do material salvo, executada
-quando solicitada. Uma edição material pode deixá-la pendente.
-`preparar_revisao` fornece a base e sua referência; `registrar_inspecao` recebe
-essa referência intacta e um parecer. O registro conserva conteúdo e revisão
-humana como estavam.
+Ao criar ou ampliar conteúdo, o assistente faz uma segunda leitura crítica
+da versão salva, sem esperar nova solicitação. O [percurso de revisão](autoria-mcp.md#revisão-incluída-na-criação)
+separa o registro da interpretação da conferência com o gabarito. Só a
+cobertura atual do pedido inteiro permite apresentar o trabalho como revisado.
+O pedido exclusivo de mapa ou de consulta conserva seus próprios limites.
+
+Uma inspeção avulsa continua disponível. Nesse caso, `preparar_revisao` fornece
+a base e a referência para enviar com o parecer a `registrar_inspecao`.
+Essa inspeção preserva o conteúdo e a revisão humana e não supre uma etapa
+ausente do percurso.
 
 Novos pareceres examinam seis dimensões. Cada uma recebe um julgamento, uma
 justificativa e trechos copiados da base, no campo `evidence`.

@@ -175,6 +175,20 @@ const explanationButton = (page) => page.getByRole("button", { name: "Explicaç�
 const explanationOverlay = (page) => page.getByRole("dialog", { name: "Explicação", exact: true });
 const panel = (page) => page.locator(".card-sheet-content");
 
+test("retorno de erro mantém os controles visíveis com texto ampliado e sem rede", async ({ page, context }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await mount(page, "?unit=practice&practice=choice-return");
+  await page.evaluate(() => { document.documentElement.style.fontSize = "150%"; });
+  await context.setOffline(true);
+  await page.locator('[data-action="choice-toggle"][data-choice-option-id="quatro"]').click();
+  await check(page);
+  const dock = page.locator(".card-answer-dock");
+  await expect(dock).toContainText(genericWrong);
+  expect(await dock.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+  await page.getByRole("button", { name: "Tentar de novo", exact: true }).click();
+  await expect(page.locator(".multiple-choice-option-feedback")).toHaveCount(0);
+});
+
 test("erro: retorno da alternativa marcada incorreta entra no painel de leitura", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await mount(page, "?unit=practice&practice=choice-return");

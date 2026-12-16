@@ -521,7 +521,8 @@ test("as instruções primárias preservam mandato, leitura literal e segurança
     /Siga preferências, fixações e mandato/iu,
     /pergunte só por decisão material/iu,
     /respeite confirmações/iu,
-    /revisão de conteúdo exige pedido humano expresso/iu,
+    /Criar inclui revisar após salvar/iu,
+    /Declarar revisão só a pedido humano expresso/iu,
     /Persistência não aprova observações/iu,
     /Escrita incerta conserva a tentativa/iu,
     /Chat breve; conteúdo completo e literal/iu

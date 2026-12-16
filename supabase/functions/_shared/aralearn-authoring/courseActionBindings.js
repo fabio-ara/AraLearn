@@ -81,6 +81,10 @@ export function decodeCourseActionTaskRequest(operationName, payload) {
         `Informe ${required} para a tarefa ${taskName}.`, { field: required });
     }
   }
+  if (taskName === "registrar_inspecao" && !Object.hasOwn(payload.argumentos, "leitura") &&
+      !Object.hasOwn(payload.argumentos, "parecer")) {
+    throw new AuthoringApiError(422, "missing_human_task_argument", "Informe leitura ou parecer para registrar_inspecao.");
+  }
   return { taskName, arguments: payload.argumentos };
 }
 

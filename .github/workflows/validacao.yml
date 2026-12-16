@@ -83,6 +83,10 @@ jobs:
           tests/runtime/course-explanation-reconciliation.test.js
           tests/runtime/course-human-corrections.test.js
           tests/runtime/course-human-materialization.test.js
+          tests/runtime/course-ai-inspection-pglite.test.js
+          tests/runtime/course-learner-pass.test.js
+          tests/runtime/course-learner-transfer.test.js
+          tests/runtime/course-learner-continuation.test.js
           tests/runtime/incremental-materialization-pglite.test.js
           tests/runtime/course-human-mcp.test.js
           tests/runtime/course-action-server.test.js

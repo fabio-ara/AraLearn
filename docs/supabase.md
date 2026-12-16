@@ -117,7 +117,13 @@ detectar alterações desde a leitura. A consulta do proprietário usa
 `get_course_ai_inspection_v1`, e os canais externos usam a variante
 `get_course_ai_inspection_for_actor_v1`.
 
-O registro passa por `record_course_ai_inspection_for_actor_v1`, restrita ao serviço.
+Durante a criação, `get_course_learner_pass_for_actor_v1` lê o índice
+ordenado e `record_course_learner_pass_for_actor_v1` grava cada interpretação
+e depois associa o parecer a ela na mesma transação da inspeção.
+Ambas exigem o papel de serviço e conferem o acesso do autor. O histórico
+em `private.course_learner_passes` permanece fora das APIs de estudo.
+
+O parecer avulso passa por `record_course_ai_inspection_for_actor_v1`, restrita ao serviço.
 A Edge identifica a pessoa, relê a base e valida o parecer antes da chamada; o banco
 volta a conferir propriedade, hash e evidências textuais na transação. Os seis
 critérios são alinhamento, evidência, representação, feedback, suficiência e realização
