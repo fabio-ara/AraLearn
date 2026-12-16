@@ -1,4 +1,5 @@
 import { AuthoringApiError } from "./errors.js";
+import { coverageAfterWrite } from "./courseLearnerPassTasks.js";
 import { completeHumanContent } from "./courseFocalMaterialization.js";
 import {
   executeTrustedCourseWrite,
@@ -574,6 +575,7 @@ export async function applyHumanCourseCorrections({
     context: {
       ...(bpmnIssues.length ? { bpmnReview: { state: "needs_review", issues: bpmnIssues } } : {}),
       correctionCount: corrections.length,
+      ...await coverageAfterWrite({ adapter, principal, courseId: correctedCourseId, deadlineAt }),
       explanationCorrectionCount: explanations.length,
       aplicacaoInstrucional: applicationImpact,
       ...(explanationLinks.length ? { explicacoes: explanationLinks } : {}),

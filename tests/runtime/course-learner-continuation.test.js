@@ -1,0 +1,298 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  prepareLearnerPass,
+  registerLearnerPass
+} from "../../supabase/functions/_shared/aralearn-authoring/courseLearnerPassTasks.js";
+
+const COURSE_ID = "11111111-1111-4111-8111-111111111111";
+const MICROSEQUENCE_ID = "microssequencia-sintetica";
+const TARGET_ID = "unidade-sintetica-1";
+const BASIS_HASH = "b".repeat(64);
+const PATH_HASH = "1".padStart(64, "0");
+const INITIAL_REVISION = 7;
+const PRINCIPAL = { actorId: "revisor-sintetico" };
+const DEADLINE_AT = 1_900_000_000_000;
+
+const SENTENCES = [
+  "A revisão pedagógica acompanha uma tela longa em português do Brasil, com explicações claras, exemplos concretos e perguntas de acompanhamento.",
+  "Cada trecho preserva a acentuação, a pontuação e a ordem das ideias para que a pessoa leitora compreenda a passagem sem perder o encadeamento.",
+  "Quando a professora propõe uma situação-problema, os estudantes descrevem o que observam, comparam hipóteses e justificam suas conclusões com evidências.",
+  "A turma retoma a leitura, registra dúvidas e relaciona a nova informação ao conhecimento construído nas aulas anteriores.",
+  "Ao final, a síntese destaca os critérios de análise, as escolhas possíveis e as consequências observadas em cada exemplo."
+];
+const LONG_PARAGRAPHS = [
+  "O arquivo azul chegou antes do verde na fila de impressão.",
+  ...Array.from({ length: 160 }, (_, index) =>
+    `${SENTENCES[index % SENTENCES.length]} Registro sintético ${index + 1}.`)
+];
+const LONG_TEXT = LONG_PARAGRAPHS.join(" ");
+
+const paragraph = (text, index = 0) => ({
+  id: `paragrafo-sintetico-${index}`,
+  package: "aralearn.resource.paragraph",
+  version: "1.0.0",
+  data: { text }
+});
+
+const syntheticBasis = () => ({
+  targetKind: "study_unit",
+  targetId: TARGET_ID,
+  studyUnits: [{
+    id: TARGET_ID,
+    content: {
+      title: "Uma fila de impressão em português",
+      content: LONG_PARAGRAPHS.map(paragraph),
+      feedback: [paragraph("Retorno confidencial sintético fora da tela.", "feedback")],
+      response: null
+    },
+    application: { practiceApplications: [] }
+  }],
+  microsequence: {
+    title: "Rótulo interno sintético",
+    explanation: {
+      title: "Consulta",
+      content: [paragraph("Material facultativo sintético.", "facultativo")]
+    }
+  },
+  planItems: [],
+  dependencies: [],
+  citations: []
+});
+
+const clone = value => JSON.parse(JSON.stringify(value));
+const result = (message, payload) => ({ message, ...payload });
+const project = context => context;
+
+const reading = {
+  trecho: "arquivo azul",
+  interpretacao: "O arquivo verde chegou em segundo lugar.",
+  premissa: "A palavra antes situa a chegada do azul em relação à do verde.",
+  origem: "tela"
+};
+
+function createHarness() {
+  let revision = INITIAL_REVISION;
+  const snapshot = {
+    courseId: COURSE_ID,
+    courseRevision: revision,
+    structureComplete: true,
+    targets: [{
+      ordinal: 1,
+      targetId: TARGET_ID,
+      targetKind: "study_unit",
+      inScope: true,
+      basisHash: BASIS_HASH,
+      pathHash: PATH_HASH,
+      reading: null,
+      reviewed: false,
+      failed: false
+    }]
+  };
+  const calls = {
+    getCourseLearnerPass: [],
+    getCourseContentInspection: [],
+    recordCourseLearnerPass: []
+  };
+  const adapter = {
+    async getCourseLearnerPass(input) {
+      calls.getCourseLearnerPass.push(clone(input));
+      return clone(snapshot);
+    },
+    async getCourseContentInspection(request) {
+      calls.getCourseContentInspection.push(clone(request));
+      return {
+        contract: "aralearn.course-ai-inspection.v1",
+        courseId: COURSE_ID,
+        courseRevision: revision,
+        targetKind: request.targetKind,
+        targetId: request.targetId,
+        basisHash: BASIS_HASH,
+        inspection: { state: "unregistered", basisHash: BASIS_HASH },
+        pedagogicalBasis: syntheticBasis()
+      };
+    },
+    async recordCourseLearnerPass(write) {
+      calls.recordCourseLearnerPass.push(clone(write));
+      const target = snapshot.targets.find(item => item.pathHash === write.pathHash);
+      if (!target) throw new Error("Alvo ausente no adaptador sintético.");
+      if (write.reading === undefined) {
+        throw new Error("O roteiro sintético esperava somente o registro da leitura.");
+      }
+      if (target.reading) return { idempotent: true };
+      target.reading = clone(write.reading);
+      return { idempotent: false };
+    }
+  };
+  return {
+    adapter,
+    snapshot,
+    calls,
+    resolved() {
+      return {
+        course: { id: COURSE_ID, revision },
+        microsequence: { id: MICROSEQUENCE_ID }
+      };
+    },
+    changeRevision(nextRevision) {
+      revision = nextRevision;
+      snapshot.courseRevision = nextRevision;
+    }
+  };
+}
+
+function prepareArgs(harness, args) {
+  return {
+    adapter: harness.adapter,
+    principal: PRINCIPAL,
+    args,
+    resolved: harness.resolved(),
+    deadlineAt: DEADLINE_AT,
+    result,
+    project
+  };
+}
+
+function registerArgs(harness, args) {
+  return {
+    adapter: harness.adapter,
+    principal: PRINCIPAL,
+    args,
+    deadlineAt: DEADLINE_AT,
+    result
+  };
+}
+
+async function prepareLongScreen(harness) {
+  const initial = await prepareLearnerPass(prepareArgs(harness, { percurso: true }));
+  assert.equal(initial.message, "Abri a tela salva antes da resposta.");
+  assert.equal(initial.context.temMais, true);
+  assert.equal(Object.hasOwn(initial.context, "referencia"), false);
+  assert.equal(typeof initial.context.continuacao, "string");
+  assert.ok(initial.context.continuacao.length > 0);
+
+  // Repetir a consulta inicial e a mesma continuação devolve os mesmos bytes.
+  const repeatedInitial = await prepareLearnerPass(prepareArgs(harness, { percurso: true }));
+  assert.deepEqual(repeatedInitial, initial);
+
+  const secondArgs = { percurso: true, continuacao: initial.context.continuacao };
+  const second = await prepareLearnerPass(prepareArgs(harness, secondArgs));
+  const repeatedSecond = await prepareLearnerPass(prepareArgs(harness, secondArgs));
+  assert.deepEqual(repeatedSecond, second);
+
+  const pages = [initial, second];
+  let current = second;
+  while (current.context.temMais) {
+    assert.equal(typeof current.context.continuacao, "string");
+    assert.ok(current.context.continuacao.length > 0);
+    current = await prepareLearnerPass(prepareArgs(harness, {
+      percurso: true,
+      continuacao: current.context.continuacao
+    }));
+    pages.push(current);
+  }
+  return pages;
+}
+
+test("a tela longa em pt-BR continua em fragmentos e só publica a referência no último", async () => {
+  const harness = createHarness();
+  const pages = await prepareLongScreen(harness);
+
+  assert.ok(pages.length >= 3, "a tela sintética precisa exercitar mais de uma continuação");
+  assert.equal(harness.calls.recordCourseLearnerPass.length, 0);
+
+  let expectedStart = 0;
+  let expectedTotal = null;
+  const fragments = [];
+  for (const [index, page] of pages.entries()) {
+    const fragment = page.context.fragmento;
+    assert.equal(fragment.formato, "application/json");
+    assert.equal(fragment.inicio, expectedStart);
+    assert.ok(fragment.fim > fragment.inicio);
+    assert.equal(fragment.texto.length, fragment.fim - fragment.inicio);
+    assert.equal(typeof fragment.texto, "string");
+    if (expectedTotal === null) expectedTotal = fragment.total;
+    assert.equal(fragment.total, expectedTotal);
+    expectedStart = fragment.fim;
+    fragments.push(fragment.texto);
+
+    const isLast = index === pages.length - 1;
+    if (isLast) {
+      assert.equal(page.context.temMais, false);
+      assert.equal(page.context.continuacao, null);
+      assert.match(page.context.referencia, /^lp\./u);
+      assert.match(page.nextDecision, /registrar_inspecao/u);
+    } else {
+      assert.equal(page.context.temMais, true);
+      assert.equal(Object.hasOwn(page.context, "referencia"), false);
+      assert.equal(typeof page.context.continuacao, "string");
+      assert.match(page.nextDecision, /Reúna todos os fragmentos/u);
+    }
+  }
+  assert.equal(expectedStart, expectedTotal);
+
+  const reconstructedText = fragments.join("");
+  assert.equal(reconstructedText.length, expectedTotal);
+  const reconstructed = JSON.parse(reconstructedText);
+  assert.equal(reconstructed.revisaoPedagogica.etapa, "leitura");
+  assert.equal(reconstructed.tela.conteudo.map(item => item.texto).join(" "), LONG_TEXT);
+  assert.match(reconstructed.tela.conteudo[0].texto, /arquivo azul/u);
+  assert.doesNotMatch(reconstructedText, /Retorno confidencial/u);
+  assert.doesNotMatch(reconstructedText, /Rótulo interno/u);
+});
+
+test("o conflito de revisão antes do envio não grava e a retomada preserva uma única escrita", async () => {
+  const harness = createHarness();
+  const pages = await prepareLongScreen(harness);
+  const oldReference = pages.at(-1).context.referencia;
+  assert.match(oldReference, /^lp\./u);
+
+  harness.changeRevision(INITIAL_REVISION + 1);
+  await assert.rejects(
+    () => registerLearnerPass(registerArgs(harness, {
+      referencia: oldReference,
+      leitura: clone(reading)
+    })),
+    error => {
+      assert.equal(error.status, 409);
+      assert.equal(error.code, "course_ai_inspection_conflict");
+      return true;
+    }
+  );
+  assert.equal(harness.calls.recordCourseLearnerPass.length, 0);
+  assert.equal(harness.snapshot.targets[0].reading, null);
+
+  // Retomada com a revisão nova: prepara outra vez toda a tela e recebe nova referência.
+  const retakenPages = await prepareLongScreen(harness);
+  const newReference = retakenPages.at(-1).context.referencia;
+  assert.match(newReference, /^lp\./u);
+  assert.notEqual(newReference, oldReference);
+  assert.equal(harness.calls.recordCourseLearnerPass.length, 0);
+
+  const registered = await registerLearnerPass(registerArgs(harness, {
+    referencia: newReference,
+    leitura: clone(reading)
+  }));
+  assert.equal(registered.message, "Registrei a leitura antes do confronto.");
+  assert.equal(registered.context.leituraRegistrada, true);
+  assert.equal(registered.context.revisaoPedagogica.etapa, "confronto");
+  assert.equal(harness.calls.recordCourseLearnerPass.length, 1);
+  assert.deepEqual(harness.snapshot.targets[0].reading, reading);
+
+  const replayed = await registerLearnerPass(registerArgs(harness, {
+    referencia: newReference,
+    leitura: clone(reading)
+  }));
+  assert.equal(replayed.message, "Recuperei o registro sem duplicá-lo.");
+  assert.equal(replayed.context.leituraRegistrada, true);
+  assert.equal(replayed.context.revisaoPedagogica.etapa, "confronto");
+  assert.equal(harness.calls.recordCourseLearnerPass.length, 1);
+  assert.deepEqual(harness.snapshot.targets[0].reading, reading);
+
+  // Retomar a revisão depois da leitura salva segue para o confronto com auditoria.
+  const resumed = await prepareLearnerPass(prepareArgs(harness, { percurso: true }));
+  assert.equal(resumed.context.revisaoPedagogica.etapa, "confronto");
+  assert.equal(Object.hasOwn(resumed.context, "tela"), false);
+  assert.match(resumed.nextDecision, /auditoria:true/u);
+  assert.equal(harness.calls.recordCourseLearnerPass.length, 1);
+});

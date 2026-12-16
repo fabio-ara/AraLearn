@@ -21,6 +21,21 @@ v10](revisao-v10-estudo-implementacao.md) situa a publicação da versão 0.0.10
 Outros termos recorrentes estão no
 [glossário técnico](glossario-tecnico.md).
 
+## 20261216000100 — segunda leitura do conteúdo salvo
+
+Cada leitura em `private.course_learner_passes` pertence ao curso e ao autor
+autorizado. Ela aponta para uma versão da sequência de estudo e, quando
+necessário, para a unidade que fornece uma premissa ou retoma uma sondagem.
+A referência ao parecer conserva a data e a impressão digital do relatório.
+As operações de serviço recalculam a cobertura a partir das entidades e da
+materialização das partes. A escrita confere o acesso, bloqueia o curso e
+confere a versão antes de associar o parecer à leitura.
+
+O [percurso de revisão](autoria-mcp.md#revisão-incluída-na-criação) aproveita
+as bases da inspeção por IA. Não há atualização em massa de cursos antigos.
+O aplicativo anterior pode continuar usando os dados de estudo sem consultar
+a tabela nova.
+
 ## 20261020090110 — preparação em lotes limitados
 
 O salvamento transfere até 128 trechos por requisição e reserva o tamanho integral antes do primeiro lote. Leituras parciais permanecem inacessíveis até a conferência final do hash UTF-8. A mesma reserva contabiliza lotes interrompidos nos limites por conta e globais; expiração e exclusão em cascata removem seus trechos. Repetir um lote idêntico não duplica dados; sobreposições, lacunas e mudanças de metadados são recusadas. O método do adapter mantém seu contrato e prazo total, e a RPC que recebia o corpo inteiro foi retirada.

@@ -21,7 +21,7 @@ que reúne a importação do arquivo, a autorização da conta e o teste de leit
 ## Operações
 
 As [tabelas de leituras e escritas do catálogo](autoria-mcp.md#tarefas-disponíveis)
-definem as **56 tarefas de autoria** do catálogo **11.10.0**. O OpenAPI as
+definem as **56 tarefas de autoria** do catálogo **11.11.0**. O OpenAPI as
 oferece por **30 operações HTTP**: 24 diretas e seis grupos contextuais.
 Uma operação HTTP é o pedido enviado a um endereço do serviço; um grupo permite
 escolher entre várias tarefas por esse mesmo endereço. Argumentos, validação
@@ -167,6 +167,14 @@ Salvar uma correção torna o conteúdo novo vigente. A observação permanece
 pendente até `decidir_observacao` registrar a decisão humana sobre os alvos
 apresentados: aceitar o resultado ou encerrar a questão sem alteração. Uma
 decisão parcial conserva os demais alvos.
+
+A criação inclui a [segunda leitura do percurso salvo](autoria-mcp.md#revisão-incluída-na-criação).
+Use `preparar_revisao` com `percurso: true` e registre primeiro cada
+`leitura` pelo grupo `observacoes_autorais`, tarefa `registrar_inspecao`.
+Quando indicado, mantenha o recorte e acrescente `auditoria: true`.
+Use a referência final de cada leitura de auditoria e envie `confronto` e
+`parecer` juntos na mesma tarefa. Se a importação anterior desconhece esses
+campos, reimporte o OpenAPI gerado antes de tentar a criação.
 
 `registrar_inspecao` guarda o parecer da IA sobre a base lida. Já a declaração
 humana de revisão registra a inspeção expressa da pessoa sobre a explicação
@@ -317,12 +325,12 @@ e dos campos, mas não estabelece um tamanho total para esse arquivo.
 
 O contrato importável oferece 30 operações: 24 diretas e seis grupos com
 argumentos definidos para cada tarefa. Essa organização conserva as 56 tarefas
-do catálogo 11.10.0. A aceitação do arquivo pelo editor, a publicação do
+do catálogo 11.11.0. A aceitação do arquivo pelo editor, a publicação do
 assistente e a execução contra o serviço são verificações distintas.
 
 O gerador mede o tamanho em unidades UTF-16, a contagem usada por
-`String.length` em JavaScript. Com o catálogo 11.10.0, a medição atual é de
-102.944 unidades no arquivo compacto e 212.528 na apresentação formatada. O
+`String.length` em JavaScript. Com o catálogo 11.11.0, a medição atual é de
+102.833 unidades no arquivo compacto e 210.824 na apresentação formatada. O
 repositório mantém tetos locais de regressão de 104.000 e 214.600 unidades,
 respectivamente, definidos em
 [buildChatGptActionOpenApi.mjs](../scripts/buildChatGptActionOpenApi.mjs), e não

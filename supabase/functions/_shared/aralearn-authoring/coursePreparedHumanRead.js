@@ -32,7 +32,7 @@ async function materializationQueryHash(args) {
 
 function eligible(name, args) {
   return name === 'exportar_autoria' || name === 'preparar_revisao' &&
-    args.resumo !== true && args.comparacao === undefined || name === 'preparar_materializacao';
+    args.percurso === undefined && args.resumo !== true && args.comparacao === undefined || name === 'preparar_materializacao';
 }
 
 function minimalMaterializationContinuation(name, args) {

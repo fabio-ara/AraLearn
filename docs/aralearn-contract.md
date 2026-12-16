@@ -503,6 +503,12 @@ conferência, a decisão sobre a observação e a declaração humana de revisã
 
 ### Inspeção por IA
 
+Na criação, o [percurso de revisão](autoria-mcp.md#revisão-incluída-na-criação)
+exige uma interpretação registrada antes do confronto. O servidor confere
+a ordem, o vínculo entre as duas etapas e a cobertura das unidades e
+explicações no escopo salvo. A inspeção avulsa descrita a seguir continua
+disponível para outros pedidos e para clientes anteriores.
+
 A inspeção por IA permite registrar uma segunda leitura crítica do material
 salvo. Ela usa uma base própria, que reúne o alvo, as unidades da
 microssequência em ordem de estudo, a configuração aplicada e as fontes

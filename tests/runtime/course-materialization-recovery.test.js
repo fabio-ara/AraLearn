@@ -71,8 +71,11 @@ test("recuperação confirmada devolve o recibo original sem carga, preparo ou e
   assert.equal(value.context.recuperacao, "confirmed");
   assert.equal(value.context.unidadesMaterializadas, 2);
   assert.equal(value.context.changed, true);
+  assert.deepEqual(value.context.revisaoPedagogicaDoCurso, { etapa: "pendente", cobertura: "indisponivel" });
   assert.match(value.result, /recibo confirmado/iu);
   assert.match(value.result, /sem nova escrita/iu);
+  assert.match(value.nextDecision, /preparar_revisao/u);
+  assert.match(value.nextDecision, /percurso:true/u);
   assert.match(value.deepLink, new RegExp(`authoringPartId=${PART_ID}`, "u"));
   assert.equal(value.links.length, 1);
   assert.equal(adapter.calls.length, 1);

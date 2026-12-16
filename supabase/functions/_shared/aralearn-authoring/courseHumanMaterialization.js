@@ -1,4 +1,5 @@
 import { AuthoringApiError } from "./errors.js";
+import { coverageAfterWrite } from "./courseLearnerPassTasks.js";
 import { COURSE_AUTHORING_CALIBRATION_RECOVERY } from "./courseKnowledge.js";
 import {
   executeTrustedCourseWrite,
@@ -2238,11 +2239,12 @@ export async function materializeHumanCoursePart({
     ...buildHumanNavigationEnvelope(producedContentTarget ? createHumanNavigation(adapter, {
       courseId: producedContentTarget.courseId, relation: "content", target: { kind: "authoring_part", id: producedContentTarget.partId }
     }) : null, [], { nextDecision: completesSavedContent
-      ? "A Parte foi concluída tecnicamente sem regravar unidades. Consulte as inspeções existentes e use preparar_revisao somente para o que estiver realmente pendente ou obsoleto; pareceres atuais permanecem válidos."
+      ? "A Parte foi concluída tecnicamente sem regravar unidades. Confira preparar_revisao com percurso:true. Trate somente o que estiver pendente ou obsoleto. Preserve os pareceres atuais e complete as leituras ausentes."
       : complete
-      ? "Use preparar_revisao com auditoria: true para uma segunda leitura pedagógica do percurso salvo. Registre as seis dimensões, incluindo configuration; corrija insuficiências antes de considerar a produção satisfatória."
-      : "A gravação é parcial: continue somente o que falta, confira o acumulado e conclua a parte antes da inspeção final. Só então use preparar_revisao com auditoria: true e as seis dimensões, incluindo configuration." }),
+      ? "Conteúdo salvo. Faça a segunda leitura pedagógica com preparar_revisao e percurso:true. Registre cada leitura antes de avançar. Só depois acrescente auditoria: true e registre as seis dimensões, incluindo configuration. Corrija e releia até cobrir o pedido."
+      : "A gravação é parcial. Use preparar_revisao com percurso:true no recorte salvo. Continue somente o que falta, confira o acumulado e conclua a parte antes da inspeção final." }),
     context: { distribuicaoDaPratica: practiceObservations, completion: complete ? "complete" : "partial",
+      ...await coverageAfterWrite({ adapter, principal, courseId: producedContentTarget?.courseId, deadlineAt }),
       ...(bpmnReview ? { bpmnReview } : {}),
       qualidadePedagogica: completesSavedContent
         ? "not_reevaluated_existing_inspections_preserved" : "pending_independent_inspection",
@@ -2295,10 +2297,13 @@ export async function resumeHumanCoursePartMaterialization({ adapter, principal,
       result: `Recuperei o recibo confirmado da materialização desta tentativa: ${result.studyUnitCount} ` +
         "unidades já salvas, sem nova escrita.",
       ...buildHumanNavigationEnvelope(navigation, [], { nextDecision:
-        "A tentativa original está confirmada. Continue a produção a partir do conteúdo salvo e não reaplique esta escrita." }),
+        "A tentativa original está confirmada. Continue a produção a partir do conteúdo salvo e não reaplique esta escrita. Confira preparar_revisao com percurso:true." }),
       // Fatos humanos do recibo; identidades e revisões técnicas seguem no
       // vínculo tipado e no erro, não no contexto público.
       context: { recuperacao: "confirmed", unidadesMaterializadas: result.studyUnitCount,
+        // O recibo descreve a tentativa original. O curso pode ter mudado
+        // desde então, por isso a retomada consulta a cobertura em outra etapa.
+        revisaoPedagogicaDoCurso: { etapa: "pendente", cobertura: "indisponivel" },
         changed: result.changed }
     };
   }

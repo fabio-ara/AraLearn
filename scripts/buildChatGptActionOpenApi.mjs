@@ -113,8 +113,9 @@ const errorSchema = {
 // pretty-printed characters. Catalog 11.9.0 adds the preparation reference and
 // paged editorial reading for candidate materialization. Catalog 11.10.0 adds
 // the persisted minimal continuation while retaining the complete form. The
-// 11.10.0 measured baseline is 102944 minified / 212528 pretty-printed
-// characters; these local regression ceilings leave about 1% headroom.
+// 11.11.0 learner pass reuses the report and splits reading from comparison.
+// Short content-addressed component names keep the same regression ceilings.
+// Measured baseline: 102833 minified / 210824 pretty-printed characters.
 // Acceptance in the real editor remains a separate gate.
 const CHATGPT_ACTION_EDITOR_CHARACTER_BUDGET = 214_600;
 const CHATGPT_ACTION_ARTIFACT_CHARACTER_BUDGET = 104_000;
@@ -150,6 +151,8 @@ const sourceMetadataSchema = sourceTaskSchema.properties.metadados;
 const sourceLinksSchema = actionTools.find(({ name }) => name === "materializar_parte")
   .inputSchema.properties.unidades.items.properties.fontes;
 const sharedInputSchemas = {
+  HumanLearnerReading: actionTools.find(({ name }) => name === "registrar_inspecao").inputSchema.properties.leitura,
+  HumanInspectionReport: actionTools.find(({ name }) => name === "registrar_inspecao").inputSchema.properties.parecer,
   HumanCurricularModules: actionTools.find(({ name }) => name === "salvar_mapa_curricular").inputSchema.properties.modulos,
   HumanCurricularLessons: actionTools.find(({ name }) => name === "salvar_mapa_curricular")
     .inputSchema.properties.modulos.items.properties.licoes,
@@ -352,7 +355,7 @@ function collectSchemas(value) {
     const shape = { ...value }; delete shape.description;
     const key = schemaKey(shape);
     const found = repeated.get(key) ?? { count: 0, shape, descriptions: new Set(),
-      name: `Shared${createHash("sha256").update(key).digest("hex").slice(0, 10)}` };
+      name: `S${createHash("sha256").update(key).digest("hex").slice(0, 10)}` };
     found.count++; found.descriptions.add(value.description); repeated.set(key, found);
   }
   Object.values(value).forEach(collectSchemas);

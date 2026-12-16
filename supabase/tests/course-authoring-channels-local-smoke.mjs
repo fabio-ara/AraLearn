@@ -69,6 +69,7 @@ export function channelFixtures(course) {
       content: [paragraph(`support-${index + 1}`, `Um processo é um programa em execução. Para enviar dados, ele usa uma interface local chamada socket. Essa interface permite entregar dados ao transporte e receber os dados destinados ao processo. Uma conexão relaciona as pontas da comunicação; um socket representa a interface local de uma dessas pontas. No ${CASES[index]}, separe o programa em execução, a interface que ele usa e a relação entre os participantes. Um processo pode usar vários sockets. O socket pode existir antes de uma conexão. Esses papéis distintos explicam por que trocar o programa não equivale simplesmente a trocar a conexão.`)] } }));
     for (const [position, explanation] of explanations.entries()) {
       const index = indexes[position];
+      if (index === 1) explanation.conteudo.content[0].data.text += " O processo usa o socket. Ele pode usar várias interfaces.";
       explanation.fontes = links(explanation.conteudo);
       explanation.reconciliacao = [{ recurso: 1, trecho: explanation.conteudo.content[0].data.text,
         papel: index === 0 ? "introduced" : "revisited", ideias: [idea.nome], requisitos: [coverage[index]],
@@ -123,9 +124,12 @@ export function wireClient(config, channel, accessToken, measurements) {
   }
   return { call: (task, args) => exchange(task, args), initialize: async () => {
     if (channel !== "mcp") return;
-    await exchange("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: {
+    const initialized = await exchange("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: {
       name: "aralearn-synthetic-local-channel-proof", version: "1.0.0" } }, "initialize");
+    assert.equal(initialized.protocolVersion, "2025-11-25");
+    assert.match(initialized.instructions, /Criar inclui revisar após salvar/u);
     const listed = await exchange("tools/list", {}, "tools/list");
+    assert.ok(listed.tools.find(tool => tool.name === "preparar_revisao").inputSchema.properties.percurso);
     for (const name of ["criar_curso", "materializar_parte", "exportar_autoria"]) {
       assert.ok(listed.tools.some(tool => tool.name === name), `Catálogo MCP sem ${name}.`);
     }
@@ -144,7 +148,8 @@ async function completeRead(client, task, args) {
     continuation = result.context.continuacao;
     assert.ok(++pages < 80, "A leitura integral não terminou em 80 páginas.");
   } while (continuation);
-  return { context: literal ? JSON.parse(literal) : result.context, pages };
+  return { context: literal ? { ...JSON.parse(literal), ...(result.context.referencia
+    ? { referencia: result.context.referencia } : {}) } : result.context, pages };
 }
 
 // Um lote focal materializa uma microssequência; a parte é derivada no servidor.
@@ -156,9 +161,9 @@ export async function materializeChannelPart(client, lot, { concluir = true } = 
     unidades: unidades.map(humanMaterializationUnitPlan), explicacoes
   });
   assert.equal(prepared.context.preflight.state, "ready", JSON.stringify(prepared.context.preflight.blockers));
-  await client.call("materializar_parte", { ...lot.materialization, concluir,
+  const saved = await client.call("materializar_parte", { ...lot.materialization, concluir,
     preparationReference: prepared.context.preflight.referencia });
-  return prepared;
+  return { ...prepared, saved };
 }
 
 // Full migrated DB through the canonical adapter; no SQL fixture substitutions.
@@ -179,6 +184,111 @@ async function savedClosureState(adapter, principal, courseId, revision) {
     inspections.push({ targetId: row.entityId, inspection: value.inspection, basisHash: value.basisHash });
   }
   return { rows, inspections };
+}
+
+// Scripted judgments exercise the transport and state changes, not the
+// linguistic ability of a model. No answer data is read in the first phase.
+async function verifyFocus(client, course, lot, indexInCourse, defect = false) {
+  const { microssequencia, explicacoes } = lot.materialization;
+  const focus = { curso: course, percurso: true, microssequencia };
+  const scenario = CASES[indexInCourse];
+  const read = async (args = focus) => (await completeRead(client, "preparar_revisao", args)).context;
+  let practice = await read();
+  if (practice.revisaoPedagogica.leituras === 0) {
+    assert.match(JSON.stringify(practice.tela), /Ele usa um socket/u);
+    await client.call("registrar_inspecao", { referencia: practice.referencia, leitura: {
+      trecho: "interface local", interpretacao: "No " + scenario + ", o socket permite ao processo entregar dados.",
+      premissa: "O processo usa uma interface de transporte local.", origem: "tela" } });
+    practice = await read();
+  }
+  assert.equal(practice.revisaoPedagogica.leituras, 1);
+  assert.equal(practice.revisaoPedagogica.esperados, 3);
+  assert.deepEqual([...practice.tela.atividade.alternativas].sort(), ["Conexão", "Socket"]);
+  assert.doesNotMatch(JSON.stringify(practice), /answerIds|feedback|expected|conexão relaciona/u);
+  await client.call("registrar_inspecao", { referencia: practice.referencia, leitura: {
+    trecho: "interface local usada pelo processo", interpretacao: "Escolho socket, pois a pergunta se refere a uma ponta no " + scenario + ".",
+    premissa: "O processo entrega seus dados ao transporte por uma interface local.", origem: "percurso", posicao: indexInCourse * 3 + 1,
+    apoio: "Ele usa um socket" } });
+  const support = await read();
+  assert.equal(support.consultaFacultativa, true);
+  if (indexInCourse === 1) assert.equal(JSON.stringify(support.tela).includes("Ele pode usar várias interfaces"), defect);
+  await client.call("registrar_inspecao", { referencia: support.referencia, leitura: defect ? {
+    trecho: "Ele pode usar várias interfaces", interpretacao: "Ele pode ser o processo ou o socket.",
+    premissa: "Os dois nomes da frase anterior admitem o mesmo pronome.", origem: "lacuna" } : {
+    trecho: "Um processo pode usar vários sockets", interpretacao: "O processo do " + scenario + " pode usar várias interfaces.",
+    premissa: "Cada socket representa a interface local de uma ponta.", origem: "tela" } });
+  const pending = await read();
+  assert.equal(pending.revisaoPedagogica.etapa, "confronto");
+  assert.equal(pending.referencia, undefined);
+  let final;
+  for (const [index, explanation] of [
+    "O primeiro exemplo distingue a interface de uma conexão inteira.",
+    "A previsão coincide com o gabarito. O retorno de Conexão explica que ela relaciona pontas.",
+    "A consulta detalha por que um programa pode usar várias interfaces e retoma o exemplo."
+  ].entries()) {
+    const audit = await read({ ...focus, auditoria: true });
+    assert.ok(audit.auditoriaPedagogica.basis.citations.length);
+    assert.match(JSON.stringify(audit.auditoriaPedagogica), /É a relação de comunicação/u);
+    const quote = audit.leitura.trecho;
+    const reasons = { alignment: "A distinção entre interface e conexão atende à identificação solicitada.",
+      evidence: "Escolher entre dois papéis exige identificar a interface de uma única ponta.",
+      representation: "A expressão localiza a interface no processo que envia dados.",
+      feedback: "A devolutiva separa o papel da conexão do papel do socket.",
+      sufficiency: "A definição vem antes da escolha e independe de abrir a consulta.",
+      configuration: "A definição direta precede o exercício de identificação no " + scenario + "." };
+    const entry = { referencia: audit.referencia, confronto: "“" + quote + "” — " + explanation,
+      parecer: { summary: explanation, outcome: "consistent", findings: [],
+        checks: Object.entries(reasons).map(([dimension, reason]) => {
+          const theory = index === 0 && ["feedback", "evidence"].includes(dimension);
+          return { dimension, result: theory ? "not_applicable" : "sufficient",
+            reason: theory ? "Esta tela apresenta o conceito sem recolher uma resposta." : reason, evidence: [quote] };
+        }) } };
+    if (defect && index === 2) {
+      entry.confronto = "“" + quote + "” permite atribuir ao socket uma ação do processo.";
+      entry.parecer.outcome = "needs_attention";
+      entry.parecer.summary = "A consulta deixa ambíguo quem usa a interface.";
+      entry.parecer.findings = ["O processo e o socket podem ser o antecedente de Ele. Nomeie o processo."];
+      Object.assign(entry.parecer.checks.find(check => check.dimension === "representation"),
+        { result: "insufficient", reason: entry.parecer.findings[0] });
+      const failed = await client.call("registrar_inspecao", entry);
+      assert.equal(failed.context.revisaoPedagogica.etapa, "correcao");
+      assert.deepEqual((await read()).falha.parecer.findings, entry.parecer.findings);
+      const resume = await completeRead(client, "retomar_curso", { titulo: course, microssequencia, autonomo: true });
+      assert.equal(resume.context.revisaoPedagogica.etapa, "correcao");
+      const fixed = structuredClone(explicacoes[0]);
+      const block = fixed.conteudo.content[0].data;
+      block.text = block.text.replace(" O processo usa o socket. Ele pode usar várias interfaces.", "");
+      fixed.reconciliacao[0].trecho = block.text;
+      fixed.fontes[0].ocorrencias[0].trecho = block.text;
+      const result = await client.call("aplicar_correcoes", { curso: course, explicacoes: [fixed] });
+      assert.equal(result.context.revisaoPedagogicaDoCurso.revisados, 3);
+      assert.equal(result.context.revisaoPedagogicaDoCurso.leituras, 3);
+      assert.equal((await read()).revisaoPedagogica.etapa, "leitura");
+      return failed.context.revisaoPedagogica;
+    }
+    final = await client.call("registrar_inspecao", entry);
+    assert.equal(final.context.revisaoPedagogica.revisados, index + 1);
+    if (index === 0) assert.deepEqual((await client.call("registrar_inspecao", entry)).context, final.context);
+  }
+  assert.equal(final.context.revisaoPedagogica.etapa, "concluida");
+  return final.context.revisaoPedagogica;
+}
+
+async function verifySavedPass(client, course, fixture) {
+  const coverage = async () => (await completeRead(client, "preparar_revisao", { curso: course, percurso: true })).context.revisaoPedagogica;
+  const focal = await verifyFocus(client, course, fixture.lots[0], 0);
+  const partial = await coverage();
+  assert.equal(partial.etapa, "leitura");
+  assert.equal(partial.esperados, 18);
+  assert.equal(partial.revisados, 3);
+  const failure = await verifyFocus(client, course, fixture.lots[1], 1, true);
+  for (let index = 1; index < fixture.lots.length; index++) {
+    await verifyFocus(client, course, fixture.lots[index], index);
+  }
+  const complete = await coverage();
+  assert.equal(complete.etapa, "concluida");
+  assert.equal(complete.revisados, 18);
+  return { focal, partial, failure, complete };
 }
 
 export async function runLocalAuthoringChannels(environment = process.env) {
@@ -260,11 +370,29 @@ export async function runLocalAuthoringChannels(environment = process.env) {
         for (const lot of group.lots) {
           const closing = false; // Complete separately without rewriting the saved production.
           prepared = await materializeChannelPart(client, lot, { concluir: closing });
+          assert.equal(prepared.saved.context.revisaoPedagogicaDoCurso.etapa, "leitura");
           assert.equal(prepared.context.preflight.completion, closing ? "complete" : "partial",
             "O preparo focal precisa acompanhar a conclusão da parte.");
           assert.equal(prepared.context.parte.titulo, group.part.titulo,
             "A parte derivada pelo servidor precisa ser a parte declarada do foco.");
         }
+        const pass = { curso: title, parte: index + 1, percurso: true };
+        const first = (await completeRead(client, "preparar_revisao", pass)).context;
+        assert.equal(first.revisaoPedagogica.etapa, "leitura");
+        assert.equal(first.revisaoPedagogica.esperados, 9);
+        assert.equal(first.revisaoPedagogica.estruturaCompleta, false);
+        assert.doesNotMatch(JSON.stringify(first.tela), /answerIds|feedback|misconceptionId|explanationPlan/u);
+        const entry = { referencia: first.referencia, leitura: {
+          trecho: "interface local", interpretacao: "O processo usa o socket para entregar dados ao transporte no " + CASES[index * 3] + ".",
+          premissa: "O socket identifica uma ponta e a conexão relaciona duas pontas.", origem: "tela" } };
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const saved = await client.call("registrar_inspecao", entry);
+          assert.equal(saved.context.leituraRegistrada, true);
+          assert.equal(saved.context.revisaoPedagogica.leituras, 1);
+        }
+        const second = (await completeRead(client, "preparar_revisao", pass)).context;
+        assert.ok(second.tela.atividade);
+        assert.doesNotMatch(JSON.stringify(second), /answerIds|misconceptionId|auditoriaPedagogica/u);
         // Register a deliberately unresolved synthetic inspection before closure.
         const reviewContext = await resolveHumanCourseContext({ adapter, principal, course: title, part: index + 1 });
         const reviewState = await savedClosureState(adapter, principal, courseId, reviewContext.course.revision);
@@ -348,7 +476,8 @@ export async function runLocalAuthoringChannels(environment = process.env) {
           emptyClosure: { ready: true, revisionBefore: beforeClose.course.revision, revisionAfter: afterClose.course.revision, contentPreserved: true, sourcesPreserved: true },
           firstLotContentSha256: digest(firstLot), firstLotSourceLinksSha256: digest(firstSourceLinks) });
       }
-      results.push({ channel, lots, firstLotPreserved: true, independentExportMatches: true });
+      const review = await verifySavedPass(client, title, fixture);
+      results.push({ channel, lots, firstLotPreserved: true, independentExportMatches: true, review });
     }
   } catch (error) { primaryError = error; }
   const cleanupErrors = [];

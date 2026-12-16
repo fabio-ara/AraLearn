@@ -28,6 +28,8 @@ const fixedFiles = [
     ["src/domain/courseContentReview.js", "domain/courseContentReview.js"],
     ["src/domain/courseEditorialProvenance.js", "domain/courseEditorialProvenance.js"],
   ["src/domain/courseContentInspection.js", "domain/courseContentInspection.js"],
+  ["src/domain/courseLearnerView.js", "domain/courseLearnerView.js"],
+  ["src/domain/courseLearnerPass.js", "domain/courseLearnerPass.js"],
   ["src/domain/courseInspectionTriage.js", "domain/courseInspectionTriage.js"],
   ["src/domain/coursePedagogicalAudit.js", "domain/coursePedagogicalAudit.js"],
   ["src/domain/courseCurricularMapSlices.js", "domain/courseCurricularMapSlices.js"],

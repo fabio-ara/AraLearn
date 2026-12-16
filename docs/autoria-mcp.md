@@ -22,7 +22,7 @@ AraLearn, onde também pode ser editado pela interface.
 
 ## Tarefas disponíveis
 
-As tarefas vêm do catálogo público `aralearn.human-authoring-tasks` **11.10.0**, definido em
+As tarefas vêm do catálogo público `aralearn.human-authoring-tasks` **11.11.0**, definido em
 [courseHumanTasks.js](../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js).
 O catálogo contém 56 tarefas. Cada definição reúne nome,
 argumentos aceitos e resultado. As tabelas descrevem seus usos; os formatos
@@ -52,7 +52,7 @@ ou reconstruir seu conteúdo.
 | `consultar_configuracao` | ler parâmetros pedagógicos, alvos editoriais e direção editorial efetivos |
 | `consultar_repertorio_instrucional` | ler unidades de análise, requisitos de evidência, vínculos e aplicações salvas |
 | `consultar_observacoes` | ler as entradas versionadas da fila pertinente à explicação ou às unidades |
-| `preparar_revisao` | leitura integral do conteúdo salvo para revisão e parecer; `resumo: true` consulta triagem compacta por alvo e devolve argumentos posicionais para reabrir o mesmo alvo com `auditoria: true`, sem recuperar candidato de `preparar_materializacao` nem validade para `registrar_inspecao` |
+| `preparar_revisao` | `percurso: true` conduz a segunda leitura da criação. A inspeção avulsa aceita leitura integral do conteúdo salvo. `resumo: true` consulta triagem compacta por alvo e devolve argumentos posicionais para reabrir o mesmo alvo com `auditoria: true`, sem recuperar candidato de `preparar_materializacao` nem validade para `registrar_inspecao` |
 | `consultar_fontes` | localizar fontes, âncoras e proveniência |
 | `consultar_componentes` | buscar representações pela função e ler o contrato exato do componente escolhido |
 | `consultar_audios` | recuperar uma página da biblioteca de áudios do curso para reutilização |
@@ -87,7 +87,7 @@ ou reconstruir seu conteúdo.
 | `registrar_aplicacoes_instrucionais` | registrar introduções, usos, formas e oportunidades nas unidades inspecionadas, em uma ou várias microssequências do mesmo curso |
 | `aplicar_configuracao_instrucional` | aplicar a intenção corrente às unidades existentes, com calibração explícita dos automáticos e preservação de fixações e condições de pesquisa |
 | `registrar_observacao` | acrescentar uma observação única com incidências nas unidades e explicações selecionadas |
-| `registrar_inspecao` | registrar parecer da IA vinculado à base efetivamente lida, preservando conteúdo e revisão humana |
+| `registrar_inspecao` | registrar leitura ou parecer da IA vinculado à base efetivamente lida, preservando conteúdo e revisão humana |
 | `decidir_observacao` | executar aprovação ou encerramento humanos expressos nos alvos e versões apresentados |
 | `editar_observacao` | alterar a versão inspecionada de uma entrada, conservando sua pendência |
 | `aplicar_correcoes` | aplicar o conjunto coerente de correções já revisado |
@@ -284,6 +284,57 @@ A declaração humana de revisão pertence ao conteúdo inspecionado. Acesso ao
 curso e aos arquivos têm operações próprias; a política opcional de somente
 conteúdo revisado é explicada nas [regras de revisão e acesso](aralearn-contract.md#revisão-do-conteúdo).
 
+### Revisão incluída na criação
+
+Quem pede conteúdo já solicita a revisão pedagógica e linguística pela IA.
+O assistente confere a versão salva dentro do mandato de criação, inclusive em
+modo guiado. O mapa, o rascunho limitado e uma consulta isolada mantêm o alcance
+pedido. A aprovação do mapa, as fixações, as decisões sobre observações e a
+declaração humana continuam sob controle da pessoa.
+
+Após cada gravação, confira `context.revisaoPedagogicaDoCurso`. A conclusão
+técnica do lote (`completion: "complete"`) confirma a montagem. Para revisar,
+use `preparar_revisao` com `percurso: true` no curso, módulo, lição, parte
+ou microssequência. Mantenha o recorte nas continuações e reúna cada literal
+JSON pelos intervalos UTF-16 contíguos. Só a página final habilitada fornece
+`context.referencia`, fora do literal fragmentado. Não combine o percurso
+com triagem, comparação ou lista manual de unidades.
+
+| Etapa em `revisaoPedagogica` | Como continuar |
+| --- | --- |
+| `montagem` | Complete o conteúdo autorizado. Um conjunto vazio ou uma parte ainda em produção impede o fecho. |
+| `leitura` | Sem auditoria, examine `tela` em ordem de estudo. Use `registrar_inspecao` com a referência e `leitura` antes da próxima tela. |
+| `confronto` | Acrescente `auditoria: true`. Compare a previsão com o objetivo, o público, as escolhas de desenho, os dados, a solução, cada alternativa e retorno, as rotas e as fontes. Registre a nova referência com `parecer` e `confronto`. Cite no confronto a passagem interpretada e explique o resultado da comparação. |
+| `correcao` | Leia a falha, corrija sua primeira origem com `aplicar_correcoes` e retome a leitura. Confira vínculos e aplicações. Se o impedimento se repetir sem mudança útil, relate o que continua pendente. |
+| `concluida` | Confira se o recorte corresponde ao pedido completo e informe a cobertura, as ressalvas e as pendências externas. |
+
+Em `leitura`, registre `trecho`, `interpretacao` (paráfrase ou previsão),
+`premissa` (dado ou regra) e `origem`. Use `tela` para o que já está visível.
+Na atividade cite o ensino em `apoio`. Para `percurso`, acrescente a
+`posicao` global da unidade anterior, contada a partir de 1, e cite o
+ensino nessa unidade em `apoio`. Para `pre_requisito`, cite em `apoio` o
+repertório declarado do público. Para `sondagem`, indique a posição posterior
+em que o ensino é retomado e confira essa retomada na auditoria.
+Uma regra ensinada só no retorno ou em uma consulta facultativa fechada
+deixa uma `lacuna` na aplicação comum. Registre o problema com
+`needs_attention` e explique a consequência no parecer.
+
+A projeção usa a semântica dos recursos de estudo e uma disposição possível
+das alternativas. A consulta compartilhada tem alvo próprio, indicado por
+`consultaFacultativa`. Limitações da projeção mantêm a pendência.
+O servidor recusa as seis verificações idênticas às de outro alvo já coberto,
+inclusive quando só muda o resumo ou a ordem dos julgamentos.
+O registro permite afirmar **segunda leitura no mesmo contexto**. A qualidade
+do texto, a pertinência da evidência e a experiência visual ainda requerem
+julgamento. O servidor conserva o estado se o cliente parar de chamar ferramentas.
+
+Repita uma tentativa sem resposta com os mesmos argumentos. Se houver conflito,
+retome pela leitura atual. `retomar_curso` informa a situação e a próxima ação.
+Confira `esperados`, `leituras`, `revisados`, `falhas` e
+`pendentesForaDoRecorte` após corrigir. Um recorte concluído pode ter
+pendências externas. Uma inspeção avulsa ou anterior à nova leitura não
+completa o percurso.
+
 ### Inspeção pedagógica
 
 Quando uma correção altera a estrutura de uma unidade, `aplicar_correcoes`
@@ -300,7 +351,7 @@ base no campo `evidence`. Os [critérios comuns](fluxos-prompts-e-contratos.md#a
 explicam o que cada dimensão examina. O servidor vincula o parecer à versão e
 ao `basisHash`, uma impressão digital calculada dos dados examinados. Ele
 identifica quando a base muda e recusa evidência que não esteja no recorte.
-Depois de uma resposta perdida, a recuperação repete a mesma referência e o mesmo
+Na inspeção avulsa, depois de uma resposta perdida, a recuperação repete a mesma referência e o mesmo
 parecer: com recibo da tentativa, devolve o parecer salvo sem reavaliar a base;
 sem recibo, lê e valida a base antes de registrar, o que grava uma única inspeção
 na base vigente. Base alterada é conflito, não escrita incerta: recusa sem gravar.
@@ -460,6 +511,32 @@ descrições e instruções do servidor, conforme a
 [documentação de conexões MCP personalizadas](https://developers.openai.com/api/docs/guides/custom-mcp-server).
 Depois, abra uma conversa nova e execute novamente a chamada para conferir a
 configuração efetivamente recebida pelo cliente.
+
+### Implantação, conferência e reversão
+
+1. Em ambiente autorizado, valide a revisão de origem e o backup. Aplique
+   primeiro a migração aditiva `20261216000100_course_learner_pass.sql`.
+   Preserve as tabelas de estudo, os pareceres e os recibos existentes.
+2. Confira a sincronização do runtime Edge, os testes e o OpenAPI. Implante
+   juntos os canais MCP e Actions com o mesmo código compartilhado. Atualize
+   os estilos do aplicativo pelo fluxo normal de publicação.
+3. Atualize a conexão como descrito acima e reimporte o OpenAPI em Actions.
+   Em uma conversa nova, confira `initialize` com protocolo MCP
+   `2025-11-25`, a instrução sobre revisar após salvar, a propriedade
+   `percurso` em `tools/list` e a versão de catálogo `11.11.0` em
+   `X-AraLearn-Authoring-Contract`. Compare o hash com o do catálogo gerado.
+4. Em conta descartável peça um curso curto sem mencionar revisão. Confira a
+   gravação, a leitura antes da resposta, o confronto, a retomada e o fecho
+   no escopo integral. Confira também o conteúdo reaberto no aplicativo.
+   Se a conexão servir outra versão, interrompa a prova e atualize o catálogo.
+5. Para reverter, restaure os dois serviços, a interface e o OpenAPI da mesma
+   versão anterior. Atualize novamente os clientes. Mantenha a migração e os
+   registros privados para recuperação. A verificação de publicação compara
+   a revisão exata do manifesto. Antes de reverter, guarde o manifesto do
+   banco e os artefatos de cada versão. Verifique a compatibilidade da
+   aplicação anterior em homologação com o esquema aditivo. Use o manifesto
+   correspondente ao banco efetivamente instalado para validar a combinação.
+   Confirme a leitura do curso e a preservação de progresso e atos humanos.
 
 ## Verificação local
 

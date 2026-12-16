@@ -342,6 +342,7 @@ test("conclui o acumulado salvo com unidades vazias sem regravar conteúdo", asy
   const produced = await prepareAndMaterialize({ adapter: withNewContent, principal: PRINCIPAL,
     course: "Curso de Redes", part: 1, units: [unit()], complete: true });
   assert.equal(produced.context.qualidadePedagogica, "pending_independent_inspection");
+  assert.match(produced.nextDecision, /percurso:true/u);
   assert.match(produced.nextDecision, /segunda leitura pedagógica/iu);
 });
 

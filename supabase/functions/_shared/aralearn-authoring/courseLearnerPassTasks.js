@@ -1,0 +1,195 @@
+import { learnerPassState, validateLearnerReading, validateLearnerReport } from "../aralearn/runtime/domain/courseLearnerPass.js";
+import { projectLearnerView } from "../aralearn/runtime/domain/courseLearnerView.js";
+import { canonicalAuthoringValue } from "../aralearn/runtime/domain/courseAuthoringBasis.js";
+import { normalizeCourseContentInspection, normalizeCourseContentInspectionReport } from "../aralearn/runtime/domain/courseContentInspection.js";
+import { projectPedagogicalAudit } from "../aralearn/runtime/domain/coursePedagogicalAudit.js";
+import { openHumanReadContinuation, paginateHumanReadContext, encodeHumanReadContinuation, decodeHumanReadContinuation } from "./courseHumanReadContext.js";
+import { sha256Hex } from "./security.js";
+import { AuthoringApiError } from "./errors.js";
+
+const next = {
+  leitura: "Continue preparar_revisao no mesmo recorte com percurso:true, sem auditoria. Registre a leitura de cada tela antes de avançar.",
+  confronto: "Use preparar_revisao no mesmo recorte com percurso:true e auditoria:true. Confira a leitura, as rotas, a intenção, as fontes e todos os retornos.",
+  correcao: "Confira a falha com preparar_revisao e percurso:true. Corrija a primeira origem com aplicar_correcoes dentro do mandato e releia. Se o bloqueio persistir sem mudança útil, pare e informe a pendência.",
+  montagem: "Há conteúdo por produzir. Retome o mapa e a gravação no recorte autorizado.",
+  concluida: "Informe a cobertura deste recorte e as ressalvas. Confira o escopo pedido inteiro antes de encerrar. A inspeção de IA não declara revisão humana."
+};
+const reject = message => { throw new AuthoringApiError(422, "invalid_course_learner_pass", message); };
+const changed = () => { throw new AuthoringApiError(409, "course_ai_inspection_conflict",
+  "A versão ou a etapa mudou. Retome preparar_revisao com percurso:true no mesmo recorte."); };
+
+function scopeOf(resolved) {
+  const scopeKind = resolved.microsequence ? "didactic_microsequence" : resolved.lesson ? "lesson"
+    : resolved.module ? "module" : resolved.part ? "authoring_part" : "course";
+  const scopeId = resolved.microsequence?.id ?? resolved.lesson?.id ?? resolved.module?.id ?? resolved.part?.id ?? null;
+  return { courseId: resolved.course.id, scopeKind, scopeId };
+}
+
+async function current(input, expectedRevision) {
+  const snapshot = await input.adapter.getCourseLearnerPass(input);
+  if (snapshot.courseId !== input.courseId || !Number.isSafeInteger(snapshot.courseRevision) ||
+      expectedRevision !== undefined && snapshot.courseRevision !== expectedRevision) changed();
+  const { status, target } = learnerPassState(snapshot);
+  return { snapshot, status, target, nextDecision: next[status.etapa] };
+}
+
+export async function learnerResume({ adapter, principal, resolved, deadlineAt }) {
+  if (!adapter.getCourseLearnerPass) return null;
+  const state = await current({ adapter, principal, ...scopeOf(resolved), deadlineAt }, resolved.course.revision);
+  return state.status.esperados ? state : null;
+}
+
+// Um erro ao reler a cobertura nunca deve transformar um recibo de gravação
+// confirmado em indicação de que o cliente deve escrever novamente.
+export async function coverageAfterWrite({ adapter, principal, courseId, deadlineAt }) {
+  if (!adapter.getCourseLearnerPass) return {};
+  try {
+    const { status } = await current({ adapter, principal, courseId, deadlineAt, scopeKind: "course", scopeId: null });
+    return { revisaoPedagogicaDoCurso: status };
+  } catch {
+    return { revisaoPedagogicaDoCurso: { etapa: "pendente", cobertura: "indisponivel" } };
+  }
+}
+
+async function readBasis(input, target, snapshot) {
+  const { targetKind, targetId } = target;
+  const request = { principal: input.principal, courseId: input.courseId, targetKind, targetId, deadlineAt: input.deadlineAt };
+  const read = normalizeCourseContentInspection(await input.adapter.getCourseContentInspection(request), request);
+  if (read.basisHash !== target.basisHash || read.courseRevision !== snapshot.courseRevision || !read.pedagogicalBasis) changed();
+  return read;
+}
+
+// A referência só sai no fim do literal. O seletor opaco não traz o ID
+// autoral do alvo. Como nas demais leituras, a referência não concede acesso.
+// Cada uso resolve de novo o proprietário, o escopo e a base corrente.
+async function reference(input, target, phase, revision) {
+  const { principal, courseId, scopeKind, scopeId } = input;
+  const payload = [courseId, scopeKind, scopeId, target.pathHash, phase, revision];
+  const fingerprint = await sha256Hex(canonicalAuthoringValue([principal.actorId, payload, target.basisHash,
+    phase === "confronto" ? target.reading : null]));
+  return "lp." + encodeHumanReadContinuation([...payload, fingerprint]);
+}
+
+export async function prepareLearnerPass({ adapter, principal, args, resolved, deadlineAt, result, project }) {
+  if (args.percurso !== true || args.unidades !== undefined || args.comparacao !== undefined ||
+      args.resumo !== undefined || args.auditoria !== undefined && typeof args.auditoria !== "boolean") {
+    reject("Use percurso:true no curso, módulo, lição, parte ou microssequência, sem triagem, comparação ou lista de unidades.");
+  }
+  const input = { adapter, principal, ...scopeOf(resolved), deadlineAt };
+  const { target, status, snapshot, nextDecision } = await current(input, resolved.course.revision);
+  const state = await openHumanReadContinuation({ course: resolved.course, args, task: "preparar_revisao",
+    queryContext: { etapa: status.etapa, alvo: target?.pathHash ?? null } });
+  if (state.p !== null) changed();
+  const context = { revisaoPedagogica: status };
+  if (!target || status.etapa === "confronto" && !args.auditoria) {
+    return result(!target && status.etapa === "concluida"
+      ? "A segunda leitura e a inspeção de IA cobrem todo o recorte salvo."
+      : "A revisão do recorte continua pendente.", { context, nextDecision });
+  }
+  if (status.etapa === "leitura" && args.auditoria) reject(next.leitura);
+  const { pedagogicalBasis: basis, inspection } = await readBasis(input, target, snapshot);
+  let decision;
+  if (status.etapa === "leitura") {
+    const { screen, limitations } = projectLearnerView(basis);
+    context.tela = screen;
+    context.consultaFacultativa = target.targetKind === "microsequence_explanation";
+    if (limitations.length) context.limitacoes = limitations;
+    decision = limitations.length ? "A apresentação não pôde ser reproduzida integralmente. Mantenha a revisão pendente e informe o limite."
+      : "Use registrar_inspecao com referencia e leitura. Cite um trecho da tela, dê a interpretação ou previsão e a premissa com origem. Para percurso indique posicao e cite o ensino em apoio. Se a atividade dá a regra, use tela e cite o apoio. Para pre_requisito cite em apoio o repertório declarado do público. Para sondagem indique a posição da retomada. Se faltar regra, use lacuna.";
+  } else if (status.etapa === "correcao") {
+    context.falha = { leitura: target.reading, parecer: inspection.report, alvo: target.targetKind === "study_unit"
+      ? basis.studyUnits.find(unit => unit.id === target.targetId)?.content?.title : basis.microsequence.title };
+    decision = "Corrija a origem dentro do mandato e reinicie o percurso. Preserve decisões humanas. Não repita a mesma inspeção sem progresso.";
+  } else {
+    context.leitura = target.reading;
+    if (target.reading.origem === "sondagem") {
+      const later = snapshot.targets[target.reading.posicao - 1];
+      context.retomada = projectLearnerView((await readBasis(input, later, snapshot)).pedagogicalBasis);
+    }
+    context.auditoriaPedagogica = projectPedagogicalAudit(basis);
+    context.alvo = target.targetKind === "study_unit" ? { unidade: basis.studyUnits.findIndex(unit => unit.id === target.targetId) + 1 }
+      : { consulta: true };
+    decision = "Registre com registrar_inspecao a referencia, o parecer das seis dimensões e confronto. Cite nele o trecho da leitura e explique o que o confronto revelou. Confira a transição, todas as rotas e retornos, as fontes e a retomada das sondagens.";
+  }
+  const page = await paginateHumanReadContext(project(context), { state });
+  if (!page.temMais && !context.limitacoes && status.etapa !== "correcao") {
+    page.referencia = await reference(input, target, status.etapa, snapshot.courseRevision);
+  }
+  return result(status.etapa === "leitura" ? "Abri a tela salva antes da resposta." :
+    status.etapa === "correcao" ? "Há uma dificuldade registrada." : "Abri a leitura registrada e a base de confronto.",
+  { context: page, nextDecision: page.temMais ? "Reúna todos os fragmentos na ordem com continuacao antes de registrar." : decision });
+}
+
+function openReference(value) {
+  if (typeof value !== "string" || value.length > 2048 || !value.startsWith("lp.")) reject("Use a referência do fim da leitura do percurso.");
+  const parts = decodeHumanReadContinuation(value.slice(3));
+  if (!Array.isArray(parts) || parts.length !== 7) changed();
+  const [courseId, scopeKind, scopeId, pathHash, phase, revision] = parts;
+  if (!Number.isSafeInteger(revision) || revision < 0) changed();
+  if (typeof courseId !== "string" || !/^[0-9a-f-]{36}$/u.test(courseId) ||
+      !["course", "module", "lesson", "authoring_part", "didactic_microsequence"].includes(scopeKind) ||
+      (scopeKind === "course" ? scopeId !== null : typeof scopeId !== "string" || !scopeId || scopeId.length > 300) ||
+      !["leitura", "confronto"].includes(phase) || !/^[0-9a-f]{64}$/u.test(pathHash)) changed();
+  return { courseId, scopeKind, scopeId, pathHash, phase, revision };
+}
+
+export async function registerLearnerPass({ adapter, principal, args, deadlineAt, result }) {
+  const { phase, pathHash, revision, ...scope } = openReference(args.referencia);
+  const reading = phase === "leitura";
+  if (reading ? !args.leitura || args.parecer !== undefined || args.confronto !== undefined
+    : args.leitura !== undefined || !args.parecer || !args.confronto) {
+    reject("Registre somente leitura na primeira etapa. Na segunda envie parecer e confronto juntos.");
+  }
+  const input = { adapter, principal, ...scope, deadlineAt };
+  const before = await current(input);
+  const { snapshot } = before;
+  const target = snapshot.targets.find(item => item.inScope && item.pathHash === pathHash);
+  if (!target || args.referencia !== await reference(input, target, phase, revision)) changed();
+  const { targetKind, targetId, basisHash } = target;
+  const write = { principal, courseId: scope.courseId, targetKind, targetId, pathHash,
+    expectedRevision: snapshot.courseRevision, deadlineAt };
+  const { pedagogicalBasis: basis } = await readBasis(input, target, snapshot);
+  let replay;
+  if (reading) {
+    if (target.reading) {
+      if (canonicalAuthoringValue(target.reading) !== canonicalAuthoringValue(args.leitura)) changed();
+      replay = true;
+    } else {
+      if (revision !== snapshot.courseRevision || before.target !== target || before.status.etapa !== phase) changed();
+      const prior = args.leitura.origem === "percurso" && Number.isSafeInteger(args.leitura.posicao)
+        && args.leitura.posicao < target.ordinal ? snapshot.targets[args.leitura.posicao - 1] : null;
+      const priorView = prior?.targetKind === "study_unit"
+        ? projectLearnerView((await readBasis(input, prior, snapshot)).pedagogicalBasis) : null;
+      validateLearnerReading(args.leitura, target, snapshot.targets, projectLearnerView(basis), priorView, basis.audience);
+      const saved = await adapter.recordCourseLearnerPass({ ...write, basisHash, reading: args.leitura });
+      replay = saved.idempotent;
+    }
+  } else {
+    if (!target.reading) changed();
+    const report = normalizeCourseContentInspectionReport(args.parecer);
+    validateLearnerReport(report, args.confronto, target.reading, basis);
+    if (target.reading.origem === "sondagem" && report.outcome === "consistent") {
+      const later = snapshot.targets[target.reading.posicao - 1];
+      const view = projectLearnerView((await readBasis(input, later, snapshot)).pedagogicalBasis);
+      if (!view.screen.conteudo?.length || view.limitations.length) reject("A sondagem exige uma retomada com ensino visível.");
+    }
+    report.summary = args.confronto + "\n" + report.summary;
+    if ([...report.summary].length > 2000) reject("Reduza o resumo e o confronto a 2.000 caracteres no total.");
+    const hash = await sha256Hex(args.referencia);
+    const requestId = [hash.slice(0, 8), hash.slice(8, 12), "4" + hash.slice(13, 16),
+      "8" + hash.slice(17, 20), hash.slice(20, 32)].join("-");
+    const request = { ...write, expectedBasisHash: basisHash, report, requestId };
+    const receipt = await adapter.getCourseContentInspectionReceipt(request);
+    if (receipt) replay = true;
+    else {
+      if (revision !== snapshot.courseRevision || before.target !== target || before.status.etapa !== phase) changed();
+      const saved = await adapter.recordCourseLearnerPass({ ...request, basisHash });
+      replay = saved.idempotent;
+    }
+  }
+  const after = await current(input);
+  return result(replay ? "Recuperei o registro sem duplicá-lo." :
+    reading ? "Registrei a leitura antes do confronto." : "Registrei o parecer de IA e conferi a cobertura.",
+  { context: { ...(reading ? { leituraRegistrada: true } : { parecerRegistrado: true }),
+    revisaoPedagogica: after.status }, nextDecision: after.nextDecision });
+}

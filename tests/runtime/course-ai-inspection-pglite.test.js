@@ -120,6 +120,98 @@ async function fixture({ receiptFix = true, configuration = receiptFix } = {}) {
   return db;
 }
 
+test("percurso vincula leitura e parecer ao conteúdo, à ordem e ao proprietário, sem promover legado", async () => {
+  const db = await fixture();
+  try {
+    await db.exec(`
+      create table private.course_authoring_parts(course_id uuid,id uuid,materialization_complete boolean);
+      create table private.course_authoring_part_didactic_microsequences(course_id uuid,authoring_part_id uuid,didactic_microsequence_id text);
+      insert into private.course_authoring_parts values('${COURSE}','${ATTRIBUTION}',false);
+      insert into private.course_authoring_part_didactic_microsequences values('${COURSE}','${ATTRIBUTION}','ms');
+      insert into private.course_entities(course_id,entity_type,entity_id,parent_id,position,content) values
+        ('${COURSE}','module','chapter',null,1,'{}'),('${COURSE}','lesson','lesson','chapter',1,'{}');
+      update private.course_entities set position=case entity_id when 'u2' then 2 else 1 end;
+    `);
+    await db.exec(await migration("20261216000100_course_learner_pass.sql"));
+    const scan = (actor = OWNER) => queryValue(db,
+      "select public.get_course_learner_pass_for_actor_v1($1,$2,'course',null) value", [actor, COURSE]);
+    await assert.rejects(scan(OTHER), { code: "42501" });
+    await record(db, "legacy-registration");
+    const initial = await scan();
+    assert.equal(initial.structureComplete, false);
+    assert.deepEqual(initial.targets.map(item => item.targetId), ["u1", "u2", "ms"]);
+    assert.ok(initial.targets.every(item => !item.reviewed && !item.reading));
+    const [target] = initial.targets;
+    const reading = { trecho: "Base", interpretacao: "A primeira unidade abre o percurso.",
+      premissa: "O título informa em qual unidade estamos.", origem: "tela" };
+    const save = (revision, value, approval = null) => queryValue(db,
+      "select public.record_course_learner_pass_for_actor_v1($1,$2,$3,'study_unit','u1',$4,$5,$6,$7,$8) value",
+      [OWNER, COURSE, revision, target.basisHash, target.pathHash, value, approval, approval ? "new-inspection-pass" : null]);
+    await assert.rejects(save(initial.courseRevision, null, report), { code: "PT409" });
+    assert.equal((await save(initial.courseRevision, reading)).idempotent, false);
+    assert.equal((await save(initial.courseRevision, reading)).idempotent, true);
+    const pending = await scan();
+    assert.deepEqual(pending.targets[0].reading, reading);
+    assert.equal(pending.targets[0].reviewed, false);
+    await assert.rejects(save(pending.courseRevision, { ...reading, trecho: "Outra" }), { code: "PT409" });
+    await assert.rejects(save(initial.courseRevision, null, report), { code: "PT409" });
+    await save(pending.courseRevision, null, { ...report, summary: "A versão relida apresenta a primeira unidade." });
+    await db.exec("update private.course_authoring_parts set materialization_complete=true");
+    const reviewed = await scan();
+    assert.equal(reviewed.structureComplete, true);
+    assert.equal(reviewed.targets[0].reviewed, true);
+    const second = reviewed.targets[1];
+    const saveSecond = (revision, value, approval) => queryValue(db,
+      "select public.record_course_learner_pass_for_actor_v1($1,$2,$3,'study_unit','u2',$4,$5,$6,$7,$8) value",
+      [OWNER, COURSE, revision, second.basisHash, second.pathHash, value, approval, approval ? "repeat-other-screen" : null]);
+    await saveSecond(reviewed.courseRevision, { ...reading, interpretacao: "A segunda tela dá continuidade ao caso." }, null);
+    const secondRead = await scan();
+    await assert.rejects(saveSecond(secondRead.courseRevision, null, { ...report, summary: "Texto de confronto diferente." }),
+      error => error.code === "22023" && /outro alvo/u.test(error.message));
+    await assert.rejects(saveSecond(secondRead.courseRevision, null, { ...report, checks: report.checks.toReversed() }),
+      error => error.code === "22023" && /outro alvo/u.test(error.message));
+    assert.equal((await scan()).targets[1].reviewed, false);
+    await saveSecond(secondRead.courseRevision, null, { ...report, checks: report.checks.map(check => ({
+      ...check, evidence: ["Base da unidade Segunda."], reason: "A base da segunda unidade retoma a abertura da sequência."
+    })) });
+    assert.equal((await scan()).targets[1].reviewed, true);
+    // Cenário de extensão. A última tela usa uma premissa não contígua,
+    // mesmo sem uma dependência curricular explícita entre os dois lotes.
+    await db.exec(`
+      insert into private.course_entities(course_id,entity_type,entity_id,parent_id,position,content) values
+        ('${COURSE}','microsequence','extra','lesson',2,'{"title":"Outro caso","dependsOn":[],"explanationPlan":{}}'),
+        ('${COURSE}','study_unit','bridge','extra',1,'{"title":"Ligação","role":"theory","content":[]}'),
+        ('${COURSE}','study_unit','transfer','extra',2,'{"title":"Variação","role":"theory","content":[]}');
+      insert into private.course_authoring_part_didactic_microsequences values('${COURSE}','${ATTRIBUTION}','extra');
+    `);
+    const extension = await scan();
+    assert.equal(extension.structureComplete, false, "a consulta planejada ainda não existe");
+    const last = extension.targets.at(-1);
+    const link = { ...reading, origem: "percurso", posicao: 1, apoio: "Base" };
+    const reuse = (revision, value) => queryValue(db,
+      "select public.record_course_learner_pass_for_actor_v1($1,$2,$3,'study_unit','transfer',$4,$5,$6,null,null) value",
+      [OWNER, COURSE, revision, last.basisHash, last.pathHash, value]);
+    await assert.rejects(reuse(extension.courseRevision, { ...link, posicao: 3 }), { code: "22023" });
+    await reuse(extension.courseRevision, link);
+    assert.deepEqual((await scan()).targets.at(-1).reading, link);
+    await db.exec("update private.course_entities set content=jsonb_set(content,'{title}','\"Novo início\"') where entity_id='u1'");
+    const stale = await scan();
+    assert.equal(stale.targets.at(-1).pathHash, last.pathHash);
+    assert.equal(stale.targets.at(-1).reading, null, "o apoio mudou sem alterar o texto do alvo");
+    await reuse(stale.courseRevision, { ...link, interpretacao: "O caso remete à abertura modificada." });
+    assert.match((await scan()).targets.at(-1).reading.interpretacao, /modificada/u);
+    await db.exec("update private.course_entities set content=jsonb_set(content,'{title}','\"Primeira\"') where entity_id='u1'");
+    assert.deepEqual((await scan()).targets[0].reading, reading);
+    await swapPositions(db, "u1", "u2");
+    const moved = await scan();
+    assert.equal(moved.targets[0].targetId, "u2");
+    assert.equal(moved.targets[1].reading, null);
+    await assert.rejects(save(moved.courseRevision, reading), { code: "PT409" });
+    await db.exec("select set_config('fixture.role','anon',false)");
+    await assert.rejects(scan(), { code: "42501" });
+  } finally { await db.close(); }
+});
+
 async function largeFocalBasis(db) {
   // Synthetic MS9-shaped scope: two theory units and eight practices, with the
   // full content/application/design kept in the canonical SQL basis.

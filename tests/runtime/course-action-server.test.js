@@ -194,7 +194,7 @@ test("Actions explica os argumentos canônicos quando a tarefa válida recebe ca
   const error = (await response.json()).error;
   assert.equal(error.code, "invalid_action_task_binding");
   assert.match(error.message, /registrar_inspecao/u);
-  assert.match(error.message, /aceita somente os argumentos: parecer, referencia/u);
+  assert.match(error.message, /aceita somente os argumentos: confronto, leitura, parecer, referencia/u);
   assert.doesNotMatch(error.message, /Escolha uma tarefa deste grupo/u);
   assert.doesNotMatch(error.message, /C404/u);
   assert.doesNotMatch(error.message, new RegExp(reference, "u"));
