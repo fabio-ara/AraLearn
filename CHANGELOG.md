@@ -7,6 +7,17 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.136] - 2026-12-16
+
+### Alterado
+
+- Ao criar um curso pelo MCP ou por Actions, o assistente recebe a orientação de reler o conteúdo salvo antes de consultar a solução e os comentários de cada atividade. A revisão da IA fica separada da aprovação e da declaração de revisão humana.
+- Ao retomar a criação, o assistente pode identificar quais telas e explicações ainda precisam de revisão. Se uma correção alterar o que uma atividade pressupõe, o AraLearn pede outra leitura dos trechos afetados.
+
+### Corrigido
+
+- Em telas estreitas com texto ampliado, os botões do comentário de resposta passam para a linha seguinte quando falta espaço.
+
 ## [0.0.135] - 2026-10-21
 
 ### Alterado
