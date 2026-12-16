@@ -2301,7 +2301,9 @@ export async function resumeHumanCoursePartMaterialization({ adapter, principal,
       // Fatos humanos do recibo; identidades e revisões técnicas seguem no
       // vínculo tipado e no erro, não no contexto público.
       context: { recuperacao: "confirmed", unidadesMaterializadas: result.studyUnitCount,
-        ...await coverageAfterWrite({ adapter, principal, courseId, deadlineAt }),
+        // O recibo descreve a tentativa original. O curso pode ter mudado
+        // desde então, por isso a retomada consulta a cobertura em outra etapa.
+        revisaoPedagogicaDoCurso: { etapa: "pendente", cobertura: "indisponivel" },
         changed: result.changed }
     };
   }
