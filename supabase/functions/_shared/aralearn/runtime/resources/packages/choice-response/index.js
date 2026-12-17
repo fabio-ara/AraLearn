@@ -22,8 +22,7 @@ export function choiceInstruction(data) {
 
 function responseFeedback(blockKey, feedback) {
   if (!feedback) return "";
-  // O retorno por alternativa aparece na própria alternativa; aqui fica o rótulo
-  // do estado, vindo da fonte compartilhada com a auditoria pedagógica.
+  // Só o rótulo comum à auditoria. Cada opção exibe seu retorno.
   const state = feedback === "correct" || feedback === "incomplete" ? feedback : "wrong";
   const message = responseDefaultFeedback("aralearn.response.choice", state);
   if (state === "correct") return `<div class="inline-feedback ok"><p class="tiny">${message}</p></div>`;
