@@ -195,3 +195,40 @@ test("na autoria, editar o enunciado continua oferecendo um único campo", () =>
   assert.equal(html.match(/data-package-manual-field-path="prompt"/gu)?.length, 1);
   assert.equal(text(html).split(unit.response.data.prompt).length, 2);
 });
+
+test("na edição de título ou conteúdo, a instrução antecede a tabela e os controles de autoria a sucedem", () => {
+  const unit = archive();
+  const prompt = unit.response.data.prompt;
+  const resourceSelectionTargetIds = ["content:contexto", "content:fichas", "response:registro"];
+  for (const manualEditingTargetId of ["", "study_unit", "content:fichas"]) {
+    const html = renderPackageStudyUnitBlocks(unit, {
+      resourceSelectionEnabled: true,
+      resourceSelectionTargetIds,
+      selectedResourceTargetIds: manualEditingTargetId.startsWith("content:")
+        ? [manualEditingTargetId] : [],
+      manualEditingTargetId
+    });
+    const tableStart = html.indexOf("<table");
+    const tableEnd = html.indexOf("</table>");
+    const controls = html.indexOf("runtime-authoring-practice-controls");
+    assert.ok(html.indexOf(prompt) >= 0 && html.indexOf(prompt) < tableStart);
+    assert.ok(tableStart >= 0 && tableStart < tableEnd && tableEnd < controls, html);
+    assert.ok(text(html.slice(0, tableStart)).endsWith(prompt));
+    assert.equal(text(html).split(prompt).length, 2);
+    assert.equal((html.match(/data-package="aralearn\.response\.gap"/gu) || []).length, 1);
+    assert.equal((html.match(/data-resource-edit-target="response:registro"/gu) || []).length, 1);
+    assert.equal((html.match(/data-resource-target-id="response:registro"/gu) || []).length, 1);
+  }
+  const withoutPrompt = archive();
+  delete withoutPrompt.response.data.prompt;
+  const defaultPrompt = projected(withoutPrompt).atividade.enunciado;
+  const html = renderPackageStudyUnitBlocks(withoutPrompt, {
+    resourceSelectionEnabled: true,
+    resourceSelectionTargetIds,
+    selectedResourceTargetIds: ["content:fichas"],
+    manualEditingTargetId: "content:fichas"
+  });
+  assert.ok(html.indexOf(defaultPrompt) >= 0 && html.indexOf(defaultPrompt) < html.indexOf("<table"));
+  assert.ok(html.indexOf("</table>") < html.indexOf("runtime-authoring-practice-controls"));
+  assert.equal(text(html).split(defaultPrompt).length, 2);
+});

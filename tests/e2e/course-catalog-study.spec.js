@@ -17,6 +17,7 @@ const studyUnits = course.modules.flatMap((moduleValue) =>
         id: studyUnit.id,
         title: studyUnit.title,
         role: studyUnit.role,
+        content: studyUnit.content,
         tools: RESOURCE_PACKAGE_REGISTRY.listStudyTools(studyUnit),
         packages: [
           ...studyUnit.content.map((instance) => instance.package),
@@ -31,6 +32,20 @@ const theoryUnits = studyUnits.filter(({ role }) => role === "theory");
 const practiceUnits = studyUnits.filter(({ role }) => role === "practice");
 const packageIds = [...new Set(studyUnits.flatMap(({ packages }) => packages))].sort();
 const inlinePackages = (unit) => unit.packages.filter((id) => !unit.tools.some(({ instance }) => instance.package === id));
+// No catálogo de teste, cada enunciado de lacunas é próprio da resposta.
+// O primeiro alvo determina a posição da instrução.
+function expectedStudyPackages(unit) {
+  if (unit.response?.package !== "aralearn.response.gap") return inlinePackages(unit);
+  const toolIds = new Set(unit.tools.map(({ instance }) => instance.id));
+  const content = unit.content.filter((instance) => !toolIds.has(instance.id));
+  const targets = new Set(unit.response.data.blanks.map((blank) => blank.targetInstanceId));
+  const firstTarget = content.findIndex((instance) => targets.has(instance.id));
+  expect(firstTarget, unit.title).toBeGreaterThanOrEqual(0);
+  const packages = content.map((instance) => instance.package);
+  packages.splice(firstTarget, 0, unit.response.package);
+  return packages;
+}
+
 const screenshotTheory = theoryUnits.find(({ packages }) =>
   packages.includes("aralearn.resource.software_container"));
 const screenshotPractice = practiceUnits.find(({ packages }) =>
@@ -197,7 +212,7 @@ async function openStudyUnit(page, unit) {
   });
   await expect(page.locator(".package-instance")).toHaveCount(inlinePackages(unit).length);
   expect(await page.locator(".package-instance").evaluateAll((nodes) =>
-    nodes.map((node) => node.getAttribute("data-package")))).toEqual(inlinePackages(unit));
+    nodes.map((node) => node.getAttribute("data-package")))).toEqual(expectedStudyPackages(unit));
   for (const { instance, label } of unit.tools) {
     let trigger = page.locator(`[data-study-tool-id="${instance.id}"]`);
     if (!await trigger.count()) {

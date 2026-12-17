@@ -103,12 +103,20 @@ export function renderPackageStudyUnitBlocks(studyUnit, options = {}) {
     options.manualEditingTargetId !== targetId("response", studyUnit.response);
   const gapPromptId = showPrompt
     ? encodeURIComponent(responseBlockKey(studyUnit, options.blockKeyPrefix || "runtime-study-unit")) + "-prompt" : "";
-  // Sem painel fixo, as alternativas e o retorno ainda vêm depois dos campos.
+  // Os controles de autoria seguem os campos. Sem painel fixo, as alternativas e o retorno vêm a seguir.
   const inlineParts = [];
   const dockExerciseParts = Array.isArray(options.dockExerciseParts)
     ? options.dockExerciseParts
     : showPrompt ? inlineParts : null;
-  const renderOptions = gap ? { ...options, gapPromptId, gapTargets: gap.targets, omitRepeatedPrompt: gap.repeated } : options;
+  const renderOptions = gap
+    ? {
+      ...options,
+      gapPromptId,
+      gapTargets: gap.targets,
+      omitRepeatedPrompt: gap.repeated,
+      ...(showPrompt ? { deferredAuthoringParts: inlineParts } : {})
+    }
+    : options;
   const parts = content.map((instance, index) =>
     renderInstance(studyUnit, instance, "content", index, renderOptions, dockExerciseParts)
   );

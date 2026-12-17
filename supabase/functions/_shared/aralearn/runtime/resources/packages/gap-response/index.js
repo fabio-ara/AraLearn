@@ -298,6 +298,9 @@ export const gapResponsePackage = Object.freeze({
       ? `<div class="runtime-block runtime-gap-prompt"${id}>${renderPackageProse(gapResponsePrompt(data))}</div>`
       : "";
     const authoringOptions = renderGapAuthoringOptions(editing ? data : { ...data, prompt: undefined }, options);
+    const deferredControls = Array.isArray(options.deferredAuthoringParts);
+    if (deferredControls && authoringOptions) options.deferredAuthoringParts.push(authoringOptions);
+    const inlineAuthoringOptions = deferredControls ? "" : authoringOptions;
     const alternatives = choicePrompt(data, options);
     const feedback = options.revealPracticeAnswers === true
       ? '<div class="inline-feedback ok"><p class="tiny">Respostas esperadas exibidas.</p></div>'
@@ -305,9 +308,9 @@ export const gapResponsePackage = Object.freeze({
     if (Array.isArray(options.dockExerciseParts)) {
       if (alternatives) options.dockExerciseParts.push(alternatives);
       if (feedback) options.dockExerciseParts.push(feedback);
-      return instruction + authoringOptions;
+      return instruction + inlineAuthoringOptions;
     }
-    return instruction + authoringOptions + alternatives + feedback;
+    return instruction + inlineAuthoringOptions + alternatives + feedback;
   },
   accessibleText(data) { return `${gapResponsePrompt(data)} ${gapResponseLabels(data)}`; },
   editableTargets(data) { return gapAuthoringEditableTargets(data); },
