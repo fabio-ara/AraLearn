@@ -235,6 +235,21 @@ test("configuration pede juízo contextual sem impor alternância, prática extr
   assert.match(instruction, /sem forçar alternância, formatos ou prática extra/u);
 });
 
+test("a auditoria só orienta a conferir respostas se o percurso tiver prática, inclusive na consulta", () => {
+  const theory = { id: "t", content: { ...unit(), id: "t", role: "theory", response: null, feedback: [] } };
+  const basis = { targetKind: "study_unit", targetId: "t", studyUnits: [theory], planItems: [] };
+  const exposition = projectPedagogicalAudit(basis);
+  assert.doesNotMatch(exposition.instruction, /feedbackStates|practiceApplications/u);
+  const practice = { id: "u", content: unit() };
+  const mixed = { ...basis, studyUnits: [theory, practice] };
+  const reference = projectPedagogicalAudit({ ...mixed, targetKind: "microsequence_explanation", targetId: "ms" });
+  assert.equal(reference.instruction, projectPedagogicalAudit(mixed).instruction);
+  assert.match(reference.instruction, /feedbackStates/u);
+  assert.match(reference.instruction, /practiceApplications/u);
+  assert.equal(reference.units[0].observation.review, exposition.units[0].observation.review);
+  assert.notEqual(reference.units[0].observation.review, reference.units[1].observation.review);
+});
+
 test("banco conserva a segunda barreira para relatório incompleto e needs_attention", async () => {
   const db = new PGlite();
   try {

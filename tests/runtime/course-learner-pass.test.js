@@ -93,10 +93,10 @@ test("a regra ausente, o apoio opcional e a citação isolada não sustentam con
 });
 
 test("o núcleo e os guias pedem criação com revisão sem engessar o público", () => {
-  const core = COURSE_AUTHORING_DELIVERY_CORE.join(" ");
-  assert.match(core, /público.*por quê.*referentes.*percurso:true/u);
   for (const task of ["criar_curso", "retomar_curso", "preparar_materializacao", "materializar_parte"]) {
-    assert.match(courseAuthoringGuidanceForCall(task).instructions.join(" "), /iniciantes.*domina a técnica.*dificuldade pedida/u);
+    const guide = courseAuthoringGuidanceForCall(task);
+    assert.ok(COURSE_AUTHORING_DELIVERY_CORE.every(line => guide.instructions.includes(line)));
+    assert.match(guide.instructions.join(" "), /preparar_revisao.*percurso:true/u);
   }
   for (const task of ["materializar_parte", "preparar_revisao", "registrar_inspecao", "aplicar_correcoes"]) {
     assert.match(courseAuthoringGuidanceForCall(task).instructions.join(" "), /sem novo pedido.*antes de avançar.*todos os retornos.*mesmo contexto/u);

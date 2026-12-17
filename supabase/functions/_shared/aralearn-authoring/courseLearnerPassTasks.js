@@ -5,30 +5,34 @@ import { normalizeCourseContentInspection, normalizeCourseContentInspectionRepor
 import { PEDAGOGICAL_AUDIT_DIMENSIONS, projectPedagogicalAudit } from "../aralearn/runtime/domain/coursePedagogicalAudit.js";
 import { openHumanReadContinuation, paginateHumanReadContext, prepareHumanReadContextLiteral, encodeHumanReadContinuation, decodeHumanReadContinuation } from "./courseHumanReadContext.js";
 import { presentPersistedHumanRead } from "./coursePreparedHumanRead.js";
-import { EXAMPLE_REVIEW_CHECK } from "./courseKnowledge.js";
 import { sha256Hex } from "./security.js";
 import { AuthoringApiError } from "./errors.js";
 
-const readingGuide = "Use registrar_inspecao só com referencia (copie sem editar, até 2048 caracteres) e leitura. " +
-  "O objeto leitura exige trecho literal da tela (1 a 300 caracteres), interpretacao (paráfrase ou previsão), " +
-  "premissa (dado ou regra) e origem. Escreva de 1 a 600 caracteres em interpretacao e em premissa. " +
-  "Use só os complementos da origem escolhida. Em tela, cite a regra visível em apoio apenas se houver atividade. " +
-  "Em percurso, indique a posicao da unidade anterior e cite o ensino em apoio. " +
-  "Em pre_requisito, cite em apoio o repertório declarado do público. Em sondagem deliberada, indique a posicao da retomada posterior. " +
-  "Se faltar a regra, use lacuna. Use de 1 a 300 caracteres em apoio e a posicao global inteira a partir de 1. " +
-  EXAMPLE_REVIEW_CHECK;
+function readingGuide(screen, isReference) {
+  const focus = isReference
+    ? "Que dúvida esta consulta esclarece? Se só repetir a dificuldade do percurso, registre o que falta."
+    : screen.atividade
+      ? "Tente responder com o que já viu. Seria possível acertar por cópia ou invertendo uma relação? Distinga valor e formato quando pertinente."
+      : "O que você entendeu até aqui? Uma pergunta pode ficar em aberto. Mesmo sem saber a resposta, dá para entender exatamente o que se pede?";
+  return focus + " Se a mesma passagem admitir duas leituras que levam a conclusões diferentes, registre ambas em interpretacao. " +
+    "Use registrar_inspecao só com referencia (copie sem editar, até 2048 caracteres) e leitura. " +
+    "Em leitura, envie trecho literal da tela (1 a 300 caracteres), interpretacao (paráfrase ou previsão), premissa (dado ou regra), ambas de 1 a 600 caracteres, e origem. " +
+    "Use só os complementos da origem escolhida. Em tela, cite a regra em apoio apenas se houver atividade. " +
+    "Em percurso, indique a posicao da unidade que ensinou a regra e cite o ensino em apoio. Em pre_requisito, cite em apoio o repertório declarado do público. " +
+    "Em sondagem deliberada, indique a posicao da retomada posterior. Se faltar uma premissa necessária, use lacuna. " +
+    "Use 1 a 300 caracteres em apoio e posicao global inteira a partir de 1.";
+}
 
-export const inspectionReportGuide = "O objeto parecer exige summary não vazio, outcome (consistent, needs_attention ou human_preference_retained), " +
-  "findings (lista de até 20 pendências de 1 a 1000 caracteres) e checks. consistent exige findings vazio. " +
-  "insufficient exige needs_attention, que exige pendências. Envie seis objetos em checks, cada um com dimension, " +
-  "result (sufficient, insufficient ou not_applicable), reason (1 a 1000 caracteres) e evidence (lista de 1 a 6 trechos da base de 1 a 500 caracteres cada). " +
-  "Use cada dimension uma vez (" + PEDAGOGICAL_AUDIT_DIMENSIONS.join(", ") + "). " +
+export const inspectionReportGuide = "Em parecer, envie summary não vazio, outcome (consistent, needs_attention ou human_preference_retained), " +
+  "findings (até 20 pendências de 1 a 1000 caracteres) e checks. consistent exige findings vazio. " +
+  "insufficient exige needs_attention, que exige pendências. Em checks, envie seis objetos com dimension, " +
+  "result (sufficient, insufficient ou not_applicable), reason (1 a 1000 caracteres) e evidence (1 a 6 trechos da base de 1 a 500 caracteres cada). " +
+  "Cada dimension uma vez (" + PEDAGOGICAL_AUDIT_DIMENSIONS.join(", ") + "). " +
   "Julgue sempre alignment, representation e sufficiency e, com prática, evidence e feedback.";
 
 const comparisonGuide = "Use registrar_inspecao só com referencia (até 2048 caracteres), parecer e confronto. " +
-  "Em confronto (1 a 600 caracteres), cite leitura.trecho e explique a comparação. " +
-  "Limite confronto + quebra de linha + summary a 2000 caracteres. " +
-  "Confira a transição, todas as rotas e retornos, fontes e retomada das sondagens. " + inspectionReportGuide;
+  "Em confronto (1 a 600 caracteres), cite leitura.trecho e explique a comparação. Ambiguidade que prejudica a compreensão exige needs_attention. " +
+  "Limite confronto + quebra de linha + summary a 2000 caracteres. Confira rotas, retornos, fontes e retomadas. " + inspectionReportGuide;
 
 const next = {
   leitura: "Continue preparar_revisao no mesmo recorte com percurso:true, sem auditoria. Registre a leitura de cada tela antes de avançar.",
@@ -118,7 +122,7 @@ export async function prepareLearnerPass({ adapter, principal, args, resolved, d
     context.consultaFacultativa = target.targetKind === "microsequence_explanation";
     if (limitations.length) context.limitacoes = limitations;
     decision = limitations.length ? "A apresentação não pôde ser reproduzida integralmente. Mantenha a revisão pendente e informe o limite."
-      : readingGuide;
+      : readingGuide(screen, context.consultaFacultativa);
   } else if (status.etapa === "correcao") {
     context.falha = { leitura: target.reading, parecer: inspection.report, alvo: target.targetKind === "study_unit"
       ? basis.studyUnits.find(unit => unit.id === target.targetId)?.content?.title : basis.microsequence.title };

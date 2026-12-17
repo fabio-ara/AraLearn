@@ -7,6 +7,13 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.138] - 2026-12-17
+
+### Alterado
+
+- Ao criar ou retomar um curso pelo MCP ou por Actions, o assistente recebe orientações mais curtas e pode desenvolver uma explicação ao longo de várias telas, conforme o assunto e o que o estudante já sabe.
+- Na revisão do curso salvo, o assistente verifica se o leitor entende a pergunta e se interpretações diferentes podem levar a respostas diferentes.
+
 ## [0.0.137] - 2026-12-17
 
 ### Corrigido

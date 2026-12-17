@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import {
   COURSE_AUTHORING_DELIVERY_CORE,
   COURSE_AUTHORING_GUIDES,
+  EDITORIAL_REVIEW_GUIDANCE,
+  PRACTICE_REVIEW_GUIDANCE,
   courseAuthoringGuidanceForCall,
   readCourseAuthoringKnowledgeResource
 } from "../../supabase/functions/_shared/aralearn-authoring/courseKnowledge.js";
@@ -30,34 +32,24 @@ const guidanceEntries = SAVED_CONTENT_TASKS.map((task) => ({
   instructions: courseAuthoringGuidanceForCall(task).instructions
 }));
 
-test("autoria e revisão pedem um exemplo que revele a inversão antes da avaliação", () => {
+test("os guias completos preservam os dois focos de revisão sem transformar a prática em roteiro de escrita", () => {
   for (const { task, instructions } of guidanceEntries) {
-    const text = instructions.join(" ");
-    assert.match(text, /ao escrever e ao reler a versão salva.*inverter as relações daria o mesmo resultado/iu, task);
-    assert.match(text, /inversão mude a resposta antes de avaliar o domínio/iu, task);
+    assert.ok(instructions.includes(EDITORIAL_REVIEW_GUIDANCE), task);
+    assert.ok(instructions.includes(PRACTICE_REVIEW_GUIDANCE), task);
   }
+  assert.ok(!COURSE_AUTHORING_DELIVERY_CORE.includes(PRACTICE_REVIEW_GUIDANCE));
+  assert.ok(!courseAuthoringGuidanceForCall("consultar_planejamento").instructions.includes(PRACTICE_REVIEW_GUIDANCE));
 });
 
-test("a primeira convenção, o referente e o uso do resultado intermediário ficam explícitos", () => {
-  for (const { task, instructions } of guidanceEntries) {
-    const text = instructions.join(" ");
-    assert.match(text, /primeiro passo que exige uma convenção nova e ensine-a/iu, task);
-    assert.match(text, /explicite o referente.*resultado intermediário usado no passo seguinte/iu, task);
-    assert.match(text, /juntos os dados da decisão.*reduza o escopo antes de encurtar/iu, task);
-  }
-});
-
-test("a autoria precisa distinguir formato obrigatório de equivalência aceita", () => {
-  for (const { task, instructions } of guidanceEntries) {
-    const text = instructions.join(" ");
-    assert.match(text, /distinga valor e formato.*ensine-o.*exigência antes da resposta/iu, task);
-    assert.match(text, /explique o erro no retorno.*cadastre as formas equivalentes sem apagar zeros de códigos/iu, task);
+test("a revisão da prática conserva os riscos de acerto por atalho e de rejeição de respostas equivalentes", () => {
+  for (const risk of [/c[oó]pi|transcrev/iu, /invert|invers|troc/iu, /formato|grafia/iu, /equival|alternativ[ao]s? válid/iu,
+    /zeros?|dígitos? significativ/iu, /retorno|feedback/iu]) {
+    assert.match(PRACTICE_REVIEW_GUIDANCE, risk);
   }
 });
 
 test("recursos publicados preservam a orientação e o orçamento do núcleo de entrega", () => {
   const encoder = new TextEncoder();
-  assert.equal(COURSE_AUTHORING_DELIVERY_CORE.length, 8, "o núcleo canônico mantém oito linhas");
   assert.ok(
     encoder.encode(JSON.stringify(COURSE_AUTHORING_DELIVERY_CORE)).byteLength <= 1000,
     "o núcleo canônico permanece dentro dos 1000 bytes"
@@ -70,7 +62,7 @@ test("recursos publicados preservam a orientação e o orçamento do núcleo de 
     assert.ok(resource, key);
     const guide = COURSE_AUTHORING_GUIDES[key];
     assert.ok(
-      guide.instructions.some((line) => /ao reler a versão salva/iu.test(line)),
+      guide.instructions.some((line) => line.includes("preparar_revisao") && line.includes("percurso:true")),
       `${key} recebe a orientação pós-gravação`
     );
     for (const instruction of guide.instructions) {

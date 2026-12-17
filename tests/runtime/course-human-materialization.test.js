@@ -1124,7 +1124,7 @@ test("calibração nova pelos handlers públicos não cria 503 secundário", asy
       curso: "Curso de Redes", unidades: [complete]
     });
     assert.equal(ready.value.context.preflight.state, "ready", `${channel}:completo`);
-    assert.match(ready.value.nextDecision, /inverter as relações.*distinga valor e formato/iu, channel);
+    assert.doesNotMatch(ready.value.nextDecision, /inverter as relações|distratores/iu, channel);
     assert.ok(ready.value.nextDecision.length <= 1000, channel);
     assert.match(ready.value.context.preflight.referencia, /^materialization-v1:[a-f0-9]{64}$/u);
     assert.equal(adapter.calls.length, 0, `${channel}:completo: preparo sem escrita`);

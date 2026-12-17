@@ -534,11 +534,15 @@ test("preparar_revisao resolve por índice e hidrata somente os IDs selecionados
 });
 
 test("ordinais de escopo permanecem locais e títulos continuam resolvidos", async () => {
-  const { adapter } = createAdapter({ unitCount: UNIT_COUNT });
+  // O próprio texto ultrapassa uma página mesmo quando a orientação de revisão encolhe.
+  const { adapter } = createAdapter({ unitCount: UNIT_COUNT, unitSize: 13_000 });
   adapter.reset();
-  const local = await execute(adapter, { parte: "Parte única", unidades: [1] });
-  assert.deepEqual(adapter.calls.unitBodies, ["unit-3"], "ordinal 1 da parte aponta para seu primeiro alvo");
-  assert.ok(local.context.fragmento, "a resposta continua usando fragmentação literal");
+  const local = await readAll(adapter, { parte: "Parte única", unidades: [1] });
+  assert.equal(local.pages.length, 1);
+  assert.ok(local.perPageFragments[0] > 1, "a resposta continua usando fragmentação literal");
+  for (const ids of local.perCallUnitBodies) {
+    assert.deepEqual(ids, ["unit-3"], "ordinal 1 da parte aponta para seu primeiro alvo em cada fragmento");
+  }
   adapter.reset();
   await execute(adapter, { unidades: ["Unidade 47"] });
   assert.deepEqual(adapter.calls.unitBodies, ["unit-47"]);

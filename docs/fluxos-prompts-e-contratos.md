@@ -185,9 +185,11 @@ confere repertório, vínculos, requisitos, formas, componentes, fontes, prátic
 e cobertura, e devolve uma projeção editorial paginada do conteúdo observável
 pelo estudante. Após a primeira página persistida, continue com `curso` e
 `continuacao`; a forma antiga com todos os argumentos continua aceita, mas
-misturas parciais são recusadas. `ready` significa prontidão estrutural, não parecer semântico:
-revise abertura, termos/autores, exemplo desenvolvido, alternativas e feedback
-antes da primeira gravação. `materializar_parte` exige a `preparationReference`
+misturas parciais são recusadas. Quando há unidades candidatas e o preparo
+retorna `ready`, a estrutura foi verificada. Antes de gravar, releia a sequência
+do ponto de vista de quem estuda. Nesse momento, `criteriosDeEntrega` orienta
+a revisão do texto e inclui a verificação da atividade se houver uma resposta
+a avaliar. `materializar_parte` exige a `preparationReference`
 da leitura exata; candidato ou base alterados tornam a referência obsoleta e
 nada é gravado. Conclusão sem unidades e recuperação somente leitura não exigem
 preparação.
@@ -284,6 +286,12 @@ a organizar o trabalho, preservando a extensão necessária à explicação e à
 
 ## Materialização suficiente
 
+Na criação, na retomada de um curso e na leitura do planejamento para produção,
+`criteriosDeEntrega` orienta a redação para o público previsto. O resumo do mapa
+serve apenas para conferir o estado. Dentro do mesmo candidato, as escolhas
+automáticas descrevem como o conteúdo ensina, respeitando o plano e as
+condições fixadas. O texto pode desenvolver uma relação ao longo de várias telas.
+
 A releitura sequencial examina se cada passagem prepara a seguinte. Uma unidade
 que introduz várias relações independentes pode precisar ser dividida. Já duas
 telas que separam uma premissa da conclusão podem funcionar melhor reunidas.
@@ -364,6 +372,13 @@ da versão salva, sem esperar nova solicitação. O [percurso de revisão](autor
 separa o registro da interpretação da conferência com o gabarito. Só a
 cobertura atual do pedido inteiro permite apresentar o trabalho como revisado.
 O pedido exclusivo de mapa ou de consulta conserva seus próprios limites.
+
+Uma abertura pode deixar o leitor curioso sobre a resposta. Ele precisa
+entender a pergunta. Se duas leituras plausíveis levam a conclusões diferentes,
+registre ambas em `interpretacao` e examine a consequência no confronto.
+Uma dificuldade que compromete a compreensão pede `needs_attention`.
+Na atividade, confira se é possível acertar sem realizar o raciocínio
+pretendido. Na consulta, examine que dúvida ela ajuda a resolver.
 
 Uma inspeção avulsa continua disponível. Nesse caso, `preparar_revisao` fornece
 a base e a referência para enviar com o parecer a `registrar_inspecao`.

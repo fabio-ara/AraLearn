@@ -13,6 +13,7 @@ import { COURSE_DESIGN_PARAMETER_DEFINITIONS } from "../../src/domain/courseDesi
 import { createContentReviewReference, openContentReviewReference } from "../../supabase/functions/_shared/aralearn-authoring/courseContentReviewReference.js";
 import { normalizeMicrosequenceExplanation } from "../../src/domain/courseExplanation.js";
 import { defaultAuthoringProcessPreferences } from "../../src/domain/authoringProcessPreferences.js";
+import { reconciledExplanationFixture } from "../helpers/reconciledExplanationFixture.js";
 import { courseDesignFixture } from "../helpers/courseDesignFixture.js";
 import { largeObservationComparison } from "../helpers/largeObservationComparisonFixture.js";
 import { bpmnInstance } from "../helpers/bpmnFixture.js";
@@ -25,6 +26,8 @@ import {
 } from "../../supabase/functions/_shared/aralearn-authoring/mcpServer.js";
 import {
   COURSE_AUTHORING_DELIVERY_CORE,
+  EDITORIAL_REVIEW_GUIDANCE,
+  PRACTICE_REVIEW_GUIDANCE,
   courseAuthoringGuidanceForCall
 } from "../../supabase/functions/_shared/aralearn-authoring/courseKnowledge.js";
 
@@ -1732,10 +1735,10 @@ test("fontes extensas atravessam ambos os transportes em envelopes Actions abaix
 });
 
 
-test("critérios de entrega chegam uma vez na retomada, no planejamento e no preparo", async () => {
+test("a escrita recebe orientação antes da redação e o preparo revisa o candidato nos dois canais", async () => {
   const encoder = new TextEncoder();
   const coreBytes = encoder.encode(JSON.stringify(COURSE_AUTHORING_DELIVERY_CORE)).byteLength;
-  assert.equal(COURSE_AUTHORING_DELIVERY_CORE.length, 8, "o núcleo canônico tem oito linhas");
+  assert.ok(COURSE_AUTHORING_DELIVERY_CORE.some(line => line.trim()));
   assert.ok(coreBytes <= 1_000, "o núcleo canônico precisa caber em 1000 bytes");
   for (const task of ["consultar_planejamento", "preparar_materializacao"]) {
     const guide = courseAuthoringGuidanceForCall(task);
@@ -1757,14 +1760,62 @@ test("critérios de entrega chegam uma vez na retomada, no planejamento e no pre
     assert.deepEqual(resumed.value.context.criteriosDeEntrega, [...COURSE_AUTHORING_DELIVERY_CORE],
       channel + ": a retomada com curso entrega o núcleo canônico");
 
-    const { adapter: preparation } = materializationPreparationFixture(1);
-    const prepared = await channelCall(channel, preparation, "preparar_materializacao",
+    const creation = fixture();
+    const author = { ...PRINCIPAL, scopes: ["authoring:read", "authoring:write"] };
+    creation.resolvePrincipal = async () => ({ ...author, authenticationKind: "oauth" });
+    creation.resolveActionPrincipal = async () => ({ ...author, authenticationKind: "action" });
+    creation.createCourse = async ({ title }) => ({ courseId: COURSE.id, title });
+    const created = await channelCall(channel, creation, "criar_curso", { titulo: TITLE, objetivo: "Explicar interfaces." });
+    assert.equal(created.status, 200, created.envelope);
+    assert.deepEqual(created.value.context.criteriosDeEntrega, resumed.value.context.criteriosDeEntrega);
+
+    const summary = await channelCall(channel, adapter, "consultar_planejamento", { curso: TITLE, resumo: true });
+    assert.equal(summary.status, 200, summary.envelope);
+    assert.equal(Object.hasOwn(summary.value.context, "criteriosDeEntrega"), false);
+
+    const { adapter: preparation, plan } = materializationPreparationFixture(1);
+    const focal = await readChannelContext(channel, preparation, "consultar_planejamento",
+      { curso: TITLE, microssequencia: "Interfaces" });
+    assert.deepEqual(focal.context.criteriosDeEntrega, created.value.context.criteriosDeEntrega);
+    plan.curriculum.modules[0].lessons[0].microsequences[0].explanation = reconciledExplanationFixture([
+      { text: "Uma interface conecta um computador a uma rede.", role: "support" }
+    ], { title: "Interfaces" });
+    preparation.getCourseSources = async () => ({ items: [{ sourceLinks: [] }], nextCursor: null });
+    const blocked = await channelCall(channel, preparation, "preparar_materializacao",
       { curso: TITLE, unidades: [focalCandidate()] });
+    assert.equal(blocked.value.context.preflight.state, "blocked");
+    assert.equal(Object.hasOwn(blocked.value.context, "criteriosDeEntrega"), false);
+    const candidate = focalCandidate();
+    candidate.configuracao = { motivo: "Escolhas para a atividade sintética sobre interfaces.",
+      parametros: Object.fromEntries(COURSE_DESIGN_PARAMETER_DEFINITIONS.map(definition =>
+        [definition.humanField, structuredClone(definition.defaultValue)])) };
+    const prepared = await channelCall(channel, preparation, "preparar_materializacao",
+      { curso: TITLE, unidades: [candidate] });
     assert.equal(prepared.status, 200, prepared.envelope);
-    assert.deepEqual(prepared.value.context.criteriosDeEntrega, [...COURSE_AUTHORING_DELIVERY_CORE],
-      channel + ": o preparo entrega o núcleo antes de salvar");
+    const theory = prepared.value.context.criteriosDeEntrega;
+    assert.equal(prepared.value.context.preflight.state, "ready", prepared.envelope);
+    assert.deepEqual(theory, [EDITORIAL_REVIEW_GUIDANCE]);
     assert.ok(prepared.envelope.length < 20_000,
       channel + ": o preparo usa o orçamento próprio, sem paginador");
+
+    const exercise = structuredClone(candidate);
+    Object.assign(exercise.conteudo, {
+      role: "practice",
+      response: { package: "choice", data: {
+        question: "O que conecta um computador a uma rede?",
+        selectionMode: "single", selectionCriterion: "correct",
+        options: [{ id: "a", text: "Uma interface" }, { id: "b", text: "Uma senha" }], answerIds: ["a"]
+      } },
+      feedback: [{ package: "paragraph", data: {
+        text: "A interface conecta o computador à rede. A senha permite comprovar a identidade de um usuário."
+      } }]
+    });
+    const practice = await channelCall(channel, preparation, "preparar_materializacao",
+      { curso: TITLE, unidades: [exercise] });
+    assert.equal(practice.status, 200, practice.envelope);
+    assert.equal(practice.value.context.preflight.state, "ready", practice.envelope);
+    assert.deepEqual(practice.value.context.criteriosDeEntrega, [...theory, PRACTICE_REVIEW_GUIDANCE]);
+    assert.notEqual(prepared.value.context.preflight.referencia, practice.value.context.preflight.referencia);
 
     const paged = fixture();
     paged.getCourseInstructionalPlan = async () => ({ courseRevision: paged.revision, plan: {
