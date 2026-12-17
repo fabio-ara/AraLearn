@@ -72,7 +72,7 @@ const reading = {
   origem: "tela"
 };
 
-function createHarness() {
+function createHarness(basis = syntheticBasis()) {
   let revision = INITIAL_REVISION;
   const snapshot = {
     courseId: COURSE_ID,
@@ -110,7 +110,7 @@ function createHarness() {
         targetId: request.targetId,
         basisHash: BASIS_HASH,
         inspection: { state: "unregistered", basisHash: BASIS_HASH },
-        pedagogicalBasis: syntheticBasis()
+        pedagogicalBasis: basis
       };
     },
     async recordCourseLearnerPass(write) {
@@ -153,6 +153,56 @@ function prepareArgs(harness, args) {
     project
   };
 }
+
+test("a primeira leitura distingue exposição, atividade e consulta em páginas sem antecipar a solução", async () => {
+  const read = async (basis) => {
+    const harness = createHarness(basis);
+    harness.snapshot.targets[0].targetKind = basis.targetKind;
+    const pages = await prepareLongScreen(harness);
+    const page = pages.at(-1);
+    for (const previous of pages.slice(0, -1)) {
+      assert.equal(Object.hasOwn(previous.context, "referencia"), false);
+      assert.doesNotMatch(previous.nextDecision, /registrar_inspecao/u);
+    }
+    const accumulated = pages.map(item => item.context.fragmento.texto).join("");
+    assert.equal(accumulated.length, page.context.fragmento.total);
+    const literal = JSON.parse(accumulated);
+    assert.equal(literal.revisaoPedagogica.etapa, "leitura");
+    assert.match(page.context.referencia, /^lp\./u);
+    assert.match(page.nextDecision, /registrar_inspecao/u);
+    assert.ok(page.nextDecision.length <= 1000);
+    assert.doesNotMatch(page.nextDecision, /outcome|checks/u);
+    assert.equal(harness.calls.recordCourseLearnerPass.length, 0);
+    return { page, literal, text: accumulated };
+  };
+
+  const theory = await read(syntheticBasis());
+  assert.equal(theory.literal.tela.atividade, undefined);
+  assert.equal(theory.literal.consultaFacultativa, false);
+
+  const practiceBasis = syntheticBasis();
+  practiceBasis.studyUnits[0].content.response = { id: "resposta", package: "aralearn.response.choice", version: "1.0.0",
+    data: { question: "Quantos documentos chegaram ao todo?", selectionMode: "single", selectionCriterion: "correct",
+      options: [{ id: "a", text: "Dois" }, { id: "b", text: "Três" }], answerIds: ["b"] } };
+  const practice = await read(practiceBasis);
+  assert.ok(practice.literal.tela.atividade);
+  assert.equal(practice.literal.consultaFacultativa, false);
+  assert.doesNotMatch(practice.text, /answerIds|confidencial/u);
+
+  const supportBasis = syntheticBasis();
+  supportBasis.targetKind = "microsequence_explanation";
+  supportBasis.microsequence.explanation.content = LONG_PARAGRAPHS.map(
+    (text, index) => paragraph(text, `consulta-${index}`)
+  );
+  const support = await read(supportBasis);
+  assert.equal(support.literal.consultaFacultativa, true);
+  assert.equal(support.literal.tela.atividade, undefined);
+
+  assert.equal(
+    new Set([theory.page.nextDecision, practice.page.nextDecision, support.page.nextDecision]).size,
+    3
+  );
+});
 
 test("o confronto paginado reutiliza o literal e só a última página libera o registro", async () => {
   const harness = createHarness();

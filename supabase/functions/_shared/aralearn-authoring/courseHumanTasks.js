@@ -5,7 +5,8 @@ import {
   COURSE_AUTHORING_ALIGNMENT_GUIDANCE,
   COURSE_AUTHORING_DELIVERY_CORE,
   COURSE_AUTHORING_SHARED_REVIEW_GUIDANCE,
-  SAVED_EXAMPLE_REVIEW_GUIDANCE,
+  EDITORIAL_REVIEW_GUIDANCE,
+  PRACTICE_REVIEW_GUIDANCE,
   courseAuthoringGuidanceForCall
 } from "./courseKnowledge.js";
 import {
@@ -3073,15 +3074,14 @@ HUMAN_TASK_HANDLERS.consultar_planejamento = async ({
   const mapStatus = map?.approval === "approved" ? "aprovado" : map ? "em rascunho" : "ausente";
   const continuation = await openHumanReadContinuation({ args, course: resolved.course, task: "consultar_planejamento" });
   if (args.resumo !== undefined && typeof args.resumo !== "boolean") fail("invalid_human_task_argument", "resumo precisa ser booleano.");
-  const context = {
+  const focused = args.parte !== undefined || args.microssequencia !== undefined;
+  const context = args.resumo === true ? planConfirmationContext(plan) : {
     criteriosDeEntrega: COURSE_AUTHORING_DELIVERY_CORE,
-    ...(args.resumo === true ? planConfirmationContext(plan)
-      : args.parte !== undefined || args.microssequencia !== undefined
-        ? focusedReviewPlan(plan, part, [], focalMicrosequences({ ...resolved, plan, part }))
-        : projectedPlanContext(plan, part))
+    ...(focused ? focusedReviewPlan(plan, part, [], focalMicrosequences({ ...resolved, plan, part }))
+      : projectedPlanContext(plan, part))
   };
   return result(args.resumo === true ? `Consultei a situação do mapa curricular; ele está ${mapStatus}.`
-    : args.parte !== undefined || args.microssequencia !== undefined ? `Li o planejamento no foco solicitado; o mapa está ${mapStatus}.`
+    : focused ? `Li o planejamento no foco solicitado; o mapa está ${mapStatus}.`
       : `Li o mapa curricular global; ele está ${mapStatus}.`, {
     deepLink: courseDeepLink(adapter, resolved.course, "planning",
       part?.id ? [["authoringPartId", part.id]] : []),
@@ -3211,15 +3211,17 @@ HUMAN_TASK_HANDLERS.preparar_materializacao = async ({
   preflight.escopoDaProntidao = "estrutural";
   const recovery = ready ? null : humanMaterializationRecovery(preflight);
   const contextObject = withoutTechnicalState({
-    criteriosDeEntrega: COURSE_AUTHORING_DELIVERY_CORE,
+    ...(editorialReviewRequired ? { criteriosDeEntrega: [
+      EDITORIAL_REVIEW_GUIDANCE,
+      ...(focal.units.some(unit => unit.conteudo?.response) ? [PRACTICE_REVIEW_GUIDANCE] : [])
+    ] } : {}),
     preflight,
     parte: { posicao: Number(part.position) + 1, titulo: part.title, intencao: part.intent },
     ...process
   });
   const readContext = await paginateHumanReadContext(contextObject, { state: continuation });
   const finalNextDecision = recovery ?? (editorialReviewRequired
-    ? "Antes de materializar_parte, releia o conteúdo candidato desta chamada. Confira abertura e termos, contexto de autores, exemplos desenvolvidos, alternativas plausíveis e feedback específico. " +
-      SAVED_EXAMPLE_REVIEW_GUIDANCE + " Se falhar, corrija e repita preparar_materializacao."
+    ? "Antes de materializar_parte, releia o conteúdo candidato desta chamada com os critérios de entrega. Se houver uma falha, corrija e repita preparar_materializacao."
     : null);
   const nextDecision = readContext.temMais
     ? `${preparedRead
@@ -4252,7 +4254,7 @@ HUMAN_TASK_HANDLERS.criar_curso = async ({ adapter, principal, args, deadlineAt 
   return result(`Criei o curso privado “${course.title}”.`, {
     deepLink: courseDeepLink(adapter, course, "planning"),
     nextDecision: "Quer propor o mapa curricular global?",
-    context: { curso: { titulo: course.title } }
+    context: { curso: { titulo: course.title }, criteriosDeEntrega: COURSE_AUTHORING_DELIVERY_CORE }
   });
 };
 
