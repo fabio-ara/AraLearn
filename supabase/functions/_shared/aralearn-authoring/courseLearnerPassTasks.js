@@ -5,16 +5,18 @@ import { normalizeCourseContentInspection, normalizeCourseContentInspectionRepor
 import { PEDAGOGICAL_AUDIT_DIMENSIONS, projectPedagogicalAudit } from "../aralearn/runtime/domain/coursePedagogicalAudit.js";
 import { openHumanReadContinuation, paginateHumanReadContext, prepareHumanReadContextLiteral, encodeHumanReadContinuation, decodeHumanReadContinuation } from "./courseHumanReadContext.js";
 import { presentPersistedHumanRead } from "./coursePreparedHumanRead.js";
+import { EXAMPLE_REVIEW_CHECK } from "./courseKnowledge.js";
 import { sha256Hex } from "./security.js";
 import { AuthoringApiError } from "./errors.js";
 
 const readingGuide = "Use registrar_inspecao só com referencia (copie sem editar, até 2048 caracteres) e leitura. " +
   "O objeto leitura exige trecho literal da tela (1 a 300 caracteres), interpretacao (paráfrase ou previsão), " +
   "premissa (dado ou regra) e origem. Escreva de 1 a 600 caracteres em interpretacao e em premissa. " +
-  "Escolha uma origem e inclua apenas os complementos exigidos. Em tela, cite a regra visível em apoio se houver atividade " +
-  "e omita apoio se não houver. Em percurso, indique a posicao da unidade anterior e cite o ensino em apoio. " +
+  "Use só os complementos da origem escolhida. Em tela, cite a regra visível em apoio apenas se houver atividade. " +
+  "Em percurso, indique a posicao da unidade anterior e cite o ensino em apoio. " +
   "Em pre_requisito, cite em apoio o repertório declarado do público. Em sondagem deliberada, indique a posicao da retomada posterior. " +
-  "Se faltar a regra, use lacuna. Use de 1 a 300 caracteres em apoio e um inteiro a partir de 1 na ordem global em posicao.";
+  "Se faltar a regra, use lacuna. Use de 1 a 300 caracteres em apoio e a posicao global inteira a partir de 1. " +
+  EXAMPLE_REVIEW_CHECK;
 
 export const inspectionReportGuide = "O objeto parecer exige summary não vazio, outcome (consistent, needs_attention ou human_preference_retained), " +
   "findings (lista de até 20 pendências de 1 a 1000 caracteres) e checks. consistent exige findings vazio. " +

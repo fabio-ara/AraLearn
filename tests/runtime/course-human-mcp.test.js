@@ -5058,6 +5058,7 @@ test("registrar_inspecao orienta cada etapa no fim da paginação e mantém orde
   for (const field of ["referencia", "leitura", ...Object.keys(fields.leitura.properties),
     ...fields.leitura.properties.origem.enum, "300", "600"]) assert.ok(first.nextDecision.includes(field), field);
   assert.doesNotMatch(first.nextDecision, /outcome|checks/u);
+  assert.match(first.nextDecision, /inverter as relações.*copiar.*formato/iu);
   const leitura = { trecho: "O socket", interpretacao: "A interface conecta o processo à rede.",
     premissa: "O texto identifica o transporte como destino.", origem: "tela" };
   const confronto = "O socket faz a ligação prevista entre o processo e o transporte.";

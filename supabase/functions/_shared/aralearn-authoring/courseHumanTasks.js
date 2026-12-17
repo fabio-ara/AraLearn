@@ -5,6 +5,7 @@ import {
   COURSE_AUTHORING_ALIGNMENT_GUIDANCE,
   COURSE_AUTHORING_DELIVERY_CORE,
   COURSE_AUTHORING_SHARED_REVIEW_GUIDANCE,
+  SAVED_EXAMPLE_REVIEW_GUIDANCE,
   courseAuthoringGuidanceForCall
 } from "./courseKnowledge.js";
 import {
@@ -3217,7 +3218,8 @@ HUMAN_TASK_HANDLERS.preparar_materializacao = async ({
   });
   const readContext = await paginateHumanReadContext(contextObject, { state: continuation });
   const finalNextDecision = recovery ?? (editorialReviewRequired
-    ? "Antes de materializar_parte, releia o conteúdo candidato desta chamada: abertura e termos, contexto de autores, exemplos desenvolvidos, alternativas plausíveis e feedback específico. Se falhar, corrija e repita preparar_materializacao."
+    ? "Antes de materializar_parte, releia o conteúdo candidato desta chamada. Confira abertura e termos, contexto de autores, exemplos desenvolvidos, alternativas plausíveis e feedback específico. " +
+      SAVED_EXAMPLE_REVIEW_GUIDANCE + " Se falhar, corrija e repita preparar_materializacao."
     : null);
   const nextDecision = readContext.temMais
     ? `${preparedRead
