@@ -7,6 +7,14 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.139] - 2026-12-17
+
+### Corrigido
+
+- Ao retomar a escrita pelo MCP ou por Actions, o assistente recupera o objetivo do curso, o público informado e as orientações que se aplicam ao trecho escolhido.
+- A prévia das unidades segue a ordem de estudo mesmo quando elas chegam fora de ordem. Na revisão, o assistente vê o cabeçalho da microssequência, as quebras de parágrafo e a instrução de seleção exibida ao estudante.
+- Nas atividades de escolha, a instrução de seleção aparece uma única vez quando já está no fim da pergunta.
+
 ## [0.0.138] - 2026-12-17
 
 ### Alterado
