@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { choiceResponsePackage } from "../../src/resources/packages/choice-response/index.js";
+import { projectPedagogicalAudit, PEDAGOGICAL_AUDIT_DIMENSIONS } from "../../src/domain/coursePedagogicalAudit.js";
 import { projectLearnerView } from "../../src/domain/courseLearnerView.js";
 import { learnerPassState, validateLearnerReading, validateLearnerReport } from "../../src/domain/courseLearnerPass.js";
-import { PEDAGOGICAL_AUDIT_DIMENSIONS } from "../../src/domain/coursePedagogicalAudit.js";
 import { courseAuthoringGuidanceForCall, COURSE_AUTHORING_DELIVERY_CORE } from
   "../../supabase/functions/_shared/aralearn-authoring/courseKnowledge.js";
 
@@ -12,7 +13,7 @@ const content = { title: "Uma fila de impressão", content: [paragraph("O arquiv
   feedback: [paragraph("Retorno confidencial.")], response: null };
 const basis = unit => ({ targetKind: "study_unit", targetId: "secret-unit",
   studyUnits: [{ id: "secret-unit", content: unit, application: { practiceApplications: [] } }],
-  microsequence: { title: "Rótulo interno", explanation: { title: "Consulta", content: [paragraph("Material facultativo.")] } },
+  microsequence: { title: "Impressão na escola", goal: "Objetivo interno", explanation: { title: "Consulta", content: [paragraph("Material facultativo.")] } },
   planItems: [], dependencies: [], citations: [] });
 const screen = unit => projectLearnerView(basis(unit)).screen;
 const reading = { trecho: "arquivo azul", interpretacao: "O arquivo verde chegou em segundo lugar.",
@@ -37,6 +38,7 @@ test("a leitura cobre as representações do catálogo e recusa as desconhecidas
 test("a próxima tela não antecipa consulta, alternativa correta, respostas ocultas ou tela seguinte", () => {
   const projected = basis(content);
   projected.studyUnits.push({ id: "future", content: { title: "A solução é verde" } });
+  assert.equal(projectLearnerView(projected).screen.cabecalho, projected.microsequence.title);
   assert.doesNotMatch(JSON.stringify(projectLearnerView(projected)), /secret|interno|confidencial|facultativo|solução/u);
   const gap = { id: "secret-response", package: "aralearn.response.gap", version: "1.0.0",
     data: { blanks: [{ id: "secret-azul", targetInstanceId: "secret-para", targetPath: "text:cor",
@@ -53,6 +55,63 @@ test("a próxima tela não antecipa consulta, alternativa correta, respostas ocu
       targetInstanceId: "secret-para", targetPath: "text:pos" + index })) } } });
   assert.deepEqual(ordering.atividade.ordemInicial, ["verde", "azul"]);
   assert.doesNotMatch(JSON.stringify(ordering.conteudo), /azul|verde/u);
+});
+
+test("a prévia e a leitura conservam os parágrafos sem revelar a lacuna", () => {
+  const b = basis({ ...content, content: [paragraph("Qual chegou antes?\n\nO arquivo azul chegou primeiro.")] });
+  const readingText = () => projectLearnerView(b).screen.conteudo[0].texto;
+  const previewText = () => projectPedagogicalAudit(b).units[0].observation.studentContent[0].text;
+  assert.equal(readingText(), b.studyUnits[0].content.content[0].data.text);
+  assert.equal(previewText(), readingText());
+  b.studyUnits[0].content.response = { id: "cor", package: "aralearn.response.gap", version: "1.0.0",
+    data: { blanks: [{ id: "qual", targetInstanceId: "secret-para", targetPath: "text:cor",
+      answer: "azul", responseMode: "text" }] } };
+  assert.doesNotMatch(readingText(), /azul/u);
+  assert.equal(readingText(), "Qual chegou antes?\n\nO arquivo […] chegou primeiro.");
+  assert.equal(previewText(), readingText());
+});
+
+test("uma pista no cabeçalho ou no título é visível, mas não serve de regra ensinada nem bloqueia a gravação", () => {
+  const b = basis({ ...content, response: { id: "cor", package: "aralearn.response.gap", version: "1.0.0",
+    data: { blanks: [{ id: "qual", targetInstanceId: "secret-para", targetPath: "text:cor",
+      answer: "azul", acceptedAnswers: ["anil"], responseMode: "text" }] } } });
+  const hint = () => projectPedagogicalAudit(b).units[0].observation.targets[0].answerAppearsInStudentText;
+  assert.equal(hint(), false);
+  b.microsequence.title = "O arquivo azul chegou primeiro";
+  assert.equal(hint(), true);
+  const view = projectLearnerView(b);
+  assert.equal(view.screen.cabecalho, b.microsequence.title);
+  assert.doesNotMatch(JSON.stringify(view.screen.conteudo), /azul|anil/u);
+  assert.deepEqual(projectPedagogicalAudit(b).units[0].issues, []);
+  const attempt = { ...reading, trecho: "arquivo azul", apoio: "chegou antes" };
+  const step = target(1);
+  validateLearnerReading(attempt, step, [step], view);
+  assert.throws(() => validateLearnerReading({ ...attempt, apoio: "arquivo azul" }, step, [step], view),
+    { code: "invalid_course_learner_pass" });
+  b.microsequence.title = "Impressão";
+  b.studyUnits[0].content.title = "O arquivo anil";
+  assert.equal(hint(), true);
+});
+
+test("o leitor e a revisão mostram a instrução de seleção uma vez, sem gabarito nem comentário", () => {
+  for (const [selectionMode, selectionCriterion, instruction] of [
+    ["multiple", "correct", "Selecione todas as alternativas corretas."],
+    ["single", "best", "Selecione a melhor alternativa."],
+    ["single", "correct", ""]
+  ]) {
+    for (const suffix of new Set(["", instruction])) {
+      const data = { question: ("Que arquivo imprimir? " + suffix).trim(), selectionMode, selectionCriterion,
+        options: [{ id: "um", text: "Azul", feedback: "Retorno confidencial." }, { id: "dois", text: "Verde" }],
+        answerIds: ["um"] };
+      const view = screen({ ...content, response: { id: "escolha", package: "aralearn.response.choice",
+        version: "1.0.0", data } });
+      const html = choiceResponsePackage.render(data);
+      assert.equal(view.atividade.instrucao ?? "", suffix ? "" : instruction);
+      if (instruction) assert.equal(html.split(instruction).length, 2);
+      else assert.doesNotMatch(html, /multiple-choice-instruction/u);
+      assert.doesNotMatch(JSON.stringify(view), /confidencial|answerIds|feedback/u);
+    }
+  }
 });
 
 test("a cobertura inclui a consulta e distingue estrutura, leitura, confronto, falha e foco", () => {

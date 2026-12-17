@@ -1763,6 +1763,8 @@ function compactAuthoringProcessContext(value) {
   return {
     preferenciasPessoais: compactProcessPreferencesContext(value.preferenciasPessoais),
     processoCorrente: compactProcessPreferencesContext(value.processoCorrente),
+    ...(value.condicoesDoRecorte.direcaoEditorial.efetiva.length
+      ? { direcaoEditorial: value.condicoesDoRecorte.direcaoEditorial.efetiva } : {}),
     ...(value.referenciaProcesso ? { referenciaProcesso: value.referenciaProcesso } : {}),
     conflitos: value.conflitos,
     exigeConciliacao: value.exigeConciliacao,
@@ -2975,9 +2977,9 @@ function projectConfiguration(read) {
 // alcance evita que a ausência na amostra seja lida como ausência no curso e
 // dispare recriação de conteúdo já salvo, inclusive rascunhos.
 const COURSE_RESUME_SCOPE = Object.freeze({
-  resumo: "Identificação do curso, processo de autoria e mapa curricular.",
+  resumo: "Objetivo, público disponível, processo de autoria e situação do mapa curricular.",
   naoInclui: "Unidades e explicações materializadas, inclusive em rascunho; a ausência neste resumo não indica ausência no curso.",
-  comoLerConteudo: "Leia a parte ou a microssequência (retomar_curso com parte/microssequencia ou preparar_revisao) antes de produzir ou recriar conteúdo."
+  comoLerConteudo: "retomar_curso com parte ou microssequência mostra a explicação planejada ou salva. Se o próximo passo depender de ensino anterior, leia as unidades pertinentes em preparar_revisao. O mapa só indica o que foi previsto."
 });
 
 HUMAN_TASK_HANDLERS.retomar_curso = async ({ adapter, principal, args, deadlineAt }) => {
@@ -3052,7 +3054,8 @@ HUMAN_TASK_HANDLERS.retomar_curso = async ({ adapter, principal, args, deadlineA
     ...compactAuthoringProcessContext(process),
     ...(focusedRequest
       ? focusedReviewPlan(plan, part, [], focalMicrosequences(focal))
-      : { titulo: confirmation.titulo, mapaCurricular: confirmation.mapaCurricular,
+      : { titulo: confirmation.titulo, objetivo: plan.plan?.objective || resolved.course.goal || null,
+          mapaCurricular: { ...confirmation.mapaCurricular, ...(map?.audience ? { publico: map.audience } : {}) },
           alcanceDoResumo: COURSE_RESUME_SCOPE }),
     ...(focusedRequest ? { observations, explicacoes: explanations } : {})
   };
@@ -3208,6 +3211,9 @@ HUMAN_TASK_HANDLERS.preparar_materializacao = async ({
   const ready = preflight.state === "ready";
   const closesSavedPart = args.concluir === true && Array.isArray(args.unidades) && args.unidades.length === 0;
   const editorialReviewRequired = ready && !closesSavedPart && focal.units.length > 0;
+  // O preparo focal abrange uma microssequência. A ordem de envio pode
+  // divergir da posição de leitura. Ordene só a projeção, nunca o candidato.
+  preflight.leituraEditorial?.sort((a, b) => a.position - b.position);
   preflight.escopoDaProntidao = "estrutural";
   const recovery = ready ? null : humanMaterializationRecovery(preflight);
   const contextObject = withoutTechnicalState({
@@ -3221,7 +3227,7 @@ HUMAN_TASK_HANDLERS.preparar_materializacao = async ({
   });
   const readContext = await paginateHumanReadContext(contextObject, { state: continuation });
   const finalNextDecision = recovery ?? (editorialReviewRequired
-    ? "Antes de materializar_parte, releia o conteúdo candidato desta chamada com os critérios de entrega. Se houver uma falha, corrija e repita preparar_materializacao."
+    ? "Antes de materializar_parte, releia o conteúdo candidato desta chamada na ordem de estudo. Se depender de unidades omitidas que ainda não leu, confira-as em preparar_revisao. Se alterar o candidato, repita preparar_materializacao."
     : null);
   const nextDecision = readContext.temMais
     ? `${preparedRead
@@ -3344,8 +3350,8 @@ HUMAN_TASK_HANDLERS.consultar_configuracao = async ({
               : scopeKind === "lesson" ? [["lessonId", scopeRef]]
                 : scopeKind === "module" ? [["moduleId", scopeRef]] : []),
         nextDecision: unit === null
-          ? "Quer manter a herança ou fixar alguma condição?"
-          : "A intenção solicitada e o valor aplicado podem divergir legitimamente; quer manter a herança, fixar alguma condição ou detalhar um parâmetro?",
+          ? "Preserve as condições vigentes. Resolva escolhas delegadas conforme o pedido, o público e o conteúdo."
+          : "A intenção solicitada e o valor aplicado podem divergir legitimamente. Confira o ensino da unidade antes de mudar a configuração.",
         context: {
           configuracaoSolicitada: projectConfiguration(configuration),
           aplicacaoNaUnidade: humanUnitApplication(unit, resolved.plan?.plan),
@@ -4253,8 +4259,8 @@ HUMAN_TASK_HANDLERS.criar_curso = async ({ adapter, principal, args, deadlineAt 
   };
   return result(`Criei o curso privado “${course.title}”.`, {
     deepLink: courseDeepLink(adapter, course, "planning"),
-    nextDecision: "Quer propor o mapa curricular global?",
-    context: { curso: { titulo: course.title }, criteriosDeEntrega: COURSE_AUTHORING_DELIVERY_CORE }
+    nextDecision: "Ao planejar, preserve a dúvida que motivou o pedido, se houver. Pergunte só se faltar uma decisão que mude o curso.",
+    context: { curso: { titulo: course.title, objetivo: objective }, criteriosDeEntrega: COURSE_AUTHORING_DELIVERY_CORE }
   });
 };
 

@@ -4,9 +4,9 @@ export const COURSE_AUTHORING_ALIGNMENT_GUIDANCE = "Relacione objetivo, operaç�
 
 const READING_GUIDANCE = "A criação inclui a revisão de IA da versão salva, sem novo pedido. Use preparar_revisao com percurso:true no escopo encomendado. Em cada tela registre com registrar_inspecao a leitura antes de avançar. Dê uma paráfrase ou previsão, localize o trecho, o dado e a regra já disponíveis, ou a lacuna. Só depois acrescente auditoria:true ao percurso. Compare com objetivo, fontes, solução e todos os retornos. Registre parecer e confronto. Uma regra apresentada só no comentário ou numa consulta fechada não fundamenta uma aplicação. Verifique cada rota e a retomada de sondagens deliberadas. Corrija a primeira origem dentro do mandato e releia as dependências afetadas. Confira se a correção preservou o ensino da regra antes da tarefa, o público, o alcance e o nível pedidos. Sem progresso, informe o impedimento. Só conclua com cobertura atual do pedido. Declare segunda leitura no mesmo contexto, sem alegar independência ou revisão humana.";
 export const EDITORIAL_REVIEW_GUIDANCE =
-  "Leia na ordem de estudo. O que o leitor consegue entender até aqui? Uma pergunta pode ficar em aberto. Mantenha juntos os dados que o leitor precisa comparar. Se for preciso adivinhar a que uma palavra se refere, o que um símbolo representa ou de onde veio um resultado, corrija a primeira passagem que gerou a dúvida.";
+  "Leia em sequência como quem fez a pergunta. Onde ainda é preciso adivinhar a que algo se refere ou como se chega à conclusão? Corrija aí. Uma pergunta clara pode ficar em aberto. Preserve o que funciona, inclusive o ritmo da explicação.";
 export const PRACTICE_REVIEW_GUIDANCE =
-  "Na atividade, o que a resposta revela? Se copiar uma pista ou inverter uma relação permitir acertar sem compreender, escolha um caso que distinga os raciocínios. Confira se as alternativas são plausíveis e se o retorno explica o erro. Se o formato importar, ensine-o e indique a exigência antes da resposta. Caso contrário, aceite formas equivalentes. Preserve zeros significativos em códigos.";
+  "A resposta distingue o raciocínio pretendido? Se bastar copiar uma pista, até do título, ou inverter uma relação, ajuste a pergunta ou os dados sem ampliar o objetivo. Confira se as alternativas são plausíveis e se o retorno explica o erro. Não dependa da ordem das opções. Se o formato importar, ensine-o e peça-o. Senão, aceite equivalentes. Preserve zeros significativos em códigos.";
 
 export const COURSE_AUTHORING_SHARED_REVIEW_GUIDANCE = "Conteúdo ou fontes alterados podem deixar pendentes pareceres de outras unidades pela base compartilhada. A triagem preparar_revisao(resumo:true) só localiza estados e nunca fundamenta parecer. preparar_revisao lê conteúdo salvo; não recupera um candidato de preparar_materializacao. Ao fechar a correção, confira a microssequência inteira com preparar_revisao e auditoria: true, com percurso:true após registrar as leituras, sem seleção de unidades; conclua as continuações e relate o alcance, as pendências e as ressalvas, preservando pareceres atuais completos.";
 
@@ -18,9 +18,9 @@ export const COURSE_AUTHORING_CALIBRATION_RECOVERY =
 
 // A redação antecede a descrição das escolhas automáticas no mesmo candidato.
 export const COURSE_AUTHORING_DELIVERY_CORE = Object.freeze([
-  "Explique o assunto a partir do que o leitor já sabe. Para quem começa, mostre em algo familiar por que a ideia nova faz sentido.",
-  "Escreva em português brasileiro natural. Se uma tela exigir demais, reduza o assunto antes de encurtar as frases.",
-  "Respeite as condições fixadas. Redija primeiro e registre as escolhas automáticas conforme o texto. Ensine antes de cobrar e retome as sondagens.",
+  "Escreva primeiro como responderia a essa pessoa na conversa, em português brasileiro. Parta do que ela sabe e mostre a ligação que falta para entender a ideia.",
+  "Ao dividir em telas, preserve o raciocínio e mantenha juntos os dados a comparar. Reduza o assunto antes de encurtar as frases.",
+  "Respeite as fixações. Registre as escolhas automáticas conforme o texto. Ensine antes de cobrar e retome as sondagens.",
   "Vincule afirmações substantivas a fontes verificadas. Exemplos próprios dispensam citação.",
   "Criar inclui revisar. Após salvar use preparar_revisao com percurso:true. Corrija e releia até cobrir o pedido."
 ]);

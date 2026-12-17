@@ -50,7 +50,7 @@ const syntheticBasis = () => ({
     application: { practiceApplications: [] }
   }],
   microsequence: {
-    title: "Rótulo interno sintético",
+    title: "A fila do laboratório", goal: "Objetivo interno sintético",
     explanation: {
       title: "Consulta",
       content: [paragraph("Material facultativo sintético.", "facultativo")]
@@ -197,6 +197,7 @@ test("a primeira leitura distingue exposição, atividade e consulta em páginas
   const support = await read(supportBasis);
   assert.equal(support.literal.consultaFacultativa, true);
   assert.equal(support.literal.tela.atividade, undefined);
+  assert.equal(support.literal.tela.cabecalho, undefined);
 
   assert.equal(
     new Set([theory.page.nextDecision, practice.page.nextDecision, support.page.nextDecision]).size,
@@ -332,7 +333,8 @@ test("a tela longa em pt-BR continua em fragmentos e só publica a referência n
   assert.equal(reconstructed.tela.conteudo.map(item => item.texto).join(" "), LONG_TEXT);
   assert.match(reconstructed.tela.conteudo[0].texto, /arquivo azul/u);
   assert.doesNotMatch(reconstructedText, /Retorno confidencial/u);
-  assert.doesNotMatch(reconstructedText, /Rótulo interno/u);
+  assert.equal(reconstructed.tela.cabecalho, "A fila do laboratório");
+  assert.doesNotMatch(reconstructedText, /Objetivo interno|Material facultativo/u);
 });
 
 test("o conflito de revisão antes do envio não grava e a retomada preserva uma única escrita", async () => {

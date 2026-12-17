@@ -802,7 +802,7 @@ export async function preflightHumanCourseMaterialization({ adapter, principal, 
         bpmnIssues.push({ ...issue, ...details });
         if (issue.blocking) add(issue.code, issue.message, { ...details, path: issue.path });
       }
-      const evidence = inspectPedagogicalEvidence({ content: normalizedContent, practices,
+      const evidence = inspectPedagogicalEvidence({ content: normalizedContent, practices, heading: micro?.title,
         requirements: planItems(context.plan, "evidenceRequirements") });
       const feedbackByText = new Map();
       for (const text of evidence.observation.feedback) {

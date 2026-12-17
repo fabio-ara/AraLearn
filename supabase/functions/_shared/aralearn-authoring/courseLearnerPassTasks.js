@@ -12,7 +12,7 @@ function readingGuide(screen, isReference) {
   const focus = isReference
     ? "Que dúvida esta consulta esclarece? Se só repetir a dificuldade do percurso, registre o que falta."
     : screen.atividade
-      ? "Tente responder com o que já viu. Seria possível acertar por cópia ou invertendo uma relação? Distinga valor e formato quando pertinente."
+      ? "Tente responder. O cabeçalho, o título ou outra pista permitem acertar por cópia ou inversão? Distinga valor e formato se pertinente."
       : "O que você entendeu até aqui? Uma pergunta pode ficar em aberto. Mesmo sem saber a resposta, dá para entender exatamente o que se pede?";
   return focus + " Se a mesma passagem admitir duas leituras que levam a conclusões diferentes, registre ambas em interpretacao. " +
     "Use registrar_inspecao só com referencia (copie sem editar, até 2048 caracteres) e leitura. " +
@@ -126,7 +126,7 @@ export async function prepareLearnerPass({ adapter, principal, args, resolved, d
   } else if (status.etapa === "correcao") {
     context.falha = { leitura: target.reading, parecer: inspection.report, alvo: target.targetKind === "study_unit"
       ? basis.studyUnits.find(unit => unit.id === target.targetId)?.content?.title : basis.microsequence.title };
-    decision = "Corrija a origem dentro do mandato e reinicie o percurso. Preserve decisões humanas. Não repita a mesma inspeção sem progresso.";
+    decision = "Corrija a origem dentro do mandato e reinicie o percurso. Preserve decisões humanas e o que já funciona. Evite ampliar a tarefa para corrigir uma pista. Não repita a mesma inspeção sem progresso.";
   } else {
     context.leitura = target.reading;
     if (target.reading.origem === "sondagem") {
