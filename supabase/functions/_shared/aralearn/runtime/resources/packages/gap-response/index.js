@@ -7,7 +7,8 @@ import {
   packageReferenceText,
   renderPackageActionIcon,
   renderPackageFeedbackGroup,
-  renderPackageInline
+  renderPackageInline,
+  renderPackageProse
 } from "../../sdk/html.js";
 import { academicProfile } from "../../sdk/academic.js";
 import { setPackagePracticeMarker } from "../../sdk/practice.js";
@@ -15,6 +16,25 @@ import { shuffleExerciseOptions } from "../../../core/exerciseOptions.js";
 import { responseFeedbackMessages } from "../../sdk/responseFeedback.js";
 
 function normalizeAnswer(value) { return String(value ?? "").normalize("NFC").trim(); }
+
+function blanksByPath(blanks, id) {
+  const groups = new Map();
+  blanks?.forEach((blank, index) => {
+    if (blank.targetInstanceId !== id) return;
+    const path = fieldPath(blank.targetPath);
+    if (!groups.has(path)) groups.set(path, []);
+    groups.get(path).push({ blank, index });
+  });
+  return groups;
+}
+
+export function gapResponsePrompt(data) {
+  return data.prompt?.trim() || "Complete as lacunas.";
+}
+
+export function gapResponseLabels(data) {
+  return data.blanks.map((blank, index) => blank.label?.trim() || `Lacuna ${index + 1}`).join("; ");
+}
 
 function fieldPath(value) {
   return String(value || "").split(":", 1)[0].trim();
@@ -119,7 +139,7 @@ function markerForBlank(blank, index, options) {
   return createPackageGapMarker({
     blockKey: options.responseBlockKey || options.blockKey,
     index,
-    ...(options.manualEditTargets?.length ? { manualText: blank.answer } : {}),
+    ...(options.manualEditing && options.manualEditTargets?.length ? { manualText: blank.answer } : {}),
     responseMode: blank.responseMode,
     layoutText: [blank.answer, ...(blank.acceptedAnswers || [])]
       .map((candidate) => practiceValueLabel(blank, candidate, options))
@@ -184,7 +204,7 @@ export const gapResponsePackage = Object.freeze({
     const errors = [];
     const contents = new Map((studyUnit.content || []).map((instance) => [instance.id, instance]));
     const requiredByTarget = new Map();
-    (studyUnit.response?.data?.blanks || []).forEach((blank) => {
+    studyUnit.response?.data?.blanks?.forEach((blank, index) => {
       const instance = contents.get(blank.targetInstanceId);
       if (!instance) {
         errors.push(`Lacuna ${blank.id} aponta para uma instância de conteúdo inexistente.`);
@@ -230,7 +250,7 @@ export const gapResponsePackage = Object.freeze({
         errors.push(`Lacuna ${blank.id} não encontra sua resposta no campo de conteúdo indicado.`);
         return;
       }
-      if (!materializesGap(registry, instance, studyUnit.response, (studyUnit.response?.data?.blanks || []).indexOf(blank))) {
+      if (!materializesGap(registry, instance, studyUnit.response, index)) {
         errors.push(`Lacuna ${blank.id} não materializa um controle visível no renderer do package.`);
       }
     });
@@ -239,14 +259,7 @@ export const gapResponsePackage = Object.freeze({
   prepareStudyUnitForSemantics(studyUnit, registry = {}) {
     const visible = structuredClone(studyUnit);
     (visible.content || []).forEach((instance) => {
-      const grouped = new Map();
-      (visible.response?.data?.blanks || []).forEach((blank, index) => {
-        if (blank.targetInstanceId !== instance.id) return;
-        const path = fieldPath(blank.targetPath);
-        if (!grouped.has(path)) grouped.set(path, []);
-        grouped.get(path).push({ blank, index });
-      });
-      grouped.forEach((blanks, path) => {
+      blanksByPath(visible.response?.data?.blanks, instance.id).forEach((blanks, path) => {
         const source = String(readPath(instance.data, path) ?? "");
         const locations = locateBlankAnswers(source, blanks);
         const target = declaredPracticeTarget(registry.practiceTargets?.(instance), path);
@@ -261,14 +274,7 @@ export const gapResponsePackage = Object.freeze({
   },
   prepareContentInstance(instance, response, options = {}) {
     const data = structuredClone(instance.data || {});
-    const grouped = new Map();
-    (response.blanks || []).forEach((blank, index) => {
-      if (blank.targetInstanceId !== instance.id) return;
-      const path = fieldPath(blank.targetPath);
-      if (!grouped.has(path)) grouped.set(path, []);
-      grouped.get(path).push({ blank, index });
-    });
-    grouped.forEach((blanks, path) => {
+    blanksByPath(response.blanks, instance.id).forEach((blanks, path) => {
       const source = String(readPath(data, path) ?? "");
       const locations = locateBlankAnswers(source, blanks);
       const target = declaredPracticeTarget(options.practiceTargets, path);
@@ -286,19 +292,24 @@ export const gapResponsePackage = Object.freeze({
     return data;
   },
   render(data, options = {}) {
-    const authoringOptions = renderGapAuthoringOptions(data, options);
-    const prompt = choicePrompt(data, options);
+    const editing = options.manualEditing || options.authoringPracticeEditing;
+    const id = options.gapPromptId ? ` id="${escapePackageAttribute(options.gapPromptId)}"` : "";
+    const instruction = !editing && !options.omitRepeatedPrompt && (data.prompt || options.studyUnit)
+      ? `<div class="runtime-block runtime-gap-prompt"${id}>${renderPackageProse(gapResponsePrompt(data))}</div>`
+      : "";
+    const authoringOptions = renderGapAuthoringOptions(editing ? data : { ...data, prompt: undefined }, options);
+    const alternatives = choicePrompt(data, options);
     const feedback = options.revealPracticeAnswers === true
       ? '<div class="inline-feedback ok"><p class="tiny">Respostas esperadas exibidas.</p></div>'
       : feedbackHtml(options.blockKey, options.responseState?.feedback, data, { wrongIds: wrongBlankIds(options.responseState) });
     if (Array.isArray(options.dockExerciseParts)) {
-      if (prompt) options.dockExerciseParts.push(prompt);
+      if (alternatives) options.dockExerciseParts.push(alternatives);
       if (feedback) options.dockExerciseParts.push(feedback);
-      return authoringOptions;
+      return instruction + authoringOptions;
     }
-    return authoringOptions + prompt + feedback;
+    return instruction + authoringOptions + alternatives + feedback;
   },
-  accessibleText(data) { return `${data.prompt || "Complete as lacunas."} ${data.blanks.map((blank) => blank.label || blank.id).join("; ")}`; },
+  accessibleText(data) { return `${gapResponsePrompt(data)} ${gapResponseLabels(data)}`; },
   editableTargets(data) { return gapAuthoringEditableTargets(data); },
   evaluate(data, answer, options = {}) {
     const values = answer?.values && typeof answer.values === "object" ? answer.values : {};

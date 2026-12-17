@@ -192,7 +192,7 @@ da leitura exata; candidato ou base alterados tornam a referência obsoleta e
 nada é gravado. Conclusão sem unidades e recuperação somente leitura não exigem
 preparação.
 
-O contrato de autoria corrente é o catálogo **11.11.0**. `materializar_parte`
+O contrato de autoria corrente é o catálogo **11.12.0**. `materializar_parte`
 recebe o foco de **uma microssequência** e somente unidades novas ou
 explicitamente alteradas desse foco. A parte é resolvida pelo servidor; ela
 continua sendo agrupamento operacional, não alvo pedagógico. IDs de instâncias,

@@ -113,9 +113,9 @@ const errorSchema = {
 // pretty-printed characters. Catalog 11.9.0 adds the preparation reference and
 // paged editorial reading for candidate materialization. Catalog 11.10.0 adds
 // the persisted minimal continuation while retaining the complete form. The
-// 11.11.0 learner pass reuses the report and splits reading from comparison.
+// 11.12.0 learner pass reuses the report and splits reading from comparison.
 // Short content-addressed component names keep the same regression ceilings.
-// Measured baseline: 102833 minified / 210824 pretty-printed characters.
+// Measured baseline: 103360 minified / 211335 pretty-printed characters.
 // Acceptance in the real editor remains a separate gate.
 const CHATGPT_ACTION_EDITOR_CHARACTER_BUDGET = 214_600;
 const CHATGPT_ACTION_ARTIFACT_CHARACTER_BUDGET = 104_000;

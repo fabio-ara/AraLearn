@@ -72,7 +72,7 @@ import { createContentReviewReference, openContentReviewReference } from "./cour
 import { normalizeCourseContentReview } from "../aralearn/runtime/domain/courseContentReview.js";
 import { normalizeCourseContentInspection, normalizeCourseContentInspectionReport } from "../aralearn/runtime/domain/courseContentInspection.js";
 import { normalizeCourseInspectionTriagePage } from "../aralearn/runtime/domain/courseInspectionTriage.js";
-import { learnerResume, prepareLearnerPass, registerLearnerPass } from "./courseLearnerPassTasks.js";
+import { inspectionReportGuide, learnerResume, prepareLearnerPass, registerLearnerPass } from "./courseLearnerPassTasks.js";
 import { normalizePedagogicalAudit, projectPedagogicalAudit, requirePedagogicalAuditConsistency,
   PEDAGOGICAL_AUDIT_DIMENSIONS, hasCurrentPedagogicalAudit } from "../aralearn/runtime/domain/coursePedagogicalAudit.js";
 import { COURSE_HUMAN_ACCESS_TASK_DEFINITIONS, COURSE_HUMAN_ACCESS_TASK_HANDLERS } from "./courseHumanAccessTasks.js";
@@ -1094,17 +1094,21 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
     { readOnly: false }
   ),
   task("registrar_inspecao", "Registrar inspeção da base lida",
-    "Registre leitura ou envie parecer e confronto após a auditoria do percurso. Não declara revisão humana. Sem resposta, repita com a mesma referência e o mesmo parecer ou leitura.",
-    { ...inputSchema({ referencia: { type: "string", minLength: 1, maxLength: 2048 },
+    "Envie a referência com leitura ou parecer. No percurso, o parecer exige confronto. A inspeção avulsa recebe só referência e parecer. Não declara revisão humana. Sem resposta, repita com a mesma referência e o mesmo parecer ou leitura, mantendo o confronto se enviado.",
+    { ...inputSchema({ referencia: { type: "string", minLength: 1, maxLength: 2048,
+        description: "Copie referencia da etapa concluída ou referenciaInspecao do alvo avulso." },
       leitura: { type: "object", additionalProperties: false, required: ["trecho", "interpretacao", "premissa", "origem"],
+        description: "Primeira etapa do percurso. Envie só com referencia.",
         properties: { trecho: { type: "string", minLength: 1, maxLength: 300 },
           interpretacao: { type: "string", minLength: 1, maxLength: 600 },
           premissa: { type: "string", minLength: 1, maxLength: 600 },
           origem: { type: "string", enum: ["tela", "percurso", "pre_requisito", "sondagem", "lacuna"] },
           apoio: { type: "string", minLength: 1, maxLength: 300 },
           posicao: { type: "integer", minimum: 1 } } },
-      confronto: { type: "string", minLength: 1, maxLength: 600 },
+      confronto: { type: "string", minLength: 1, maxLength: 600,
+        description: "Só com parecer do percurso. Cite o trecho da leitura e explique a comparação." },
       parecer: { type: "object", additionalProperties: false,
+      description: "Após a auditoria, julgue as seis dimensões com evidências do alvo.",
       required: ["summary", "outcome", "findings", "checks"], properties: { summary: { type: "string", minLength: 1, maxLength: 2000 },
         outcome: { type: "string", enum: ["consistent", "needs_attention", "human_preference_retained"] },
         findings: { type: "array", description: "Pendências; consistent exige []. Positivos em summary/checks.reason.",
@@ -1116,7 +1120,11 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
               result: { type: "string", enum: ["sufficient", "insufficient", "not_applicable"] },
               reason: { type: "string", minLength: 1, maxLength: 1000 },
               evidence: { type: "array", minItems: 1, maxItems: 6, items: { type: "string", minLength: 1, maxLength: 500 } } } } } } }
-    }, ["referencia"]), oneOf: [{ required: ["leitura"] }, { required: ["parecer"] }] }, { readOnly: false }),
+    }, ["referencia"]),
+      // Com leitura, só cabe a referência obrigatória. A etapa da referência
+      // determina no servidor se o parecer exige confronto ou é avulso.
+      if: { required: ["leitura"] }, then: { maxProperties: 2 }, else: { required: ["parecer"] }
+    }, { readOnly: false }),
   task("decidir_observacao", "Decidir uma observação e seus alvos",
     "Aplica a decisão humana expressa de aceitar o conteúdo vigente ou encerrar a observação sem editar. Use a referência completa da fila inspecionada; seleção parcial preserva os demais alvos. Nunca aprove por confirmação técnica de escrita.",
     inputSchema({ curso: COURSE_SCHEMA, referencia: OBSERVATION_DECISION_SCHEMA,
@@ -1309,9 +1317,9 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
 ]);
 
 export const COURSE_HUMAN_TASK_CATALOG_ID = "aralearn.human-authoring-tasks";
-export const COURSE_HUMAN_TASK_CATALOG_VERSION = "11.11.0";
+export const COURSE_HUMAN_TASK_CATALOG_VERSION = "11.12.0";
 export const COURSE_HUMAN_TASK_CATALOG_HASH =
-  "sha256:79749417fb30755b406abe32fe20447cbe84f489ba6709f3a57e1846b517f175";
+  "sha256:15e5abe316d371c40959964af35049aec50b495832364aa1b09f0942bd5020a1";
 export const COURSE_HUMAN_TASK_CATALOG_METADATA = Object.freeze({
   id: COURSE_HUMAN_TASK_CATALOG_ID,
   version: COURSE_HUMAN_TASK_CATALOG_VERSION,
@@ -3481,6 +3489,9 @@ function reviewPageContext({ args, selected, resolved, continuation, unitPage, o
     continuation, unitPage, studyUnits, explanations }) : null;
   const contextObject = withoutTechnicalState(shareHumanAuditContext({
     ...(coverage ? { alcanceDaAuditoria: coverage } : {}),
+    ...(coverage?.aInspecionar.length ? { guiaDeInspecao:
+      "Após a leitura integral, use registrar_inspecao só com referencia (copie referenciaInspecao do alvo) e parecer. " +
+      "O limite de summary é de 2000 caracteres. " + inspectionReportGuide } : {}),
     observations, studyUnits,
     explicacoes: explanations,
     plan: resolved.plan ? focusedReviewPlan(resolved.plan, resolved.part, unitPage.items, reviewMicrosequences) : null
@@ -3788,7 +3799,7 @@ HUMAN_TASK_HANDLERS.preparar_revisao = async ({
   if (args.percurso !== undefined) {
     const resolved = await resolveTaskContext({ adapter, principal, args, deadlineAt,
       planReader: input => adapter.getCourseInspectionTriageOutline(input) });
-    return await prepareLearnerPass({ adapter, principal, args, resolved, deadlineAt, result, project: withoutTechnicalState });
+    return await prepareLearnerPass({ adapter, principal, args, resolved, deadlineAt, result, preparedRead, project: withoutTechnicalState });
   }
   if (args.resumo === true) return await prepareInspectionTriage({ adapter, principal, args, deadlineAt });
   if (args.resumo !== undefined && typeof args.resumo !== "boolean") {

@@ -2,10 +2,31 @@ import { learnerPassState, validateLearnerReading, validateLearnerReport } from 
 import { projectLearnerView } from "../aralearn/runtime/domain/courseLearnerView.js";
 import { canonicalAuthoringValue } from "../aralearn/runtime/domain/courseAuthoringBasis.js";
 import { normalizeCourseContentInspection, normalizeCourseContentInspectionReport } from "../aralearn/runtime/domain/courseContentInspection.js";
-import { projectPedagogicalAudit } from "../aralearn/runtime/domain/coursePedagogicalAudit.js";
-import { openHumanReadContinuation, paginateHumanReadContext, encodeHumanReadContinuation, decodeHumanReadContinuation } from "./courseHumanReadContext.js";
+import { PEDAGOGICAL_AUDIT_DIMENSIONS, projectPedagogicalAudit } from "../aralearn/runtime/domain/coursePedagogicalAudit.js";
+import { openHumanReadContinuation, paginateHumanReadContext, prepareHumanReadContextLiteral, encodeHumanReadContinuation, decodeHumanReadContinuation } from "./courseHumanReadContext.js";
+import { presentPersistedHumanRead } from "./coursePreparedHumanRead.js";
 import { sha256Hex } from "./security.js";
 import { AuthoringApiError } from "./errors.js";
+
+const readingGuide = "Use registrar_inspecao só com referencia (copie sem editar, até 2048 caracteres) e leitura. " +
+  "O objeto leitura exige trecho literal da tela (1 a 300 caracteres), interpretacao (paráfrase ou previsão), " +
+  "premissa (dado ou regra) e origem. Escreva de 1 a 600 caracteres em interpretacao e em premissa. " +
+  "Escolha uma origem e inclua apenas os complementos exigidos. Em tela, cite a regra visível em apoio se houver atividade " +
+  "e omita apoio se não houver. Em percurso, indique a posicao da unidade anterior e cite o ensino em apoio. " +
+  "Em pre_requisito, cite em apoio o repertório declarado do público. Em sondagem deliberada, indique a posicao da retomada posterior. " +
+  "Se faltar a regra, use lacuna. Use de 1 a 300 caracteres em apoio e um inteiro a partir de 1 na ordem global em posicao.";
+
+export const inspectionReportGuide = "O objeto parecer exige summary não vazio, outcome (consistent, needs_attention ou human_preference_retained), " +
+  "findings (lista de até 20 pendências de 1 a 1000 caracteres) e checks. consistent exige findings vazio. " +
+  "insufficient exige needs_attention, que exige pendências. Envie seis objetos em checks, cada um com dimension, " +
+  "result (sufficient, insufficient ou not_applicable), reason (1 a 1000 caracteres) e evidence (lista de 1 a 6 trechos da base de 1 a 500 caracteres cada). " +
+  "Use cada dimension uma vez (" + PEDAGOGICAL_AUDIT_DIMENSIONS.join(", ") + "). " +
+  "Julgue sempre alignment, representation e sufficiency e, com prática, evidence e feedback.";
+
+const comparisonGuide = "Use registrar_inspecao só com referencia (até 2048 caracteres), parecer e confronto. " +
+  "Em confronto (1 a 600 caracteres), cite leitura.trecho e explique a comparação. " +
+  "Limite confronto + quebra de linha + summary a 2000 caracteres. " +
+  "Confira a transição, todas as rotas e retornos, fontes e retomada das sondagens. " + inspectionReportGuide;
 
 const next = {
   leitura: "Continue preparar_revisao no mesmo recorte com percurso:true, sem auditoria. Registre a leitura de cada tela antes de avançar.",
@@ -70,7 +91,7 @@ async function reference(input, target, phase, revision) {
   return "lp." + encodeHumanReadContinuation([...payload, fingerprint]);
 }
 
-export async function prepareLearnerPass({ adapter, principal, args, resolved, deadlineAt, result, project }) {
+export async function prepareLearnerPass({ adapter, principal, args, resolved, deadlineAt, result, project, preparedRead }) {
   if (args.percurso !== true || args.unidades !== undefined || args.comparacao !== undefined ||
       args.resumo !== undefined || args.auditoria !== undefined && typeof args.auditoria !== "boolean") {
     reject("Use percurso:true no curso, módulo, lição, parte ou microssequência, sem triagem, comparação ou lista de unidades.");
@@ -95,7 +116,7 @@ export async function prepareLearnerPass({ adapter, principal, args, resolved, d
     context.consultaFacultativa = target.targetKind === "microsequence_explanation";
     if (limitations.length) context.limitacoes = limitations;
     decision = limitations.length ? "A apresentação não pôde ser reproduzida integralmente. Mantenha a revisão pendente e informe o limite."
-      : "Use registrar_inspecao com referencia e leitura. Cite um trecho da tela, dê a interpretação ou previsão e a premissa com origem. Para percurso indique posicao e cite o ensino em apoio. Se a atividade dá a regra, use tela e cite o apoio. Para pre_requisito cite em apoio o repertório declarado do público. Para sondagem indique a posição da retomada. Se faltar regra, use lacuna.";
+      : readingGuide;
   } else if (status.etapa === "correcao") {
     context.falha = { leitura: target.reading, parecer: inspection.report, alvo: target.targetKind === "study_unit"
       ? basis.studyUnits.find(unit => unit.id === target.targetId)?.content?.title : basis.microsequence.title };
@@ -109,15 +130,23 @@ export async function prepareLearnerPass({ adapter, principal, args, resolved, d
     context.auditoriaPedagogica = projectPedagogicalAudit(basis);
     context.alvo = target.targetKind === "study_unit" ? { unidade: basis.studyUnits.findIndex(unit => unit.id === target.targetId) + 1 }
       : { consulta: true };
-    decision = "Registre com registrar_inspecao a referencia, o parecer das seis dimensões e confronto. Cite nele o trecho da leitura e explique o que o confronto revelou. Confira a transição, todas as rotas e retornos, as fontes e a retomada das sondagens.";
+    decision = comparisonGuide;
   }
-  const page = await paginateHumanReadContext(project(context), { state });
-  if (!page.temMais && !context.limitacoes && status.etapa !== "correcao") {
-    page.referencia = await reference(input, target, status.etapa, snapshot.courseRevision);
+  const literal = project(context);
+  const page = await paginateHumanReadContext(literal, { state });
+  const message = status.etapa === "leitura" ? "Abri a tela salva antes da resposta." :
+    status.etapa === "correcao" ? "Há uma dificuldade registrada." : "Abri a leitura registrada e a base de confronto.";
+  const instruction = page.temMais ? "Reúna todos os fragmentos na ordem com continuacao antes de registrar." : decision;
+  const finalReference = !context.limitacoes && status.etapa !== "correcao" && (!page.temMais || preparedRead)
+    ? await reference(input, target, status.etapa, snapshot.courseRevision) : null;
+  if (page.fragmento && preparedRead) {
+    if (preparedRead.stamp.revision !== snapshot.courseRevision || preparedRead.stamp.courseId !== snapshot.courseId) changed();
+    return presentPersistedHumanRead({ adapter, principal, preparedRead, deadlineAt, state,
+      prepared: await prepareHumanReadContextLiteral(literal), envelope: result(message, { nextDecision: instruction }),
+      finalNextDecision: decision, finalReference });
   }
-  return result(status.etapa === "leitura" ? "Abri a tela salva antes da resposta." :
-    status.etapa === "correcao" ? "Há uma dificuldade registrada." : "Abri a leitura registrada e a base de confronto.",
-  { context: page, nextDecision: page.temMais ? "Reúna todos os fragmentos na ordem com continuacao antes de registrar." : decision });
+  if (finalReference) page.referencia = finalReference;
+  return result(message, { context: page, nextDecision: instruction });
 }
 
 function openReference(value) {

@@ -12,6 +12,7 @@ import {
 } from "../../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js";
 import {
   COURSE_ACTION_TASK_GROUPS,
+  courseActionOperationDefinitions,
   courseActionOperationName,
   decodeCourseActionTaskRequest,
   encodeCourseActionTaskRequest
@@ -352,7 +353,7 @@ test("#357 OpenAPI preserva 56 tarefas em seis grupos e 24 operações diretas",
     openApi.info["x-aralearn-task-catalog-version"],
     COURSE_HUMAN_TASK_CATALOG_METADATA.version
   );
-  assert.equal(COURSE_HUMAN_TASK_CATALOG_METADATA.version, "11.11.0");
+  assert.equal(COURSE_HUMAN_TASK_CATALOG_METADATA.version, "11.12.0");
   assert.equal(
     openApi.info["x-aralearn-task-catalog-fingerprint"],
     COURSE_HUMAN_TASK_CATALOG_METADATA.hash
@@ -641,6 +642,34 @@ test("Actions expõe argumentos tipados nas properties sem depender da descobert
     assert.equal(profiles({ tarefa: "consultar_perfis", argumentos }), false);
   }
   assert.equal(profiles({ tarefa: "consultar_perfis" }), false);
+});
+
+function verifyInspectionArguments(schema) {
+  const validate = new Ajv2020({ strict: false }).compile(schema);
+  const { referencia, parecer } = samples.registrar_inspecao;
+  const leitura = { trecho: "socket", interpretacao: "O processo envia dados.",
+    premissa: "O socket liga o processo ao transporte.", origem: "tela" };
+  const confronto = "O trecho sobre o socket explica a relação com o transporte.";
+  const accepts = argumentos => validate({ tarefa: "registrar_inspecao", argumentos });
+  for (const valid of [{ referencia, leitura }, { referencia, parecer, confronto },
+    { referencia, parecer }, { referencia, parecer: { ...parecer, checks: parecer.checks.slice(0, 5) } }]) {
+    assert.equal(accepts(valid), true, JSON.stringify(validate.errors));
+  }
+  for (const invalid of [{ referencia }, { leitura }, { parecer, confronto }, { referencia, confronto },
+    { referencia, leitura, confronto }, { referencia, leitura, parecer }, { referencia, leitura, parecer, confronto },
+    { referencia, leitura, curso: "Outro" }, { referencia, leitura: { ...leitura, origem: "outra" } },
+    { referencia, leitura: { ...leitura, extra: true } }, { referencia, parecer, confronto: "x".repeat(601) }]) {
+    assert.equal(accepts(invalid), false, JSON.stringify(Object.keys(invalid)));
+  }
+}
+
+test("Actions mantém leitura exclusiva e aceita parecer de percurso ou avulso no grupo", () => {
+  const group = courseActionOperationDefinitions(actionTools).find(task => task.name === "observacoes_autorais");
+  verifyInspectionArguments(group.inputSchema);
+});
+
+test("OpenAPI publicado mantém a exclusividade de registrar_inspecao", () => {
+  verifyInspectionArguments(operation("registrar_inspecao").requestBody.content["application/json"].schema);
 });
 
 test("Actions conserva as duas ingestões de arquivo como operações diretas", () => {
@@ -978,8 +1007,8 @@ test("#272 OAuth, respostas e orçamento permanecem importáveis", () => {
   // mesma referência e parecer. O catálogo 11.10.0 também aceita em `ajustar_configuracao`
   // as referências fechadas do lote novo e do comando de desenho legado. Em
   // `materializar_parte`, a localização da tentativa pelo curso e pela
-  // microssequência permanece. No catálogo 11.11.0, com instruções completas do
-  // servidor e leitura do percurso, a medição é 102833 minificados / 210824
+  // microssequência permanece. No catálogo 11.12.0, com instruções completas do
+  // servidor e leitura do percurso, a medição é 103360 minificados / 211335
   // formatados. Tetos 104000 / 214600 mantêm cerca de 1% de folga local; não
   // são limites do editor, cuja aceitação exige conferência no cliente real.
   assert.ok(openApiText.length < 104_000, `OpenAPI ocupa ${openApiText.length} caracteres minificados.`);
@@ -1149,7 +1178,7 @@ test("#v10 envelope de tarefa válida com campo alheio informa os argumentos can
   const reference = "eyJvcGFxdWUiOiJyZWZlcmVuY2lhLWRhLWJhc2UifQ";
   const parecer = { summary: "Base conferida.", outcome: "consistent", findings: [], checks: [] };
   // Reprodução do cenário real: a união do grupo expõe curso (consultar_observacoes),
-  // mas registrar_inspecao aceita somente referencia e parecer.
+  // mas curso não pertence a registrar_inspecao.
   const envelope = { tarefa: "registrar_inspecao", argumentos: {
     curso: "C404 — Comparar dois planos — 20261003", referencia: reference, parecer } };
 

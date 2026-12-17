@@ -13,6 +13,26 @@ const resource = (id, name, data) => ({ id, package: `aralearn.resource.${name}`
 // declara o retorno de cada decisão e a ordenação, o retorno de cada item. O texto
 // do erro aparece no estado errado; o acerto mantém apenas o rótulo do package.
 export const practiceErrorFeedbackFixtures = Object.freeze({
+  "gap-codes": {
+    content: [
+      paragraph("lighting-context", "Cada refletor recebe um código baseado no seu número."),
+      resource("lights", "table", { columns: ["Refletor", "Código"], rows: [["37", "037"], ["9", "009"], ["62", "062"]] })
+    ],
+    response: { id: "lighting-codes", package: "aralearn.response.gap", version: "1.0.0",
+      data: {
+        prompt: "Complete os códigos com três dígitos, incluindo zeros à esquerda. Só na última linha, o hífen após o primeiro dígito é opcional.",
+        blanks: [
+          { id: "first-light", targetInstanceId: "lights", targetPath: "rows[0][1]", responseMode: "text",
+            label: "Código do refletor 37", answer: "037", feedback: "No primeiro código, complete as três posições com zeros à esquerda." },
+          { id: "middle-light", targetInstanceId: "lights", targetPath: "rows[1][1]", responseMode: "choice",
+            label: "Código do refletor 9", answer: "009", distractors: ["090", "900"],
+            feedback: "No segundo código, mantenha o algarismo das unidades à direita." },
+          { id: "last-light", targetInstanceId: "lights", targetPath: "rows[2][1]", responseMode: "text",
+            label: "Código do refletor 62", answer: "062", acceptedAnswers: ["0-62"],
+            feedback: "No último código, o hífen pode separar o primeiro dígito dos demais." }
+        ]
+      } }
+  },
   gap: {
     content: [paragraph("practice", "O socket é a interface local do processo. A conexão relaciona as duas pontas e só existe após connect().")],
     response: { id: "practice-gap", package: "aralearn.response.gap", version: "1.0.0",
@@ -204,6 +224,16 @@ export async function mountStudyExplanationFixture(root, { unit = "theory", stat
     practice.content = structuredClone(fixture.content);
     practice.response = structuredClone(fixture.response);
   }
+  if (practiceKind === "gap-codes") {
+    course.title = "Iluminação de palco";
+    ms.title = "Mapa de luz";
+    theory.title = "Refletores do palco";
+    theory.content = [paragraph("lighting-intro", "A mesa de luz identifica cada refletor por um código.")];
+    practice.title = "Códigos dos refletores";
+    practice.feedback = [paragraph("lighting-feedback", "Os zeros completam a largura do código sem alterar o número do refletor.")];
+    support.title = "Como ler o mapa de luz";
+    support.content = [paragraph("support-lead", "Conte as posições do código da direita para a esquerda.")];
+  }
   if (Array.isArray(practiceFeedback)) practice.feedback = structuredClone(practiceFeedback);
   if (resourceContent) {
     theory.content = structuredClone(resourceContent);
@@ -292,6 +322,7 @@ export async function mountStudyExplanationFixture(root, { unit = "theory", stat
       const value = structuredClone(citations);
       // Remoção legítima do alvo: a referência perde a url e a âncora deixa de existir.
       if (probe.explanationLayout === "drop-weblink") value.citations[0].url = null;
+      if (practiceKind === "gap-codes") value.citations = [];
       return value;
     },
     loadExplanationCitationStatus: () => ({ courseRevision: 1, source: probe.offline ? "cache" : "remote",

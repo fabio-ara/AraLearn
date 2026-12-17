@@ -21,6 +21,22 @@ v10](revisao-v10-estudo-implementacao.md) situa a publicação da versão 0.0.10
 Outros termos recorrentes estão no
 [glossário técnico](glossario-tecnico.md).
 
+## 20261217000100 — reutilização das bases de inspeção
+
+O banco mantém em `private.course_learner_pass_basis_cache` uma geração de
+resumos criptográficos por curso. A chave inclui o conteúdo e a ordem das
+unidades, o público, os vínculos de planejamento, as escolhas, as fontes
+e os anexos que podem afetar uma base. Se essas entradas mudarem, descarte
+o mapa anterior ao calcular as bases. Mudanças nas funções que formam uma
+base exigem revisar os campos da chave e atualizar a versão dela.
+
+A chamada `get_course_learner_pass_for_actor_v2` verifica o acesso em cada
+lote, calcula até 16 bases ausentes e informa quantas faltam. O último lote
+devolve o percurso. Cada consulta recompõe a ordem, as dependências, as
+leituras e os pareceres vigentes. A versão anterior da chamada continua
+disponível e calcula as bases que faltarem na mesma consulta. A migração
+preserva os registros originais e o progresso de estudo.
+
 ## 20261216000100 — segunda leitura do conteúdo salvo
 
 Cada leitura em `private.course_learner_passes` pertence ao curso e ao autor

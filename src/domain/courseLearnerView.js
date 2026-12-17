@@ -1,4 +1,5 @@
 import { RESOURCE_PACKAGE_REGISTRY as registry } from "../resources/packages/index.js";
+import { gapResponsePrompt } from "../resources/packages/gap-response/index.js";
 import { shuffleExerciseOptions } from "../core/exerciseOptions.js";
 
 // Um arranjo possível, estável entre fragmentos. Não infere a ordem de
@@ -17,7 +18,7 @@ function responseView(unit) {
         alternativas: shuffleExerciseOptions(data.options, seed).map(option => option.kind === "code"
           ? { linguagem: option.language, codigo: option.code } : option.text) };
     case "aralearn.response.gap":
-      return { enunciado: data.prompt || "Complete as lacunas.", lacunas: data.blanks.map((blank, index) => ({
+      return { enunciado: gapResponsePrompt(data), lacunas: data.blanks.map((blank, index) => ({
         ...(blank.label ? { rotulo: blank.label } : {}),
         ...(blank.responseMode === "choice" ? { aoAbrir: shuffleExerciseOptions(
           [blank.answer, ...blank.distractors].map(value => label(blank, value)), seed + "::gap:" + blank.id + ":" + index) } : { digitacao: true })
