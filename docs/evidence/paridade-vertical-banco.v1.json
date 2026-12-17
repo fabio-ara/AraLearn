@@ -575,6 +575,22 @@
       "caseId": "course-authoring-experience"
     },
     {
+      "object": "constraint:private.course_learner_pass_basis_cache/course_learner_pass_basis_cache_course_id_fkey[foreign_key]",
+      "caseId": "course-authoring-experience"
+    },
+    {
+      "object": "constraint:private.course_learner_pass_basis_cache/course_learner_pass_basis_cache_hashes_check[check]",
+      "caseId": "course-authoring-experience"
+    },
+    {
+      "object": "constraint:private.course_learner_pass_basis_cache/course_learner_pass_basis_cache_input_hash_check[check]",
+      "caseId": "course-authoring-experience"
+    },
+    {
+      "object": "constraint:private.course_learner_pass_basis_cache/course_learner_pass_basis_cache_pkey[primary_key]",
+      "caseId": "course-authoring-experience"
+    },
+    {
       "object": "constraint:private.course_learner_passes/course_learner_passes_course_id_fkey[foreign_key]",
       "caseId": "course-authoring-experience"
     },
@@ -1395,6 +1411,14 @@
       "caseId": "course-authoring-experience"
     },
     {
+      "object": "function:private.course_learner_pass_input_hash_v1(p_course_id uuid)",
+      "caseId": "course-authoring-experience"
+    },
+    {
+      "object": "function:private.course_learner_pass_snapshot_v1(p_actor_id uuid, p_course_id uuid, p_scope_kind text, p_scope_id text, p_warm boolean, OUT result jsonb, OUT input_hash text, OUT updated_hashes jsonb)",
+      "caseId": "course-authoring-experience"
+    },
+    {
       "object": "function:private.course_list_projection_v2(p_course_id uuid, p_actor_id uuid)",
       "caseId": "study-course-experience"
     },
@@ -2067,6 +2091,10 @@
       "caseId": "course-authoring-experience"
     },
     {
+      "object": "function:public.get_course_learner_pass_for_actor_v2(p_actor_id uuid, p_course_id uuid, p_scope_kind text, p_scope_id text)",
+      "caseId": "course-authoring-experience"
+    },
+    {
       "object": "function:public.get_course_media_download_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_expected_revision bigint, p_study_unit_id text, p_content_hash text)",
       "caseId": "course-audio-media"
     },
@@ -2559,6 +2587,10 @@
       "caseId": "course-authoring-experience"
     },
     {
+      "object": "index:private.course_learner_pass_basis_cache/course_learner_pass_basis_cache_pkey",
+      "caseId": "course-authoring-experience"
+    },
+    {
       "object": "index:private.course_learner_passes/course_learner_pass_lookup",
       "caseId": "course-authoring-experience"
     },
@@ -2903,6 +2935,10 @@
       "caseId": "course-authoring-experience"
     },
     {
+      "object": "rls:private.course_learner_pass_basis_cache=enabled",
+      "caseId": "course-authoring-experience"
+    },
+    {
       "object": "rls:private.course_learner_passes=enabled",
       "caseId": "course-authoring-experience"
     },
@@ -3068,6 +3104,10 @@
     },
     {
       "object": "table:private.course_instructional_plans",
+      "caseId": "course-authoring-experience"
+    },
+    {
+      "object": "table:private.course_learner_pass_basis_cache",
       "caseId": "course-authoring-experience"
     },
     {

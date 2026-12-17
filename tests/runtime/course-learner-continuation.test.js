@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { openPreparedHumanRead } from "../../supabase/functions/_shared/aralearn-authoring/coursePreparedHumanRead.js";
 import {
   prepareLearnerPass,
   registerLearnerPass
@@ -152,6 +153,49 @@ function prepareArgs(harness, args) {
     project
   };
 }
+
+test("o confronto paginado reutiliza o literal e só a última página libera o registro", async () => {
+  const harness = createHarness();
+  harness.snapshot.targets[0].reading = reading;
+  const args = { curso: "Impressão", percurso: true, auditoria: true };
+  const preparedRead = { task: "preparar_revisao", stamp: { courseId: COURSE_ID, revision: INITIAL_REVISION } };
+  let saved;
+  Object.assign(harness.adapter, {
+    async getPreparedHumanReadStamp() { assert.fail("Não repita a preparação"); },
+    async savePreparedHumanRead(input) {
+      saved = input;
+      return { readId: input.readId, digest: input.digest, total: input.chunks.join("").length };
+    },
+    async readPreparedHumanRead({ principal, readId, state }) {
+      assert.equal(principal, PRINCIPAL);
+      assert.equal(readId, saved.readId);
+      const text = saved.chunks.join("");
+      return { readId, courseId: COURSE_ID, revision: INITIAL_REVISION, digest: saved.digest,
+        queryHash: saved.state.q, page: null, nextPage: null, envelope: saved.envelope,
+        finalNextDecision: saved.finalNextDecision, start: state.o, text: text.slice(state.o, state.o + 24_000), total: text.length };
+    }
+  });
+  let page = await prepareLearnerPass({ ...prepareArgs(harness, args), preparedRead });
+  let literal = "";
+  while (page.context.temMais) {
+    assert.doesNotMatch(JSON.stringify(page), /__aralearn|lp\.|"referencia"/u);
+    literal += page.context.fragmento.texto;
+    const input = { adapter: harness.adapter, principal: PRINCIPAL, name: preparedRead.task,
+      args: { ...args, continuacao: page.context.continuacao } };
+    const resumed = await openPreparedHumanRead(input);
+    assert.deepEqual(await openPreparedHumanRead(input), resumed);
+    page = resumed.response;
+  }
+  assert.equal(literal + page.context.fragmento.texto, saved.chunks.join(""));
+  assert.match(page.context.referencia, /^lp\./u);
+  assert.match(page.nextDecision, /confronto.*parecer/u);
+  assert.ok(page.nextDecision.length <= 1000);
+  assert.equal(harness.calls.getCourseLearnerPass.length, 1);
+  assert.equal(harness.calls.getCourseContentInspection.length, 1);
+  await assert.rejects(prepareLearnerPass({ ...prepareArgs(harness, args),
+    preparedRead: { ...preparedRead, stamp: { ...preparedRead.stamp, revision: INITIAL_REVISION + 1 } }
+  }), { code: "course_ai_inspection_conflict" });
+});
 
 function registerArgs(harness, args) {
   return {

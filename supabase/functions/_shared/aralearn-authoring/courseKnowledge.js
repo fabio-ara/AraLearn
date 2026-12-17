@@ -4,6 +4,10 @@ export const COURSE_AUTHORING_ALIGNMENT_GUIDANCE = "Relacione objetivo, operaç�
 
 const READING_GUIDANCE = "A criação inclui a revisão de IA da versão salva, sem novo pedido. Use preparar_revisao com percurso:true no escopo encomendado. Em cada tela registre com registrar_inspecao a leitura antes de avançar. Dê uma paráfrase ou previsão, localize o trecho, o dado e a regra já disponíveis, ou a lacuna. Só depois acrescente auditoria:true ao percurso. Compare com objetivo, fontes, solução e todos os retornos. Registre parecer e confronto. Uma regra apresentada só no comentário ou numa consulta fechada não fundamenta uma aplicação. Verifique cada rota e a retomada de sondagens deliberadas. Corrija a primeira origem dentro do mandato e releia as dependências afetadas. Confira se a correção preservou o ensino da regra antes da tarefa, o público, o alcance e o nível pedidos. Sem progresso, informe o impedimento. Só conclua com cobertura atual do pedido. Declare segunda leitura no mesmo contexto, sem alegar independência ou revisão humana.";
 const ASSEMBLY_GUIDANCE = "Identifique o que o público sabe, onde cada relação é ensinada e onde será usada pela primeira vez, inclusive entre lotes. Para iniciantes explique a causa num caso reconhecível. Para quem domina a técnica, parta de uma decisão que exija distinguir condições. Se ainda faltar outra regra, explique-a antes de combinar os passos. Reapresente os dados que uma comparação exige. Antes de encurtar frases, reduza o que se tenta ensinar de uma vez. Recombine na dificuldade pedida com uma variação que exija justificar o resultado.";
+export const EXAMPLE_REVIEW_CHECK = "Inverter as relações daria o mesmo resultado? Se der, mostre um caso em que a inversão mude a resposta antes de avaliar o domínio. Basta copiar a pista para acertar sem aplicar a regra? Distinga valor e formato.";
+export const SAVED_EXAMPLE_REVIEW_GUIDANCE = "Ao escrever e ao reler a versão salva, faça duas perguntas. " +
+  EXAMPLE_REVIEW_CHECK + " Se a pergunta permitir cópia, exija a operação pretendida. Se o formato importar, ensine-o, mostre a exigência antes da resposta e explique o erro no retorno. Caso contrário, cadastre as formas equivalentes sem apagar zeros de códigos. " +
+  "Localize o primeiro passo que exige uma convenção nova e ensine-a. Explicite o referente em caso de dúvida e nomeie o resultado intermediário usado no passo seguinte. Mantenha juntos os dados da decisão. Reduza o escopo antes de encurtar a frase.";
 
 export const COURSE_AUTHORING_SHARED_REVIEW_GUIDANCE = "Conteúdo ou fontes alterados podem deixar pendentes pareceres de outras unidades pela base compartilhada. A triagem preparar_revisao(resumo:true) só localiza estados e nunca fundamenta parecer. preparar_revisao lê conteúdo salvo; não recupera um candidato de preparar_materializacao. Ao fechar a correção, confira a microssequência inteira com preparar_revisao e auditoria: true, com percurso:true após registrar as leituras, sem seleção de unidades; conclua as continuações e relate o alcance, as pendências e as ressalvas, preservando pareceres atuais completos.";
 
@@ -62,6 +66,7 @@ export const COURSE_AUTHORING_GUIDES = Object.freeze({
       ...COURSE_AUTHORING_DELIVERY_CORE,
       ASSEMBLY_GUIDANCE,
       READING_GUIDANCE,
+      SAVED_EXAMPLE_REVIEW_GUIDANCE,
       SUBSTANTIVE_EVIDENCE_GUIDANCE,
       "Na preparação, se context tiver fragmento, continuacao ou temMais, reconstitua todos os fragmentos application/json em ordem antes da leitura editorial. Depois da primeira página persistida de preparar_materializacao, continue com curso e continuacao; a forma antiga, repetindo todos os argumentos, também permanece válida. Não misture argumentos parciais nem invente hash. preparationReference só é obtida do preflight reconstituído e vale para os mesmos curso, foco e unidades.",
       "Use o deepLink e os links tipados retornados conforme sua relation: content lê o objeto, observations abre a central, sources consulta fontes, planning mostra o planejamento e parameters abre parâmetros. Preserve target e revision; não reconstrua URLs por palavras como revisão. Um destino removido exige recuperar a identidade disponível, sem substituir silenciosamente pela primeira unidade.",
@@ -114,6 +119,7 @@ export const COURSE_AUTHORING_GUIDES = Object.freeze({
     instructions: Object.freeze([
       SOURCE_ANCHOR_INSPECTION_GUIDANCE,
       READING_GUIDANCE,
+      SAVED_EXAMPLE_REVIEW_GUIDANCE,
       "Após registrar as leituras, use preparar_revisao com percurso:true e auditoria: true e releia o material salvo como auditor: use auditoriaPedagogica para confrontar objetivo, Explicação, requisitos e respostas efetivamente recolhidas. Examine as seis dimensões, incluindo configuration, de registrar_inspecao com passagens reais, incluindo alternativas corretas, distratores, lacunas em conjunto e feedback específico. Confronte também as condições aplicadas em design com sua realização no conteúdo e na ordem das unidades: formas de explicação, oportunidades, variação e posição da prática. Valor registrado não comprova realização pedagógica; preserve condições de pesquisa e explicite qualquer divergência, sem relaxá-las para declarar consistência. Corrija insuficiências e reinspecione antes de considerar satisfatória a produção. Gravação completa e inspeção pedagógica são estados distintos; não confunda uma operação de identificação com demonstração de relação ou procedimento. Consistência não certifica aprendizagem e não declara revisão humana. Quando a abertura de um alvo vier como inicioRemitido, ela é observation.tarefaApresentada.studentContent[0].text; um inicio presente continua sendo a abertura declarada.",
       "Use a vista focal para inspecionar conteúdo e a fila autoral da explicação e das unidades pertinentes. Uma observação tem identidade única e vários alvos; aberta ou considerada continua pendente depois da correção vigente, até decisão humana explícita sobre suas incidências. A central conta observações distintas do curso e lê todas as páginas, sem multiplicar por alvo. Inspecione em ordem estável e conserve suas referências; seleção e consulta bastam, sem entidade de lote de inspeção.",
       "Ao usar editar_observacao, preserve a referência e a versão exata apresentadas na leitura. Uma alteração concorrente exige reler a observação e conciliar a mudança; não sobrescreva uma versão nova com a decisão tomada sobre a anterior.",
@@ -128,6 +134,7 @@ export const COURSE_AUTHORING_GUIDES = Object.freeze({
       SUBSTANTIVE_EVIDENCE_GUIDANCE,
       SOURCE_ANCHOR_INSPECTION_GUIDANCE,
       READING_GUIDANCE,
+      SAVED_EXAMPLE_REVIEW_GUIDANCE,
       COURSE_AUTHORING_SHARED_REVIEW_GUIDANCE,
       "Leia observações e o contexto afetado, apresente uma proposta breve e aplique as correções cobertas pelo mandato. Debate ou inspeção não autorizam escrita por si sós. Pergunte antes de uma mudança material não autorizada; não peça nova aprovação de correção rotineira já incluída no pedido. Uma alteração persistida confirma a escrita; confira na releitura se o problema concreto foi resolvido.",
       "A análise de impacto é recíproca: ao revisar a explicação, confira as unidades da microssequência e suas dependências; ao revisar unidades, confira a base compartilhada. Discuta no chat quais ajustes substantivos são necessários e aplique o que estiver acordado. Uma mudança num lado não autoriza reescrever automaticamente o outro. Conserve os objetos sem impacto material, as citações úteis e suas marcas de revisão pertinentes.",
@@ -142,6 +149,7 @@ export const COURSE_AUTHORING_GUIDES = Object.freeze({
     instructions: Object.freeze([
       SOURCE_ANCHOR_INSPECTION_GUIDANCE,
       READING_GUIDANCE,
+      SAVED_EXAMPLE_REVIEW_GUIDANCE,
       COURSE_AUTHORING_SHARED_REVIEW_GUIDANCE,
       "Para observações humanas, siga o ciclo inspecionar, observar, pedir revisão, analisar o contexto afetado, propor reparo, decidir, aplicar e reinspecionar; considere o percurso, não apenas os alvos anotados.",
       CONTINUATION_READING_GUIDANCE,

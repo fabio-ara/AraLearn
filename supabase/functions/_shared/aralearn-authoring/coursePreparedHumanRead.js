@@ -8,6 +8,7 @@ import { decodeHumanReadContinuation, paginatePreparedHumanReadLiteral,
 // Bump when a change to the literal/projection makes old prepared reads invalid.
 const REPRESENTATION = 'aralearn.prepared-human-read.v1';
 const PERSISTED_TASK_METADATA = '__aralearnPreparedTask';
+const FINAL_REFERENCE = '__aralearnFinalReference';
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
 const changed = () => { throw new AuthoringApiError(409, 'human_read_context_changed',
   'A leitura preparada expirou ou mudou. Recomece a consulta; não combine trechos de leituras diferentes.'); };
@@ -32,7 +33,7 @@ async function materializationQueryHash(args) {
 
 function eligible(name, args) {
   return name === 'exportar_autoria' || name === 'preparar_revisao' &&
-    args.percurso === undefined && args.resumo !== true && args.comparacao === undefined || name === 'preparar_materializacao';
+    args.resumo !== true && args.comparacao === undefined || name === 'preparar_materializacao';
 }
 
 function minimalMaterializationContinuation(name, args) {
@@ -62,6 +63,9 @@ export async function openPreparedHumanRead({ adapter, principal, name, args, de
   // A legacy full-argument cursor remains on the old in-memory path. Only a
   // cursor carrying a persisted read may omit the candidate safely.
   if (name === 'preparar_materializacao' && state && state.s === undefined) return null;
+  // Existing learner-pass cursors have no persisted id. Keep their original
+  // query and digest checks until the last fragment.
+  if (args.percurso === true && state && state.s === undefined) return null;
   let hash;
   if (state?.s !== undefined) {
     if (!UUID.test(state.s) || Object.keys(state).sort().join(',') !== 'c,h,o,p,q,r,s' ||
@@ -82,10 +86,13 @@ export async function openPreparedHumanRead({ adapter, principal, name, args, de
         read.digest !== state.h || read.queryHash !== state.q || read.page !== state.p) changed();
     const persistedTask = read.envelope?.[PERSISTED_TASK_METADATA];
     if ((persistedTask !== undefined && persistedTask !== name) || minimal && persistedTask !== name) changed();
-    const { [PERSISTED_TASK_METADATA]: ignoredTask, ...publicEnvelope } = read.envelope ?? {};
+    const { [PERSISTED_TASK_METADATA]: ignoredTask, [FINAL_REFERENCE]: reference, ...publicEnvelope } = read.envelope ?? {};
     void ignoredTask;
     const context = await paginatePreparedHumanReadLiteral(preparePersistedHumanReadWindow(read),
       { state, nextPage: read.nextPage });
+    if (!context.temMais && reference && name === 'preparar_revisao' && args.percurso === true) {
+      context.referencia = reference;
+    }
     return { response: { ...publicEnvelope, nextDecision: context.temMais
       ? publicEnvelope.nextDecision : read.finalNextDecision, context } };
   }
@@ -106,7 +113,7 @@ export async function openPreparedHumanRead({ adapter, principal, name, args, de
 }
 
 export async function presentPersistedHumanRead({ adapter, principal, preparedRead, prepared, state,
-  nextPage = null, envelope, finalNextDecision = null, deadlineAt }) {
+  nextPage = null, envelope, finalNextDecision = null, finalReference = null, deadlineAt }) {
   const chunks = [];
   for (let start = 0; start < prepared.literal.length;) {
     let end = Math.min(start + 12_000, prepared.literal.length);
@@ -115,12 +122,14 @@ export async function presentPersistedHumanRead({ adapter, principal, preparedRe
     start = end;
   }
   const readId = crypto.randomUUID();
-  const persistedEnvelope = { ...envelope, [PERSISTED_TASK_METADATA]: preparedRead?.task ?? null };
+  const persistedEnvelope = { ...envelope, [PERSISTED_TASK_METADATA]: preparedRead?.task ?? null,
+    ...(finalReference ? { [FINAL_REFERENCE]: finalReference } : {}) };
   const saved = await fencedRead(() => adapter.savePreparedHumanRead({ principal, readId, ...preparedRead,
     digest: prepared.digest, state: { ...state, o: 0, h: null }, chunks, nextPage,
     envelope: persistedEnvelope, finalNextDecision, deadlineAt }));
   if (saved?.readId !== readId || saved.digest !== prepared.digest ||
       saved.total !== prepared.literal.length) changed();
   const context = await paginatePreparedHumanReadLiteral(prepared, { state: { ...state, s: readId }, nextPage });
+  if (!context.temMais && finalReference) context.referencia = finalReference;
   return { ...envelope, nextDecision: context.temMais ? envelope.nextDecision : finalNextDecision, context };
 }

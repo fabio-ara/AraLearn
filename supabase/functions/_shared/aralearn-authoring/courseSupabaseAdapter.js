@@ -3481,13 +3481,21 @@ export class CourseSupabaseAdapter {
   }
 
   async getCourseLearnerPass({ principal, courseId, scopeKind, scopeId, deadlineAt }) {
-    const value = first(await this.rpc("get_course_learner_pass_for_actor_v1", {
+    const params = {
       p_actor_id: principal.actorId, p_course_id: courseId, p_scope_kind: scopeKind, p_scope_id: scopeId
-    }, { deadlineAt }));
-    if (!value || value.courseId !== courseId || !Array.isArray(value.targets)) {
-      throw new AuthoringApiError(503, "course_service_unavailable", "Não foi possível conferir a cobertura atual.");
+    };
+    // Cada lote confirmado sobrevive à perda da resposta. Só o último RPC
+    // devolve a cobertura inteira, calculada em uma única versão do curso.
+    let remaining = Infinity;
+    while (deadlineAt == null || Date.now() < deadlineAt) {
+      const value = first(await this.rpc("get_course_learner_pass_for_actor_v2", params, { deadlineAt }));
+      if (value?.courseId === courseId && Array.isArray(value.targets) && !("pendingBases" in value)) return value;
+      const count = value?.pendingBases;
+      if (!Number.isSafeInteger(count) || count <= 0 || count >= remaining || Object.keys(value).length !== 1) break;
+      remaining = count;
     }
-    return value;
+    throw new AuthoringApiError(503, "course_service_unavailable",
+      "A cobertura ainda não pôde ser conferida. Retome a revisão no mesmo recorte.");
   }
 
   async recordCourseLearnerPass({ principal, courseId, targetKind, targetId, expectedRevision, basisHash,

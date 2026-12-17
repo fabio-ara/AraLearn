@@ -7,6 +7,17 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.137] - 2026-12-17
+
+### Corrigido
+
+- Nas atividades de preencher lacunas, a instrução aparece antes do primeiro campo, inclusive nas tabelas. Assim, você pode conferir o formato pedido antes de responder.
+
+### Alterado
+
+- A revisão de cursos extensos pelo assistente reaproveita os cálculos já feitos e permite retomar a leitura depois de uma interrupção.
+- Ao criar um curso pelo MCP ou por Actions, o assistente recebe orientações para escolher exemplos que mostrem o efeito de inverter uma relação e conferir se a atividade exige aplicar a regra ensinada.
+
 ## [0.0.136] - 2026-12-16
 
 ### Alterado

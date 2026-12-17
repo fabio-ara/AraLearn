@@ -120,10 +120,13 @@ async function fixture({ receiptFix = true, configuration = receiptFix } = {}) {
   return db;
 }
 
-test("percurso vincula leitura e parecer ao conteúdo, à ordem e ao proprietário, sem promover legado", async () => {
-  const db = await fixture();
-  try {
-    await db.exec(`
+const LEARNER_REUSE = "20261217000100_learner_pass_basis_reuse.sql";
+async function installLearnerPass(db) {
+  // O hash vigente inclui o vínculo aplicado da explicação e o tipo de item do plano.
+  await db.exec(`
+      alter table private.course_entities add column applied_explanation_basis jsonb;
+      alter table private.course_design_target_plan_items add column plan_item_kind text;
+      drop function private.course_content_media_hashes_v1(jsonb);
       create table private.course_authoring_parts(course_id uuid,id uuid,materialization_complete boolean);
       create table private.course_authoring_part_didactic_microsequences(course_id uuid,authoring_part_id uuid,didactic_microsequence_id text);
       insert into private.course_authoring_parts values('${COURSE}','${ATTRIBUTION}',false);
@@ -132,7 +135,19 @@ test("percurso vincula leitura e parecer ao conteúdo, à ordem e ao proprietár
         ('${COURSE}','module','chapter',null,1,'{}'),('${COURSE}','lesson','lesson','chapter',1,'{}');
       update private.course_entities set position=case entity_id when 'u2' then 2 else 1 end;
     `);
-    await db.exec(await migration("20261216000100_course_learner_pass.sql"));
+  await db.exec(functionSql(await migration("20260907222912_shared_explanations_human_content_review.sql"),
+    "private.course_content_media_hashes_v1"));
+  const applied = await migration("20260909030823_contextual_applied_explanation_basis.sql");
+  await db.exec(applied.match(/do \$review_basis\$[\s\S]*?\$review_basis\$;/u)[0]);
+  await db.exec(await migration("20260911232152_explanation_review_practice_scope.sql"));
+  await db.exec(await migration("20261007234650_reuse_inspection_basis_within_read.sql"));
+  await db.exec(await migration("20261216000100_course_learner_pass.sql"));
+}
+
+test("percurso vincula leitura e parecer ao conteúdo, à ordem e ao proprietário, sem promover legado", async () => {
+  const db = await fixture();
+  try {
+    await installLearnerPass(db);
     const scan = (actor = OWNER) => queryValue(db,
       "select public.get_course_learner_pass_for_actor_v1($1,$2,'course',null) value", [actor, COURSE]);
     await assert.rejects(scan(OTHER), { code: "42501" });
@@ -160,6 +175,12 @@ test("percurso vincula leitura e parecer ao conteúdo, à ordem e ao proprietár
     const reviewed = await scan();
     assert.equal(reviewed.structureComplete, true);
     assert.equal(reviewed.targets[0].reviewed, true);
+    await db.exec(await migration(LEARNER_REUSE));
+    const warm = () => queryValue(db,
+      "select public.get_course_learner_pass_for_actor_v2($1,$2,'course',null) value", [OWNER, COURSE]);
+    assert.deepEqual(await scan(), reviewed, "a v1 fria ainda encontra a leitura e o parecer anteriores");
+    assert.deepEqual(await warm(), reviewed);
+    assert.deepEqual(await scan(), reviewed);
     const second = reviewed.targets[1];
     const saveSecond = (revision, value, approval) => queryValue(db,
       "select public.record_course_learner_pass_for_actor_v1($1,$2,$3,'study_unit','u2',$4,$5,$6,$7,$8) value",
@@ -174,7 +195,9 @@ test("percurso vincula leitura e parecer ao conteúdo, à ordem e ao proprietár
     await saveSecond(secondRead.courseRevision, null, { ...report, checks: report.checks.map(check => ({
       ...check, evidence: ["Base da unidade Segunda."], reason: "A base da segunda unidade retoma a abertura da sequência."
     })) });
-    assert.equal((await scan()).targets[1].reviewed, true);
+    const approved = await scan();
+    assert.equal(approved.targets[1].reviewed, true);
+    assert.deepEqual(await warm(), approved);
     // Cenário de extensão. A última tela usa uma premissa não contígua,
     // mesmo sem uma dependência curricular explícita entre os dois lotes.
     await db.exec(`
@@ -184,7 +207,7 @@ test("percurso vincula leitura e parecer ao conteúdo, à ordem e ao proprietár
         ('${COURSE}','study_unit','transfer','extra',2,'{"title":"Variação","role":"theory","content":[]}');
       insert into private.course_authoring_part_didactic_microsequences values('${COURSE}','${ATTRIBUTION}','extra');
     `);
-    const extension = await scan();
+    const extension = await warm();
     assert.equal(extension.structureComplete, false, "a consulta planejada ainda não existe");
     const last = extension.targets.at(-1);
     const link = { ...reading, origem: "percurso", posicao: 1, apoio: "Base" };
@@ -196,6 +219,7 @@ test("percurso vincula leitura e parecer ao conteúdo, à ordem e ao proprietár
     assert.deepEqual((await scan()).targets.at(-1).reading, link);
     await db.exec("update private.course_entities set content=jsonb_set(content,'{title}','\"Novo início\"') where entity_id='u1'");
     const stale = await scan();
+    assert.deepEqual(await warm(), stale);
     assert.equal(stale.targets.at(-1).pathHash, last.pathHash);
     assert.equal(stale.targets.at(-1).reading, null, "o apoio mudou sem alterar o texto do alvo");
     await reuse(stale.courseRevision, { ...link, interpretacao: "O caso remete à abertura modificada." });
@@ -209,6 +233,166 @@ test("percurso vincula leitura e parecer ao conteúdo, à ordem e ao proprietár
     await assert.rejects(save(moved.courseRevision, reading), { code: "PT409" });
     await db.exec("select set_config('fixture.role','anon',false)");
     await assert.rejects(scan(), { code: "42501" });
+  } finally { await db.close(); }
+});
+
+test("percurso retoma lotes de 16, revalida o acesso e poupa as bases na leitura e na gravação", async () => {
+  const db = await fixture();
+  try {
+    await installLearnerPass(db);
+    await db.exec(`
+      insert into private.course_entities(course_id,entity_type,entity_id,parent_id,position,content)
+        select '${COURSE}','microsequence','m'||n,'lesson',n,
+          jsonb_build_object('title','Tema '||n,'dependsOn',jsonb_build_array('ms'))
+        from generate_series(2,33) n;
+      insert into private.course_entities(course_id,entity_type,entity_id,parent_id,position,content)
+        select '${COURSE}','study_unit','t'||n,'m'||n,1,jsonb_build_object('title','Tela '||n)
+        from generate_series(2,33) n;
+      create sequence private.basis_calls;
+      alter function private.course_ai_inspection_basis_hash_v1(uuid,text,text) rename to actual_basis;
+      create function private.course_ai_inspection_basis_hash_v1(uuid,text,text) returns text language plpgsql stable as $$
+      begin
+        perform nextval('private.basis_calls');
+        return private.actual_basis($1,$2,$3);
+      end $$;
+    `);
+    const calls = () => queryValue(db, "select last_value::int value from private.basis_calls");
+    const scan = (actor = OWNER) => queryValue(db,
+      "select public.get_course_learner_pass_for_actor_v1($1,$2,'course',null) value", [actor, COURSE]);
+    const warm = (actor = OWNER, scope = "course", id = null) => queryValue(db,
+      "select public.get_course_learner_pass_for_actor_v2($1,$2,$3,$4) value", [actor, COURSE, scope, id]);
+    const before = await scan();
+    assert.equal(before.targets.length, 35);
+    assert.deepEqual(await scan(), before);
+    assert.equal(await calls(), 70, "a segunda leitura original repete todas as bases");
+    const focused = await queryValue(db,
+      "select public.get_course_learner_pass_for_actor_v1($1,$2,'authoring_part',$3) value", [OWNER, COURSE, ATTRIBUTION]);
+    const start = await calls();
+    await db.exec(await migration(LEARNER_REUSE));
+    assert.equal(await queryValue(db, "select public.get_aralearn_runtime_manifest()->>'schemaRevision' value"), "20261217000100");
+    assert.equal(await queryValue(db, `select relrowsecurity value from pg_class
+      where oid='private.course_learner_pass_basis_cache'::regclass`), true);
+    for (const role of ["anon", "authenticated", "service_role"]) {
+      const access = await queryValue(db, `select jsonb_build_array(
+        has_function_privilege($1,'public.get_course_learner_pass_for_actor_v1(uuid,uuid,text,text)','EXECUTE'),
+        has_function_privilege($1,'public.get_course_learner_pass_for_actor_v2(uuid,uuid,text,text)','EXECUTE'),
+        has_function_privilege($1,'private.course_learner_pass_snapshot_v1(uuid,uuid,text,text,boolean)','EXECUTE'),
+        has_function_privilege($1,'private.course_learner_pass_input_hash_v1(uuid)','EXECUTE'),
+        has_table_privilege($1,'private.course_learner_pass_basis_cache','SELECT,INSERT,UPDATE,DELETE')
+      ) value`, [role]);
+      assert.deepEqual(access, [role === "service_role", role === "service_role", false, false, false], role);
+    }
+    await assert.rejects(warm(OTHER), { code: "42501" });
+    assert.deepEqual(await warm(), { pendingBases: 19 });
+    assert.equal(await calls(), start + 16);
+    await assert.rejects(warm(OTHER), { code: "42501" });
+    assert.deepEqual(await scan(), before);
+    assert.equal(await calls(), start + 35, "a v1 calcula somente as lacunas e não grava");
+    assert.deepEqual(await warm(), { pendingBases: 3 });
+    assert.equal(await calls(), start + 51);
+    assert.deepEqual(await warm(OWNER, "authoring_part", ATTRIBUTION), focused);
+    assert.equal(await calls(), start + 54);
+    assert.deepEqual(await warm(), before);
+    assert.deepEqual(await scan(), before);
+    await assert.rejects(warm(OTHER), { code: "42501" });
+    await assert.rejects(scan(OTHER), { code: "42501" });
+    const first = before.targets[0];
+    const reading = { trecho: "Base", interpretacao: "A abertura situa a unidade.",
+      premissa: "O título identifica o assunto.", origem: "tela" };
+    const save = (actor = OWNER) => queryValue(db, `select public.record_course_learner_pass_for_actor_v1(
+      $1,$2,$3,'study_unit','u1',$4,$5,$6,null,null) value`,
+    [actor, COURSE, before.courseRevision, first.basisHash, first.pathHash, reading]);
+    await assert.rejects(save(OTHER), { code: "42501" });
+    assert.deepEqual(await save(), { idempotent: false });
+    assert.deepEqual(await save(), { idempotent: true });
+    const after = await warm();
+    assert.equal(after.courseRevision, before.courseRevision + 1);
+    assert.deepEqual(after.targets[0], { ...first, reading });
+    await queryValue(db, `select public.record_course_learner_pass_for_actor_v1(
+      $1,$2,$3,'study_unit','u1',$4,$5,null,$6,'warm-inspection') value`,
+    [OWNER, COURSE, after.courseRevision, first.basisHash, first.pathHash, report]);
+    assert.equal((await warm()).targets[0].reviewed, true);
+    assert.equal((await scan()).targets[0].reviewed, true);
+    assert.equal(await calls(), start + 54, "leituras e escrita quentes não refazem as bases");
+    await db.exec("update private.course_entities set content=content||'{\"title\":\"Mudou\"}' where entity_id='u1'");
+    assert.deepEqual(await warm(), { pendingBases: 19 });
+    await db.exec("update private.course_entities set content=content||'{\"title\":\"Mudou de novo\"}' where entity_id='u1'");
+    assert.deepEqual(await warm(), { pendingBases: 19 }, "uma edição entre lotes descarta os hashes da entrada anterior");
+    assert.deepEqual(await warm(), { pendingBases: 3 });
+    const edited = await warm();
+    assert.equal(edited.targets[0].reading, null);
+    assert.notEqual(edited.targets.at(-1).pathHash, before.targets.at(-1).pathHash);
+    await assert.rejects(save(), { code: "PT409" });
+    assert.equal(await calls(), start + 105);
+    const cache = (await db.query("select hashes from private.course_learner_pass_basis_cache")).rows;
+    assert.deepEqual(cache, [{ hashes: Object.fromEntries(edited.targets.map(t => [`${t.targetKind}:${t.targetId}`, t.basisHash])) }]);
+    assert.equal(await queryValue(db, "select count(*)::int value from private.course_learner_passes"), 1);
+    await db.exec("select set_config('fixture.role','authenticated',false)");
+    await assert.rejects(warm(), { code: "42501" });
+  } finally { await db.close(); }
+});
+
+test("percurso coincide com a v1 original após mudanças nas entradas da inspeção sem avanço da revisão", async () => {
+  const db = await fixture();
+  try {
+    await installLearnerPass(db);
+    const original = functionSql(await migration("20261216000100_course_learner_pass.sql"),
+      "public.get_course_learner_pass_for_actor_v1");
+    await db.exec(original.replace("public.get_course_learner_pass_for_actor_v1", "private.original_pass"));
+    await db.exec(await migration(LEARNER_REUSE));
+    await db.exec(`
+      insert into private.course_instructional_plans values('${COURSE}','Iniciantes');
+      insert into private.course_instructional_plan_items values
+        ('${COURSE}','${ATTRIBUTION}','evidence_requirement','Descrever a relação','Caso de uso');
+      insert into private.course_design_target_plan_items values ('${COURSE}','ms','${ATTRIBUTION}','evidence_requirement');
+      insert into private.course_source_anchors(course_id,anchor_id,source_id,content_hash,selector)
+        values('${COURSE}','a','source-a',repeat('f',64),'{"kind":"page_range"}');
+      insert into private.course_source_attribution_anchors values ('${COURSE}','${ATTRIBUTION}','a',0,0);
+      insert into private.course_source_attachments values ('${COURSE}','source-a',repeat('f',64),'active','private');
+      insert into private.course_media values ('${COURSE}',repeat('b',64),'active',500,'audio/mpeg');
+      update private.course_entities set content=jsonb_set(content,'{feedback}',
+        '[{"package":"aralearn.resource.audio","data":{"tracks":[{"kind":"file","media":{"contentHash":"${"b".repeat(64)}"}}]}}]')
+        where entity_id='u1';
+    `);
+    const reference = () => queryValue(db, "select private.original_pass($1,$2,'lesson','lesson') value", [OWNER, COURSE]);
+    const scan = () => queryValue(db,
+      "select public.get_course_learner_pass_for_actor_v1($1,$2,'lesson','lesson') value", [OWNER, COURSE]);
+    const warm = () => queryValue(db,
+      "select public.get_course_learner_pass_for_actor_v2($1,$2,'lesson','lesson') value", [OWNER, COURSE]);
+    let previous = await reference();
+    assert.deepEqual(await warm(), previous);
+    for (const change of [
+      "update private.course_instructional_plans set audience='Especialistas'",
+      "update private.course_instructional_plan_items set description='Outro caso'",
+      "delete from private.course_design_target_plan_items",
+      `update private.course_entities set design_snapshot='{"parameters":[{"value":"after"}]}' where entity_id='u2'`,
+      `update private.course_entities set design_application='{"mode":"practice"}' where entity_id='u2'`,
+      `update private.course_entities set applied_explanation_basis=jsonb_build_object(
+        'contract','aralearn.applied-explanation-basis.v1','microsequenceId','ms','entityVersion',1,'basisHash',repeat('c',64))
+        where entity_id='u1'`,
+      "update private.course_entities set position=3 where entity_id='u1'",
+      `update private.course_entities set content=content||'{"goal":"Distinguir os casos"}' where entity_id='ms'`,
+      "update private.course_media set byte_size=600",
+      "update public.courses set bibliography_style='apa7'",
+      "update private.course_sources set title='Nova fonte' where source_id='source-a'",
+      "update private.course_source_attribution_sources set roles='{recommended_reading}'",
+      "update private.course_source_anchors set human_locator='p. 2'",
+      "update private.course_source_attachments set public_file_access='public'",
+      "delete from private.course_source_attribution_anchors",
+      "update private.course_source_attributions set target_id='u2'"
+    ]) {
+      await db.exec(change);
+      const expected = await reference();
+      assert.equal(expected.courseRevision, previous.courseRevision);
+      assert.notDeepEqual(expected.targets.map(t => t.basisHash), previous.targets.map(t => t.basisHash), change);
+      assert.deepEqual(await scan(), expected, change);
+      assert.deepEqual(await warm(), expected, change);
+      previous = expected;
+    }
+    await db.exec("delete from private.course_entities");
+    assert.deepEqual(await warm(), await reference(), "percurso vazio");
+    await db.exec("delete from public.courses");
+    assert.equal(await queryValue(db, "select count(*)::int value from private.course_learner_pass_basis_cache"), 0);
   } finally { await db.close(); }
 });
 

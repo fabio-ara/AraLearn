@@ -22,7 +22,7 @@ AraLearn, onde também pode ser editado pela interface.
 
 ## Tarefas disponíveis
 
-As tarefas vêm do catálogo público `aralearn.human-authoring-tasks` **11.11.0**, definido em
+As tarefas vêm do catálogo público `aralearn.human-authoring-tasks` **11.12.0**, definido em
 [courseHumanTasks.js](../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js).
 O catálogo contém 56 tarefas. Cada definição reúne nome,
 argumentos aceitos e resultado. As tabelas descrevem seus usos; os formatos
@@ -515,19 +515,32 @@ configuração efetivamente recebida pelo cliente.
 ### Implantação, conferência e reversão
 
 1. Em ambiente autorizado, valide a revisão de origem e o backup. Aplique
-   primeiro a migração aditiva `20261216000100_course_learner_pass.sql`.
+   em ordem as migrações até `20261217000100_learner_pass_basis_reuse.sql`.
+   A revisão anterior já inclui `20261216000100_course_learner_pass.sql`.
    Preserve as tabelas de estudo, os pareceres e os recibos existentes.
 2. Confira a sincronização do runtime Edge, os testes e o OpenAPI. Implante
    juntos os canais MCP e Actions com o mesmo código compartilhado. Atualize
-   os estilos do aplicativo pelo fluxo normal de publicação.
+   o aplicativo web e o pacote Android pelo fluxo normal de publicação.
+   Em uma atividade de lacunas, verifique a instrução antes do primeiro
+   campo com a consulta fechada, inclusive sem rede.
 3. Atualize a conexão como descrito acima e reimporte o OpenAPI em Actions.
    Em uma conversa nova, confira `initialize` com protocolo MCP
    `2025-11-25`, a instrução sobre revisar após salvar, a propriedade
-   `percurso` em `tools/list` e a versão de catálogo `11.11.0` em
+   `percurso` em `tools/list` e a versão de catálogo `11.12.0` em
    `X-AraLearn-Authoring-Contract`. Compare o hash com o do catálogo gerado.
+   Inspecione também a assinatura recebida pelo assistente. O objeto de
+   `registrar_inspecao` expõe `referencia`, `leitura`, `confronto` e
+   `parecer` no primeiro nível. O servidor exige leitura ou parecer.
+   Na segunda passagem do percurso, envie o parecer junto com o confronto.
+   A última página entrega a referência e o formato da operação seguinte.
 4. Em conta descartável peça um curso curto sem mencionar revisão. Confira a
    gravação, a leitura antes da resposta, o confronto, a retomada e o fecho
    no escopo integral. Confira também o conteúdo reaberto no aplicativo.
+   Repita em um módulo sintético extenso. Meça a primeira abertura e a
+   retomada com as bases já calculadas. Interrompa uma continuação,
+   repita-a e confira o total de pendências fora do foco. Quando o prazo
+   se esgotar, retome o mesmo recorte. Lotes confirmados permanecem
+   disponíveis enquanto os dados que formam as bases forem os mesmos.
    Se a conexão servir outra versão, interrompa a prova e atualize o catálogo.
 5. Para reverter, restaure os dois serviços, a interface e o OpenAPI da mesma
    versão anterior. Atualize novamente os clientes. Mantenha a migração e os

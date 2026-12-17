@@ -446,7 +446,7 @@ test("catálogo MCP publica somente as tarefas humanas correntes", () => {
     .update(JSON.stringify(COURSE_HUMAN_TASKS))
     .digest("hex");
   assert.equal(COURSE_HUMAN_TASK_CATALOG_HASH, `sha256:${actualHash}`);
-  assert.equal(COURSE_HUMAN_TASK_CATALOG_METADATA.version, "11.11.0");
+  assert.equal(COURSE_HUMAN_TASK_CATALOG_METADATA.version, "11.12.0");
   // A inspeção anuncia no próprio catálogo como recuperar uma resposta perdida:
   // a mesma referência e o mesmo parecer, sem recompor a tentativa.
   assert.match(COURSE_HUMAN_TASKS.find(({ name }) => name === "registrar_inspecao").description,
@@ -4788,11 +4788,13 @@ test("argumentos de triagem reabrem os mesmos alvos em auditoria formal com micr
   const triage = await executeHumanCourseTask({ adapter: value, principal: PRINCIPAL, name: "preparar_revisao",
     rawArguments: { curso: "Redes para iniciantes", resumo: true } });
   assert.equal(triage.context.alvos.length, 4);
+  assert.equal(triage.context.guiaDeInspecao, undefined);
   for (const item of triage.context.alvos) {
     formalReads.length = 0;
-    const formal = await executeHumanCourseTask({ adapter: value, principal: PRINCIPAL, name: "preparar_revisao",
+    const formal = await completeTaskRead({ adapter: value, principal: PRINCIPAL, name: "preparar_revisao",
       rawArguments: item.argumentosParaLeituraFormal });
-    assert.ok(formal.context);
+    assert.match(formal.context.guiaDeInspecao, /registrar_inspecao.*referenciaInspecao.*summary.*2000.*checks.*configuration/u);
+    assert.doesNotMatch(formal.context.guiaDeInspecao, /confronto/u);
     const expectedId = { "Explicação A": "micro-a", "Explicação B": "micro-b",
       "Unidade A": "unit-a", "Unidade B": "unit-b" }[item.alvo.titulo];
     assert.ok(formalReads.includes(`${item.alvo.tipo}:${expectedId}`),
@@ -4973,6 +4975,120 @@ test("criação pelo MCP anuncia a releitura obrigatória e separa as duas etapa
   assert.doesNotMatch(init.instructions, /Revisão de conteúdo exige pedido humano/iu);
   assert.match(init.instructions, /cri[a-zá]*.{0,65}revi/iu);
   assert.ok(schema("preparar_revisao").percurso);
-  assert.ok(schema("registrar_inspecao").leitura);
-  assert.ok(schema("registrar_inspecao").confronto);
+  const inspection = discovery.tools.find(tool => tool.name === "registrar_inspecao").inputSchema;
+  assert.equal(inspection.type, "object");
+  assert.equal(inspection.oneOf, undefined);
+  assert.equal(inspection.anyOf, undefined);
+  assert.equal(inspection.additionalProperties, false);
+  assert.deepEqual(inspection.required, ["referencia"]);
+  assert.deepEqual(Object.fromEntries(Object.entries(inspection.properties).map(([name, field]) => [name, field.type])),
+    { referencia: "string", leitura: "object", confronto: "string", parecer: "object" });
+  assert.deepEqual(inspection.properties.leitura.required, ["trecho", "interpretacao", "premissa", "origem"]);
+  assert.deepEqual(inspection.properties.parecer.required, ["summary", "outcome", "findings", "checks"]);
+  assert.deepEqual(inspection.properties.parecer.properties.checks.items.required,
+    ["dimension", "result", "reason", "evidence"]);
+});
+
+test("registrar_inspecao orienta cada etapa no fim da paginação e mantém ordem e recibos", async () => {
+  const target = { ordinal: 1, targetKind: "study_unit", targetId: "socket", inScope: true,
+    basisHash: "b".repeat(64), pathHash: "c".repeat(64), reading: null, reviewed: false, failed: false };
+  const { targetKind, targetId, basisHash } = target;
+  const writes = [];
+  const passage = "O socket liga o processo ao transporte.";
+  const content = Array.from({ length: 4 }, (_, index) => ({ id: "p" + index,
+    package: "aralearn.resource.paragraph", version: "1.0.0", data: { text: passage.repeat(90) } }));
+  const service = {
+    ...adapter(),
+    async getCourseLearnerPass() {
+      return { courseId: COURSE_ID, courseRevision: 7, structureComplete: true, targets: [structuredClone(target)] };
+    },
+    async getCourseContentInspection() {
+      return { contract: "aralearn.course-ai-inspection.v1", courseId: COURSE_ID, courseRevision: 7,
+        targetKind, targetId, basisHash, inspection: { state: "unregistered", basisHash },
+        pedagogicalBasis: { targetKind, targetId, microsequence: { title: "Sockets" }, planItems: [], dependencies: [],
+          studyUnits: [{ id: targetId, content: { title: "O processo", content, response: null, feedback: [] },
+            application: { practiceApplications: [] } }] } };
+    },
+    async recordCourseLearnerPass(write) {
+      writes.push(write);
+      if (write.reading) target.reading = write.reading;
+      else target.reviewed = true;
+      return { idempotent: false };
+    },
+    async getCourseContentInspectionReceipt({ requestId, report }) {
+      const saved = writes.find(write => write.requestId === requestId);
+      if (saved) assert.deepEqual(saved.report, report);
+      return saved;
+    }
+  };
+  const handler = createAuthoringMcpHandler({ adapter: service, allowedOrigins: new Set([ORIGIN]),
+    resourceUrl: RESOURCE_URL, authorizationServer: "https://project.example/auth/v1" });
+  const call = async (name, args) => {
+    const { result } = await (await handler(request("tools/call", { name, arguments: args }))).json();
+    if (!result.isError) assert.ok(result.content[0].text.includes(result.structuredContent.nextDecision));
+    return result.structuredContent;
+  };
+  const prepare = async auditoria => {
+    let continuacao, literal = "";
+    for (let page = 1; page <= 20; page++) {
+      const value = await call("preparar_revisao", { curso: "Redes para iniciantes", percurso: true,
+        ...(auditoria ? { auditoria } : {}), continuacao });
+      assert.equal(value.error, undefined);
+      const { context, nextDecision } = value;
+      assert.ok(nextDecision.length <= 1000);
+      assert.ok(JSON.stringify(context).length <= 12_000);
+      assert.ok(Buffer.byteLength(JSON.stringify(context)) <= 16 * 1024);
+      assert.equal(context.fragmento.inicio, literal.length);
+      literal += context.fragmento.texto;
+      if (!context.temMais) {
+        assert.ok(page > 1);
+        assert.match(context.referencia, /^lp\./u);
+        assert.match(nextDecision, /registrar_inspecao/u);
+        assert.equal(JSON.parse(literal).revisaoPedagogica.etapa, auditoria ? "confronto" : "leitura");
+        return value;
+      }
+      assert.equal(context.referencia, undefined);
+      assert.doesNotMatch(nextDecision, /registrar_inspecao/u);
+      continuacao = context.continuacao;
+    }
+    assert.fail("A leitura deve terminar.");
+  };
+  const first = await prepare(false);
+  const fields = COURSE_HUMAN_TASKS.find(task => task.name === "registrar_inspecao").inputSchema.properties;
+  for (const field of ["referencia", "leitura", ...Object.keys(fields.leitura.properties),
+    ...fields.leitura.properties.origem.enum, "300", "600"]) assert.ok(first.nextDecision.includes(field), field);
+  assert.doesNotMatch(first.nextDecision, /outcome|checks/u);
+  assert.match(first.nextDecision, /inverter as relações.*copiar.*formato/iu);
+  const leitura = { trecho: "O socket", interpretacao: "A interface conecta o processo à rede.",
+    premissa: "O texto identifica o transporte como destino.", origem: "tela" };
+  const confronto = "O socket faz a ligação prevista entre o processo e o transporte.";
+  const parecer = { summary: "A ligação está descrita.", outcome: "consistent", findings: [],
+    checks: ["alignment", "evidence", "representation", "feedback", "sufficiency", "configuration"]
+      .map(dimension => ({ dimension, result: "sufficient", reason: "Análise específica de " + dimension,
+        evidence: [passage] })) };
+  const register = args => call("registrar_inspecao", args);
+  const reading = { referencia: first.context.referencia, leitura };
+  for (const args of [{}, { confronto }, { leitura, confronto }, { leitura, parecer }, { parecer, confronto }]) {
+    assert.ok((await register({ referencia: reading.referencia, ...args })).error);
+  }
+  assert.equal(writes.length, 0);
+  assert.equal((await register(reading)).context.revisaoPedagogica.etapa, "confronto");
+  assert.match((await register(reading)).result, /sem duplicá-lo/u);
+  const second = await prepare(true);
+  const report = fields.parecer.properties;
+  const check = report.checks.items.properties;
+  for (const field of ["referencia", "parecer", "confronto", ...Object.keys(report), ...Object.keys(check),
+    ...report.outcome.enum, ...check.dimension.enum, ...check.result.enum, "600", "2000", "20", "1000", "500"]) {
+    assert.ok(second.nextDecision.includes(field), field);
+  }
+  assert.doesNotMatch(second.nextDecision, /"(?:outcome|result)"\s*:/u);
+  const audit = { referencia: second.context.referencia, parecer, confronto };
+  for (const args of [{ leitura }, { parecer }, { leitura, parecer, confronto }]) {
+    assert.ok((await register({ referencia: audit.referencia, ...args })).error);
+  }
+  assert.equal(writes.length, 1);
+  assert.equal((await register(audit)).context.revisaoPedagogica.etapa, "concluida");
+  assert.match((await register(audit)).result, /sem duplicá-lo/u);
+  assert.equal(writes.length, 2);
+  assert.equal(writes[1].report.summary, confronto + "\n" + parecer.summary);
 });
