@@ -297,20 +297,19 @@ export const gapResponsePackage = Object.freeze({
     const instruction = !editing && !options.omitRepeatedPrompt && (data.prompt || options.studyUnit)
       ? `<div class="runtime-block runtime-gap-prompt"${id}>${renderPackageProse(gapResponsePrompt(data))}</div>`
       : "";
-    const authoringOptions = renderGapAuthoringOptions(editing ? data : { ...data, prompt: undefined }, options);
-    const deferredControls = Array.isArray(options.deferredAuthoringParts);
-    if (deferredControls && authoringOptions) options.deferredAuthoringParts.push(authoringOptions);
-    const inlineAuthoringOptions = deferredControls ? "" : authoringOptions;
+    const controls = renderGapAuthoringOptions(editing ? data : { ...data, prompt: undefined }, options);
     const alternatives = choicePrompt(data, options);
     const feedback = options.revealPracticeAnswers === true
       ? '<div class="inline-feedback ok"><p class="tiny">Respostas esperadas exibidas.</p></div>'
       : feedbackHtml(options.blockKey, options.responseState?.feedback, data, { wrongIds: wrongBlankIds(options.responseState) });
-    if (Array.isArray(options.dockExerciseParts)) {
-      if (alternatives) options.dockExerciseParts.push(alternatives);
-      if (feedback) options.dockExerciseParts.push(feedback);
-      return instruction + inlineAuthoringOptions;
+    const { dockExerciseParts, deferredAuthoringParts } = options;
+    function place(html, parts) {
+      if (!html || !Array.isArray(parts)) return html;
+      parts.push(html);
+      return "";
     }
-    return instruction + inlineAuthoringOptions + alternatives + feedback;
+    return instruction + place(controls, deferredAuthoringParts) +
+      place(alternatives, dockExerciseParts) + place(feedback, dockExerciseParts);
   },
   accessibleText(data) { return `${gapResponsePrompt(data)} ${gapResponseLabels(data)}`; },
   editableTargets(data) { return gapAuthoringEditableTargets(data); },
