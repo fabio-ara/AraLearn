@@ -14,17 +14,15 @@ function optionValue(option) {
   return option.kind === "code" ? `${option.language}:${option.code}` : option.text;
 }
 
-function instruction(data) {
-  if (data.selectionCriterion === "best") return "Selecione a melhor alternativa.";
-  return data.selectionMode === "multiple"
-    ? "Selecione todas as alternativas corretas."
-    : "";
+export function choiceInstruction(data) {
+  const instruction = data.selectionCriterion === "best" ? "Selecione a melhor alternativa."
+    : data.selectionMode === "multiple" ? "Selecione todas as alternativas corretas." : "";
+  return instruction && !data.question.trimEnd().endsWith(instruction) ? instruction : "";
 }
 
 function responseFeedback(blockKey, feedback) {
   if (!feedback) return "";
-  // O retorno por alternativa aparece na própria alternativa; aqui fica o rótulo
-  // do estado, vindo da fonte compartilhada com a auditoria pedagógica.
+  // Só o rótulo comum à auditoria. Cada opção exibe seu retorno.
   const state = feedback === "correct" || feedback === "incomplete" ? feedback : "wrong";
   const message = responseDefaultFeedback("aralearn.response.choice", state);
   if (state === "correct") return `<div class="inline-feedback ok"><p class="tiny">${message}</p></div>`;
@@ -113,7 +111,7 @@ export const choiceResponsePackage = Object.freeze({
     const listRole = revealAnswers ? "group" : data.selectionMode === "single" ? "radiogroup" : "group";
     const instructionText = revealAnswers
       ? "Alternativas e resposta esperada."
-      : instruction(data);
+      : choiceInstruction(data);
     const questionId = escapePackageAttribute(`${blockKey}::question`);
     const instructionId = escapePackageAttribute(`${blockKey}::instruction`);
     const instructionHtml = instructionText ? `<p class="multiple-choice-instruction" id="${instructionId}">${instructionText}</p>` : "";

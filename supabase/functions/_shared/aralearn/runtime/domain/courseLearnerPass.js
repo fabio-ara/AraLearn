@@ -38,7 +38,9 @@ export function validateLearnerReading(reading, target, targets, view, priorView
   checkReading(reading);
   const teaching = screen => [screen.conteudo.map(({ texto, enunciado, formula }) => [texto, enunciado, formula]),
     screen.atividade?.pergunta, screen.atividade?.enunciado];
-  const visible = screen => [screen.titulo, teaching(screen), screen.atividade?.alternativas,
+  // Texto visível pode dar uma pista sem constituir ensino da regra.
+  const visible = screen => [screen.cabecalho, screen.titulo, teaching(screen), screen.atividade?.instrucao,
+    screen.atividade?.alternativas,
     screen.atividade?.ordemInicial, screen.atividade?.lacunas];
   if (view.limitations.length || !containsText(visible(view.screen), normalize(reading.trecho))) {
     invalid("Localize o trecho na tela desta leitura. Uma projeção incompleta exige verificação antes de prosseguir.");

@@ -182,8 +182,10 @@ microssequência envolvidas e informa como completar a produção.
 
 `preparar_materializacao` recebe em `unidades` o mesmo candidato da escrita,
 confere repertório, vínculos, requisitos, formas, componentes, fontes, práticas
-e cobertura, e devolve uma projeção editorial paginada do conteúdo observável
-pelo estudante. Após a primeira página persistida, continue com `curso` e
+e cobertura. A projeção editorial mostra as unidades enviadas em ordem de
+estudo, mesmo quando chegam fora de ordem. Em edição parcial, consulte em
+`preparar_revisao` as unidades salvas necessárias para entender a transição.
+Após a primeira página persistida, continue com `curso` e
 `continuacao`; a forma antiga com todos os argumentos continua aceita, mas
 misturas parciais são recusadas. Quando há unidades candidatas e o preparo
 retorna `ready`, a estrutura foi verificada. Antes de gravar, releia a sequência
@@ -224,6 +226,11 @@ explícitos. Uma redação extensa exige avaliação de seu significado por um
 procedimento adequado à tarefa.
 
 ### Conservar o acordo durante a retomada
+
+A retomada devolve o objetivo e o público disponíveis, além da direção
+editorial efetiva quando houver. A consulta por parte considera as condições
+do curso. Para ler as orientações de uma microssequência, selecione-a pelo
+nome. O mapa indica o previsto. As unidades salvas mostram o que foi ensinado.
 
 Uma mudança nas preferências pessoais não deve alterar silenciosamente um
 trabalho em andamento. `retomar_curso` e `preparar_materializacao` devolvem
@@ -377,8 +384,12 @@ Uma abertura pode deixar o leitor curioso sobre a resposta. Ele precisa
 entender a pergunta. Se duas leituras plausíveis levam a conclusões diferentes,
 registre ambas em `interpretacao` e examine a consequência no confronto.
 Uma dificuldade que compromete a compreensão pede `needs_attention`.
-Na atividade, confira se é possível acertar sem realizar o raciocínio
-pretendido. Na consulta, examine que dúvida ela ajuda a resolver.
+Na atividade, confira se o cabeçalho da microssequência, o título da unidade
+ou as opções permitem acertar sem realizar o raciocínio pretendido. A primeira
+leitura inclui o cabeçalho e a instrução de seleção exibidos no estudo.
+Podem ser citados como pistas. O apoio de uma regra ainda precisa vir do
+ensino. Uma pista pode justificar um ajuste local na pergunta ou nos dados,
+preservando o objetivo. Na consulta, examine que dúvida ela ajuda a resolver.
 
 Uma inspeção avulsa continua disponível. Nesse caso, `preparar_revisao` fornece
 a base e a referência para enviar com o parecer a `registrar_inspecao`.

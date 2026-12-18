@@ -1,4 +1,5 @@
 import { RESOURCE_PACKAGE_REGISTRY as registry } from "../resources/packages/index.js";
+import { choiceInstruction } from "../resources/packages/choice-response/index.js";
 import { gapResponsePrompt } from "../resources/packages/gap-response/index.js";
 import { shuffleExerciseOptions } from "../core/exerciseOptions.js";
 
@@ -13,10 +14,13 @@ function responseView(unit) {
   const label = (target, value) => registry.practiceValueLabel(
     unit.content.find(instance => instance.id === target.targetInstanceId), target.targetPath, value);
   switch (response.package) {
-    case "aralearn.response.choice":
-      return { pergunta: data.question, selecao: data.selectionMode, criterio: data.selectionCriterion,
+    case "aralearn.response.choice": {
+      const instruction = choiceInstruction(data);
+      return { pergunta: data.question, ...(instruction ? { instrucao: instruction } : {}),
+        selecao: data.selectionMode, criterio: data.selectionCriterion,
         alternativas: shuffleExerciseOptions(data.options, seed).map(option => option.kind === "code"
           ? { linguagem: option.language, codigo: option.code } : option.text) };
+    }
     case "aralearn.response.gap":
       return { enunciado: gapResponsePrompt(data), lacunas: data.blanks.map((blank, index) => ({
         ...(blank.label ? { rotulo: blank.label } : {}),
@@ -30,6 +34,15 @@ function responseView(unit) {
     }
     default: throw new TypeError();
   }
+}
+
+// O texto acessível compacta espaços. Restaure as quebras do parágrafo
+// já mascarado somente se a projeção não tiver mudado nenhum outro sinal.
+export function learnerBlockText(instance) {
+  const description = registry.accessibleText(instance, "content");
+  const prose = instance.package === "aralearn.resource.paragraph" && instance.data.format !== "rich"
+    ? instance.data.text?.trim().replace(/[ \t]+/gu, " ") : null;
+  return prose?.includes("\n") && prose.replace(/\s+/gu, " ") === description ? prose : description;
 }
 
 export function projectLearnerView(basis) {
@@ -49,14 +62,17 @@ export function projectLearnerView(basis) {
         blocks.push({ texto: data.segments.map(segment => segment.text).join("") });
         continue;
       }
-      const description = registry.accessibleText(instance, "content");
+      const description = learnerBlockText(instance);
       if (!description) throw new TypeError();
       blocks.push({ recurso: definition.manifest.label, texto: description,
         ...(data.prompt && !description.includes(data.prompt) ? { enunciado: data.prompt } : {}),
         ...(instance.package === "aralearn.resource.formula" && data.tex ? { formula: data.tex } : {}) });
     }
     const response = responseView(unit);
-    const screen = { titulo: visible.title, conteudo: blocks, ...(response ? { atividade: response } : {}) };
+    // Mesmo cabeçalho visível em CourseStudyScreen, sem expor o plano ou a consulta.
+    const heading = basis.targetKind === "study_unit" ? basis.microsequence?.title : null;
+    const screen = { ...(typeof heading === "string" && heading ? { cabecalho: heading } : {}), titulo: visible.title,
+      conteudo: blocks, ...(response ? { atividade: response } : {}) };
     return { screen, limitations };
   } catch {
     return { screen: {}, limitations: ["A apresentação deste recurso não pôde ser conferida antes da resposta."] };

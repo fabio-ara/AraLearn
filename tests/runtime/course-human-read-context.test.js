@@ -1735,6 +1735,35 @@ test("fontes extensas atravessam ambos os transportes em envelopes Actions abaix
 });
 
 
+test("retomar preserva a dúvida e a orientação efetiva sem confundir o mapa com o ensino salvo", async () => {
+  for (const channel of ["actions", "mcp"]) {
+    const { adapter, plan } = materializationPreparationFixture(1);
+    plan.objective = "Por que o mesmo computador pode ter dois endereços?";
+    plan.audience = "Quem conhece uma rede doméstica";
+    plan.declaredPrerequisites = [];
+    const design = adapter.getCourseDesign;
+    adapter.getCourseDesign = async request => {
+      const value = await design(request);
+      if (request.scopeKind === "didactic_microsequence") {
+        value.guidance.effectiveAssignments = [{ guidance: "Retome o computador da biblioteca.",
+          origin: "author", inherited: true, reason: "Exemplo já conhecido.", sourceScope: { kind: "lesson", ref: "lesson" } }];
+      }
+      return value;
+    };
+    const summary = (await readChannelContext(channel, adapter, "retomar_curso", { titulo: TITLE })).context;
+    assert.equal(summary.objetivo, plan.objective);
+    assert.equal(summary.mapaCurricular.publico, plan.audience);
+    assert.equal(summary.direcaoEditorial, undefined);
+    assert.equal(summary.studyUnits, undefined);
+    assert.equal(summary.mapaCurricular.modulos, undefined);
+    const focus = (await readChannelContext(channel, adapter, "retomar_curso",
+      { titulo: TITLE, microssequencia: "Interfaces" })).context;
+    assert.equal(focus.direcaoEditorial[0].orientacao, "Retome o computador da biblioteca.");
+    assert.equal(focus.direcaoEditorial[0].escopoDeOrigem, "lição");
+    assert.equal(focus.condicoesDoRecorte, undefined);
+  }
+});
+
 test("a escrita recebe orientação antes da redação e o preparo revisa o candidato nos dois canais", async () => {
   const encoder = new TextEncoder();
   const coreBytes = encoder.encode(JSON.stringify(COURSE_AUTHORING_DELIVERY_CORE)).byteLength;
@@ -1767,6 +1796,7 @@ test("a escrita recebe orientação antes da redação e o preparo revisa o cand
     creation.createCourse = async ({ title }) => ({ courseId: COURSE.id, title });
     const created = await channelCall(channel, creation, "criar_curso", { titulo: TITLE, objetivo: "Explicar interfaces." });
     assert.equal(created.status, 200, created.envelope);
+    assert.equal(created.value.context.curso.objetivo, "Explicar interfaces.");
     assert.deepEqual(created.value.context.criteriosDeEntrega, resumed.value.context.criteriosDeEntrega);
 
     const summary = await channelCall(channel, adapter, "consultar_planejamento", { curso: TITLE, resumo: true });
@@ -1816,6 +1846,14 @@ test("a escrita recebe orientação antes da redação e o preparo revisa o cand
     assert.equal(practice.value.context.preflight.state, "ready", practice.envelope);
     assert.deepEqual(practice.value.context.criteriosDeEntrega, [...theory, PRACTICE_REVIEW_GUIDANCE]);
     assert.notEqual(prepared.value.context.preflight.referencia, practice.value.context.preflight.referencia);
+
+    exercise.posicao = 2;
+    exercise.conteudo.title = "Aplicação";
+    const reversed = await readChannelContext(channel, preparation, "preparar_materializacao",
+      { curso: TITLE, unidades: [exercise, candidate] });
+    assert.equal(reversed.context.preflight.state, "ready", JSON.stringify(reversed.context.preflight.blockers));
+    assert.deepEqual(reversed.context.preflight.leituraEditorial.map(item => [item.position, item.title]),
+      [[1, candidate.conteudo.title], [2, exercise.conteudo.title]]);
 
     const paged = fixture();
     paged.getCourseInstructionalPlan = async () => ({ courseRevision: paged.revision, plan: {

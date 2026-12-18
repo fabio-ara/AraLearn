@@ -1,5 +1,6 @@
 import { RESOURCE_PACKAGE_REGISTRY } from "../resources/packages/index.js";
 import { inspectBpmnSemantics } from "../resources/packages/bpmn-process/semantics.js";
+import { learnerBlockText } from "./courseLearnerView.js";
 import { inspectCourseAudioReadiness } from "./courseMedia.js";
 import { CONTEXTUAL_STUDY_TOOLS } from "../resources/studySupport.js";
 import { responseAuthoredFeedback, responseFeedbackStates, responseFeedbackMessages, responseDefaultFeedback } from "../resources/sdk/responseFeedback.js";
@@ -209,14 +210,14 @@ const CONTENT_JUDGMENT_DIMENSIONS = new Set(["alignment", "evidence", "represent
 
 // The server verifies contradictions it can observe. The report below is input
 // for a separate semantic review, not a score or a certification of learning.
-export function inspectPedagogicalEvidence({ content, practices = [], requirements = [], objective = "" }) {
+export function inspectPedagogicalEvidence({ content, practices = [], requirements = [], objective = "", heading = "" }) {
   const issues = inspectCourseAudioReadiness(content);
   const add = (code, path, message) => issues.push({ code, path, message });
   let studentContent = [];
   try {
     const visible = RESOURCE_PACKAGE_REGISTRY.prepareStudyUnitForSemantics(content);
     studentContent = (visible?.content ?? []).map(instance => ({ component: instance.package,
-      text: RESOURCE_PACKAGE_REGISTRY.accessibleText(instance, "content").trim() }));
+      text: learnerBlockText(instance) }));
     studentContent.push(...presentedOrderingLabels(content).map(value => ({
       component: content.response.package, text: value
     })));
@@ -278,11 +279,11 @@ export function inspectPedagogicalEvidence({ content, practices = [], requiremen
     }
     const target = instance && RESOURCE_PACKAGE_REGISTRY.practiceTargets(instance)
       .find(item => item.path === path);
-    const visibleText = [data.prompt ?? "", ...studentContent.map(item => item.text)].join(" ");
+    const visibleText = [heading, content.title, [data.prompt ?? "", ...studentContent.map(item => item.text)].join(" ")];
     targets.push({ label: target?.label ?? "Alvo ausente", component: instance?.package,
       path: blank.targetPath, answer: blank.answer, alternatives: [blank.answer, ...(blank.distractors ?? [])],
       answerAppearsInStudentText: [blank.answer, ...(blank.acceptedAnswers ?? [])]
-        .some(answer => comparable(answer) && comparable(visibleText).includes(comparable(answer))) });
+        .some(answer => comparable(answer) && visibleText.some(value => comparable(value).includes(comparable(answer)))) });
   }
   return { issues, observation: {
     objective, title: content?.title ?? "", requirements: practices.map(practice => {
@@ -311,7 +312,7 @@ export function inspectPedagogicalEvidence({ content, practices = [], requiremen
     operacaoExigeCalculo: [data.question ?? data.prompt ?? "", ...operationTexts]
       .some(value => calculationOperation(String(value ?? ""))),
     review: response
-      ? "Confira se a resposta exige o raciocínio pretendido. studentContent já oculta as lacunas. Se answerAppearsInStudentText, julgue se a pista permite acertar por cópia. Confira dados, alternativas e retornos em conjunto."
+      ? "É possível acertar lendo só o cabeçalho ou o título? Confira o raciocínio, as alternativas e os retornos. studentContent oculta lacunas. answerAppearsInStudentText é indício, não prova de cópia."
       : "O que o leitor já consegue entender neste ponto? Uma pergunta pode antecipar um assunto ainda por explicar."
   } };
 }
@@ -332,7 +333,7 @@ function representationIssues(content, targetKind, targetId) {
 export function projectPedagogicalAudit(basis) {
   const units = basis.studyUnits.map(unit => {
     const audit = inspectPedagogicalEvidence({ content: unit.content,
-      objective: basis.microsequence?.goal ?? "",
+      objective: basis.microsequence?.goal ?? "", heading: basis.microsequence?.title ?? "",
       practices: unit.application?.practiceApplications ?? [],
       requirements: basis.planItems.filter(item => item.kind === "evidence_requirement") });
     return { unitId: unit.id, ...audit };
