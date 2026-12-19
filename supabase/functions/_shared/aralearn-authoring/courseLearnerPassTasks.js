@@ -11,14 +11,16 @@ import { AuthoringApiError } from "./errors.js";
 
 function readingGuide(screen, isReference) {
   const focus = isReference
-    ? "Que dúvida esta consulta esclarece? Se só repetir a dificuldade do percurso, registre o que falta."
+    ? "Comece por esta consulta sem usar as unidades. O que o texto explica por si? Se um termo, dado ou conclusão depender de outra tela, localize a primeira lacuna."
     : screen.atividade
       ? "Tente responder. O cabeçalho, o título ou outra pista permitem acertar por cópia ou inversão? Distinga valor e formato se pertinente."
-      : "O que você entendeu até aqui? Uma pergunta pode ficar em aberto. Mesmo sem saber a resposta, dá para entender exatamente o que se pede?";
+      : "Com a Explicação fechada, o que se entende até aqui? Se a pergunta ficar em aberto, dá para saber o que se pede e a que cada termo se refere?";
   return focus + " Registre a hipótese inicial, mesmo incerta. Se duas leituras mudarem a conclusão, registre ambas em interpretacao. " +
     "Use registrar_inspecao com referencia (copie sem editar) e leitura. Envie trecho literal (até 300 caracteres), interpretacao e premissa (até 600 cada) e origem. " +
-    "Em tela com atividade, cite a regra em apoio. Em percurso, cite o ensino em apoio e dê a posicao anterior. Em pre_requisito, cite o repertório declarado em apoio. " +
-    "Em sondagem deliberada, dê a posicao da retomada. Se faltar uma premissa necessária, use lacuna. Apoio tem até 300 caracteres e posicao é global, a partir de 1.";
+    (isReference
+      ? "Use tela para o que a Explicação fornece, pre_requisito para o repertório declarado (cite em apoio, até 300 caracteres) e lacuna para o que falta."
+      : "Em tela com atividade, cite a regra em apoio. Em percurso, cite o ensino em apoio e dê a posicao anterior. Em pre_requisito, cite o repertório declarado em apoio. " +
+        "Em sondagem deliberada, dê a posicao da retomada. Se faltar uma premissa necessária, use lacuna. Apoio tem até 300 caracteres e posicao é global, a partir de 1.");
 }
 
 export const inspectionReportGuide = "Em parecer, envie summary não vazio, outcome (consistent, needs_attention ou human_preference_retained), " +
@@ -188,7 +190,7 @@ export async function registerLearnerPass({ adapter, principal, args, deadlineAt
     }
     if (revision !== snapshot.courseRevision || before.target !== target || before.status.etapa !== phase) changed();
     const { pedagogicalBasis: basis } = await readBasis(input, target, snapshot);
-    const prior = args.leitura.origem === "percurso" && Number.isSafeInteger(args.leitura.posicao)
+    const prior = targetKind === "study_unit" && args.leitura.origem === "percurso" && Number.isSafeInteger(args.leitura.posicao)
       && args.leitura.posicao < target.ordinal ? snapshot.targets[args.leitura.posicao - 1] : null;
     const priorView = prior?.targetKind === "study_unit"
       ? projectLearnerView((await readBasis(input, prior, snapshot)).pedagogicalBasis) : null;

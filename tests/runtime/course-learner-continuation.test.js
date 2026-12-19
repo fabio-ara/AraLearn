@@ -198,6 +198,8 @@ test("a primeira leitura distingue exposição, atividade e consulta em páginas
   assert.equal(support.literal.consultaFacultativa, true);
   assert.equal(support.literal.tela.atividade, undefined);
   assert.equal(support.literal.tela.cabecalho, undefined);
+  assert.doesNotMatch(support.page.nextDecision, /posicao|sondagem/u);
+  assert.match(support.page.nextDecision, /pre_requisito.*lacuna/u);
 
   assert.equal(
     new Set([theory.page.nextDecision, practice.page.nextDecision, support.page.nextDecision]).size,

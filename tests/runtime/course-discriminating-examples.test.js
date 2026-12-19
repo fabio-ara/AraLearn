@@ -32,10 +32,10 @@ const guidanceEntries = SAVED_CONTENT_TASKS.map((task) => ({
   instructions: courseAuthoringGuidanceForCall(task).instructions
 }));
 
-test("os guias completos preservam os dois focos de revisão sem transformar a prática em roteiro de escrita", () => {
+test("a revisão da prática acompanha as operações que envolvem unidades", () => {
   for (const { task, instructions } of guidanceEntries) {
     assert.ok(instructions.includes(EDITORIAL_REVIEW_GUIDANCE), task);
-    assert.ok(instructions.includes(PRACTICE_REVIEW_GUIDANCE), task);
+    assert.equal(instructions.includes(PRACTICE_REVIEW_GUIDANCE), task !== "salvar_explicacoes", task);
   }
   assert.ok(!COURSE_AUTHORING_DELIVERY_CORE.includes(PRACTICE_REVIEW_GUIDANCE));
   assert.ok(!courseAuthoringGuidanceForCall("consultar_planejamento").instructions.includes(PRACTICE_REVIEW_GUIDANCE));
@@ -72,4 +72,25 @@ test("recursos publicados preservam a orientação e o orçamento do núcleo de 
       );
     }
   }
+});
+
+test("salvar uma Explicação mantém a orientação de escrita e de fontes sem trazer o contrato dos exercícios", () => {
+  const chapter = courseAuthoringGuidanceForCall("salvar_explicacoes");
+  const unit = courseAuthoringGuidanceForCall("materializar_parte");
+  const body = chapter.instructions.join(" ");
+  assert.ok(COURSE_AUTHORING_DELIVERY_CORE.every(line => chapter.instructions.includes(line)));
+  assert.match(body, /capítulo autônomo/u);
+  assert.match(body, /fontes substitui.*âncoras.*ocorrências/u);
+  assert.doesNotMatch(body, /gap\.text|preparationReference|ideiasUtilizadas/u);
+  assert.ok(unit.instructions.includes(PRACTICE_REVIEW_GUIDANCE));
+  assert.ok(unit.instructions.includes(EDITORIAL_REVIEW_GUIDANCE));
+});
+
+test("a consulta do guia não altera as instruções de outra chamada", () => {
+  const task = "salvar_explicacoes";
+  const a = courseAuthoringGuidanceForCall(task);
+  const expected = structuredClone(a);
+  a.instructions.length = 0;
+  assert.deepEqual(courseAuthoringGuidanceForCall(task), expected);
+  assert.equal(courseAuthoringGuidanceForCall("tarefa_inexistente"), null);
 });

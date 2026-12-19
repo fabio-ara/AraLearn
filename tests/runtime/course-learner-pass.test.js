@@ -151,6 +151,61 @@ test("a regra ausente, o apoio opcional e a citação isolada não sustentam con
     { ...reading, origem: "sondagem", posicao: 2 }, basis(content)), /sondagem/u);
 });
 
+test("a Explicação não pode tomar emprestada a premissa de uma unidade", () => {
+  const b = { ...basis(content), targetKind: "microsequence_explanation", targetId: "guia" };
+  const first = target(1);
+  const ref = target(2, { targetKind: b.targetKind, targetId: b.targetId });
+  const steps = [first, ref, target(3)];
+  const view = projectLearnerView(b);
+  const previous = projectLearnerView(basis(content));
+  const attempt = { ...reading, trecho: "Material facultativo" };
+  const check = fields => validateLearnerReading({ ...attempt, ...fields }, ref, steps, view, previous, ["Ordem de chegada"]);
+  assert.throws(() => check({ origem: "percurso", posicao: 1, apoio: "arquivo azul" }), { code: "invalid_course_learner_pass" });
+  assert.throws(() => check({ origem: "sondagem", posicao: 3 }), { code: "invalid_course_learner_pass" });
+  check({ origem: "lacuna" });
+  check({ origem: "pre_requisito", apoio: "Ordem de chegada" });
+  check({ origem: "tela" });
+  // A sequência prática pode continuar a ensinar com base nas unidades anteriores.
+  validateLearnerReading({ ...reading, origem: "percurso", posicao: 1, apoio: "arquivo azul" },
+    steps[2], steps, previous, previous);
+});
+
+test("a suficiência da Explicação exige um trecho do capítulo mesmo no parecer compacto", () => {
+  const b = { ...basis(content), targetKind: "microsequence_explanation", targetId: "guia" };
+  const attempt = { ...reading, trecho: "Material facultativo" };
+  const comparison = "Material facultativo é o trecho da consulta. A ordem das cores só consta da unidade.";
+  const prepare = evidence => prepareLearnerReport({ outcome: "consistent", verified: true, evidence },
+    comparison, attempt, b);
+  assert.throws(() => prepare(["arquivo azul"]), { code: "invalid_pedagogical_audit" });
+  const issue = prepareLearnerReport({ outcome: "needs_attention",
+    findings: [{ dimension: "sufficiency", reason: "Falta indicar a ordem de chegada." }] },
+    comparison, { ...attempt, origem: "lacuna" }, b);
+  assert.equal(issue.outcome, "needs_attention");
+  b.microsequence.explanation.content = [paragraph("O arquivo azul chegou antes do verde. Foi o primeiro a chegar.")];
+  const good = prepareLearnerReport({ outcome: "consistent", verified: true },
+    "O arquivo azul chegou antes do verde. A ordem é explícita.", reading, b);
+  assert.equal(good.outcome, "consistent");
+  good.checks.find(check => check.dimension === "sufficiency").evidence = ["Retorno confidencial."];
+  good.checks[0].reason = "A posição indica qual arquivo imprimir primeiro.";
+  assert.throws(() => validateLearnerReport(good, good.summary, reading, b), { code: "invalid_pedagogical_audit" });
+});
+
+test("campos internos sem projeção e títulos não substituem o conteúdo apresentado", () => {
+  const invalid = { ...paragraph("Dado interno"), package: "aralearn.resource.inexistente" };
+  const b = { ...basis(content), targetKind: "microsequence_explanation", targetId: "guia" };
+  b.microsequence.explanation.content = [invalid];
+  const approve = (targetBasis, quote) => prepareLearnerReport(
+    { outcome: "consistent", verified: true, evidence: [quote] },
+    quote + ". A ordem está indicada no texto.",
+    { ...reading, trecho: quote }, targetBasis);
+  assert.throws(() => approve(b, "Dado interno"), { code: "invalid_pedagogical_audit" });
+  const blank = basis({ ...content, content: [], feedback: [] });
+  assert.throws(() => approve(blank, content.title), { code: "invalid_pedagogical_audit" });
+  const unknown = basis({ ...content, response: { id: "r", package: "missing", version: "1.0.0", data: {} } });
+  assert.throws(() => approve(unknown, "arquivo azul"), { code: "invalid_pedagogical_audit" });
+  assert.equal(approve(basis(content), "arquivo azul").outcome, "consistent");
+});
+
 test("o núcleo e os guias pedem criação com revisão sem engessar o público", () => {
   for (const task of ["criar_curso", "retomar_curso", "preparar_materializacao", "materializar_parte"]) {
     const guide = courseAuthoringGuidanceForCall(task);

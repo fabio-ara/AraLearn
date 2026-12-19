@@ -1159,7 +1159,7 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
   task(
     "salvar_explicacoes",
     "Salvar explicações",
-    "Produz ou edita bases e fontes. fontes substitui a seleção anterior: releia e preserve vínculos, âncoras e ocorrências; [] remove todos. Preserva unidades existentes; salvar não declara revisão.",
+    "Escreva um capítulo autônomo, com exemplos e definições. fontes substitui a seleção anterior. Releia e preserve vínculos, âncoras e ocorrências. [] remove todos. Salvar mantém as unidades e não declara revisão.",
     inputSchema({ curso: COURSE_SCHEMA, explicacoes: EXPLANATIONS_SCHEMA,
       observacoesTratadas: TREATED_OBSERVATIONS_SCHEMA }, ["curso", "explicacoes"]),
     { readOnly: false }
@@ -4296,8 +4296,8 @@ HUMAN_TASK_HANDLERS.salvar_explicacoes = async ({ adapter, principal, args, dead
     explanations: args.explicacoes,
     observations: normalizeCourseObservationCorrectionReferences(args.observacoesTratadas ?? []), deadlineAt });
   return { ...response,
-    result: "Salvei as explicações e suas fontes. As unidades existentes foram preservadas; a revisão autoral é uma declaração separada.",
-    nextDecision: "Convide a ler e marcar a revisão das explicações pelos links retornados. Se a pessoa pedir para avançar, produza o próximo passo autorizado e informe que as bases ainda sem marca permanecem pendentes de revisão. " + COURSE_AUTHORING_SHARED_REVIEW_GUIDANCE };
+    result: "Salvei as explicações e as fontes. As unidades existentes foram preservadas.",
+    nextDecision: "Confira se o capítulo salvo ensina o assunto a quem ainda não abriu as unidades. Corrija lacunas dentro do mandato. " + COURSE_AUTHORING_SHARED_REVIEW_GUIDANCE };
 };
 
 HUMAN_TASK_HANDLERS.salvar_mapa_curricular = async ({
@@ -4572,7 +4572,7 @@ HUMAN_TASK_HANDLERS.materializar_parte = async ({
     expectedPreparationCourseRevision, deadlineAt });
   return { ...output, context: { ...output.context, ...process },
     nextDecision: output.nextDecision + " " + (process.processoCorrente.pontosDeRevisao.includes("study_unit")
-      ? "Convide a ler e marcar a revisão das unidades. Consulte as marcas já feitas no app; um pedido para avançar autoriza o próximo passo do mandato, deixando o conteúdo anterior sem marca pendente de revisão."
+      ? "Respeite as pausas solicitadas. A revisão por IA não confere aprovação humana. Confira as decisões vigentes antes de prosseguir."
       : process.processoCorrente.foco === "content"
       ? "Continue as explicações e fontes no recorte autorizado, seguindo a cadência vigente."
       : "Continue o ciclo autorizado na cadência vigente, respeitando os pontos de revisão e as condições do recorte.") };
