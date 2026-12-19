@@ -8,7 +8,8 @@
   overflow-x: clip;
 }
 
-#aralearn-editor-root {
+#aralearn-editor-root,
+#study-destination {
   width: 100%;
   flex: 1 1 100%;
   min-width: 0;
@@ -89,12 +90,8 @@
   flex: 0 0 auto;
 }
 
-img[src$="aralearn-mark-monochrome.svg"] {
-  filter: invert(1);
-}
-
 :root[data-color-mode="dark"] img[src$="aralearn-mark-monochrome.svg"] {
-  filter: none;
+  filter: invert(1);
 }
 
 .brand-text {

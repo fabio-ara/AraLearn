@@ -73,7 +73,7 @@ export function renderAuthGate({ root, authClient = null, configured = true, onA
       <main class="auth-shell">
         <section class="auth-card" aria-label="Acesso ao AraLearn">
           <div class="auth-panel">
-            <header class="auth-brand"><img src="assets/brand/aralearn-mark-monochrome.svg" alt=""><span>AraLearn</span>${onCancel && !authClient?.recoveryMode ? iconButton({ action: "data-auth-cancel", icon: "arrow-left", label: "Voltar ao estudo" }) : ""}</header>
+            <header class="auth-brand auth-brand-centered"><span class="auth-brand-slot" aria-hidden="true"></span><span class="auth-brand-identity"><img src="assets/brand/aralearn-mark-monochrome.svg" alt=""><span>AraLearn</span></span>${onCancel && !authClient?.recoveryMode ? iconButton({ action: "data-auth-cancel", icon: "arrow-left", label: "Voltar ao estudo" }) : '<span class="auth-brand-slot" aria-hidden="true"></span>'}</header>
             <form class="auth-form" data-auth-form>${formMarkup(mode)}</form>
             <p class="auth-status" data-auth-status data-kind="${statusKind}" role="status" aria-live="polite"></p>
           </div>

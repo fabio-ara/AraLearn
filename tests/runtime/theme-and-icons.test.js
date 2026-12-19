@@ -119,6 +119,8 @@ test("interface usa SVG temável e recusa nomes desconhecidos", () => {
     "info",
     "panel",
     "play",
+    "sign-out",
+    "sign-out-clear",
     "theme-system",
     "theme-light",
     "theme-dark"
@@ -127,10 +129,11 @@ test("interface usa SVG temável e recusa nomes desconhecidos", () => {
     assert.match(icon, /<svg/u);
     assert.match(icon, /currentColor/u);
   }
+  assert.notEqual(renderUiIcon("sign-out"), renderUiIcon("sign-out-clear"));
   assert.throws(() => renderUiIcon("inexistente"), /desconhecido/u);
 });
 
-test("marca do aplicativo acompanha o tema sem alterar o favicon", async () => {
+test("marca kanji é preta e transparente, inverte no tema escuro e preserva favicon e launcher", async () => {
   const [brand, baseline, index, main, authGate, oauthConsent, homeScreen] = await Promise.all([
     read("../../public/assets/brand/aralearn-mark-monochrome.svg"),
     read("../../public/styles-shell-baseline.css"),
@@ -142,11 +145,17 @@ test("marca do aplicativo acompanha o tema sem alterar o favicon", async () => {
   ]);
 
   assert.match(brand, /viewBox="0 0 108 108"/u);
-  assert.match(brand, /fill="#111418"/u);
-  assert.match(brand, /stroke="#ffffff"/u);
+  assert.match(brand, /fill="none"/u);
+  assert.match(brand, /stroke="#111418"/u);
+  assert.doesNotMatch(brand, /<rect\b/u);
+  assert.doesNotMatch(brand, /#ffffff/iu);
   assert.match(
     index,
     /<link rel="icon" type="image\/svg\+xml" href="assets\/brand\/aralearn-mark-monochrome\.svg">/u
+  );
+  assert.match(
+    index,
+    /<link rel="apple-touch-icon" href="assets\/brand\/aralearn-mark\.png">/u
   );
   assert.doesNotMatch(index, /brand-assets\.js/u);
   for (const source of [main, authGate, oauthConsent, homeScreen]) {
@@ -155,11 +164,11 @@ test("marca do aplicativo acompanha o tema sem alterar o favicon", async () => {
   }
   assert.match(
     baseline,
-    /^img\[src\$="aralearn-mark-monochrome\.svg"\]\s*\{\s*filter:\s*invert\(1\);/mu
+    /^:root\[data-color-mode="dark"\]\s+img\[src\$="aralearn-mark-monochrome\.svg"\]\s*\{\s*filter:\s*invert\(1\);/mu
   );
-  assert.match(
+  assert.doesNotMatch(
     baseline,
-    /^:root\[data-color-mode="dark"\]\s+img\[src\$="aralearn-mark-monochrome\.svg"\]\s*\{\s*filter:\s*none;/mu
+    /^img\[src\$="aralearn-mark-monochrome\.svg"\]\s*\{/mu
   );
 });
 
