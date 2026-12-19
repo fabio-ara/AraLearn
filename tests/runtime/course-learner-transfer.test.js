@@ -345,10 +345,10 @@ test("sondagem exige tentativa configurada antes da explicação e retomada post
     reportFor(evidence), comparison, reading,
     basisFor("sonda", semResposta, { unit: { design: before } })
   ), /sondagem/iu);
-  expectInvalidPass(() => validateLearnerReport(
+  assert.throws(() => validateLearnerReport(
     reportFor(evidence), comparison, reading,
     basisFor("sonda", unitContent, {
       unit: { design: before }, root: { targetKind: "microsequence_explanation" }
     })
-  ), /sondagem/iu);
+  ), error => error.code === "invalid_pedagogical_audit" && /própria Explicação/iu.test(error.message));
 });

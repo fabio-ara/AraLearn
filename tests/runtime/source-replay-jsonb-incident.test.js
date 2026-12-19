@@ -1,3 +1,4 @@
+import { preparedReadFixture } from "../support/preparedReadFixture.js";
 // Incidente H1: replay equivalente de manter_fonte duplicava Fonte e Âncora quando a
 // leitura real devolvia objetos JSONB com ordem de chaves diferente do pedido.
 // A comparação de equivalência passou a ser canônica (ordem de objeto invariante,
@@ -9,7 +10,6 @@ import { executeHumanCourseTask } from
 import { normalizeCourseSourcesRead, createEmptyCourseSourceBibliographicMetadata } from
   "../../src/domain/courseSources.js";
 import { courseDesignFixture } from "../helpers/courseDesignFixture.js";
-import { defaultAuthoringProcessPreferences } from "../../src/domain/authoringProcessPreferences.js";
 
 const COURSE_ID = "e52efb83-0006-4a7a-b96e-b8aefa009191";
 const TITLE = "Curso sintético de replay";
@@ -56,11 +56,11 @@ function createFixture() {
   const adapter = {
     publicAppUrl: "https://app.example/", revision: 7,
     async resolvePrincipal() { return PRINCIPAL; },
+    ...preparedReadFixture(),
     async listCourses() { return { items: [{ courseId: COURSE_ID, title: TITLE, revision: state.revision }], hasMore: false, nextCursor: null }; },
     async getCourse({ courseId }) { return { courseId, revision: state.revision, title: TITLE }; },
+    async getCourseReviewPlan(request) { return this.getCourseInstructionalPlan(request); },
     async getCourseInstructionalPlan() { return { courseRevision: state.revision, plan: { title: TITLE, parts: [] } }; },
-    async getAuthoringProcessPreferences() { return { contract: "aralearn.authoring-process-preferences.v1",
-      revision: 0, updatedAt: null, preferences: defaultAuthoringProcessPreferences() }; },
     async getCourseDesign(input) { return courseDesignFixture({ courseId: input.courseId, moduleId: "module",
       lessonId: "lesson", microsequenceId: "ms", studyUnitId: "unit-1" },
       { scope: input.scopeKind ?? "course", revision: state.revision }); },

@@ -1,3 +1,4 @@
+import { preparedReadFixture } from "../support/preparedReadFixture.js";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import test from "node:test";
@@ -7,7 +8,6 @@ import { PGlite } from "@electric-sql/pglite";
 import { expandPlanningTransport, expandReviewPlanningTransport, PLANNING_TRANSPORT_ENCODING,
   REVIEW_PLANNING_TRANSPORT_ENCODING } from "../../supabase/functions/_shared/aralearn-authoring/coursePlanningTransport.js";
 import { executeHumanCourseTask } from "../../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js";
-import { defaultAuthoringProcessPreferences } from "../../src/domain/authoringProcessPreferences.js";
 
 const read = async (name) => (await fs.readFile(
   new URL("../../supabase/migrations/" + name, import.meta.url), "utf8")).replaceAll(String.fromCharCode(13) + String.fromCharCode(10), String.fromCharCode(10));
@@ -237,15 +237,12 @@ function finalContextAdapter(reviewPlan) {
   return {
     publicAppUrl: "https://app.example/",
     annotationSetVersion: 1,
+    ...preparedReadFixture(),
     async listCourses() {
       return { items: [{ courseId: COURSE, title: "Curso sintetico" }], hasMore: false, nextCursor: null };
     },
     async getCourse() { return { courseId: COURSE, title: "Curso sintetico", revision: 7 }; },
     async getCourseReviewPlan() { return structuredClone(reviewPlan); },
-    async getAuthoringProcessPreferences() {
-      return { contract: "aralearn.authoring-process-preferences.v1", revision: 0,
-        updatedAt: null, preferences: defaultAuthoringProcessPreferences() };
-    },
     async getCourseInspectionTriageOutline({ courseId, expectedRevision }) {
       const modules = reviewPlan.plan.curriculum.modules.map(moduleValue => ({ id: moduleValue.id,
         title: moduleValue.title, position: moduleValue.position,
@@ -409,9 +406,20 @@ test("handler real entrega o mesmo contexto final para plano integral e projecao
       { name: "unidades", args: { unidades: [2, 1, 3] } }
     ];
     for (const current of cases) {
-      const complete = await prepareReview(finalContextAdapter(before), current.args);
-      const projected = await prepareReview(finalContextAdapter(after), current.args);
-      assert.deepEqual(projected.context, complete.context,
+      async function readPages(plan) {
+        const adapter = finalContextAdapter(plan);
+        const pages = [];
+        let cursor;
+        do {
+          const { context } = await prepareReview(adapter, { ...current.args, ...(cursor ? { continuacao: cursor } : {}) });
+          const { continuacao, ...page } = context;
+          pages.push(page);
+          cursor = continuacao;
+          assert.ok(pages.length < 100);
+        } while (cursor);
+        return pages;
+      }
+      assert.deepEqual(await readPages(after), await readPages(before),
         current.name + ": contexto final preservado pela projecao lean");
     }
   } finally { await db.close(); }

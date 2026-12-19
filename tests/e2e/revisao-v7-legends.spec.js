@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const styles = ["/styles-tokens.css", "/styles-shell-baseline.css", "/styles.css", "/course-authoring.css"];
+const styles = ["/styles-tokens.css", "/styles-shell-baseline.css", "/styles.css", "/study-edit.css"];
 const widths = [320, 390, 1280];
 
 async function bootstrap(page) {

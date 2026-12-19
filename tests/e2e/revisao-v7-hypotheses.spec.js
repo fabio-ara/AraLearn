@@ -129,6 +129,8 @@ for (const width of [390, 1280]) for (const mode of ["choice", "text"]) {
     expect(await page.evaluate(() => globalThis.__hypotheses.probe.completions)).toEqual([]);
     await screenshot(page, `h003-${mode}-${width}-warning`);
     await page.getByRole("button", { name: "Editar", exact: true }).click();
+    await expect(page.locator("[data-study-manual-title]")).toHaveCount(0);
+    await page.locator('[data-study-manual-target="study_unit"]').click();
     await page.locator('[data-study-manual-title]').fill("Complete — título revisado");
     await page.getByRole("button", { name: "Salvar edição", exact: true }).click();
     await expect(page.getByText("Edição salva.", { exact: true })).toBeAttached();

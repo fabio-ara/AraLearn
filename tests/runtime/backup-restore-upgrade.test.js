@@ -29,7 +29,7 @@ const currentAuthoringFixture = fs.readFileSync(path.join(
 
 test("#274 restauração usa apenas contêineres e bancos descartáveis", () => {
   assert.match(script, /docker[\s\S]+commit[\s\S]+--no-pause/u);
-  assert.match(script, /timeout: 5 \* 60_000/u);
+  assert.match(script, /timeout: 10 \* 60_000/u);
   assert.match(script, /aralearn_restore_source_/u);
   assert.match(script, /aralearn_restore_target_/u);
   assert.match(script, /resetPostgresDatabase\(target\)/u);

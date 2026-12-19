@@ -1,3 +1,4 @@
+import { parseStudyDestination } from "../../src/domain/courseStudyRoute.js";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
@@ -306,7 +307,7 @@ export async function runLocalAuthoringChannels(environment = process.env) {
       const title = `Fixture canais ${channel} ${marker.slice(0, 8)}`;
       const fixture = channelFixtures(title);
       await trackLocalFixtureCreation(config, { ownerId: userId,
-        courseIdFromResult: result => { const id = result.deepLink?.match(/\/courses\/([0-9a-f-]{36})/u)?.[1]; if (id) courses.push(id); return id; },
+        courseIdFromResult: result => { const id = parseStudyDestination(new URL(result.deepLink).hash)?.entityPath[0]; if (id) courses.push(id); return id; },
         create: () => client.call("criar_curso", { titulo: title, objetivo: "Distinguir processo, socket e conexão em seis casos sintéticos." }) });
       const initial = await resolveHumanCourseContext({ adapter, principal, course: title });
       const courseId = initial.course.id; assert.ok(courses.includes(courseId));

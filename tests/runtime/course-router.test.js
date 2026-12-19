@@ -4,6 +4,7 @@ import { createEmptyCourseSourceBibliographicMetadata } from "../../src/domain/c
 
 import { routeCourseRequest } from "../../supabase/functions/_shared/aralearn-authoring/courseProtocol.js";
 import { executeCourseRoute } from "../../supabase/functions/_shared/aralearn-authoring/courseRouter.js";
+import { bpmnInstance } from "../helpers/bpmnFixture.js";
 
 const COURSE_ID = "10000000-0000-4000-8000-000000000001";
 const PLAN_ID = "15000000-0000-4000-8000-000000000005";
@@ -1177,6 +1178,36 @@ test("composição rejeita envelope inválido da Unidade sem reler o Curso intei
       principal: PRINCIPAL
     }),
     (error) => error.code === "invalid_course_contract"
+  );
+});
+
+test("composição rejeita BPMN inválido sem buscar o conteúdo salvo para preservar achados", async () => {
+  const adapter = {
+    async listCourseEntities() { assert.fail("O BPMN não deve reler o acervo para tolerar preservação."); },
+    async getCourse() { assert.fail("O BPMN não deve consultar o Curso salvo."); },
+    async commitCourseComposition() { assert.fail("O adaptador não pode receber BPMN semanticamente inválido."); }
+  };
+  const path = `/v1/courses/${COURSE_ID}/composition`;
+  const body = {
+    requestId: "request-bpmn-router-001",
+    expectedRevision: 4,
+    upserts: [{
+      entityType: "study_unit",
+      entityId: "unit-a",
+      parentType: "microsequence",
+      parentId: "micro-a",
+      position: 1,
+      content: { title: "Unidade com BPMN", role: "theory", content: [bpmnInstance({ invalid: true })],
+        response: null, feedback: [], topics: [] }
+    }],
+    deletes: [],
+    sourceAttributionApplications: [{ studyUnitId: "unit-a", sourceLinks: [] }]
+  };
+  const value = request(path, { method: "POST", requestId: body.requestId, body });
+  await assert.rejects(
+    () => executeCourseRoute({ request: value, route: routeCourseRequest("POST", path), adapter, principal: PRINCIPAL }),
+    error => error.code === "bpmn_semantics_invalid" && error.status === 422 &&
+      error.details.blockers.some(issue => issue.code === "bpmn_message_to_end" && issue.blocking === true)
   );
 });
 test("rejeita cursor parcial e campos fora do comando", async () => {

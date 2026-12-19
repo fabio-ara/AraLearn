@@ -5,7 +5,6 @@ import { normalizeCourseAuthoringPartRequest, normalizeCourseAuthoringPartChange
 import { CourseApiClient } from "../../src/supabase/CourseApiClient.js";
 import { CourseController } from "../../src/supabase/CourseController.js";
 import { CourseSupabaseAdapter } from "../../supabase/functions/_shared/aralearn-authoring/courseSupabaseAdapter.js";
-import { createCoursePartsPanel } from "../../src/ui/CoursePartsPanel.js";
 
 const id = "30400000-0000-4000-8000-000000000001";
 const partId = "30400000-0000-4000-8000-000000000002";
@@ -58,7 +57,13 @@ test("cliente envia CAS e recibo, controller invalida planejamento e rejeita est
   assert.match(call.url, /\/authoring-parts$/u); assert.equal(call.body.expectedPlanVersion, 2);
   assert.equal(call.body.part.partId, null); assert.equal(call.body.requestId, request().requestId);
   const cleared = [];
-  const store = { getCache: async () => null, putCache: async () => {}, deleteCachePrefix: async key => cleared.push(key) };
+  const store = {
+    getCache: async () => null,
+    putCache: async () => {},
+    deleteCachePrefix: async key => cleared.push(key),
+    updateCache: async (_key, updater) => updater(null),
+    updateCachePrefix: async () => 0
+  };
   const controller = new CourseController({ api, store, ownerOnly: true });
   await controller.saveCourseAuthoringPart(request());
   assert.ok(cleared.some(key => key.includes("instructional-plan")));
@@ -81,37 +86,4 @@ test("Adapter aceita UUID de criação e replay, mas rejeita confirmação alter
   assert.equal(calls[0].p_request_hash, calls[1].p_request_hash);
   result = receipt({ courseRevision: 7 });
   await assert.rejects(adapter.saveCourseAuthoringPart(value), { status: 503 });
-});
-
-class Root {
-  innerHTML = ""; hidden = false; listeners = new Map(); classList = { add() {} };
-  addEventListener(event, listener) { this.listeners.set(event, listener); }
-  removeEventListener(event) { this.listeners.delete(event); }
-  replaceChildren() { this.innerHTML = ""; }
-  click(action) { return this.listeners.get("click")({ target: { closest: () => ({ dataset: { partsAction: action } }) } }); }
-  submit() { return this.listeners.get("submit")({ preventDefault() {}, target: { matches: () => true } }); }
-}
-test("painel mantém rascunho e pedido na resposta perdida, retry confirma uma criação", async () => {
-  const root = new Root(); const calls = []; const changed = [];
-  const panel = createCoursePartsPanel({ root, courseId: id, controller: { async saveCourseAuthoringPart(value) {
-    calls.push(structuredClone(value)); if (calls.length === 1) throw new TypeError("fetch failed"); return receipt({ idempotent: true });
-  } }, onChanged: result => changed.push(result) });
-  panel.open({ planning: { courseId: id, courseRevision: 5, plan: { version: 2, parts: [part, other] } } });
-  root.click("split"); assert.equal(panel.hasPendingDraft(), true);
-  assert.equal(panel.open({ planning: {} }), false);
-  await root.submit(); assert.equal(panel.hasPendingDraft(), true);
-  await root.submit(); assert.deepEqual(calls[0], calls[1]);
-  assert.equal(changed.length, 1); assert.equal(panel.hasPendingDraft(), false);
-  panel.destroy(); assert.equal(root.listeners.size, 0);
-});
-
-test("painel preserva progresso multilinha e pede descarte próprio ao fechar", () => {
-  const root = new Root(); let closed = 0;
-  const panel = createCoursePartsPanel({ root, controller: {}, courseId: id, onClose: () => closed++ });
-  panel.open({ planning: { courseId: id, courseRevision: 5, plan: { version: 2, parts: [part, other] } } });
-  root.click("split"); root.click("close");
-  assert.equal(closed, 0); assert.match(root.innerHTML, /role="alertdialog"/u);
-  assert.match(root.innerHTML, /Primeiro\npasso/u);
-  root.click("keep"); assert.equal(panel.hasPendingDraft(), true);
-  root.click("discard-close"); assert.equal(closed, 1); assert.equal(panel.hasPendingDraft(), false);
 });

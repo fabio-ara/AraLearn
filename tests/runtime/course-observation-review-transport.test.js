@@ -3,7 +3,13 @@ import assert from "node:assert/strict";
 import { CourseApiClient } from "../../src/supabase/CourseApiClient.js";
 import { CourseSupabaseAdapter } from "../../supabase/functions/_shared/aralearn-authoring/courseSupabaseAdapter.js";
 import { createCourseApiHandler } from "../../supabase/functions/_shared/aralearn-authoring/courseApiServer.js";
-import { authoringObservationQuery } from "../../src/ui/courseAuthoringObservationQueue.js";
+import { normalizeCourseAnchoredAnnotationQuery } from "../../src/domain/courseAnchoredAnnotations.js";
+
+function authoringObservationQuery(targetKind = null, targetId = null) {
+  return normalizeCourseAnchoredAnnotationQuery({ mode: targetKind ? "target" : "inbox", origins: ["author"],
+    channels: [], states: ["open", "considered"], categories: [], includeUncategorized: true,
+    subjectIds: [], hierarchy: targetKind ? { target: { kind: targetKind, id: targetId }, includeDescendants: false } : null, annotationId: null });
+}
 
 // Fetch exchanges are real Request/Response serialization. Database decisions,
 // authentication and persistence below are explicit fixtures, not RLS/SQL proof.

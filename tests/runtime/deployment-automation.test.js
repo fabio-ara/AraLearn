@@ -64,7 +64,8 @@ const requiredRuntimeModules = [
   "src/study/CourseStudyScreen.js",
   "src/supabase/CourseApiClient.js",
   "src/supabase/CourseController.js",
-  "src/ui/CourseAuthoringSurface.js",
+  "src/ui/CourseSharingDialog.js",
+  "src/domain/courseStudyRoute.js",
   "src/ui/OAuthAuthorizationConsent.js"
 ];
 
@@ -602,13 +603,13 @@ test("validator canônico cerca RPCs e observações pessoais removidos", () => 
   assert.match(source, /LEGACY_PERSONAL_OBSERVATIONS_ACCESS/u);
   assert.match(source, /if \(LEGACY_PERSONAL_OBSERVATIONS_ACCESS\.test\(source\)\) \{\s*fail\(/u);
   assert.doesNotMatch(source, /legacyPersonalObservationsStayInHandoffConverter|accesses\.length === 2/u);
-  assert.match(source, /src\/ui\/CourseObservationsPanel\.js/u);
+  assert.match(source, /src\/ui\/CourseSharingDialog\.js/u);
   assert.match(source, /src\/ui\/renderStudyUnitObservationSheet\.js/u);
   const manifest = JSON.parse(fs.readFileSync(
     path.join(repositoryRoot, "supabase", "runtime-manifest.json"),
     "utf8"
   ));
-  assert.equal(manifest.schemaRevision, "20261217000100");
+  assert.equal(manifest.schemaRevision, "20261219000200");
   assert.equal(manifest.requiredFeatures.includes("configuration-realization-inspection-v1"), true);
   assert.equal(manifest.requiredFeatures.includes("object-content-review-v1"), true);
   assert.equal(manifest.requiredFeatures.includes("independent-review-access-v1"), true);
@@ -633,7 +634,7 @@ test("validator canônico cerca RPCs e observações pessoais removidos", () => 
   for (const feature of ["course-authoring-analytics-v4", "course-independent-copy-v1", "course-authoring-comparison-v1", "course-authoring-export-v1"]) {
     assert.equal(manifest.requiredFeatures.includes(feature), true);
   }
-  assert.equal(manifest.requiredFeatures.includes("authoring-preference-profiles-v1"), true);
+  assert.equal(manifest.requiredFeatures.includes("course-study-destinations-v1"), true);
   assert.equal(
     manifest.requiredFeatures.includes("course-anchored-annotations-atomic-create-v1"),
     true
@@ -695,8 +696,8 @@ test("manifesto estático acompanha a última migration que avança o runtime", 
   ));
   const latest = await latestRuntimeManifestMigration(migrationsDirectory);
   assert.deepEqual(latest, {
-    fileName: "20261217000100_learner_pass_basis_reuse.sql",
-    revision: "20261217000100"
+    fileName: "20261219000200_retire_authoring_preferences.sql",
+    revision: "20261219000200"
   });
   await validateRuntimeManifestRevision(manifest, migrationsDirectory);
 

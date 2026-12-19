@@ -30,7 +30,24 @@ function store() {
     values,
     async getCache(key) { return values.get(key) ?? null; },
     async putCache(key, value) { if (value == null) values.delete(key); else values.set(key, structuredClone(value)); },
-    async deleteCachePrefix(prefix) { for (const key of values.keys()) if (key.startsWith(prefix)) values.delete(key); }
+    async deleteCachePrefix(prefix) { for (const key of values.keys()) if (key.startsWith(prefix)) values.delete(key); },
+    async updateCache(key, updater) {
+      const next = updater(values.has(key) ? structuredClone(values.get(key)) : null);
+      if (next == null) values.delete(key);
+      else values.set(key, structuredClone(next));
+      return next == null ? null : structuredClone(next);
+    },
+    async updateCachePrefix(prefix, updater) {
+      let updated = 0;
+      for (const key of [...values.keys()]) {
+        if (!key.startsWith(prefix)) continue;
+        const next = updater(structuredClone(values.get(key)), key);
+        updated += 1;
+        if (next == null) values.delete(key);
+        else values.set(key, structuredClone(next));
+      }
+      return updated;
+    }
   };
 }
 function offline() { return Object.assign(new Error("offline"), { status: 0, code: "network_error" }); }

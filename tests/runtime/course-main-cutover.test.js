@@ -11,7 +11,7 @@ const execute = promisify(execFile);
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const mainPath = path.join(repositoryRoot, "public", "main.js");
 const stylesPath = path.join(repositoryRoot, "public", "styles.css");
-const courseAuthoringStylesPath = path.join(repositoryRoot, "public", "course-authoring.css");
+const courseAuthoringStylesPath = path.join(repositoryRoot, "public", "study-dialogs.css");
 const oauthConsentPath = path.join(repositoryRoot, "src", "ui", "OAuthAuthorizationConsent.js");
 const sourceRoot = path.join(repositoryRoot, "src");
 const pagesRoot = path.join(repositoryRoot, ".pages");
@@ -120,8 +120,8 @@ test("o grafo e o artefato web contêm somente o runtime canônico de Cursos", a
   );
   assert.match(
     mainSource,
-    /id="aralearn-authoring-root" class="course-authoring-root" hidden/u,
-    "O host estável da Autoria deve controlar a rolagem da superfície."
+    /id="study-destination" hidden/u,
+    "O Perfil mantém o Estudo montado."
   );
   assert.doesNotMatch(mainSource, forbiddenPublishedSurface);
   for (const visibleAccountContract of [
@@ -141,17 +141,17 @@ test("o grafo e o artefato web contêm somente o runtime canônico de Cursos", a
     );
   }
   for (const [view, label] of [["account", "Conta"], ["appearance", "Aparência"],
-    ["device", "Sincronização e dados deste dispositivo"], ["authoring", "Preferências de autoria"]]) {
+    ["device", "Sincronização e dados deste dispositivo"]]) {
     assert.match(mainSource, new RegExp(`\\["${view}", "[^"]+", "${label}"\\]`, "u"));
     assert.match(mainSource, new RegExp(`data-settings-view="${view}" hidden aria-label="${label}"`, "u"),
       `O grupo ${label} deve abrir no mesmo diálogo de Configurações.`);
   }
   assert.match(mainSource,
-    /\["authoring", "edit", "Preferências de autoria"\][\s\S]*?\["assistant", "sparkles", "Conectar assistente"\]/u,
+    /\["assistant", "sparkles", "Conectar assistente"\]/u,
     "Preferências de autoria e Conectar assistente precisam manter ícones distintos.");
   for (const [selector, label, icon] of [
     ["data-settings-signout", "Sair desta conta", "sign-out"],
-    ["data-settings-signout-clear", "Sair e remover dados deste dispositivo", "sign-out"],
+    ["data-settings-signout-clear", "Sair e remover dados deste dispositivo", "sign-out-clear"],
     ["data-settings-delete-account", "Excluir conta", "trash"],
     ["data-settings-clear-device", "Remover dados deste dispositivo", "trash"],
     ["data-maintenance-retention", "Executar retenção corrente", "rotate"],
@@ -293,8 +293,8 @@ test("o grafo e o artefato web contêm somente o runtime canônico de Cursos", a
   );
   for (const continuityContract of [
     "await editorApp?.replaceProject(nextProject, { explicit })",
-    "authoringSurface?.opened",
-    "authoringSurface.refresh()"
+    "checkStudyAccess()",
+    "refreshStudy()"
   ]) {
     assert.ok(
       mainSource.includes(continuityContract),
@@ -318,8 +318,8 @@ test("o grafo e o artefato web contêm somente o runtime canônico de Cursos", a
   );
   assert.match(
     mainSource,
-    /const cleanupApplication = \(\) => \{[\s\S]*?authoringSurface\?\.destroy\?\.\(\);[\s\S]*?editorApp\?\.destroy\?\.\(\);[\s\S]*?authenticatedApplicationCleanup = cleanupApplication/u,
-    "Logout deve destruir Autoria e Estudo antes da sessão efêmera e dos stores."
+    /const cleanupApplication = \(\) => \{[\s\S]*?courseSharing\?\.destroy\(\);[\s\S]*?editorApp\?\.destroy\?\.\(\);[\s\S]*?authenticatedApplicationCleanup = cleanupApplication/u,
+    "Logout deve destruir os diálogos e Estudo antes da sessão efêmera e dos stores."
   );
   assert.match(
     mainSource,
@@ -328,7 +328,7 @@ test("o grafo e o artefato web contêm somente o runtime canônico de Cursos", a
   );
   assert.match(
     mainSource,
-    /pendingCompositionCleanup = visitor \? null : \(\) =>[\s\S]*?authoringController\.clearPendingCourseCompositions\(\)/u,
+    /pendingCompositionCleanup = visitor \? null : \(\) =>[\s\S]*?ownerController\.clearPendingCourseCompositions\(\)/u,
     "O lifecycle autenticado deve usar a limpeza explícita do Controller."
   );
   assert.match(
@@ -366,11 +366,8 @@ test("o grafo e o artefato web contêm somente o runtime canônico de Cursos", a
     /querySelector\("\.study-runtime-status-popover"\)\?\.showPopover/u,
     "Um conflito assinala a nuvem; a explicação só deve abrir por ação da pessoa."
   );
-  assert.match(
-    mainSource,
-    /data-study-source-return[\s\S]*?getAttribute\("href"\)[\s\S]*?refreshStudy\(\)[\s\S]*?finally\([\s\S]*?restoreOriginFocus/u,
-    "Voltar da Fonte deve reencontrar e focar a origem mesmo depois de atualizar o Estudo."
-  );
+  assert.doesNotMatch(mainSource, /data-study-source-return/u);
+  assert.match(mainSource, /createCourseFilesDialog[\s\S]*?courseFiles\.open/u);
   assert.match(
     mainSource,
     /createCourseStudyApplication[\s\S]*?await editorApp\.resumePendingManualEdit/u,
@@ -477,7 +474,7 @@ test("o grafo e o artefato web contêm somente o runtime canônico de Cursos", a
       `${asset} conserva símbolo semântico substituído de Unidade de estudo.`
     );
   }
-  for (const asset of ["./styles.css", "./course-authoring.css", "./src/ui/OAuthAuthorizationConsent.js"]) {
+  for (const asset of ["./styles.css", "./study-dialogs.css", "./src/ui/OAuthAuthorizationConsent.js"]) {
     assert.equal(assets.includes(asset), true, `${asset} ausente do artefato web.`);
     const source = await readFile(path.join(pagesRoot, asset.slice(2)), "utf8");
     assert.doesNotMatch(

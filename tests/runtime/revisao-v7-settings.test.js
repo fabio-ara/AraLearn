@@ -4,14 +4,13 @@ import { readFile } from 'node:fs/promises';
 import { renderUiIcon } from '../../src/ui/renderUiIcons.js';
 
 const read = relative => readFile(new URL(relative, import.meta.url), 'utf8');
-const [visitorSettings, assistantConnection, authoringPreferences] = await Promise.all([
+const [visitorSettings, assistantConnection] = await Promise.all([
   read('../../src/ui/VisitorSettings.js'),
   read('../../src/ui/AssistantConnectionSettings.js'),
-  read('../../src/ui/AuthoringProcessPreferencesSettings.js')
 ]);
-const sources = { visitorSettings, assistantConnection, authoringPreferences };
+const sources = { visitorSettings, assistantConnection };
 // P004: painel inicial de Configurações considerado adequado pelo proprietário.
-const approvedGroups = ['Conta', 'Aparência', 'Sincronização e dados deste dispositivo', 'Preferências de autoria', 'Conectar assistente'];
+const approvedGroups = ['Conta', 'Aparência', 'Sincronização e dados deste dispositivo', 'Conectar assistente'];
 
 function buttons(source) {
   return [...source.matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/gu)].map(match => [match[0], match[1]]);
@@ -54,11 +53,8 @@ test('P004/O002/P005: grupos aprovados permanecem e destinos distintos usam íco
   assert.deepEqual(entries.map(entry => entry[3]), approvedGroups);
   const icons = entries.map(entry => entry[2]);
   assert.equal(new Set(icons).size, icons.length, 'destinos distintos compartilham ícone: ' + icons.join(', '));
-  const authoring = entries.find(entry => entry[1] === 'authoring');
   const assistant = entries.find(entry => entry[1] === 'assistant');
-  assert.equal(authoring[2], 'edit');
   assert.equal(assistant[2], 'sparkles');
-  assert.notEqual(authoring[2], assistant[2]);
   assert.match(visitorSettings, /data-visitor-open-view="[$][{]view[}]"[\s\S]*?<strong>[$][{]label[}]<\/strong>/u,
     'entrada de grupo precisa manter o rótulo aprovado e o ícone');
 });
@@ -91,21 +87,6 @@ test('O036: a limpeza de dados sem conta é sinalizada como destrutiva e mantém
   assert.match(visitorSettings, /publicErrorMessage\(error, "Não foi possível concluir a limpeza/u);
 });
 
-test('O039: salvar e recarregar preferências expõem ícones e efeitos distinguíveis', () => {
-  const save = authoringPreferences.match(/<button[^>]*data-process-save[\s\S]*?<\/button>/u)?.[0] || '';
-  const reload = authoringPreferences.match(/<button[^>]*data-process-reload[\s\S]*?<\/button>/u)?.[0] || '';
-  assert.match(save, /aria-label="Salvar preferências de autoria"/u);
-  assert.match(save, /title="Salvar preferências de autoria"/u);
-  assert.match(reload, /aria-label="Recarregar preferências salvas, mantendo alterações não salvas"/u);
-  assert.match(reload, /title="Recarregar preferências salvas, mantendo alterações não salvas"/u);
-  assert.notEqual(iconNames(save)[0], iconNames(reload)[0], 'salvar e recarregar precisam manter ícones distintos');
-  assert.match(authoringPreferences, /class="authoring-process-actions" role="group" aria-label="Ações das preferências de autoria"/u);
-  assert.match(authoringPreferences, /saveButton\.title = saveButton\.ariaLabel = pending \? "Confirmar gravação pendente" : "Salvar preferências de autoria"/u);
-  // O nome acessível do recarregar descreve o efeito implementado: o rascunho é mantido.
-  assert.match(authoringPreferences, /if \(read && \(wasDirty \|\| editVersion !== version\)\) \{/u);
-  assert.match(authoringPreferences, /status\.textContent = "Rascunho mantido\.";/u);
-});
-
 test('D002: retorno de foco pertence a estes hosts e não deixa o controle fora da rolagem', () => {
   assert.match(visitorSettings, /const currentOpener = opener\?\.isConnected \? opener/u);
   assert.match(visitorSettings, /currentOpener\?\.focus\(\{ preventScroll: true \}\)/u);
@@ -117,17 +98,4 @@ test('D002: retorno de foco pertence a estes hosts e não deixa o controle fora 
   assert.match(restore, /control\.scrollIntoView\?\.\(\{ block: "nearest", inline: "nearest" \}\)/u);
   assert.ok(restore.indexOf('control.focus') < restore.indexOf('scrollIntoView'),
     'o ajuste de rolagem deve vir depois do foco restaurado');
-});
-
-test('campos, conteúdo e explicações permanecem fora dos controles icon-only', () => {
-  for (const label of ['Endereço MCP', 'Identificador do cliente', 'Segredo do cliente', 'Endereço OpenAPI',
-    'URL de autorização', 'URL de token', 'Escopo', 'Identificador ou URL de retorno do assistente']) {
-    assert.ok(assistantConnection.includes(label), 'campo ausente: ' + label);
-  }
-  assert.match(assistantConnection, /O segredo aparece somente nesta sessão: copie-o para a configuração do seu assistente antes de fechar esta tela\./u);
-  assert.match(assistantConnection, /<summary>Conexão por OpenAPI<\/summary>/u);
-  for (const label of ['Quando o assistente deve parar para ouvir você?', 'Escolhas anteriores', 'As confirmações obrigatórias continuam valendo.']) {
-    assert.ok(authoringPreferences.includes(label), 'rótulo ausente: ' + label);
-  }
-  assert.match(authoringPreferences, /<p class="authoring-process-scope">Suas preferências para novos trabalhos\.<\/p>/u);
 });

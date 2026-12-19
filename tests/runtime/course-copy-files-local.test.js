@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { CourseApiClient } from "../../src/supabase/CourseApiClient.js";
 import { createCourseCopyRequestIdentity } from "../../src/domain/courseCopy.js";
 import { createConfirmedLocalUser, signInLocalUser, removeLocalUser, createLocalFixtureClient,
-  recordLocalFixtureFiles } from "../support/localSupabaseE2e.js";
+  recordLocalFixtureFiles, restRpc } from "../support/localSupabaseE2e.js";
 import { createEmptyCourseSourceBibliographicMetadata } from "../../src/domain/courseSources.js";
 import { createSyntheticWave, createAudioCourseRows, AUDIO_UNIT_ID } from "../fixtures/package/course-audio.js";
 
@@ -56,9 +56,17 @@ test("API local: cópia conserva PDF e WAV após exclusão da origem e remove a 
   const courses = new Set();
   const config = { projectUrl: status.API_URL, publishableKey: status.ANON_KEY, adminKey: status.SERVICE_ROLE_KEY };
   let ownerId, api, primaryError, phase = "readiness";
+  let interruptedId;
+  const attempts = [];
+  const requests = new Map();
+  const removalId = courseId => {
+    if (!requests.has(courseId)) requests.set(courseId, randomUUID());
+    return requests.get(courseId);
+  };
   const removeCourse = async courseId => {
-    const receipt = await api.maintainCourse({ courseId, operation: "delete_owned_course", confirmed: true, requestId: randomUUID() });
-    assert.equal(receipt.status, "completed"); courses.delete(courseId);
+    const receipt = await api.maintainCourse({ courseId, operation: "delete_owned_course", confirmed: true, requestId: removalId(courseId) });
+    assert.equal(receipt.fileCleanupPending, false);
+    assert.ok(["completed", "already_absent"].includes(receipt.status)); courses.delete(courseId);
     proof.cleanup.push({ courseId, status: "completed" });
   };
   try {
@@ -75,10 +83,19 @@ test("API local: cópia conserva PDF e WAV após exclusão da origem e remove a 
     const session = signedIn.payload;
     api = new CourseApiClient({ projectUrl: status.API_URL, publishableKey: status.ANON_KEY,
       authClient: { getAccessToken: async () => session.access_token },
-      fetchImpl: (url, options) => {
+      fetchImpl: async (url, options) => {
         assert.equal(new URL(url).origin, status.API_URL);
         const headers = new Headers(options.headers); headers.set("Origin", origin);
-        return fetch(url, { ...options, headers, redirect: "manual" });
+        const response = await fetch(url, { ...options, headers, redirect: "manual" });
+        if (interruptedId && options.method === "DELETE" &&
+            new URL(url).pathname.endsWith(`/courses/${interruptedId}`)) {
+          attempts.push(JSON.parse(options.body).requestId);
+          if (attempts.length === 1 && response.ok) {
+            await response.arrayBuffer();
+            throw new TypeError("Resposta final perdida no ensaio local.");
+          }
+        }
+        return response;
       } });
     api = await createLocalFixtureClient(config, { ownerId, accessToken: session.access_token, origin, client: api });
     const sourceId = "source-copy-files", anchorId = "page-copy-files", linkId = "link-copy-files";
@@ -148,7 +165,24 @@ test("API local: cópia conserva PDF e WAV após exclusão da origem e remove a 
     phase = "remove original"; await removeCourse(courseId);
     await download(copyId, 1);
     proof.checks.push("Destino baixa ambos os arquivos após exclusão concluída da origem.");
+    // Interrompe entre a preparação SQL e a remoção dos bytes da última cópia sintética.
+    phase = "prepare last reference";
+    const pending = await restRpc(config, "maintain_course_for_actor_v1", {
+      p_actor_id: ownerId, p_course_id: copyId, p_operation: "delete_owned_course",
+      p_confirmed: true, p_request_id: removalId(copyId)
+    }, config.adminKey);
+    assert.equal(pending.response.status, 200);
+    assert.equal(pending.payload.status, "files_pending");
+    assert.equal(pending.payload.courseId, copyId);
+    assert.equal(pending.payload.requestId, removalId(copyId));
+    for (const url of copiedUrls) {
+      const response = await storageRead(url);
+      assert.equal(response.status, 200);
+      await response.arrayBuffer();
+    }
+    interruptedId = copyId;
     phase = "remove last reference"; await removeCourse(copyId);
+    assert.deepEqual(attempts, [removalId(copyId), removalId(copyId)]);
     for (const url of new Set([...originalUrls, ...copiedUrls])) {
       const response = await storageRead(url);
       assert.ok([400, 404].includes(response.status), `Objeto sintético permaneceu: HTTP ${response.status}`);

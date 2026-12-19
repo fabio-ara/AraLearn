@@ -44,7 +44,12 @@ test("o registro cobre as tarefas humanas correntes", async () => {
     registered,
     COURSE_HUMAN_TASKS.map(({ name }) => name).toSorted()
   );
-  assert.equal(registered.length, 56);
+  assert.equal(registered.length, 49);
+  for (const retired of [
+    "consultar_perfis", "salvar_perfil", "excluir_perfil",
+    "prever_aplicacao_perfil", "aplicar_perfil",
+    "consultar_preferencias_autoria", "salvar_preferencias_autoria"
+  ]) assert.equal(registered.includes(retired), false, retired);
   assert.ok(current.cases.find(item => item.id === "course-authoring-experience").objects.mcpTools.includes("registrar_inspecao"));
   assert.ok(current.cases.find(item => item.id === "course-anchored-annotations").objects.mcpTools.includes("decidir_observacao"));
   assert.deepEqual(current.cases.find(item => item.id === "person-profile-and-course-access").objects.mcpTools,
@@ -78,12 +83,13 @@ test("o inventário exato cobre os onze casos correntes, incluindo áudio e cóp
   ]));
   const learnerPass = inventory.objects.filter(({ object }) => object.includes("course_learner_pass"));
   assert.equal(learnerPass.length, 20);
-  assert.equal(inventory.objects.length - learnerPass.length, 834);
+  assert.equal(inventory.objects.length - learnerPass.length, 809);
+  assert.equal(inventory.objects.length, 829);
   assert.equal(assignments.get("rls:private.course_learner_passes=enabled"), "course-authoring-experience");
   assert.equal(assignments.get("rls:private.course_learner_pass_basis_cache=enabled"), "course-authoring-experience");
   assert.deepEqual(counts, {
     "study-course-experience": 31,
-    "course-authoring-experience": 336,
+    "course-authoring-experience": 311,
     "course-source-provenance": 139,
     "course-anchored-annotations": 89,
     "course-authoring-research": 2,
@@ -183,6 +189,91 @@ test("o inventário exato cobre os onze casos correntes, incluindo áudio e cóp
     assignments.get("table:private.authoring_action_oauth_clients"),
     "course-shared-transports"
   );
+});
+
+test("o registro acompanha o editor direto, a observação no Estudo, os diálogos e o MCP restrito", async () => {
+  const current = await registry();
+  const byId = new Map(current.cases.map((caseRecord) => [caseRecord.id, caseRecord]));
+  const paths = (caseId, field) => byId.get(caseId)[field].map(({ path: value }) => value);
+
+  assert.ok(paths("course-authoring-experience", "ui").includes("src/study/CourseStudyScreen.js"));
+  assert.ok(paths("course-authoring-experience", "ui").includes("src/study/CourseStudyApplication.js"));
+  assert.ok(paths("course-authoring-experience", "visibleEffects").includes("src/study/CourseStudyApplication.js"));
+  assert.equal(paths("course-authoring-experience", "ui").some((value) =>
+    value.includes("CourseAuthoringSurface")), false);
+
+  const annotationUi = paths("course-anchored-annotations", "ui");
+  assert.ok(annotationUi.includes("src/study/CourseStudyApplication.js"));
+  assert.ok(annotationUi.includes("src/ui/renderStudyUnitObservationSheet.js"));
+  assert.equal(annotationUi.some((value) => /CourseObservationsPanel|courseAuthoringObservationQueue/u.test(value)), false);
+
+  const research = byId.get("course-authoring-research");
+  assert.equal(research.classification, "mcp");
+  assert.deepEqual(research.ui, []);
+  assert.deepEqual(research.visibleEffects, []);
+  assert.deepEqual(research.objects.mcpTools, ["comparar_cursos", "exportar_autoria"]);
+
+  assert.ok(paths("person-profile-and-course-access", "ui").includes("src/ui/CourseSharingDialog.js"));
+  assert.ok(byId.get("person-profile-and-course-access").ui.some(({ path: value, token }) =>
+    value === "public/main.js" && token === "A personalização dos cursos ainda não está disponível."));
+  assert.ok(paths("course-audio-media", "ui").includes("src/ui/CourseFilesDialog.js"));
+  assert.ok(paths("course-source-provenance", "ui").includes("src/ui/CourseFilesDialog.js"));
+
+  const manifest = JSON.parse(await readFile(
+    path.join(repositoryRoot, "supabase/runtime-manifest.json"),
+    "utf8"
+  ));
+  const registeredFeatures = current.cases.flatMap((caseRecord) =>
+    caseRecord.objects?.manifestFeatures || []
+  ).toSorted();
+  assert.deepEqual(registeredFeatures, manifest.requiredFeatures.toSorted());
+  assert.ok(registeredFeatures.includes("course-study-destinations-v1"));
+  assert.equal(registeredFeatures.includes("authoring-preference-profiles-v1"), false);
+  assert.match(byId.get("course-shared-transports").justification, /49 tarefas/u);
+});
+
+test("o inventário de 20261219 retira parâmetros pessoais e exige as três verificações de parecer", async () => {
+  const inventory = JSON.parse(await readFile(databaseInventoryPath, "utf8"));
+  const objects = new Set(inventory.objects.map(({ object }) => object));
+  const removed = [
+    "constraint:private.authoring_process_preferences/authoring_process_preferences_owner_id_fkey[foreign_key]",
+    "constraint:private.authoring_process_preferences/authoring_process_preferences_pkey[primary_key]",
+    "constraint:private.authoring_process_preferences/authoring_process_preferences_preferences_check[check]",
+    "constraint:private.authoring_process_preferences/authoring_process_preferences_revision_check[check]",
+    "constraint:private.authoring_profiles/authoring_profiles_name_check[check]",
+    "constraint:private.authoring_profiles/authoring_profiles_owner_id_fkey[foreign_key]",
+    "constraint:private.authoring_profiles/authoring_profiles_pkey[primary_key]",
+    "constraint:private.authoring_profiles/authoring_profiles_preferences_check[check]",
+    "constraint:private.authoring_profiles/authoring_profiles_revision_check[check]",
+    "function:private.authoring_profile_payload_v1(p_profile private.authoring_profiles)",
+    "function:private.default_authoring_process_preferences_v1()",
+    "function:private.mutate_authoring_profile_v1(p_actor_id uuid, p_profile_id uuid, p_expected_revision bigint, p_name text, p_preferences jsonb, p_request_id text, p_request_hash text, p_delete boolean)",
+    "function:private.normalize_authoring_process_preferences_v1(p_preferences jsonb)",
+    "function:private.normalize_authoring_profile_preferences_v1(p_preferences jsonb)",
+    "function:public.apply_course_authoring_profile_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_expected_course_revision bigint, p_profile_id uuid, p_profile_revision bigint, p_exception_policy jsonb, p_request_id text, p_request_hash text, p_channel text)",
+    "function:public.delete_authoring_profile_for_actor_v1(p_actor_id uuid, p_profile_id uuid, p_expected_revision bigint, p_request_id text, p_request_hash text)",
+    "function:public.get_authoring_process_preferences_for_actor_v1(p_actor_id uuid)",
+    "function:public.list_authoring_profiles_for_actor_v1(p_actor_id uuid)",
+    "function:public.preview_course_authoring_profile_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_expected_course_revision bigint, p_profile_id uuid, p_profile_revision bigint)",
+    "function:public.save_authoring_process_preferences_for_actor_v1(p_actor_id uuid, p_expected_revision bigint, p_preferences jsonb, p_request_id text)",
+    "function:public.save_authoring_profile_for_actor_v1(p_actor_id uuid, p_profile_id uuid, p_expected_revision bigint, p_name text, p_preferences jsonb, p_request_id text, p_request_hash text)",
+    "index:private.authoring_process_preferences/authoring_process_preferences_pkey",
+    "index:private.authoring_profiles/authoring_profiles_owner_name_v1",
+    "index:private.authoring_profiles/authoring_profiles_pkey",
+    "rls:private.authoring_process_preferences=forced",
+    "rls:private.authoring_profiles=forced",
+    "table:private.authoring_process_preferences",
+    "table:private.authoring_profiles"
+  ];
+  const added = [
+    "function:private.course_ai_inspection_request_v1(p_actor_id uuid, p_course_id uuid, p_target_kind text, p_target_id text, p_expected_basis_hash text, p_report jsonb, p_request_id text, OUT request_digest text, OUT replay jsonb)",
+    "function:private.current_course_ai_inspection_v1(p_inspection jsonb, p_hash text)",
+    "function:private.require_course_ai_inspection_match_v1(p_state jsonb, p_expected_basis_hash text, p_report jsonb, p_receipt_state jsonb)"
+  ];
+  for (const object of added) assert.equal(objects.has(object), true, object);
+  assert.equal(removed.length, 28);
+  for (const object of removed) assert.equal(objects.has(object), false, object);
+  assert.equal(inventory.objects.length, 829);
 });
 
 test("o workflow compara o inventário completo logo após reconstruir o banco", async () => {

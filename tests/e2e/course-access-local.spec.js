@@ -7,7 +7,7 @@ import { createEmptyCourseSourceBibliographicMetadata } from "../../src/domain/c
 
 import { flattenCourseDocument } from "../../src/domain/courseEntities.js";
 import { richParagraphInstance } from "../fixtures/package/rich-paragraph.js";
-import { buildCourseAuthoringRoute } from "../../src/ui/courseAuthoringRoute.js";
+import { createCourseCopyRequestIdentity } from "../../src/domain/courseCopy.js";
 import { createConfirmedLocalUser, createLocalFixtureClient, recordLocalFixtureFiles, removeLocalUser,
   signInLocalUser, trackLocalFixtureCreation, verifyLocalFixtureFilesAbsent } from "../support/localSupabaseE2e.js";
 
@@ -38,7 +38,16 @@ let publicCourseId = "";
 let ownerHandle = "";
 let learnerHandle = "";
 let ownerFixtureClient = null;
+let learnerFixtureClient = null;
 const avatarFiles = [];
+
+function withProjectConnectSource(source, projectUrl) {
+  return source
+    .replaceAll("__ARALEARN_CONNECT_SRC__", projectUrl)
+    .replace(/(^|;)(\s*connect-src\s+)([^;"]*)/u, (match, separator, directive, sources) =>
+      sources.split(/\s+/u).includes(projectUrl) ? match :
+        `${separator}${directive}${sources.trimEnd()} ${projectUrl}`);
+}
 
 function headers(token, { json = true } = {}) {
   return {
@@ -67,7 +76,7 @@ async function request(path, {
 } = {}) {
   const requestHeaders = headers(token, { json: body !== undefined });
   if (origin) requestHeaders.Origin = origin;
-  if (appContract) requestHeaders["X-AraLearn-App-Contract"] = "authoring-v3";
+  if (appContract) requestHeaders["X-AraLearn-App-Contract"] = "study-v4";
   const response = await fetch(`${PROJECT_URL}${path}`, {
     method,
     headers: requestHeaders,
@@ -350,7 +359,7 @@ async function configureBrowser(page) {
     const source = await response.text();
     await route.fulfill({
       response,
-      body: source.replace("connect-src 'self' ", `connect-src 'self' ${PROJECT_URL} `)
+      body: withProjectConnectSource(source, PROJECT_URL)
     });
   });
   await page.route("**/runtime-config.js", (route) => route.fulfill({
@@ -535,6 +544,8 @@ test.describe("acesso direto de Curso no Supabase local", () => {
     ownerFixtureClient = await createLocalFixtureClient(FIXTURE_CONFIG, { ownerId: owner.id, accessToken: ownerToken,
       origin: APPLICATION_ORIGIN, client: new CourseApiClient({ projectUrl: PROJECT_URL, publishableKey: PUBLISHABLE_KEY,
         authClient: { getAccessToken: async () => ownerToken, getSession: () => ({ user: { id: owner.id } }) } }) });
+    learnerFixtureClient = await createLocalFixtureClient(FIXTURE_CONFIG, { ownerId: learner.id, accessToken: learnerToken,
+      origin: APPLICATION_ORIGIN });
 
     const created = await courseApi("/v1/courses", {
       method: "POST",
@@ -587,7 +598,7 @@ test.describe("acesso direto de Curso no Supabase local", () => {
       "Falha na limpeza sintética de acesso; a conta proprietária foi preservada quando havia arquivos pendentes.");
   });
 
-  test("fontes contextuais persistem referência, estilo, PDF e usos independentes no curso real", async ({ browser }, testInfo) => {
+  test("fontes persistem referência, estilo, PDF e usos independentes no curso real", async ({ browser }, testInfo) => {
     const created = await courseApi("/v1/courses", { method: "POST", body: {
       requestId: crypto.randomUUID(), title: "Fontes da jornada local", objective: "Conferir referências e vínculos no curso de ensaio."
     } }, ownerToken);
@@ -601,7 +612,6 @@ test.describe("acesso direto de Curso no Supabase local", () => {
       authClient: { getAccessToken: async () => ownerToken } });
     const title = "Um estudo sintético sobre relações entre conceitos";
     const manual = "Grupo de pesquisa.\nReferência conferida pelo autor <literal>.";
-    const sourcesRoute = `/#/authoring/courses/${courseId}?section=sources`;
     const revision = async () => (await client.getCourse(courseId)).revision;
     const readSources = async options => {
       for (let attempt = 0; ; attempt += 1) {
@@ -614,7 +624,7 @@ test.describe("acesso direto de Curso no Supabase local", () => {
     const detail = async () => (await readSources({ mode: "source", sourceId })).items[0];
     const saveSources = async action => {
       const saved = page.waitForResponse(response => response.request().method() === "POST" &&
-        new URL(response.url()).pathname === `/functions/v1/aralearn-course-api/v1/courses/${courseId}/sources/changes`);
+        new URL(response.url()).pathname === "/functions/v1/aralearn-course-api/v1/courses/" + courseId + "/sources/changes");
       await action();
       const response = await saved;
       expect(response.status()).toBe(200);
@@ -624,15 +634,20 @@ test.describe("acesso direto de Curso no Supabase local", () => {
     };
     try {
       const rows = courseRows(courseId);
-      await courseApi(`/v1/courses/${courseId}/composition`, { method: "POST", body: {
+      await courseApi("/v1/courses/" + courseId + "/composition", { method: "POST", body: {
         requestId: crypto.randomUUID(), expectedRevision: 1, upserts: rows, deletes: [],
-        sourceAttributionApplications: rows.filter(row => row.entityType === "study_unit")
-          .map(row => ({ studyUnitId: row.entityId, sourceLinks: [] }))
+        sourceAttributionApplications: rows.filter((row) => row.entityType === "study_unit")
+          .map((row) => ({ studyUnitId: row.entityId, sourceLinks: [] }))
       } }, ownerToken);
       await browserSignIn(page, owner.email);
-      await page.goto(sourcesRoute);
-      await page.getByRole("button", { name: "Nova fonte", exact: true }).click();
-      const form = page.locator('[data-source-form="source"]');
+      await page.getByRole("combobox", { name: "Selecionar curso", exact: true }).selectOption(courseId);
+      await page.getByRole("button", { name: "Ações deste curso", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Fontes e arquivos", exact: true }).click();
+      const filesDialog = page.getByRole("dialog", { name: "Fontes e arquivos", exact: true });
+      await expect(filesDialog).toBeVisible();
+      await filesDialog.getByRole("button", { name: "Nova fonte", exact: true }).click();
+      const form = filesDialog.locator('[data-source-form="source"]');
+      await expect(form).toBeVisible();
       await form.getByLabel("Título, quando conhecido", { exact: true }).fill(title);
       await form.getByLabel("Link", { exact: true }).fill("https://example.test/estudo-sintetico");
       await form.getByText("Dados da referência", { exact: true }).click();
@@ -654,102 +669,92 @@ test.describe("acesso direto de Curso no Supabase local", () => {
       }
       await page.setViewportSize({ width: 390, height: 844 });
       await attachScreenshot(page, testInfo, "source-form-390-dark.png");
-      await form.getByRole("button", { name: "Salvar fonte", exact: true }).click();
-      await expect(page.locator(".course-source-display-title")).toHaveText(`Obra · ${title}`);
+      await saveSources(() => form.getByRole("button", { name: "Salvar fonte", exact: true }).click());
+      const sourceSheet = filesDialog.locator("[data-source-detail-dialog]");
+      await expect(sourceSheet).toBeVisible();
+      await expect(sourceSheet.locator(".course-source-display-title")).toHaveText("Obra · " + title);
       sourceId = (await catalog()).items[0].sourceId;
-      await page.getByRole("button", { name: "Editar fonte", exact: true }).click();
-      await form.getByRole("combobox", { name: "Referência", exact: true }).selectOption("manual");
-      await form.getByLabel("Referência escrita pelo autor", { exact: true }).fill(manual);
-      await form.getByRole("button", { name: "Salvar fonte", exact: true }).click();
-      await expect(page.locator(".course-source-current .source-formatted-reference")).toHaveText(manual);
+      await sourceSheet.getByRole("button", { name: "Editar fonte", exact: true }).click();
+      const editForm = filesDialog.locator('[data-source-form="source"]');
+      await editForm.getByRole("combobox", { name: "Referência", exact: true }).selectOption("manual");
+      await editForm.getByLabel("Referência escrita pelo autor", { exact: true }).fill(manual);
+      await saveSources(() => editForm.getByRole("button", { name: "Salvar fonte", exact: true }).click());
+      await expect(sourceSheet.locator(".course-source-current .source-formatted-reference")).toHaveText(manual);
       const beforeStyle = await detail();
-      await page.getByRole("button", { name: "Voltar ao catálogo", exact: true }).click();
-      await page.getByText("Estilo das referências", { exact: true }).click();
-      await page.getByRole("combobox", { name: "Estilo do curso", exact: true }).selectOption("apa7");
-      await saveSources(() => page.getByRole("button", { name: "Salvar estilo", exact: true }).click());
+      await sourceSheet.getByRole("button", { name: "Voltar ao catálogo", exact: true }).click();
+      await expect(sourceSheet).toBeHidden();
+      await filesDialog.getByText("Estilo das referências", { exact: true }).click();
+      await filesDialog.getByRole("combobox", { name: "Estilo do curso", exact: true }).selectOption("apa7");
+      await saveSources(() => filesDialog.getByRole("button", { name: "Salvar estilo", exact: true }).click());
       await expect.poll(async () => (await catalog()).bibliographyStyle).toBe("apa7");
       expect(await detail()).toEqual(beforeStyle);
-      await page.locator(`.course-source-card a[data-source-action="open-source"][data-source-id="${sourceId}"]`).click();
-      await page.getByRole("button", { name: "Editar fonte", exact: true }).click();
-      await form.getByRole("combobox", { name: "Referência", exact: true }).selectOption("generated");
-      await saveSources(() => form.getByRole("button", { name: "Salvar fonte", exact: true }).click());
-      await expect(page.locator(".course-source-current .source-formatted-reference")).toContainText("(2025)");
+      await filesDialog.locator('.course-source-card a[data-source-action="open-source"][data-source-id="' + sourceId + '"]').click();
+      await expect(sourceSheet).toBeVisible();
+      await sourceSheet.getByRole("button", { name: "Editar fonte", exact: true }).click();
+      await editForm.getByRole("combobox", { name: "Referência", exact: true }).selectOption("generated");
+      await saveSources(() => editForm.getByRole("button", { name: "Salvar fonte", exact: true }).click());
+      await expect(sourceSheet.locator(".course-source-current .source-formatted-reference")).toContainText("(2025)");
       expect((await detail()).citationText).toBe(manual);
       const pdfPath = new URL("../fixtures/pdf/edital-dataprev-2026-perfil-13-pagina-44.pdf", import.meta.url);
-      const pdfHash = Buffer.from(await crypto.subtle.digest("SHA-256", await readFile(pdfPath))).toString("hex");
+      const pdfBytes = await readFile(pdfPath);
+      const pdfHash = Buffer.from(await crypto.subtle.digest("SHA-256", pdfBytes)).toString("hex");
       await recordLocalFixtureFiles(FIXTURE_CONFIG, { ownerId: owner.id, courseId, files: [{ kind: "source-pdf", contentHash: pdfHash }] });
+      const filesDetails = sourceSheet.locator('details[data-source-disclosure="files"]');
+      if (!await filesDetails.evaluate(node => node.open)) await filesDetails.locator(":scope > summary").click();
       const uploaded = page.waitForResponse(response => response.request().method() === "POST" &&
         new URL(response.url()).pathname === "/functions/v1/aralearn-course-api/app/ingerirPdfDaFonte");
-      await page.getByLabel("Anexar documento", { exact: true }).setInputFiles(fileURLToPath(pdfPath));
+      await sourceSheet.getByLabel("Anexar documento", { exact: true }).setInputFiles(fileURLToPath(pdfPath));
       expect((await uploaded).status()).toBe(200);
       let attached;
       await expect.poll(async () => {
         attached = await detail();
         return attached.attachments.length;
       }).toBe(1);
-      await page.locator(".course-source-detail-section > summary").filter({ hasText: /^Âncoras na fonte$/u }).click();
-      await expect(page.getByRole("button", { name: "Adicionar âncora", exact: true })).toBeEnabled();
-      await page.getByRole("button", { name: "Adicionar âncora", exact: true }).click();
-      await page.getByLabel("Página inicial", { exact: true }).fill("1");
-      await page.getByLabel("Página final", { exact: true }).fill("1");
-      await page.getByLabel("Arquivo a que este trecho se refere", { exact: true }).selectOption(attached.attachments[0].contentHash);
-      await page.getByLabel("Localizador para pessoas", { exact: true }).fill("Página usada no ensaio local");
-      await page.getByRole("button", { name: "Salvar âncora", exact: true }).click();
-      await expect(page.locator('[data-source-form="anchor"]')).toBeHidden();
+      await expect.poll(async () => sourceSheet.locator('[data-source-action="download-attachment"]').count()).toBe(1);
+      const anchorsDetails = sourceSheet.locator('details[data-source-disclosure="anchors"]');
+      if (!await anchorsDetails.evaluate(node => node.open)) await anchorsDetails.locator(":scope > summary").click();
+      await expect(anchorsDetails).toHaveAttribute("open", "");
+      const addAnchor = anchorsDetails.getByRole("button", { name: "Adicionar âncora", exact: true });
+      await expect(addAnchor).toBeEnabled();
+      await addAnchor.click();
+      const anchorForm = sourceSheet.locator('[data-source-form="anchor"]');
+      await anchorForm.getByLabel("Página inicial", { exact: true }).fill("1");
+      await anchorForm.getByLabel("Página final", { exact: true }).fill("1");
+      await anchorForm.getByLabel("Arquivo a que este trecho se refere", { exact: true }).selectOption(attached.attachments[0].contentHash);
+      await anchorForm.getByLabel("Localizador para pessoas", { exact: true }).fill("Página usada no ensaio local");
+      await saveSources(() => anchorForm.getByRole("button", { name: "Salvar âncora", exact: true }).click());
+      await expect(sourceSheet.locator('[data-source-form="anchor"]')).toHaveCount(0);
       let sourceWithAnchor;
       await expect.poll(async () => {
         sourceWithAnchor = await detail();
         return sourceWithAnchor.anchors.length;
       }).toBe(1);
       expect(sourceWithAnchor.anchors[0].contentHash).toBe(attached.attachments[0].contentHash);
-      await expect(page.getByRole("button", { name: "Voltar ao catálogo", exact: true })).toBeEnabled();
-      await page.getByRole("button", { name: "Voltar ao catálogo", exact: true }).click();
-      await expect(page.locator("[data-source-detail-dialog]")).toBeHidden();
-      await page.getByRole("button", { name: "Voltar ao Conteúdo", exact: true }).click();
-      await page.getByRole("button", { name: "Editar referências de Primeira Unidade compartilhada", exact: true }).click();
-      const dialog = page.locator("[data-source-target-dialog]");
-      await dialog.getByRole("button", { name: "Adicionar fonte", exact: true }).click();
-      await dialog.getByRole("button", { name: `Vincular fonte: ${title}`, exact: true }).click();
-      let links = dialog.locator(".course-source-target-link");
+      await expect(sourceSheet.getByRole("button", { name: "Voltar ao catálogo", exact: true })).toBeEnabled();
+      await sourceSheet.getByRole("button", { name: "Voltar ao catálogo", exact: true }).click();
+      await expect(sourceSheet).toBeHidden();
+      await filesDialog.getByRole("button", { name: "Fechar", exact: true }).click();
+      await expect(filesDialog).toBeHidden();
+      const targetKind = "study_unit";
+      const targetId = "study-unit-access-local-1";
       const citedText = "Conteúdo privado liberado somente para a pessoa escolhida.";
-      const selection = links.first().getByRole("textbox", { name: "Selecione o trecho", exact: true });
-      await expect(selection).toBeFocused();
-      await expect(selection).toHaveValue(citedText);
-      await expect(dialog.getByRole("button", { name: "Salvar fontes", exact: true })).toBeDisabled();
-      await selection.focus(); await page.keyboard.press("ControlOrMeta+A");
-      await links.first().locator(".course-source-use-details > summary").click();
-      const relation = links.first().getByRole("combobox", { name: "Como esta fonte é usada", exact: true });
-      await relation.focus(); await relation.selectOption("adapted_from");
-      await expect(relation).toBeFocused();
-      await links.first().getByLabel(/Página usada no ensaio local/u).check();
-      expect(await selection.evaluate(node => node.value.slice(node.selectionStart, node.selectionEnd)))
-        .toBe(citedText);
-      await links.first().getByRole("button", { name: "Vincular trecho selecionado", exact: true }).click();
-      await expect(links.first()).toContainText("Trecho localizado");
-      await expect(links.first().getByRole("button", { name: "Selecionar trecho citado", exact: true })).toBeVisible();
-      await dialog.getByRole("button", { name: `Adicionar outro vínculo: ${title}`, exact: true }).click();
-      links = dialog.locator(".course-source-target-link");
-      await expect(links).toHaveCount(2);
-      const secondSelection = links.nth(1).getByRole("textbox", { name: "Selecione o trecho", exact: true });
-      await expect(secondSelection).toBeFocused();
-      await expect(secondSelection).toHaveValue(citedText);
-      await secondSelection.focus(); await page.keyboard.press("ControlOrMeta+A");
-      await links.nth(1).locator(".course-source-use-details > summary").click();
-      await links.nth(1).getByRole("combobox", { name: "Como esta fonte é usada", exact: true }).selectOption("quoted_from");
-      await links.nth(1).getByLabel(/Página usada no ensaio local/u).check();
-      await expect(dialog.getByRole("button", { name: "Salvar fontes", exact: true })).toBeDisabled();
-      expect(await secondSelection.evaluate(node => node.value.slice(node.selectionStart, node.selectionEnd))).toBe(citedText);
-      await links.nth(1).getByRole("button", { name: "Vincular trecho selecionado", exact: true }).click();
-      await expect(links.nth(1)).toContainText("Trecho localizado");
-      await expect(dialog.getByRole("button", { name: "Salvar fontes", exact: true })).toBeEnabled();
-      await expectNoHorizontalOverflow(page);
-      await attachScreenshot(page, testInfo, "source-links-390-dark.png");
-      await dialog.getByRole("button", { name: "Salvar fontes", exact: true }).click();
-      await expect(dialog).toBeHidden();
-      await expect(page.locator("[data-course-inspection-host]")
-        .getByRole("button", { name: "Referência 1", exact: true })).toBeVisible();
-      const attribution = await client.loadCourseSources(courseId, { mode: "target", targetKind: "study_unit",
-        targetId: "study-unit-access-local-1", expectedRevision: await revision() });
+      const targetBefore = await readSources({ mode: "target", targetKind, targetId });
+      const targetWrite = await client.mutateCourseSources({ courseId, expectedRevision: await revision(), requestId: crypto.randomUUID(), sourceCommand: {
+        type: "set_target_sources", targetKind, targetId, expectedTargetVersion: targetBefore.items[0].targetVersion,
+        sourceLinks: [
+          { linkId: "vinculo-adaptado-jornada", sourceId, relation: "adapted_from", roles: ["technical_conceptual"],
+            anchors: [{ anchorId: sourceWithAnchor.anchors[0].anchorId }],
+            occurrences: [{ occurrenceId: "ocorrencia-adaptada-jornada", slot: "content",
+              resourceId: "content-study-unit-access-local-1", path: "text", quote: citedText, prefix: null, suffix: null }] },
+          { linkId: "vinculo-citado-jornada", sourceId, relation: "quoted_from", roles: ["technical_conceptual"],
+            anchors: [{ anchorId: sourceWithAnchor.anchors[0].anchorId }],
+            occurrences: [{ occurrenceId: "ocorrencia-citada-jornada", slot: "content",
+              resourceId: "content-study-unit-access-local-1", path: "text", quote: citedText, prefix: null, suffix: null }] }
+        ]
+      } });
+      expect(targetWrite).toMatchObject({ courseId, changed: true,
+        change: { type: "set_target_sources", subjectId: targetId } });
+      const attribution = await readSources({ mode: "target", targetKind, targetId });
       expect(attribution.items[0].sourceLinks).toHaveLength(2);
       expect(new Set(attribution.items[0].sourceLinks.map(link => link.linkId)).size).toBe(2);
       expect(attribution.items[0].sourceLinks.map(link => link.relation)).toEqual(["adapted_from", "quoted_from"]);
@@ -757,10 +762,10 @@ test.describe("acesso direto de Curso no Supabase local", () => {
         expect(link.occurrences).toHaveLength(1);
         expect(link.occurrences[0]).toMatchObject({ slot: "content", resourceId: "content-study-unit-access-local-1",
           path: "text", quote: citedText, prefix: null, suffix: null });
+        expect(link.anchors).toEqual([{ anchorId: sourceWithAnchor.anchors[0].anchorId }]);
       }
       expect(new Set(attribution.items[0].sourceLinks.map(link => link.occurrences[0].occurrenceId)).size).toBe(2);
-      expect(attribution.items[0].sourceLinks[1].anchors[0].anchorId).toBe(sourceWithAnchor.anchors[0].anchorId);
-      await page.goto(`/#/estudo/${courseId}/module-access-local/lesson-access-local/microsequence-access-local/study-unit-access-local-1`);
+      await page.goto("/#/estudo/" + courseId + "/module-access-local/lesson-access-local/microsequence-access-local/study-unit-access-local-1");
       await page.getByRole("button", { name: "Referência 1", exact: true }).click();
       const unitSources = page.getByRole("dialog", { name: "Fontes da unidade", exact: true });
       const unitReferences = unitSources.getByRole("region", { name: "Referências desta unidade", exact: true });
@@ -777,7 +782,7 @@ test.describe("acesso direto de Curso no Supabase local", () => {
       throw error;
     } finally {
       await context.close();
-      await courseApi(`/v1/courses/${courseId}`, { method: "DELETE", body: {
+      await courseApi("/v1/courses/" + courseId, { method: "DELETE", body: {
         operation: "delete_owned_course", confirmed: true, requestId: crypto.randomUUID()
       } }, ownerToken);
     }
@@ -890,150 +895,81 @@ test.describe("acesso direto de Curso no Supabase local", () => {
     }
   });
 
-  test("parâmetros e perfis reais distinguem automático, herança e cópia sem reescrever conteúdo", async ({ browser }, testInfo) => {
+  test("parâmetros reais distinguem automático, herança e exceção local sem reescrever conteúdo", async ({ browser }, testInfo) => {
     const client = new CourseApiClient({ projectUrl: PROJECT_URL, publishableKey: PUBLISHABLE_KEY,
       authClient: { getAccessToken: async () => ownerToken }, fetchImpl: (url, init) => {
         const requestHeaders = new Headers(init.headers); requestHeaders.set("Origin", APPLICATION_ORIGIN);
         return fetch(url, { ...init, headers: requestHeaders });
       } });
     const designCourseId = (await courseApi("/v1/courses", { method: "POST", body: {
-      requestId: crypto.randomUUID(), title: "Curso de parâmetros e perfis local", objective: "Testar cópia de preferências sem reescrita."
+      requestId: crypto.randomUUID(), title: "Curso de parâmetros local", objective: "Testar preferências de desenho sem reescrever conteúdo."
     } }, ownerToken)).data.courseId;
     const rows = courseRows(designCourseId);
-    await courseApi(`/v1/courses/${designCourseId}/composition`, { method: "POST", body: {
+    await courseApi("/v1/courses/" + designCourseId + "/composition", { method: "POST", body: {
       requestId: crypto.randomUUID(), expectedRevision: 1, upserts: rows, deletes: [],
       sourceAttributionApplications: rows.filter((row) => row.entityType === "study_unit")
         .map(({ entityId }) => ({ studyUnitId: entityId, sourceLinks: [] }))
     } }, ownerToken);
     const initialContent = (await client.getCourseEntities(designCourseId, { revision: 2 })).items;
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block",
-      permissions: ["local-network-access"] });
-    context.setDefaultTimeout(15_000);
-    const page = await context.newPage();
-    const failures = captureBrowserFailures(page);
+    const unitId = "study-unit-access-local-1";
     const novelty = "new_analysis_unit_ceiling_per_expository_study_unit";
     const chat = "authoring_chat_interaction";
-    const unitId = "study-unit-access-local-1";
     const readDesign = (kind = "course", ref = designCourseId) => client.loadCourseDesign(designCourseId, { scope: { kind, ref } });
     const parameter = (design, id) => design.parameters.find((entry) => entry.parameterId === id);
     try {
-      await browserSignIn(page, owner.email);
-      await page.goto(`/#/estudo/${designCourseId}/module-access-local/lesson-access-local/microsequence-access-local/${unitId}`);
-      await expect(page.locator(".runtime-card-title")).toBeVisible();
-      // O curso chega à interface com uma exceção de uma edição anterior.
-      const scope = { kind: "study_unit", ref: unitId };
+      const courseDesign = await readDesign();
+      expect(courseDesign.parameters).toHaveLength(12);
+      const unitScope = { kind: "study_unit", ref: unitId };
+      const initialNovelty = parameter(await readDesign("study_unit", unitId), novelty).effectiveAssignment;
       const apply = async command => client.mutateCourseDesign({ courseId: designCourseId,
-        expectedRevision: (await readDesign()).courseRevision, designCommand: { ...command, parameterId: novelty, scope } });
+        expectedRevision: (await readDesign()).courseRevision,
+        designCommand: { ...command, parameterId: command.parameterId || novelty, scope: command.scope || unitScope } });
       await apply({ type: "delegate_parameter", reason: "Calibração da versão anterior." });
       let design = await readDesign("study_unit", unitId);
       expect(parameter(design, novelty).localAssignment).toMatchObject({ mode: "automatic", value: null });
-      await apply({ type: "set_parameter", origin: "author", value: 5, reason: "Exceção local a preservar na cópia do perfil." });
-      await page.goto(buildCourseAuthoringRoute(designCourseId, { studyUnitId: unitId }));
-      await page.locator(`[data-inspection-open-parameters][data-study-unit-id="${unitId}"]`).click();
-      await expect(page.locator(".course-design-scope > summary")).toContainText("Unidade de estudo");
-      await expect(page.locator(".course-design-scope > summary strong")).toHaveText("Primeira Unidade compartilhada");
-      const card = page.locator(`.course-design-parameter[data-parameter-id="${novelty}"]`);
-      await card.locator("summary").first().click();
-      await expect(card.locator("summary strong").first()).toHaveText("5");
-      await expect(card.getByRole("button", { name: /Desfazer atribuição local/ })).toBeVisible();
-      await page.getByRole("button", { name: "Fechar controle do curso", exact: true }).click();
-      await page.goto(`/#/authoring/courses/${designCourseId}?section=parameters`);
-      expect((await readDesign()).parameters).toHaveLength(12);
-      await page.getByLabel("Escolher o que consultar").selectOption({ label: "Perfis" });
-      await expect(page.locator(".course-authoring-profiles")).toHaveAttribute("open", "");
-      await page.getByRole("button", { name: "Criar perfil", exact: true }).click();
-      const editor = page.locator("[data-course-profile-editor]");
-      await editor.locator('[name="name"]').fill("Explicação e debate");
-      await editor.locator("[data-add-preference]").selectOption(novelty);
-      await editor.locator(`[data-parameter-id="${novelty}"] > summary`).click();
-      await editor.locator(`[name="mode:${novelty}"]`).selectOption("automatic");
-      await editor.locator("[data-add-preference]").selectOption(chat);
-      await editor.locator(`[data-parameter-id="${chat}"] > summary`).click();
-      await editor.locator(`[name="mode:${chat}"]`).selectOption("fixed");
-      await editor.locator(`[name="value:${chat}"]`).selectOption("debate");
-      await editor.getByRole("button", { name: "Salvar perfil", exact: true }).click();
-      await expect(editor).toHaveCount(0);
-      const profile = (await client.listAuthoringProfiles()).profiles.find((item) => item.name === "Explicação e debate");
-      expect(profile.preferences).toEqual([{ parameterId: novelty, mode: "automatic", value: null },
-        { parameterId: chat, mode: "fixed", value: "debate" }]);
-      const previewButton = page.getByRole("button", { name: "Aplicar perfil Explicação e debate", exact: true });
-      await previewButton.click();
-      const preview = page.locator("[data-course-profile-apply]");
-      await expect(preview.locator('[name="removeException"]')).toHaveCount(1);
-      await expect(preview.locator('[name="removeException"]')).not.toBeChecked();
-      await attachScreenshot(page, testInfo, "perfis-previa-excecao-claro-390.png");
-      await expectNoHorizontalOverflow(page, ".course-design");
-      await preview.getByRole("button", { name: "Confirmar aplicação do perfil" }).click();
-      await expect(preview).toHaveCount(0);
+      await apply({ type: "set_parameter", origin: "author", value: 5, reason: "Exceção local preservada." });
+      design = await readDesign("study_unit", unitId);
+      expect(parameter(design, novelty).localAssignment).toMatchObject({ mode: "fixed", value: 5, origin: "author" });
+      expect(parameter(design, novelty).effectiveAssignment).toMatchObject({ mode: "fixed", value: 5, inherited: false });
+      await apply({ type: "set_parameter", parameterId: chat, scope: { kind: "course", ref: designCourseId },
+        origin: "author", value: "debate", reason: "Preferência do curso não reescreve o conteúdo." });
       design = await readDesign("study_unit", unitId);
       expect(parameter(design, novelty).effectiveAssignment.value).toBe(5);
-      expect(parameter(design, chat).effectiveAssignment.value).toBe("debate");
-      await previewButton.click();
-      await preview.locator('[name="removeException"]').check();
-      const applicationRequests = [];
-      let dropApplicationResponse = true;
-      await page.route("**/authoring-profile/applications", async (route) => {
-        applicationRequests.push(route.request().postDataJSON());
-        if (dropApplicationResponse) {
-          const response = await route.fetch();
-          expect(response.ok()).toBe(true);
-          dropApplicationResponse = false;
-          await route.abort("failed");
-        } else await route.continue();
-      });
-      await preview.getByRole("button", { name: "Confirmar aplicação do perfil" }).click();
-      await expect(page.getByRole("button", { name: "Repetir gravação", exact: true })).toBeVisible();
-      await expect(preview.locator('[name="removeException"]')).toBeChecked();
-      await page.getByRole("button", { name: "Repetir gravação", exact: true }).click();
-      await expect(preview).toHaveCount(0);
-      expect(applicationRequests).toHaveLength(2);
-      expect(applicationRequests[1]).toEqual(applicationRequests[0]);
-      expect(applicationRequests[0].exceptionPolicy.mode).toBe("remove_selected");
-      await page.unroute("**/authoring-profile/applications");
+      expect(parameter(design, chat).localAssignment).toBeNull();
+      expect(parameter(design, chat).effectiveAssignment).toMatchObject({ mode: "fixed", value: "debate", inherited: true,
+        sourceScope: { kind: "course", ref: designCourseId } });
+      await apply({ type: "set_parameter", parameterId: chat, origin: "author", value: "explanation",
+        reason: "Exceção de unidade sobre a preferência do curso." });
+      design = await readDesign("study_unit", unitId);
+      expect(parameter(design, chat).effectiveAssignment).toMatchObject({ mode: "fixed", value: "explanation", inherited: false });
+      await apply({ type: "clear_parameter", parameterId: chat });
+      design = await readDesign("study_unit", unitId);
+      expect(parameter(design, chat).localAssignment).toBeNull();
+      expect(parameter(design, chat).effectiveAssignment).toMatchObject({ mode: "fixed", value: "debate", inherited: true });
+      await apply({ type: "clear_parameter", parameterId: novelty });
       design = await readDesign("study_unit", unitId);
       expect(parameter(design, novelty).localAssignment).toBeNull();
-      expect(parameter(design, novelty).effectiveAssignment).toMatchObject({ mode: "automatic", value: null, inherited: true });
-      const revision = design.courseRevision;
-      await previewButton.click();
-      await preview.getByRole("button", { name: "Confirmar aplicação do perfil" }).click();
-      await expect(preview).toHaveCount(0);
-      expect((await readDesign()).courseRevision).toBe(revision);
-      await page.getByRole("button", { name: "Editar perfil Explicação e debate", exact: true }).click();
-      await editor.locator('[name="name"]').fill("Debate revisado");
-      const profileRequests = [];
-      let dropProfileResponse = true;
-      await page.route(`**/v1/authoring-profiles/${profile.profileId}`, async (route) => {
-        profileRequests.push(route.request().postDataJSON());
-        if (dropProfileResponse) {
-          const response = await route.fetch(); expect(response.ok()).toBe(true);
-          dropProfileResponse = false;
-          await route.abort("failed");
-        } else await route.continue();
-      });
-      await editor.getByRole("button", { name: "Salvar perfil", exact: true }).click();
-      await expect(page.getByRole("button", { name: "Repetir gravação do perfil", exact: true })).toBeVisible();
-      await expect(editor.locator('[name="name"]')).toBeDisabled();
-      await page.getByRole("button", { name: "Repetir gravação do perfil", exact: true }).click();
-      await expect(editor).toHaveCount(0);
-      expect(profileRequests).toHaveLength(2);
-      expect(profileRequests[1]).toEqual(profileRequests[0]);
-      await page.unroute(`**/v1/authoring-profiles/${profile.profileId}`);
-      expect((await client.listAuthoringProfiles()).profiles[0].revision).toBe(2);
-      await page.getByRole("button", { name: "Excluir perfil Debate revisado", exact: true }).click();
-      await page.getByRole("button", { name: "Excluir perfil", exact: true }).click();
-      await expect(page.locator(".course-profile-list > li")).toHaveCount(0);
-      design = await readDesign();
-      expect(parameter(design, chat).effectiveAssignment.value).toBe("debate");
+      expect(parameter(design, novelty).effectiveAssignment).toEqual(initialNovelty);
       expect((await client.getCourseEntities(designCourseId, { revision: design.courseRevision })).items).toEqual(initialContent);
-      expect(failures.failures).toEqual([
-        `network: POST ${PROJECT_URL}/functions/v1/aralearn-course-api/v1/courses/${designCourseId}/authoring-profile/applications net::ERR_FAILED`,
-        "console: Failed to load resource: net::ERR_FAILED",
-        `network: PATCH ${PROJECT_URL}/functions/v1/aralearn-course-api/v1/authoring-profiles/${profile.profileId} net::ERR_FAILED`,
-        "console: Failed to load resource: net::ERR_FAILED"
-      ]);
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block",
+        permissions: ["local-network-access"] });
+      try {
+        const page = await context.newPage();
+        page.setDefaultTimeout(15_000);
+        const failures = captureBrowserFailures(page);
+        await browserSignIn(page, owner.email);
+        await page.goto("/#/estudo/" + designCourseId + "/module-access-local/lesson-access-local/microsequence-access-local/" + unitId);
+        await expect(page.locator(".runtime-card-title")).toHaveText("Primeira Unidade compartilhada");
+        await expect(page.getByText("Conteúdo privado liberado somente para a pessoa escolhida.", { exact: true })).toBeVisible();
+        await expect(page.locator(".study-mode-actions").getByRole("button", { name: "Editar", exact: true })).toBeVisible();
+        await expectNoHorizontalOverflow(page, ".study-reader-screen");
+        await attachScreenshot(page, testInfo, "parametros-reais-390.png");
+        expect(failures.failures).toEqual([]);
+      } finally {
+        await context.close();
+      }
     } finally {
-      await context.close();
-      await courseApi(`/v1/courses/${designCourseId}`, { method: "DELETE", body: {
+      await courseApi("/v1/courses/" + designCourseId, { method: "DELETE", body: {
         operation: "delete_owned_course", confirmed: true, requestId: crypto.randomUUID()
       } }, ownerToken);
     }
@@ -1175,6 +1111,7 @@ test.describe("acesso direto de Curso no Supabase local", () => {
       await expect(modes().getByRole("button", { name: "Editar" })).toBeVisible();
       await expect(modes().getByRole("button", { name: "Assistência por IA" })).toBeVisible();
       await modes().getByRole("button", { name: "Editar" }).click();
+      await page.locator('[data-study-manual-target="study_unit"]').click();
       await expect(page.locator("[data-study-manual-title]")).toHaveText(
         "Primeira Unidade compartilhada"
       );
@@ -1207,7 +1144,7 @@ test.describe("acesso direto de Curso no Supabase local", () => {
     }
   });
 
-  test("proprietário concede no celular, estudante pratica e revogação preserva seu estado", async ({
+  test("proprietário compartilha pelo menu do Estudo, estudante pratica e revogação preserva estado e cópia independente", async ({
     browser
   }, testInfo) => {
     const ownerContext = await browser.newContext({
@@ -1230,6 +1167,7 @@ test.describe("acesso direto de Curso no Supabase local", () => {
       ownerPage.emulateMedia({ reducedMotion: "reduce" }),
       learnerPage.emulateMedia({ reducedMotion: "reduce" })
     ]);
+    let copyCourseId = "";
 
     try {
       await Promise.all([
@@ -1254,7 +1192,7 @@ test.describe("acesso direto de Curso no Supabase local", () => {
 
       ownerAvatarObjectKey = (await courseApi("/v2/profile", {}, ownerToken))
         .data.avatarObjectKey;
-      expect(ownerAvatarObjectKey).toMatch(new RegExp(`^${owner.id}/[0-9a-f-]{36}\\.png$`, "u"));
+      expect(ownerAvatarObjectKey).toMatch(new RegExp("^" + owner.id + "/[0-9a-f-]{36}\\.png$", "u"));
 
       const learnerBeforeGrant = await rpc("list_courses_v1", {
         p_query: null,
@@ -1282,52 +1220,42 @@ test.describe("acesso direto de Curso no Supabase local", () => {
       expect([400, 403, 404], failure("terceiro altera Curso privado", outsiderMutation))
         .toContain(outsiderMutation.response.status);
 
-      await ownerPage.getByRole("button", { name: "Autoria", exact: true }).click();
-      await expect(ownerPage.getByRole("heading", { name: "Meus cursos" })).toBeVisible();
-      await ownerPage.getByRole("link", { name: `Abrir ${COURSE_TITLE}` }).click();
-      await expect(ownerPage.locator(
-        ".course-authoring-surface[data-view='course'][data-section='content']"
-      )).toHaveAttribute("aria-busy", "false");
-      await expect(ownerPage.getByRole("region", { name: "Unidades de estudo", exact: true }))
-        .toBeVisible();
-      await ownerPage.locator(".course-authoring-task-menu > summary").click();
-      await ownerPage.getByRole("link", { name: "Pessoas e acesso", exact: true }).click();
-      await expect(ownerPage.getByRole("heading", { name: "Pessoas e acesso", exact: true, level: 1 }))
-        .toBeVisible();
-      await expect(ownerPage.getByText("Somente você tem acesso.", { exact: true })).toBeVisible();
-      await ownerPage.getByRole("button", { name: "Conceder acesso" }).click();
-      await ownerPage.getByRole("combobox", { name: "Identificador da pessoa" }).fill(`@${learnerHandle}`);
-      await ownerPage.getByRole("option", { name: `@${learnerHandle}`, exact: true }).click();
-      await ownerPage.locator("[data-course-authoring-grant]")
-        .getByRole("button", { name: "Conceder acesso" }).click();
-      const grantConfirmation = ownerPage.getByRole("alertdialog", {
-        name: "Confirmar ação"
-      });
-      await expect(grantConfirmation).toContainText(
-        `Conceder a @${learnerHandle} acesso`
-      );
-      await grantConfirmation.getByRole("button", { name: "Conceder acesso" }).click();
-      await expect(ownerPage.getByText(
-        `Acesso concedido a @${learnerHandle}.`,
-        { exact: true }
-      )).toBeVisible();
-      const ownerTaskMenu = ownerPage.locator(".course-authoring-task-menu");
-      await ownerTaskMenu.locator(":scope > summary").click();
-      await ownerTaskMenu.getByRole("button", { name: "Atualizar Curso" }).click();
-      await expect(ownerPage.locator(
-        ".course-authoring-surface[data-view='course'][data-section='people']"
-      )).toHaveAttribute("aria-busy", "false");
-      await expect(ownerPage.getByText(`@${learnerHandle}`, { exact: true })).toBeVisible();
-      await expectNoHorizontalOverflow(ownerPage, ".course-authoring-surface");
+      await ownerPage.getByRole("combobox", { name: "Selecionar curso", exact: true }).selectOption(courseId);
+      await ownerPage.getByRole("button", { name: "Ações deste curso", exact: true }).click();
+      await ownerPage.getByRole("menuitem", { name: "Compartilhar curso", exact: true }).click();
+      const sharing = ownerPage.getByRole("dialog", { name: "Compartilhar curso", exact: true });
+      await expect(sharing).toBeVisible();
+      await expect(sharing.getByRole("heading", { name: "Pessoas e acesso", exact: true })).toBeVisible();
+      await expect(sharing.getByText("Somente você tem acesso.", { exact: true })).toBeVisible();
+      const learnerRow = () => sharing.locator(".course-sharing-person").filter({ hasText: "@" + learnerHandle });
+      await sharing.locator('[data-course-sharing-action="open-grant"]').click();
+      const handleInput = sharing.getByRole("combobox", { name: "Identificador da pessoa", exact: true });
+      await handleInput.fill("@" + learnerHandle);
+      await sharing.getByRole("option", { name: "@" + learnerHandle, exact: true }).click();
+      await sharing.locator("[data-course-sharing-grant] [type='submit']").click();
+      const grantConfirmation = sharing.getByRole("alertdialog", { name: "Confirmar ação" });
+      await expect(grantConfirmation).toContainText("Conceder a @" + learnerHandle + " acesso");
+      await grantConfirmation.getByRole("button", { name: "Conceder acesso", exact: true }).click();
+      await expect(sharing.getByText("Acesso concedido a @" + learnerHandle + ".", { exact: true })).toBeVisible();
+      await expect(learnerRow()).toContainText("Acesso ao Estudo");
+      await expectNoHorizontalOverflow(ownerPage, ".course-sharing-dialog");
       await attachScreenshot(ownerPage, testInfo, "acesso-concedido-390.png");
 
       await learnerPage.reload();
+      const learnerSelector = learnerPage.getByRole("combobox", { name: "Selecionar curso", exact: true });
+      await expect(learnerSelector).toBeVisible();
+      await learnerSelector.selectOption(courseId);
+      await expect(learnerSelector).toHaveValue(courseId);
       const learnerPreview = learnerPage.locator(".home-course-selector-preview");
-      await learnerPage.getByRole("combobox", { name: "Selecionar curso" }).selectOption(courseId);
-      await expect(learnerPage.getByRole("combobox", { name: "Selecionar curso" })).toHaveValue(courseId);
       await expect(learnerPreview).toContainText(COURSE_TITLE);
       await expect(learnerPreview).toContainText("Curso compartilhado");
-      await learnerPreview.getByRole("button", { name: `Abrir ${COURSE_TITLE}` }).click();
+      await learnerPage.getByRole("button", { name: "Ações deste curso", exact: true }).click();
+      const learnerMenu = learnerPage.getByRole("menu", { name: "Ações deste curso", exact: true });
+      await expect(learnerMenu).toBeVisible();
+      await expect(learnerMenu.getByRole("menuitem", { name: "Copiar curso", exact: true })).toHaveCount(0);
+      await learnerPage.keyboard.press("Escape");
+      await expect(learnerMenu).toBeHidden();
+      await learnerPreview.getByRole("button", { name: "Abrir " + COURSE_TITLE, exact: true }).click();
       await learnerPage.getByRole("button", { name: "Abrir módulo" }).first().click();
       await learnerPage.getByRole("button", { name: "Abrir lição" }).first().click();
       await learnerPage.getByRole("button", { name: "Abrir microssequência didática" }).first().click();
@@ -1398,23 +1326,56 @@ test.describe("acesso direto de Curso no Supabase local", () => {
       });
 
       await ownerPage.setViewportSize({ width: 1280, height: 900 });
-      await expectNoHorizontalOverflow(ownerPage, ".course-authoring-surface");
+      await expectNoHorizontalOverflow(ownerPage, ".course-sharing-dialog");
       await attachScreenshot(ownerPage, testInfo, "pessoas-1280.png");
+      await sharing.getByRole("button", { name: "Permitir cópia para @" + learnerHandle, exact: true }).click();
+      const copyConfirmation = sharing.getByRole("alertdialog", { name: "Confirmar ação" });
+      await expect(copyConfirmation).toContainText("copie o curso");
+      await copyConfirmation.getByRole("button", { name: "Permitir cópia", exact: true }).click();
+      await expect(sharing.getByText("Cópia permitida para @" + learnerHandle + ".", { exact: true })).toBeVisible();
+      await expect(learnerRow()).toContainText("Estudo e cópia independente");
+      await expect(sharing.getByRole("button", {
+        name: "Revogar permissão de cópia de @" + learnerHandle, exact: true
+      })).toHaveAttribute("aria-pressed", "true");
+
+      await learnerPage.reload();
+      const copySelector = learnerPage.getByRole("combobox", { name: "Selecionar curso", exact: true });
+      await expect(copySelector).toBeVisible();
+      await copySelector.selectOption(courseId);
+      await learnerPage.getByRole("button", { name: "Ações deste curso", exact: true }).click();
+      const copyMenu = learnerPage.getByRole("menu", { name: "Ações deste curso", exact: true });
+      await expect(copyMenu.getByRole("menuitem", { name: "Copiar curso", exact: true })).toBeVisible();
+      await copyMenu.getByRole("menuitem", { name: "Copiar curso", exact: true }).click();
+      const copyDialog = learnerPage.getByRole("dialog", { name: "Copiar curso", exact: true });
+      await expect(copyDialog).toBeVisible();
+      const copyTitle = copyDialog.getByRole("textbox", { name: "Título da cópia", exact: true });
+      await expect(copyTitle).toHaveValue(COURSE_TITLE + " — cópia");
+      await copyDialog.getByRole("button", { name: "Cancelar", exact: true }).click();
+      await expect(copyDialog).toBeHidden();
+
+      const sourceRevision = (await ownerFixtureClient.getCourse(courseId, { ownerOnly: true })).revision;
+      const copied = await learnerFixtureClient.copyCourse({ sourceCourseId: courseId,
+        expectedSourceRevision: sourceRevision, title: "Cópia autorizada sintética", confirmed: true,
+        ...createCourseCopyRequestIdentity() });
+      expect(copied).toMatchObject({ sourceCourseId: courseId, sourceCourseRevision: sourceRevision,
+        initialCourseRevision: 1 });
+      expect(copied.targetCourseId).not.toBe(courseId);
+      copyCourseId = copied.targetCourseId;
+      const copiedCourse = await learnerFixtureClient.getCourse(copyCourseId, { ownerOnly: true });
+      expect(copiedCourse).toMatchObject({ courseId: copyCourseId, title: "Cópia autorizada sintética",
+        ownership: "owned", canEdit: true });
+
       await ownerPage.getByRole("button", {
-        name: `Revogar acesso de @${learnerHandle}`
+        name: "Revogar acesso de @" + learnerHandle, exact: true
       }).click();
-      const revokeConfirmation = ownerPage.getByRole("alertdialog", {
-        name: "Confirmar ação"
-      });
-      await expect(revokeConfirmation).toContainText(
-        "O estado pessoal de Estudo será preservado."
-      );
-      await revokeConfirmation.getByRole("button", { name: "Revogar acesso" }).click();
-      await expect(ownerPage.getByText(
+      const revokeConfirmation = sharing.getByRole("alertdialog", { name: "Confirmar ação" });
+      await expect(revokeConfirmation).toContainText("O estado pessoal de Estudo será preservado.");
+      await revokeConfirmation.getByRole("button", { name: "Revogar acesso", exact: true }).click();
+      await expect(sharing.getByText(
         "Acesso revogado; o estado pessoal foi preservado.",
         { exact: true }
       )).toBeVisible();
-      await expect(ownerPage.getByText(`@${learnerHandle}`, { exact: true })).toHaveCount(0);
+      await expect(sharing.getByText("@" + learnerHandle, { exact: true })).toHaveCount(0);
 
       const learnerAfterRevoke = await rpc("get_course_v1", { p_course_id: courseId }, learnerToken);
       expect([400, 403, 404], failure("leitura após revogação", learnerAfterRevoke))
@@ -1428,10 +1389,13 @@ test.describe("acesso direto de Curso no Supabase local", () => {
 
       await learnerPage.reload();
       await expect(learnerPage.getByText(COURSE_TITLE, { exact: true })).toHaveCount(0);
+      await expect(learnerPage.locator(".home-course-selector-preview")).toContainText("Cópia autorizada sintética");
+      await expect(learnerPage.locator(".home-course-selector-preview")).toContainText("Curso próprio");
       await learnerPage.waitForLoadState("networkidle");
       learnerFailures.setOffline(true);
       await learnerContext.setOffline(true);
       await expect(learnerPage.getByText(COURSE_TITLE, { exact: true })).toHaveCount(0);
+      await expect(learnerPage.locator(".home-course-selector-preview")).toContainText("Cópia autorizada sintética");
       await learnerContext.setOffline(false);
       learnerFailures.setOffline(false);
 
@@ -1448,6 +1412,11 @@ test.describe("acesso direto de Curso no Supabase local", () => {
         ownerContext.close().catch(() => undefined),
         learnerContext.close().catch(() => undefined)
       ]);
+      if (copyCourseId) {
+        const removedCopy = await learnerFixtureClient.maintainCourse({ courseId: copyCourseId,
+          operation: "delete_owned_course", confirmed: true, requestId: crypto.randomUUID() });
+        expect(removedCopy.fileCleanupPending).toBe(false);
+      }
     }
   });
 
@@ -1717,7 +1686,11 @@ test.describe("acesso direto de Curso no Supabase local", () => {
       await page.getByRole("button", { name: "Voltar", exact: true }).click();
       await page.getByRole("button", { name: "Conta", exact: true }).click();
       page.once("dialog", (dialog) => dialog.accept());
-      await page.getByRole("button", { name: "Sair desta conta", exact: true }).click();
+      await Promise.all([
+        page.waitForEvent("load"),
+        page.getByRole("button", { name: "Sair desta conta", exact: true }).click()
+      ]);
+      await expect(page.getByRole("button", { name: "Configurações", exact: true })).toBeVisible();
       await openUnit(page, 1);
       await expect(review(page)).toHaveAttribute("aria-pressed", "true");
       await openUnit(page, 2);

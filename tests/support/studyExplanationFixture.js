@@ -274,6 +274,7 @@ export async function mountStudyExplanationFixture(root, { unit = "theory", stat
     }
   }
   const repository = {
+    loadStudyUnitCompositionContext: reference => ({ ...reference, courseRevision: 1, studyUnitVersion: 1 }),
     loadProject: () => structuredClone(project), loadCourse: async () => structuredClone(course),
     loadProgress: () => ({ version: 1, lessons: {} }), loadAnnotationsForPath: () => [], loadReviewItems: () => [],
     isStudyUnitMarkedForReview: () => false, loadRuntimeStatus: () => ({ offline: probe.offline }),
@@ -335,6 +336,7 @@ export async function mountStudyExplanationFixture(root, { unit = "theory", stat
     }, flush: async () => true
   };
   const app = createCourseStudyApplication({ root, initialProject: project, repository, visitor: !owner,
+    onSaveManualEdit: owner ? async () => { throw new Error("O ensaio não grava unidades."); } : null,
     onSaveExplanation: async intent => {
       if (!owner || intent.microsequenceId !== ms.id || intent.courseId !== course.id) throw new Error("Acesso negado.");
       if (probe.rejectSave) throw Object.assign(new Error("O curso mudou."), { status: 409 });

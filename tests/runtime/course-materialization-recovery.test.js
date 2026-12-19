@@ -76,8 +76,8 @@ test("recuperação confirmada devolve o recibo original sem carga, preparo ou e
   assert.match(value.result, /sem nova escrita/iu);
   assert.match(value.nextDecision, /preparar_revisao/u);
   assert.match(value.nextDecision, /percurso:true/u);
-  assert.match(value.deepLink, new RegExp(`authoringPartId=${PART_ID}`, "u"));
-  assert.equal(value.links.length, 1);
+  assert.equal(value.deepLink, null, "o recibo da Parte não aponta para uma tela inexistente");
+  assert.deepEqual(value.links, []);
   assert.equal(adapter.calls.length, 1);
   assert.deepEqual(adapter.calls[0].principal, PRINCIPAL);
   assert.equal(adapter.calls[0].courseId, COURSE_ID);
@@ -95,7 +95,7 @@ test("a repetição da recuperação devolve o mesmo recibo da tentativa origina
   assert.equal(first.context.unidadesMaterializadas, 5);
   assert.deepEqual(second.context, first.context);
   assert.equal(second.deepLink, first.deepLink);
-  assert.match(first.deepLink, new RegExp(`authoringPartId=${PART_ID}`, "u"));
+  assert.equal(first.deepLink, null, "o recibo da Parte não aponta para uma tela inexistente");
   assert.equal(adapter.calls.length, 2, "cada recuperação consulta o mesmo recibo");
 });
 

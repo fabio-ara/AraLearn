@@ -138,7 +138,7 @@ select is((select sum(regexp_count(p.prosrc,$rx$\merrcode[[:space:]]*=[[:space:]
 select is((select sum(regexp_count(p.prosrc,$rx$\merrcode[[:space:]]*=[[:space:]]*'PT409'$rx$,1,'i'))
   from pg_proc p join pg_namespace n on n.oid=p.pronamespace
   where n.nspname in('public','private') and p.prokind='f'
-    and p.oid <> 'public.record_course_learner_pass_for_actor_v1(uuid,uuid,bigint,text,text,text,text,jsonb,jsonb,text)'::regprocedure),109::bigint,'109 guardas de negócio usam PT409, incluindo plano e repertório focais, lote atômico de desenho, decisões multialvo, inspeção por IA, pacote de Fonte e retirada de áudio ainda usado pelo estudo e leituras preparadas em lotes');
+    and p.oid <> 'public.record_course_learner_pass_for_actor_v1(uuid,uuid,bigint,text,text,text,text,jsonb,jsonb,text)'::regprocedure),105::bigint,'105 guardas de negócio usam PT409, incluindo plano e repertório focais, lote atômico de desenho, decisões multialvo, inspeção por IA, pacote de Fonte e retirada de áudio ainda usado pelo estudo e leituras preparadas em lotes');
 select is((select regexp_count(prosrc,$rx$\merrcode[[:space:]]*=[[:space:]]*'PT409'$rx$,1,'i') from pg_proc
   where oid='public.record_course_learner_pass_for_actor_v1(uuid,uuid,bigint,text,text,text,text,jsonb,jsonb,text)'::regprocedure),
   4,'O percurso protege a base, a revisão, a interpretação registrada e a ordem das etapas com PT409');

@@ -6,7 +6,7 @@ async function mount(page, theme) {
   await page.goto("/");
   await page.evaluate(async theme => {
     document.documentElement.dataset.colorMode = theme;
-    document.body.innerHTML = '<div id="app-root"><div id="aralearn-editor-root"><main class="course-authoring-root"><div id="audio-probe"></div></main></div></div>';
+    document.body.innerHTML = '<div id="app-root"><div id="aralearn-editor-root"><main class="study-course-files"><div id="audio-probe"></div></main></div></div>';
     const { createCourseAudioPanel } = await import("/src/ui/CourseAudioPanel.js");
     const { createDefaultCourseAudioConfig, COURSE_MEDIA_COURSE_MAX_BYTES } = await import("/src/domain/courseMedia.js");
     const courseId = "e3060000-0000-4000-8000-000000000010";

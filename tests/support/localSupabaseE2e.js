@@ -574,8 +574,10 @@ export async function restRpc(config, name, body, token) {
 }
 
 export function queryLocalPostgresJson(sql) {
+  const container = process.env.ARALEARN_TEST_DATABASE_CONTAINER || "supabase_db_aralearn";
+  if (!/^supabase_db_aralearn(?:_[a-z0-9_]+)?$/u.test(container)) throw new Error("Banco de ensaio inválido.");
   const result = spawnSync("docker", [
-    "exec", "-i", "supabase_db_aralearn", "psql", "-U", "postgres", "-d", "postgres",
+    "exec", "-i", container, "psql", "-U", "postgres", "-d", "postgres",
     "--no-psqlrc", "--quiet", "--tuples-only", "--no-align", "--set", "ON_ERROR_STOP=1",
     "--command", sql
   ], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });

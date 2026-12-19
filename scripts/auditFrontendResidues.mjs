@@ -153,7 +153,9 @@ export async function auditFrontendResidues({ root = path.resolve(".") } = {}) {
   )).join("\n");
   const styles = await Promise.all([
     "styles.css",
-    "course-authoring.css"
+    "study-dialogs.css",
+    "course-sharing.css",
+    "study-edit.css"
   ].map(async (fileName) => {
     const cssPath = path.join(root, "public", fileName);
     const css = await readFile(cssPath, "utf8");

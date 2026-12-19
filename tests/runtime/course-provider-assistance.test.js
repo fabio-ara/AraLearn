@@ -67,20 +67,12 @@ test("sessão contextual mantém configuração em memória e zera a credencial 
   assert.throws(() => session.read(), /sessão de assistência foi encerrada/u);
 });
 
-test("runtime autenticado oferece assistência no Estudo e conserva retorno da inspeção", () => {
+test("runtime autenticado oferece assistência no Estudo sem carregar a antiga superfície", () => {
   const source = readFileSync(new URL("../../public/main.js", import.meta.url), "utf8");
   assert.match(source, /courseProviderSession\s*=\s*visitor\s*\?\s*null\s*:\s*createCourseProviderSession\(\)/u);
   assert.match(source,
     /createCourseStudyApplication\(\{[\s\S]*?providerAssistanceSession:\s*courseProviderSession/u);
-  const inspection = readFileSync(new URL("../../src/ui/CourseInspectionSequence.js", import.meta.url), "utf8");
-  assert.doesNotMatch(inspection, /createCourseProviderAssistance|provider-assistance|providerAssistanceSession/u);
-  assert.match(source, /onOpenStudyContent\(\{\s*entityPath,\s*returnRoute,\s*returnFocusKey/u);
-  assert.match(source,
-    /authoringSurface\?\.rememberInspectionReturnFocus\?\.\(\{[\s\S]*?route:\s*returnRoute,[\s\S]*?key:\s*returnFocusKey/u);
-  assert.match(source,
-    /controlKey:\s*returnFocusKey\s*\|\|\s*origin\?\.dataset\?\.inspectionControlKey/u);
-  assert.match(source,
-    /focus\.controlKey[\s\S]*?dataset\.inspectionControlKey[\s\S]*?focus\.controlKey/u);
+  assert.doesNotMatch(source, /createCourseAuthoringSurface|onOpenStudyContent/u);
   assert.match(source,
     /function quiesceAraLearnAuthenticatedInteractions\(\)[\s\S]*?courseProviderSession\?\.destroy\?\.\(\)/u);
 });

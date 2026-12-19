@@ -300,3 +300,11 @@ test("o parecer enxuto aceita achados negativos, rejeita hipótese errada e conf
     { outcome: "consistent", verified: true }, comparison,
     { ...reading, origem: "lacuna" }, basis), invalidCompactReport);
 });
+
+test("a leitura mantém a indentação de programas nos dois percursos", () => {
+  const text = "def dobro(n):\n    return n * 2\n\nx = dobro(4)";
+  const example = { ...content, content: [paragraph(text)] };
+  const unit = projectLearnerView(basis(example));
+  const chapter = projectLearnerView({ targetKind: "microsequence_explanation", microsequence: { explanation: example } });
+  for (const view of [unit, chapter]) assert.equal(view.screen.conteudo[0].texto, text);
+});

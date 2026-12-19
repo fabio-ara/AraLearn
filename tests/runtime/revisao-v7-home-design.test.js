@@ -2,9 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
-import { renderCourseDesignPanel } from "../../src/ui/CourseDesignPanel.js";
 import { renderHomeScreen, renderRuntimeStatusControl } from "../../src/ui/renderHomeScreen.js";
-import { courseDesignFixture } from "../helpers/courseDesignFixture.js";
 
 const project = JSON.parse(fs.readFileSync(
   new URL("../fixtures/package/project-minimal.json", import.meta.url),
@@ -62,8 +60,8 @@ test("D001/O035/O036/O039: Home inventaria ações, usa ícones e agrupa risco s
   const menuButtons = buttonMarkup(menu);
 
   assert.deepEqual(
-    menuButtons.map(markup => markup.match(/data-action="([^"]+)"/u)?.[1]),
-    ["copy-course", "reset-course-progress", "delete-owned-course"]
+    menuButtons.map(markup => markup.match(/data-(?:action|course-files)="([^"]+)"/u)?.[1]),
+    ["share-course", "sources", "audio", "copy-course", "reset-course-progress", "delete-owned-course"]
   );
   for (const markup of menuButtons) {
     assert.match(markup, /aria-label="[^"]+"/u);
@@ -78,10 +76,12 @@ test("D001/O035/O036/O039: Home inventaria ações, usa ícones e agrupa risco s
   assert.ok(destructive.every(markup => /aria-describedby="home-course-destructive-/u.test(markup)));
   assert.doesNotMatch(html, /<dialog[^>]*confirm/iu);
 
-  const navigation = buttonMarkup(html.match(/<nav class="home-product-switch"[\s\S]*?<\/nav>/u)?.[0] || "");
-  assert.deepEqual(navigation.map(markup => markup.match(/aria-label="([^"]+)"/u)?.[1]), ["Estudo", "Autoria"]);
-  assert.ok(navigation.every(markup => visibleButtonText(markup) === ""));
-  assert.ok(navigation.every(markup => !/visually-hidden/u.test(markup)));
+  const navigation = html.match(/<nav class="home-product-switch"[\s\S]*?<\/nav>/u)?.[0] || "";
+  assert.match(navigation, /aria-current="page" aria-label="Estudo"/u);
+  const destinations = buttonMarkup(navigation);
+  assert.equal(destinations.length, 1);
+  assert.match(destinations[0], /data-action="open-profile" aria-label="Perfil"/u);
+  assert.equal(visibleButtonText(destinations[0]), "");
   assert.match(html, /data-action="undo-review-removal"[^>]+aria-label="Desfazer"/u);
   assert.match(html, /data-action="load-more-review-items"[^>]+aria-label="Mostrar mais"/u);
 });
@@ -100,28 +100,4 @@ test("O037: estado de sincronização mantém nome de estado e descreve o envio 
   assert.doesNotMatch(offline, /data-action="synchronize-study"/u);
   assert.doesNotMatch(offline, /data-sync-effect="flush-and-refresh"/u);
   assert.match(offline, /aria-label="Sem conexão"/u);
-});
-
-test("D001/O039: Parâmetros mantém inspeção/auditoria e distingue salvar, descartar e herdar", () => {
-  const selection = {
-    courseId: "10000000-0000-4000-8000-000000000001",
-    moduleId: moduleValue.id,
-    lessonId: lesson.id,
-    microsequenceId: microsequence.id,
-    studyUnitId: studyUnit.id
-  };
-  const design = courseDesignFixture(selection);
-  const editor = renderCourseDesignPanel({
-    courseDesign: design, designCategory: design.definitions[0].group, designBusy: false,
-    designAppliedParameters: [], pendingDesignCommands: new Set()
-  });
-  assert.match(editor, /O que regula/u);
-  assert.match(editor, /Configuração atual/u);
-  assert.match(editor, /Por que esta configuração/u);
-  assert.doesNotMatch(editor, /data-course-design-parameter[ >]|data-course-design-guidance/u);
-  const courseDesign = courseDesignFixture({ courseId: selection.courseId }, { scope: "course" });
-  const editorial = renderCourseDesignPanel({ courseDesign, designBusy: false, pendingDesignCommands: new Set() });
-  assert.match(editorial, /aria-label="Descartar alterações">Descartar/u);
-  assert.match(editorial, /aria-label="Salvar orientação do curso">Salvar/u);
-  assert.equal((editorial.match(/<textarea/gu) || []).length, 1);
 });

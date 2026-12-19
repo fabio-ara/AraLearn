@@ -11,7 +11,13 @@ const PERSON = "20000000-0000-4000-8000-000000000002";
 const REQUEST = "metadata-request-0001";
 const metadata = { title: "Curso corrigido", objective: "Objetivo completo." };
 const principal = { actorId: PERSON, authenticationKind: "application", scopes: ["authoring:write"] };
-const store = () => ({ getCache: async () => null, putCache: async () => {}, deleteCachePrefix: async () => {} });
+const store = () => ({
+  getCache: async () => null,
+  putCache: async () => {},
+  deleteCachePrefix: async () => {},
+  updateCache: async (_key, updater) => updater(null),
+  updateCachePrefix: async () => 0
+});
 
 test("identidade sem entidades percorre Client, Router e Adapter em uma única composição", async () => {
   const calls = [];

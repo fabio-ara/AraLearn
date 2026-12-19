@@ -1,3 +1,4 @@
+import { parseStudyDestination } from "../../src/domain/courseStudyRoute.js";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -289,7 +290,7 @@ export async function runFocalClientProof(environment = process.env) {
     const courseTitle = `${batch.curso} — prova local B-2 ${marker.slice(0, 8)}`;
     const createdCourse = await mcp.call("criar_curso", { titulo: courseTitle,
       objetivo: "Calcular e comparar intervalos inclusivos de bytes." });
-    const courseId = createdCourse.deepLink?.match(/\/courses\/([0-9a-f-]{36})/u)?.[1] || null;
+    const courseId = parseStudyDestination(new URL(createdCourse.deepLink).hash)?.entityPath[0] || null;
     assert.ok(courseId, "A criação MCP não devolveu deep link do curso.");
     const savedMap = await mcp.call("salvar_mapa_curricular", focalMap(courseTitle, batch));
     const savedPlan = await mcp.call("consultar_planejamento", { curso: courseTitle });

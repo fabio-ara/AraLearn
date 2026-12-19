@@ -1,7 +1,7 @@
+import { preparedReadFixture } from "../support/preparedReadFixture.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
-import { defaultAuthoringProcessPreferences } from "../../src/domain/authoringProcessPreferences.js";
 import { fixtureAppliedParameters, courseDesignFixture } from "../helpers/courseDesignFixture.js";
 import { reconciledExplanationFixture } from "../helpers/reconciledExplanationFixture.js";
 import { COURSE_DESIGN_PARAMETER_DEFINITIONS } from "../../src/domain/courseDesignParameters.js";
@@ -73,12 +73,7 @@ function stateReader(db, { stalePlan = false } = {}) {
   const plano = async () => (await db.query(
     "select version, curriculum_map_status status from private.course_instructional_plans where course_id=$1", [COURSE])).rows[0];
   return {
-    async getAuthoringProcessPreferences() {
-      return { contract: "aralearn.authoring-process-preferences.v1", revision: 2,
-        updatedAt: "2026-09-26T00:00:00Z",
-        preferences: { ...defaultAuthoringProcessPreferences(),
-          reviewPoints: ["curricular_map", "explanation", "study_unit"] } };
-    },
+    ...preparedReadFixture(),
     async listCourses() {
       return { items: [{ courseId: COURSE, title: TITLE }], hasMore: false, nextCursor: null };
     },
@@ -88,6 +83,7 @@ function stateReader(db, { stalePlan = false } = {}) {
     async getCourseSources() {
       return { items: [{ sourceLinks: [] }], nextCursor: null };
     },
+    async getCourseReviewPlan(request) { return this.getCourseInstructionalPlan(request); },
     async getCourseInstructionalPlan() {
       const plan = await plano();
       const micros = (await db.query(
@@ -432,8 +428,7 @@ test("núcleo humano: mapa em rascunho, zero partes e autonomia derivada criam a
     const { referencia, saida } = await retomadaAutonoma(adapter);
     assert.ok(typeof referencia === "string" && referencia.length > 8);
     assert.deepEqual(saida.context.processoCorrente.pontosDeRevisao, []);
-    assert.deepEqual((await adapter.getAuthoringProcessPreferences()).preferences.reviewPoints,
-      ["curricular_map", "explanation", "study_unit"]);
+    assert.equal("preferences" in saida.context.processoCorrente, false);
     const preparo = await prepareCore(adapter, { ...ARGS, processo: referencia });
     assert.equal(preparo.preflight.state, "ready", JSON.stringify(preparo.preflight.blockers));
     assert.deepEqual((await snapshot(db)).partes, []);
