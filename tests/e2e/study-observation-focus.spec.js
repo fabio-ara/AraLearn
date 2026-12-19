@@ -7,7 +7,7 @@ const project = JSON.parse(readFileSync(new URL(
 ), "utf8"));
 
 async function openObservationSheet(page, { existing = false, controlledSave = false } = {}) {
-  for (const file of ["styles.css", "course-authoring.css"]) {
+  for (const file of ["styles.css", "study-edit.css"]) {
     await page.route(`**/${file}`, route => route.fulfill({
       path: fileURLToPath(new URL(`../../public/${file}`, import.meta.url)), contentType: "text/css"
     }));
@@ -24,7 +24,7 @@ async function openObservationSheet(page, { existing = false, controlledSave = f
   }
   const html = '<!doctype html><html lang="pt-BR"><head>' +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' +
-    ["styles-tokens.css", "styles-shell-baseline.css", "styles.css", "course-authoring.css"]
+    ["styles-tokens.css", "styles-shell-baseline.css", "styles.css", "study-edit.css"]
       .map(name => `<link rel="stylesheet" href="/${name}">`).join("") +
     '</head><body><main id="study-root"></main></body></html>';
   await page.route(url => url.pathname === "/", route => route.fulfill({

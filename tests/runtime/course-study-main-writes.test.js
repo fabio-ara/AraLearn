@@ -40,7 +40,7 @@ function harness({ write, refresh = async () => {} } = {}) {
     loadProject() { return { courses: [{ id: COURSE_ID }] }; }
   };
   // Executa a callback real do shell sem inicializar autenticação, DOM ou rede.
-  const build = new Function("authoringController", "repository", "createUuid", "isAmbiguousManualStudyUnitWriteFailure",
+  const build = new Function("ownerController", "repository", "createUuid", "isAmbiguousManualStudyUnitWriteFailure",
     `${mainDeclaration("pendingStudyStructure")}\n${mainDeclaration("saveStudyAssistedStructure")}\nreturn saveStudyAssistedStructure;`);
   return { writes, loaded, save: build(controller, repository, () => `request-structural-${++ids}`, isAmbiguousManualStudyUnitWriteFailure) };
 }
@@ -69,7 +69,7 @@ function manualHarness({ write, reconcile = async () => true } = {}) {
       return reconcile(...args);
     }
   };
-  const build = new Function("authoringController", "repository", "createUuid",
+  const build = new Function("ownerController", "repository", "createUuid",
     `${mainDeclaration("pendingStudyComposition")}\n${mainDeclaration("saveStudyManualEdit")}\nreturn saveStudyManualEdit;`);
   return { writes, reconciliations, save: build(controller, repository, () => `request-manual-${++ids}`) };
 }

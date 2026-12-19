@@ -1,3 +1,5 @@
+import { renderHomeTopbar, renderAreaNavigation } from "../src/ui/renderHomeScreen.js";
+import { createCourseFilesDialog } from "../src/ui/CourseFilesDialog.js";
 import { AuthSessionStore } from "../src/persistence/AuthSessionStore.js";
 import { createUuid } from "../src/domain/identifiers.js";
 import { CourseLocalStore } from "../src/persistence/CourseLocalStore.js";
@@ -13,14 +15,13 @@ import { renderAuthGate } from "../src/ui/AuthGate.js";
 import { renderPersonHandleOnboarding } from "../src/ui/PersonHandleOnboarding.js";
 import { renderVisitorSettings } from "../src/ui/VisitorSettings.js";
 import { mountStudyDeviceSettings } from "../src/ui/StudyDeviceSettings.js";
-import { mountAuthoringProcessPreferencesSettings } from "../src/ui/AuthoringProcessPreferencesSettings.js";
 import { mountAssistantConnectionSettings } from "../src/ui/AssistantConnectionSettings.js";
 import { createStudySynchronizationPreference } from "../src/ui/studySynchronizationPreference.js";
-import { buildCourseStudyRoute, parseCourseStudyRoute } from "../src/ui/courseStudyRoute.js";
-import { createCourseAuthoringSurface } from "../src/ui/CourseAuthoringSurface.js";
+import { createCourseSharingDialog } from "../src/ui/CourseSharingDialog.js";
+import { createPrivateCourseDialog } from "../src/ui/PrivateCourseDialog.js";
+import { buildCourseStudyRoute, parseStudyDestination, resolveStudyDestination } from "../src/domain/courseStudyRoute.js";
 import { createCourseCopyDialog } from "../src/ui/CourseCopyDialog.js";
 import { dispatchApplicationBack } from "../src/ui/applicationBackNavigation.js";
-import { buildCourseAuthoringRoute, isCourseAuthoringRouteCandidate } from "../src/ui/courseAuthoringRoute.js";
 import {
   readOAuthAuthorizationRequest,
   renderOAuthAuthorizationConsent
@@ -209,7 +210,7 @@ function shutDownAuthenticatedRuntime(root) {
       return;
     }
     await wait(150);
-    globalThis.location.reload();
+    replaceWithStudy();
   })();
   return authenticationShutdown;
 }
@@ -323,7 +324,6 @@ function renderSettings(root, authClient, controller, {
   previewVisitorState = null,
   adoptVisitorState = null,
   onVisitorStateAdopted = () => {},
-  preferencesClient,
   onQuiescedFailure = ({ error } = {}) => renderQuiescedOperationRecovery(root, { error }),
   onDeletedAccountCleanupFailure = (error) => renderDeletedAccountCleanupFailure(root, error),
   confirmValue = globalThis.confirm?.bind(globalThis) || (() => false),
@@ -343,7 +343,7 @@ function renderSettings(root, authClient, controller, {
         <div class="account-settings-content">
           <nav class="account-settings-view account-settings-groups" data-settings-view="main" aria-label="Grupos de Configurações">
             ${[["account", "account", "Conta"], ["appearance", "theme-system", "Aparência"],
-              ["device", "cloud", "Sincronização e dados deste dispositivo"], ["authoring", "edit", "Preferências de autoria"],
+              ["device", "cloud", "Sincronização e dados deste dispositivo"],
               ["assistant", "sparkles", "Conectar assistente"], ["maintenance", "rotate", "Manutenção"]].map(([view, icon, label]) => `<button class="account-settings-subview-entry" type="button" data-settings-open-view="${view}"${view === "maintenance" ? " data-settings-maintenance hidden" : ""}>
                 <span>${renderUiIcon(icon, "account-settings-action-icon")}<strong>${label}</strong></span>${renderUiIcon("arrow-right", "account-settings-action-icon")}</button>`).join("")}
           </nav>
@@ -364,7 +364,7 @@ function renderSettings(root, authClient, controller, {
           </form>
             <div class="account-device-data-actions">
               <button type="button" data-settings-signout title="Sair desta conta" aria-label="Sair desta conta">${renderUiIcon("sign-out", "account-settings-action-icon")}</button>
-              <button class="is-danger" type="button" data-settings-signout-clear title="Sair e remover dados deste dispositivo" aria-label="Sair e remover dados deste dispositivo">${renderUiIcon("sign-out", "account-settings-action-icon")}</button>
+              <button class="is-danger" type="button" data-settings-signout-clear title="Sair e remover dados deste dispositivo" aria-label="Sair e remover dados deste dispositivo">${renderUiIcon("sign-out-clear", "account-settings-action-icon")}</button>
               <button class="is-danger" type="button" data-settings-delete-account title="Excluir conta" aria-label="Excluir conta">${renderUiIcon("trash", "account-settings-action-icon")}</button>
             </div>
           </section>
@@ -381,7 +381,6 @@ function renderSettings(root, authClient, controller, {
             <div data-study-device-settings></div>
             <div class="account-device-data-actions"><button class="is-danger" type="button" data-settings-clear-device title="Remover dados deste dispositivo" aria-label="Remover dados deste dispositivo">${renderUiIcon("trash", "account-settings-action-icon")}</button></div>
           </section>
-          <section class="account-settings-view" data-settings-view="authoring" hidden aria-label="Preferências de autoria"><div data-authoring-process-settings></div></section>
           <section class="account-settings-view" data-settings-view="assistant" hidden aria-label="Conectar assistente"><div data-assistant-connection></div></section>
           <section class="account-settings-view account-maintenance account-settings-disclosure" data-settings-view="maintenance" hidden aria-labelledby="account-maintenance-title">
             <div class="account-maintenance-heading">
@@ -629,7 +628,7 @@ function renderSettings(root, authClient, controller, {
   };
   const showSettingsView = (view, { restoreFocus = false } = {}) => {
     const labels = { main: "Configurações", account: "Conta", appearance: "Aparência", device: "Sincronização e dados deste dispositivo",
-      authoring: "Preferências de autoria", assistant: "Conectar assistente", photo: "Foto do perfil", maintenance: "Manutenção" };
+      assistant: "Conectar assistente", photo: "Foto do perfil", maintenance: "Manutenção" };
     const nextView = Object.hasOwn(labels, view) && (view !== "maintenance" || !maintenance.hidden) ? view : "main";
     const previousView = activeSettingsView;
     if (previousView === "assistant" && nextView !== "assistant") assistantSettings.clear();
@@ -647,7 +646,6 @@ function renderSettings(root, authClient, controller, {
       settingsBack.focus({ preventScroll: true });
     }
     content.scrollTo?.({ top: settingsScrollPositions.get(nextView) || 0, behavior: "instant" });
-    if (nextView === "authoring") processPreferences.open();
   };
   const close = ({ restoreFocus = true } = {}) => {
     if (overlay.hidden) return false;
@@ -1044,7 +1042,6 @@ function renderSettings(root, authClient, controller, {
       onAdopted: onVisitorStateAdopted
     }
   ) : null;
-  const processPreferences = mountAuthoringProcessPreferencesSettings(root.querySelector("[data-authoring-process-settings]"), { client: preferencesClient });
   const assistantSettings = mountAssistantConnectionSettings(root.querySelector("[data-assistant-connection]"), { authClient });
   syncTheme();
   return Object.freeze({
@@ -1053,7 +1050,6 @@ function renderSettings(root, authClient, controller, {
       settingsDestroyed = true;
       profileReadGeneration += 1;
       deviceSettings?.destroy();
-      processPreferences.destroy();
       assistantSettings.destroy();
       if (avatarUrl) globalThis.URL?.revokeObjectURL?.(avatarUrl);
     },
@@ -1086,16 +1082,30 @@ function renderSettings(root, authClient, controller, {
   });
 }
 
-function clearAuthoringRoute() {
-  if (!isCourseAuthoringRouteCandidate(globalThis.location.hash)) return;
-  globalThis.history.replaceState(
-    globalThis.history.state ?? null,
-    "",
-    `${globalThis.location.pathname}${globalThis.location.search}`
-  );
+function replaceWithStudy(hash = "") {
+  const url = new URL(globalThis.location.href);
+  url.searchParams.delete("acesso");
+  url.hash = hash;
+  history.replaceState(null, "", url.href);
+  globalThis.location.reload();
+}
+
+function renderRouteError(root, message = "Este endereço é inválido.") {
+  root.innerHTML = `<main class="courses-home-screen"><section class="clean-card">
+    <h1 class="card-title" role="alert"></h1>
+    <button class="open-mini" type="button">Ir para o início de Estudo</button></section></main>`;
+  root.querySelector("h1").textContent = message;
+  const home = root.querySelector("button");
+  home.onclick = () => replaceWithStudy();
+  home.focus();
 }
 
 async function renderApplication(root, config, authClient, { visitor = false } = {}) {
+  if (location.hash && !parseStudyDestination(location.hash)) {
+    renderRouteError(root);
+    globalThis.addEventListener("hashchange", () => location.reload(), { once: true });
+    return;
+  }
   const synchronizationPreference = createStudySynchronizationPreference();
   const courseApi = new CourseApiClient({
     projectUrl: config.projectUrl,
@@ -1105,13 +1115,13 @@ async function renderApplication(root, config, authClient, { visitor = false } =
   });
   courseApi.setReadRecoveryEnabled(synchronizationPreference.get() !== "manual");
   const studyController = new CourseController({ api: courseApi, store: courseLocalStore });
-  const authoringController = new CourseController({
+  const ownerController = new CourseController({
     api: courseApi,
     store: courseLocalStore,
     ownerOnly: true
   });
   pendingCompositionCleanup = visitor ? null : () =>
-    authoringController.clearPendingCourseCompositions();
+    ownerController.clearPendingCourseCompositions();
   const studyBridge = new CourseStudyBridge({ controller: studyController });
   repository = new CourseStudyRepository({
     bridge: studyBridge,
@@ -1135,30 +1145,64 @@ async function renderApplication(root, config, authClient, { visitor = false } =
   const project = repository.loadProject();
   root.innerHTML = `
     <div id="aralearn-editor-root"></div>
-    <div id="aralearn-authoring-root" class="course-authoring-root" hidden></div>
+    <div id="study-destination" hidden></div>
     <div id="aralearn-settings-root"></div>
   `;
   const editorRoot = root.querySelector("#aralearn-editor-root");
-  const authoringRoot = root.querySelector("#aralearn-authoring-root");
+  const destinationRoot = root.querySelector("#study-destination");
   const settingsRoot = root.querySelector("#aralearn-settings-root");
   courseProviderSession = visitor ? null : createCourseProviderSession();
   let editorApp = null;
-  let authoringSurface = null;
+  async function openOwnedCourse(course) {
+    const hash = buildCourseStudyRoute([course.courseId]);
+    history.pushState(null, "", hash);
+    await openDestination();
+  }
   const courseCopyDialog = visitor ? null : createCourseCopyDialog({
-    root, controller: studyController,
-    onCopied(course) {
-      location.hash = buildCourseAuthoringRoute(course.courseId);
-      openAuthoring();
-    }
+    root, controller: studyController, onCopied: openOwnedCourse
   });
-  let authoringReturnFocus = null;
-  let studyAuthoringReturn = null;
-  let authoringHistoryReturn = false;
+  const courseFiles = visitor ? null : createCourseFilesDialog({
+    root, controller: ownerController, onChanged: () => refreshStudy({ explicit: true }).catch(() => undefined)
+  });
+  const courseSharing = visitor ? null : createCourseSharingDialog({
+    root, controller: ownerController, onChanged: () => refreshStudy({ explicit: true })
+  });
+  const privateCourse = visitor ? null : createPrivateCourseDialog({
+    root, controller: ownerController, store: courseLocalStore, onCreated: openOwnedCourse
+  });
+  let profileOpen = false;
+  function closeProfile() {
+    if (!profileOpen) return false;
+    profileOpen = false;
+    destinationRoot.hidden = true;
+    destinationRoot.replaceChildren();
+    editorRoot.hidden = false;
+    editorRoot.querySelector('[data-action="open-profile"]')?.focus({ preventScroll: true });
+    return true;
+  }
+  function openProfile() {
+    if (editorApp.hasPendingManualEdit()) return;
+    profileOpen = true;
+    editorRoot.hidden = true;
+    destinationRoot.innerHTML = `<div class="app-shell"><section class="screen">
+      ${renderHomeTopbar(null)}
+      <main class="screen-content courses-home-screen navigation-screen">
+        ${renderAreaNavigation(true)}
+        <section class="clean-card"><h2 class="card-title" tabindex="-1">Perfil</h2>
+          <p>Você pode estudar sem preencher um perfil. A personalização dos cursos ainda não está disponível.</p>
+        </section>
+      </main></section></div>`;
+    destinationRoot.hidden = false;
+    destinationRoot.querySelector("[data-action=open-study]").onclick = () => history.back();
+    destinationRoot.querySelector("[data-action=open-settings]").onclick = () => settings.open();
+    destinationRoot.querySelector("h2").focus();
+    if (history.state?.area !== "profile") history.pushState({ area: "profile" }, "", location.href);
+  }
   const requestAuthentication = async ({ entityPath = null } = {}) => {
     await repository.flush();
     const url = new URL(globalThis.location.href);
     const returnPath = entityPath || editorApp?.getNavigationPosition?.()?.entityPath;
-    if (returnPath) url.hash = buildCourseStudyRoute(returnPath);
+    url.hash = returnPath?.length ? buildCourseStudyRoute(returnPath) : "";
     url.searchParams.set("acesso", "entrar");
     globalThis.location.assign(url.href);
   };
@@ -1181,9 +1225,8 @@ async function renderApplication(root, config, authClient, { visitor = false } =
         });
       }
     }
-  }) : renderSettings(settingsRoot, authClient, authoringController, {
+  }) : renderSettings(settingsRoot, authClient, ownerController, {
     synchronizationPreference,
-    preferencesClient: courseApi,
     previewVisitorState: () => withVisitorCache((cache) => repository.previewVisitorState(cache)),
     adoptVisitorState: (options) => withVisitorCache((cache) => repository.adoptVisitorState(cache, options)),
     onVisitorStateAdopted: () => editorApp?.refreshPersonalState?.(),
@@ -1252,7 +1295,7 @@ async function renderApplication(root, config, authClient, { visitor = false } =
     if (pendingStudyComposition?.signature !== signature) {
       pendingStudyComposition = { signature, requestId: createUuid() };
     }
-    const result = await authoringController.commitCourseComposition({
+    const result = await ownerController.commitCourseComposition({
       requestId: pendingStudyComposition.requestId,
       ...intent
     });
@@ -1290,7 +1333,7 @@ async function renderApplication(root, config, authClient, { visitor = false } =
     const pending = pendingStudyStructure;
     if (pending && !pending.result) {
       try {
-        pending.result = await authoringController.commitCourseStructuralComposition(
+        pending.result = await ownerController.commitCourseStructuralComposition(
           structuredClone(pending.request)
         );
       } catch (error) {
@@ -1316,135 +1359,41 @@ async function renderApplication(root, config, authClient, { visitor = false } =
     initialProject: project,
     visitor,
     onSaveManualEdit: visitor ? null : saveStudyManualEdit,
-    onSaveAssistedStructure: visitor ? null : saveStudyAssistedStructure,
-    onAuthoringContextReturn({ reason }) {
-      if (reason === "cancelled") {
-        pendingStudyComposition = null;
-        pendingStudyStructure = null;
+    onSaveExplanation: visitor ? null : async (value) => {
+      const { courseId, microsequenceId, expectedRevision, explanation } = value;
+      const pending = await ownerController.loadPendingMicrosequenceExplanationEdit(courseId, microsequenceId);
+      if (pending && (pending.expectedRevision !== expectedRevision ||
+          JSON.stringify(pending.explanation) !== JSON.stringify(explanation))) {
+        throw new Error("Confirme a edição pendente antes de alterar outro trecho da explicação.");
       }
-      returnFromStudyToAuthoring();
+      const loaded = repository.loadedCourseById.get(courseId);
+      if (!pending && (loaded?.revision !== expectedRevision || loaded.readOnly || loaded.stale)) {
+        throw new Error("O curso mudou. Releia a explicação antes de salvar.");
+      }
+      const row = loaded?.rows?.find(item => item.entityType === "microsequence" && item.entityId === microsequenceId);
+      const intent = pending ?? { courseId, microsequenceId, expectedRevision, explanation,
+        expectedEntityVersion: row?.version, requestId: createUuid() };
+      const receipt = await ownerController.saveMicrosequenceExplanation(intent);
+      let reconciled = false;
+      try {
+        const fresh = await studyController.loadCourseDocument(courseId, { verifiedRevision: receipt.revision });
+        if (fresh.revision === receipt.revision && !fresh.stale && !fresh.offline) {
+          await repository.loadCourse(courseId, { initialResult: fresh, explicit: true });
+          reconciled = true;
+        }
+      } catch {
+        // O recibo é definitivo. A atualização da leitura continua pendente.
+      }
+      return { courseRevision: receipt.revision, microsequenceVersion: receipt.microsequenceVersion,
+        explanation, reconciled, requestId: receipt.requestId };
     },
+    onSaveAssistedStructure: visitor ? null : saveStudyAssistedStructure,
     providerAssistanceSession: courseProviderSession
   });
   await editorApp.resumePendingManualEdit?.().catch((error) => {
     console.warn("O rascunho preservado poderá ser inspecionado na próxima conexão.", error);
   });
   if (!visitor) void settings.loadProfile();
-  const restoreStudyAfterAuthoring = () => {
-    authoringRoot.hidden = true;
-    editorRoot.hidden = false;
-    const returnOrigin = authoringReturnFocus;
-    authoringReturnFocus = null;
-    const restoreOriginFocus = () => {
-      const current = returnOrigin?.element?.isConnected
-        ? returnOrigin.element
-        : [...editorRoot.querySelectorAll?.("[data-study-source-return]") || []]
-            .find((node) => node.getAttribute("href") === returnOrigin?.href);
-      current?.focus?.({ preventScroll: true });
-    };
-    globalThis.queueMicrotask?.(restoreOriginFocus);
-    return refreshStudy().catch((error) => {
-      console.warn("A lista de cursos será atualizada na próxima conexão.", error);
-    }).finally(() => globalThis.queueMicrotask?.(restoreOriginFocus));
-  };
-  authoringSurface = visitor ? null : createCourseAuthoringSurface({
-    root: authoringRoot,
-    controller: authoringController,
-    onOpenSettings: () => settings.open(),
-    onCopyCourse: courseId => courseCopyDialog.open(courseId),
-    async onOpenStudyContent({ entityPath, returnRoute, returnFocusKey = "" }) {
-      const origin = authoringRoot.contains(document.activeElement)
-        ? document.activeElement
-        : null;
-      const returnState = {
-        route: returnRoute,
-        scrollTop: Number(authoringRoot.scrollTop) || 0,
-        scrollLeft: Number(authoringRoot.scrollLeft) || 0,
-        focus: origin || returnFocusKey
-          ? {
-              action: origin?.dataset?.courseAuthoringAction || "",
-              controlKey: returnFocusKey || origin?.dataset?.inspectionControlKey || "",
-              targetKind: origin?.dataset?.targetKind || "",
-              targetId: origin?.dataset?.targetId || ""
-            }
-          : null
-      };
-      studyAuthoringReturn = returnState;
-      const opened = await editorApp?.openEntityPath?.(entityPath, {
-        editing: true, authoringContext: { returnRoute }
-      });
-      if (!opened) {
-        studyAuthoringReturn = null;
-        throw new Error("Não foi possível abrir este objeto no editor contextual.");
-      }
-      if (returnFocusKey) {
-        authoringSurface?.rememberInspectionReturnFocus?.({
-          route: returnRoute,
-          key: returnFocusKey
-        });
-      }
-      authoringRoot.hidden = true;
-      editorRoot.hidden = false;
-      editorApp.focusAuthoringContext();
-    },
-    onClose() {
-      const returnThroughHistory = authoringHistoryReturn &&
-        isCourseAuthoringRouteCandidate(globalThis.location.hash);
-      authoringHistoryReturn = false;
-      if (returnThroughHistory) globalThis.history.back();
-      else clearAuthoringRoute();
-      restoreStudyAfterAuthoring();
-    }
-  });
-
-  const returnFromStudyToAuthoring = () => {
-    const pending = studyAuthoringReturn;
-    if (!pending) return false;
-    studyAuthoringReturn = null;
-    if (location.hash !== pending.route) {
-      history.replaceState(history.state ?? null, "", pending.route);
-    }
-    editorRoot.hidden = true;
-    authoringRoot.hidden = false;
-    void (authoringSurface.opened ? authoringSurface.refresh() : authoringSurface.open()).then(() => {
-      authoringRoot.scrollTop = pending.scrollTop;
-      authoringRoot.scrollLeft = pending.scrollLeft;
-      const focus = pending.focus;
-      if (!focus) return;
-      const target = focus.controlKey
-        ? [...authoringRoot.querySelectorAll("[data-inspection-control-key]")]
-            .find((node) => String(node.dataset.inspectionControlKey || "") === focus.controlKey)
-        : [...authoringRoot.querySelectorAll(
-            `[data-course-authoring-action="${focus.action}"]`
-          )].find((node) =>
-            String(node.dataset.targetKind || "") === focus.targetKind &&
-            String(node.dataset.targetId || "") === focus.targetId
-          );
-      target?.focus?.({ preventScroll: true });
-    }).catch((error) => {
-      console.warn("A Autoria poderá ser reaberta pela Home.", error);
-    });
-    return true;
-  };
-
-  const openAuthoring = ({ returnThroughHistory = false } = {}) => {
-    if (visitor) { void requestAuthentication(); return; }
-    studyAuthoringReturn = null;
-    settings.close();
-    if (!authoringSurface.opened) authoringHistoryReturn = returnThroughHistory;
-    if (!editorRoot.hidden && editorRoot.contains(document.activeElement)) {
-      const element = document.activeElement;
-      authoringReturnFocus = {
-        element,
-        href: element.matches?.("[data-study-source-return]")
-          ? element.getAttribute("href")
-          : null
-      };
-    }
-    editorRoot.hidden = true;
-    authoringRoot.hidden = false;
-    void authoringSurface.open();
-  };
   const checkStudyAccess = async () => {
     const result = await repository.checkAccess();
     if (result?.revokedCourseIds?.length) {
@@ -1458,9 +1407,7 @@ async function renderApplication(root, config, authClient, { visitor = false } =
     if (synchronizationPreference.get() === "manual") return;
     return refreshVisibleApplication();
   };
-  const refreshVisibleApplication = () => authoringSurface?.opened && !authoringRoot.hidden
-    ? authoringSurface.refresh()
-    : refreshStudy();
+  const refreshVisibleApplication = () => refreshStudy();
   let visibleRefreshTimer = null;
   const unsubscribeSynchronizationPreference = synchronizationPreference.subscribe((mode) => {
     courseApi.setReadRecoveryEnabled(mode !== "manual");
@@ -1473,8 +1420,9 @@ async function renderApplication(root, config, authClient, { visitor = false } =
     settings.destroy?.();
     if (visibleRefreshTimer !== null) globalThis.clearTimeout(visibleRefreshTimer);
     visibleRefreshTimer = null;
-    authoringSurface?.destroy?.();
-    authoringSurface = null;
+    courseFiles?.destroy();
+    courseSharing?.destroy();
+    privateCourse?.destroy();
     courseCopyDialog?.destroy();
     editorApp?.destroy?.();
     editorApp = null;
@@ -1492,6 +1440,11 @@ async function renderApplication(root, config, authClient, { visitor = false } =
   };
   editorRoot.addEventListener("aralearn:open-settings", () => settings.open());
   editorRoot.addEventListener("click", (event) => {
+    const files = event.target.closest?.("[data-course-files]");
+    if (files && courseFiles) return void courseFiles.open(files.dataset.courseId, files.dataset.courseFiles);
+    const share = event.target.closest?.("[data-action='share-course']");
+    if (share && courseSharing) return void courseSharing.open(share.dataset.courseId);
+    if (privateCourse && event.target.closest?.("[data-action='create-private-course']")) return void privateCourse.open();
     const copyAction = event.target?.closest?.("[data-action='copy-course']");
     if (copyAction && courseCopyDialog) {
       void courseCopyDialog.open(copyAction.dataset.courseId);
@@ -1512,7 +1465,7 @@ async function renderApplication(root, config, authClient, { visitor = false } =
     if (!event.target?.closest?.("[data-action='synchronize-study']")) return;
     void refreshStudy({ explicit: true }).catch(() => undefined);
   });
-  editorRoot.addEventListener("aralearn:open-authoring", openAuthoring);
+  editorRoot.addEventListener("aralearn:open-profile", openProfile);
   editorRoot.addEventListener("aralearn:request-auth", (event) => void requestAuthentication(event.detail || {}));
 
   lifecycleAbortController = new AbortController();
@@ -1539,73 +1492,69 @@ async function renderApplication(root, config, authClient, { visitor = false } =
   }, { signal: lifecycleAbortController.signal });
   globalThis.addEventListener("offline", () => {
     editorApp?.setOfflineStatus?.(true);
-    authoringSurface?.setOfflineStatus?.(true);
   }, { signal: lifecycleAbortController.signal });
-  globalThis.addEventListener("hashchange", async (event) => {
-    if (studyAuthoringReturn) {
-      event.stopImmediatePropagation();
-      if (globalThis.location.hash !== studyAuthoringReturn.route) {
-        history.replaceState(history.state ?? null, "", studyAuthoringReturn.route);
-        editorApp.handleBack();
-      }
+  let lastHash = "";
+  let navigation = 0;
+  async function openDestination() {
+    const requested = location.hash;
+    const turn = ++navigation;
+    if (editorApp.hasPendingManualEdit()) {
+      history.replaceState(null, "", location.pathname + location.search + lastHash);
+      editorApp.handleBack();
       return;
     }
-    const studyPath = parseCourseStudyRoute(globalThis.location.hash);
-    if (studyPath) {
-      const requestedRoute = globalThis.location.hash;
-      if (authoringSurface?.opened) {
-        authoringSurface.destroy();
-        await restoreStudyAfterAuthoring();
-      } else if (studyRefresh) {
-        // A atualização já conserva o erro na sincronização. A rota explícita
-        // ainda pode ser aberta depois que aquela tentativa terminar.
-        await studyRefresh.catch(() => undefined);
-      }
-      if (globalThis.location.hash === requestedRoute && !authoringSurface?.opened) {
-        await editorApp?.openEntityPath(studyPath);
-      }
+    closeProfile();
+    destinationRoot.hidden = true;
+    editorRoot.hidden = false;
+    lastHash = requested;
+    if (!requested) {
+      editorApp.goHome();
       return;
     }
-    if (isCourseAuthoringRouteCandidate(globalThis.location.hash)) {
-      if (!authoringSurface?.opened) {
-        const previousHash = event.oldURL ? new URL(event.oldURL).hash : "";
-        openAuthoring({
-          returnThroughHistory: !isCourseAuthoringRouteCandidate(previousHash) &&
-            !editorRoot.hidden
-        });
+    const destination = parseStudyDestination(requested);
+    if (destination) {
+      try {
+        if (studyRefresh) await studyRefresh;
+        if (turn !== navigation || requested !== location.hash || !editorApp) return;
+        const course = await repository.loadCourseById(destination.entityPath[0]);
+        if (turn !== navigation || requested !== location.hash) return;
+        const loadedRevision = repository.loadedCourseById.get(course.id)?.revision;
+        const path = resolveStudyDestination(destination, course, loadedRevision);
+        if (path && await editorApp.openEntityPath(path, { loadedRevision })) {
+          if (destination.target?.kind !== "microsequence_explanation" || editorApp.openExplanation()) return;
+        }
+      } catch {
+        // A ausência de autorização ou de uma revisão nunca seleciona outro curso.
       }
-      return;
     }
-    if (!authoringHistoryReturn || !authoringSurface?.opened) return;
-    globalThis.queueMicrotask?.(() => {
-      if (isCourseAuthoringRouteCandidate(globalThis.location.hash) ||
-          !authoringHistoryReturn || !authoringSurface?.opened) return;
-      authoringHistoryReturn = false;
-      authoringSurface.destroy();
-      restoreStudyAfterAuthoring();
-    });
-  }, { capture: true, signal: lifecycleAbortController.signal });
+    if (turn !== navigation || requested !== location.hash) return;
+    editorRoot.hidden = true;
+    destinationRoot.hidden = false;
+    renderRouteError(destinationRoot, destination ? "Este conteúdo não está disponível nesta versão ou para esta conta." : undefined);
+  }
+  globalThis.addEventListener("popstate", () => {
+    if (profileOpen) closeProfile();
+    else if (history.state?.area === "profile") openProfile();
+  }, { signal: lifecycleAbortController.signal });
+  globalThis.addEventListener("hashchange", openDestination, { signal: lifecycleAbortController.signal });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") settings.handleBack();
+    if (event.key === "Escape" && !settings.handleBack() && profileOpen) history.back();
   }, { signal: lifecycleAbortController.signal });
 
   globalThis.AraLearnAndroid = {
     flush: bestEffortFlush,
     handleBackPress() {
       const destination = dispatchApplicationBack({
-        closeOverlay: () => settings.handleBack(),
-        handleAuthoringBack: () => !authoringRoot.hidden && authoringSurface?.handleBack?.() === true,
-        handleStudyBack: () => editorApp?.handleBack?.() === true ||
-          (!editorApp?.hasPendingManualEdit?.() && returnFromStudyToAuthoring())
+        closeOverlay: () => settings.handleBack() || privateCourse?.handleBack() || courseFiles?.handleBack() || courseSharing?.handleBack(),
+        closeProfile: () => { if (!profileOpen) return false; history.back(); return true; },
+        handleStudyBack: () => editorApp?.handleBack?.() === true
       });
       if (destination !== "exit") return true;
       void bestEffortFlush().then(() => globalThis.AndroidHost?.finishApp?.());
       return true;
     }
   };
-  if (isCourseAuthoringRouteCandidate(globalThis.location.hash)) openAuthoring();
-  const studyPath = parseCourseStudyRoute(globalThis.location.hash);
-  if (studyPath) await editorApp.openEntityPath(studyPath);
+  if (location.hash) await openDestination();
 }
 
 async function start(root) {
@@ -1628,11 +1577,22 @@ async function start(root) {
     }
   });
   const session = await authClient.initialize();
-  const returnToStudy = () => {
-    const url = new URL(globalThis.location.href);
-    url.searchParams.delete("acesso");
-    if (url.href === globalThis.location.href) globalThis.location.reload();
-    else globalThis.location.replace(url.href);
+  const returnToStudy = () => replaceWithStudy(parseStudyDestination(location.hash) ? location.hash : "");
+  const cancelLogin = async () => {
+    const destination = parseStudyDestination(location.hash);
+    if (destination) {
+      const api = new CourseApiClient({ projectUrl: config.projectUrl,
+        publishableKey: config.publishableKey, authClient, visitor: true });
+      try {
+        const course = await api.getCourse(destination.entityPath[0]);
+        if (course?.courseId === destination.entityPath[0] && course.visibility === "public") {
+          return replaceWithStudy(buildCourseStudyRoute(destination.entityPath, destination));
+        }
+      } catch {
+        // Sem confirmação pública, volte ao início sem conservar o destino.
+      }
+    }
+    replaceWithStudy();
   };
   if (!session && authClient.sessionInvalidated) {
     await shutDownAuthenticatedRuntime(root);
@@ -1643,7 +1603,7 @@ async function start(root) {
     if (authClient.recoveryMode || oauthAuthorizationRequest.authorizationId || loginRequested) {
       renderAuthGate({ root, authClient, configured: true,
         onAuthenticated: returnToStudy,
-        onCancel: oauthAuthorizationRequest.authorizationId ? null : returnToStudy });
+        onCancel: oauthAuthorizationRequest.authorizationId ? null : cancelLogin });
       return;
     }
     renderStartupLoading(root);
@@ -1654,7 +1614,7 @@ async function start(root) {
   }
   if (!session.user?.id) {
     await authClient.clearSession();
-    renderAuthGate({ root, authClient, configured: true, onCancel: returnToStudy });
+    renderAuthGate({ root, authClient, configured: true, onCancel: cancelLogin });
     return;
   }
   activeUserId = session.user.id;

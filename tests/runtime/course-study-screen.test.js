@@ -129,6 +129,106 @@ test("oferece zeragem de progresso nos quatro escopos didáticos", async () => {
   assert.match(moreOnlyHtml, /Sincronizado com a nuvem\./u);
 });
 
+test("cartões de lista e resumo isolam a descrição rolável e não deixam foco vazio", async () => {
+  const project = JSON.parse(await readFile(fixtureUrl, "utf8"));
+  const course = project.courses[0];
+  const moduleValue = course.modules[0];
+  const lesson = moduleValue.lessons[0];
+  const microsequence = lesson.microsequences[0];
+  const studyUnit = microsequence.studyUnits[0];
+  const common = {
+    project,
+    selection: {
+      courseId: course.id,
+      moduleId: moduleValue.id,
+      lessonId: lesson.id,
+      microsequenceId: microsequence.id,
+      studyUnitId: studyUnit.id,
+      studyUnitIndex: 0
+    },
+    course,
+    moduleValue,
+    lesson,
+    microsequence,
+    studyUnit,
+    progress: { version: 1, lessons: {} },
+    coursePermissionsById: {}
+  };
+  const views = [
+    ["course", "play"],
+    ["module", "play"],
+    ["lesson", "play"],
+    ["microsequence", "overview"]
+  ];
+
+  for (const [view, microsequenceMode] of views) {
+    const html = renderCourseStudyScreen({ ...common, view, microsequenceMode });
+    const cards = [...html.matchAll(
+      /<article class="clean-card progress-card structure-list-card navigation-list-card[\s\S]*?<\/article>/gu
+    )].map((match) => match[0]);
+    assert.ok(cards.length > 0, view);
+    for (const card of cards) {
+      const description = card.match(
+        /<div class="lesson-copy structure-copy navigation-main" tabindex="0" role="region" aria-label="Descrição"><p class="card-subtitle">[^<]+<\/p><\/div>/u
+      )?.[0] || "";
+      assert.ok(description, view + ": a área rolável precisa conter apenas a descrição");
+      assert.ok(card.indexOf("navigation-title-row") < card.indexOf("navigation-main"));
+      assert.ok(card.indexOf("progress-meta") > card.indexOf("navigation-main"));
+      assert.ok(card.indexOf("navigation-actions") > card.indexOf("navigation-main"));
+      assert.doesNotMatch(description, /navigation-title-row|progress-meta|navigation-actions/u);
+    }
+    const summary = html.match(
+      /<section class="clean-card entity-summary-card">[\s\S]*?<\/section>/u
+    )?.[0] || "";
+    assert.match(
+      summary,
+      /<h2 class="card-title" data-study-destination-heading tabindex="-1">[^<]+<\/h2>/u
+    );
+    assert.match(
+      summary,
+      /<div class="entity-summary-main" tabindex="0" aria-label="Resumo" role="region"><p class="card-subtitle">[^<]+<\/p><\/div>/u
+    );
+    assert.ok(summary.indexOf("entity-summary-main") > summary.indexOf("card-title"));
+  }
+
+  const withoutDescriptions = structuredClone(project);
+  for (const courseValue of withoutDescriptions.courses) {
+    courseValue.goal = "";
+    for (const moduleItem of courseValue.modules || []) {
+      moduleItem.guide = { ...(moduleItem.guide || {}), goal: "" };
+      for (const lessonItem of moduleItem.lessons || []) {
+        lessonItem.guide = { ...(lessonItem.guide || {}), goal: "" };
+        for (const microsequenceItem of lessonItem.microsequences || []) {
+          microsequenceItem.goal = "";
+          for (const unitItem of microsequenceItem.studyUnits || []) unitItem.content = [];
+        }
+      }
+    }
+  }
+  const emptyCourse = withoutDescriptions.courses[0];
+  const emptyModule = emptyCourse.modules[0];
+  const emptyLesson = emptyModule.lessons[0];
+  const emptyMicrosequence = emptyLesson.microsequences[0];
+  const emptyStudyUnit = emptyMicrosequence.studyUnits[0];
+  for (const [view, microsequenceMode] of views) {
+    const html = renderCourseStudyScreen({
+      ...common,
+      project: withoutDescriptions,
+      course: emptyCourse,
+      moduleValue: emptyModule,
+      lesson: emptyLesson,
+      microsequence: emptyMicrosequence,
+      studyUnit: emptyStudyUnit,
+      view,
+      microsequenceMode
+    });
+    assert.doesNotMatch(html, /navigation-main|entity-summary-main/u);
+    assert.doesNotMatch(html, /tabindex="0" aria-label="(?:Descrição|Resumo)"/u);
+    assert.match(html, /navigation-title-row/u);
+    assert.match(html, /navigation-actions/u);
+  }
+});
+
 test("a descrição da Unidade preserva toda a explicação sem antecipar resposta ou feedback", async () => {
   const project = JSON.parse(await readFile(fixtureUrl, "utf8"));
   const course = project.courses[0];
@@ -922,14 +1022,4 @@ test("Study preserva a unidade e concentra referências no corpo da Explicação
   });
   assert.match(empty, /<p class="study-citations-status">Nenhuma fonte\.<\/p>/u);
   assert.doesNotMatch(empty, /não possui fontes públicas|Proveniência desta Unidade/iu);
-
-  const ownedOpen = renderStudyCitations({
-    ...sheet,
-    courseId: "10000000-0000-4000-8000-000000000001",
-    open: true,
-    canAuthorSources: true
-  });
-  assert.match(ownedOpen, /section=sources&amp;sourceId=fonte-citacao/u);
-  assert.equal((ownedOpen.match(/data-study-source-return>Revisar fonte<\/a>/gu) || []).length, 2);
-  assert.match(ownedOpen, /data-citation-page="8"/u);
 });

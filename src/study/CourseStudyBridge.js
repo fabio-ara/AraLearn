@@ -55,9 +55,9 @@ export class CourseStudyBridge {
     return this.controller.maintainCourse(values);
   }
 
-  hasOfflineCourse(courseId, options = {}) {
+  async hasOfflineCourse(courseId, options = {}) {
     if (typeof this.controller.hasVerifiedCourseDocument !== "function") {
-      return Promise.resolve(false);
+      throw new TypeError("A verificação da cópia offline não está disponível no controlador de Cursos.");
     }
     return this.controller.hasVerifiedCourseDocument(courseId, options);
   }
@@ -86,15 +86,24 @@ export class CourseStudyBridge {
     return this.controller.getCourseSourceAttachmentDownload(values);
   }
 
-  loadStudyDraftRecovery(sourceCourseId = null) {
-    return this.controller.loadStudyDraftRecovery?.(sourceCourseId) ?? Promise.resolve(null);
+  async loadStudyDraftRecovery(sourceCourseId = null) {
+    if (typeof this.controller.loadStudyDraftRecovery !== "function") {
+      throw new TypeError("A leitura de rascunhos recuperáveis não está disponível no controlador de Cursos.");
+    }
+    return this.controller.loadStudyDraftRecovery(sourceCourseId);
   }
 
-  recoverStudyDraft(sourceCourseId = null, expectedRecoveryId = null) {
-    return this.controller.recoverStudyDraft?.(sourceCourseId, expectedRecoveryId) ?? Promise.resolve(null);
+  async recoverStudyDraft(sourceCourseId = null, expectedRecoveryId = null) {
+    if (typeof this.controller.recoverStudyDraft !== "function") {
+      throw new TypeError("A recuperação de rascunhos não está disponível no controlador de Cursos.");
+    }
+    return this.controller.recoverStudyDraft(sourceCourseId, expectedRecoveryId);
   }
 
-  clearStudyDraftRecovery(sourceCourseId = null, expectedRequestId = null, expectedRecoveryId = null) {
-    return this.controller.clearStudyDraftRecovery?.(sourceCourseId, expectedRequestId, expectedRecoveryId) ?? Promise.resolve(false);
+  async clearStudyDraftRecovery(sourceCourseId = null, expectedRequestId = null, expectedRecoveryId = null) {
+    if (typeof this.controller.clearStudyDraftRecovery !== "function") {
+      throw new TypeError("O descarte de rascunhos recuperáveis não está disponível no controlador de Cursos.");
+    }
+    return this.controller.clearStudyDraftRecovery(sourceCourseId, expectedRequestId, expectedRecoveryId);
   }
 }

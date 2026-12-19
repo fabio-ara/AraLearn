@@ -3,7 +3,6 @@ import { renderPackageInline } from "../resources/sdk/html.js";
 import { renderBibliographicReference } from "../ui/renderBibliographicReference.js";
 import { renderUiIcon } from "../ui/renderUiIcons.js";
 import { SOURCE_RELATION_LABELS } from "../ui/sourceBibliographyForm.js";
-import { buildCourseAuthoringRoute } from "../ui/courseAuthoringRoute.js";
 import { buildSourceWebUrl } from "./sourceDocumentUrl.js";
 
 const escape = value => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;")
@@ -148,7 +147,7 @@ function pdfReferenceAction(citation, citationIndex, attachmentIndex, pending, c
     content + "</button>" + documentFormatIcon("pdf", "Documento PDF") + "</span>";
 }
 
-export function renderStudyCitations({ open, loading, value, error, courseId, canAuthorSources,
+export function renderStudyCitations({ open, loading, value, error,
   downloadPending, downloadError, selectedOccurrenceId = "", formattedReferences = {}, studyUnit = null,
   sourceOptions = {}, contextId = "explanation",
   heading = "Referências" }) {
@@ -218,7 +217,6 @@ export function renderStudyCitations({ open, loading, value, error, courseId, ca
         ` aria-label="Endereço de ${escape(citation.title || "referência")}" title="Endereço da fonte">${renderUiIcon("cloud", "study-citation-format-icon")}</a>` : "") +
       references.map((attachment, attachmentIndex) => attachmentIndex === primaryAttachmentIndex || anchoredHashes.has(attachment.contentHash) ? "" :
         pdfReferenceAction(citation, citationIndex, attachmentIndex, downloadPending, escape(`${citation.title || "Referência"} · documento ${attachmentIndex + 1}`))).join("") +
-      (canAuthorSources ? `<a href="${escape(buildCourseAuthoringRoute(courseId, { section: "sources", sourceId: citation.sourceId }))}" data-study-source-return>Revisar fonte</a>` : "") +
       backlinks +
       "</div></article></li>";
   }).join("") + "</ol>";
