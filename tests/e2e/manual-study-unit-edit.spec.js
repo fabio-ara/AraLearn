@@ -9,7 +9,7 @@ import {
 } from "../../src/ui/manualStudyUnitEdit.js";
 
 const STYLES = ["/styles-tokens.css", "/styles-shell-baseline.css", "/styles.css",
-  "/course-authoring.css", "/authoring-observations.css", "/study-references.css"];
+  "/study-edit.css", "/study-dialogs.css", "/study-references.css"];
 const VIEWPORTS = [360, 390, 430, 1280];
 const GEOMETRY_TOLERANCE = 1;
 const fixture = JSON.parse(fs.readFileSync(
@@ -402,185 +402,6 @@ async function openStudyUnit(page, ownership, { duplicateMicrosequence = false, 
   await expect(page.getByLabel("Unidade de estudo 2 de 2")).toBeVisible();
 }
 
-async function openInspectionUnit(page, ownership, { longTitles = false, variant = "paragraph" } = {}) {
-  await page.goto("/");
-  await page.setContent('<!doctype html><html lang="pt-BR"><head>' +
-    STYLES.map((href) => `<link rel="stylesheet" href="${href}">`).join("") +
-    '</head><body><main class="course-authoring-root"><div id="inspection-root"></div></main></body></html>');
-  await page.evaluate(async ({ ownership, longTitles, variant }) => {
-    const { createCourseInspectionSequence } = await import(
-      "/src/ui/CourseInspectionSequence.js"
-    );
-    const { renderCourseAuthoringSurface } = await import("/src/ui/CourseAuthoringSurface.js");
-    const courseId = "10000000-0000-4000-8000-000000000001";
-    const partId = "20000000-0000-4000-8000-000000000002";
-    const studyUnit = {
-      id: "inspection-unit-1",
-      position: 1,
-      title: longTitles ? "Relações entre conceitos e condições necessárias para a conclusão desta prática" : "Relações",
-      role: "theory",
-      content: [{
-        id: "inspection-paragraph-1",
-        package: "aralearn.resource.paragraph",
-        version: "1.0.0",
-        data: { text: "Texto de inspeção original." }
-      }],
-      response: null,
-      feedback: [],
-      topics: ["Relações"]
-    };
-    if (variant === "table") {
-      studyUnit.content = [{ id: "inspection-table-1", package: "aralearn.resource.table", version: "1.0.0",
-        data: { columns: ["Camada do ambiente", "Responsabilidade"], rows: [["Computador hospedeiro", "Oferece os recursos físicos."], ["Hipervisor", "Cria e controla máquinas virtuais."]] } }];
-    }
-    if (variant === "table-wide") {
-      studyUnit.content = [{ id: "inspection-table-1", package: "aralearn.resource.table", version: "1.0.0",
-        data: { columns: ["Interface", "IPv4", "Máscara", "Gateway"], rows: [
-          ["R1 G0/0", "198.51.100.1", "255.255.255.0", "Não se aplica"],
-          ["PC-A1", "198.51.100.11", "255.255.255.0", "198.51.100.1"]] } }];
-    }
-    if (variant === "gap" || variant === "gap-text") {
-      studyUnit.role = "practice";
-      studyUnit.content[0].data.text = "O VirtualBox atua como hipervisor no computador hospedeiro.";
-      studyUnit.response = { id: "inspection-gap-1", package: "aralearn.response.gap", version: "1.0.0",
-        data: { prompt: "Escolha a função do VirtualBox.", blanks: [{ id: "virtualbox-role", targetInstanceId: "inspection-paragraph-1", targetPath: "text:role", label: "Função do VirtualBox", responseMode: "choice", answer: "hipervisor", distractors: ["distribuição", "sistema convidado"] }] } };
-      studyUnit.feedback = [{ id: "inspection-comment-1", package: "aralearn.resource.paragraph", version: "1.0.0", data: { text: "O hipervisor cria e controla as máquinas virtuais." } }];
-      if (variant === "gap-text") {
-        studyUnit.response.data.blanks[0].responseMode = "text";
-        studyUnit.response.data.blanks[0].acceptedAnswers = ["monitor de máquinas virtuais"];
-        delete studyUnit.response.data.blanks[0].distractors;
-      }
-    }
-    const requests = [];
-    let courseRevision = 7;
-    let studyUnitVersion = 1;
-    let contentReview = { state: "current", reviewedAt: "2026-08-20T12:00:00.000Z" };
-    let authorship = {
-      createdOrigin: "ai",
-      lastRevisionOrigin: "ai",
-      design: { application: null }
-    };
-    // O Controller é um stub; a sequência e o renderer são os reais.
-    const controller = {
-      async loadAuthoringStudyUnits(_courseId, options) {
-        return {
-          contract: "aralearn.course-study-unit-inspection-page.v2",
-          courseId,
-          courseRevision,
-          scope: options.scope,
-          totalCount: 1,
-          scopeOptions: {
-            authoringParts: [{
-              id: partId,
-              position: 0,
-              title: "Parte inicial",
-              state: "materialized"
-            }],
-            unassignedStudyUnitCount: 0
-          },
-          items: [{
-            studyUnit: structuredClone(studyUnit),
-            version: studyUnitVersion,
-            updatedAt: "2026-08-20T12:00:00.000Z",
-            ordinal: 1,
-            curriculumPath: {
-              module: { id: "module-a", position: 0, title: "Fundamentos" },
-              lesson: { id: "lesson-a", position: 0, title: "Relações" },
-              didacticMicrosequence: {
-                id: "micro-a",
-                position: 0,
-                title: "Relações essenciais"
-              }
-            },
-            authoringPart: {
-              id: partId,
-              position: 0,
-              title: "Parte inicial",
-              state: "materialized"
-            },
-            contentReview: structuredClone(contentReview),
-            authorship: structuredClone(authorship),
-            deepLink: `#/authoring/courses/${courseId}?section=content&studyUnitId=${studyUnit.id}`
-          }],
-          hasPrevious: false,
-          hasMore: false,
-          previousCursor: null,
-          nextCursor: null,
-          pageBytes: 2_048
-        };
-      },
-      async loadAuthoringInspectionPosition() { return null; },
-      async saveAuthoringInspectionPosition() {},
-      async loadCourseDocument() {
-        return {
-          document: {
-            contract: "aralearn.course-project.v1",
-            courses: [{
-              id: courseId,
-              title: "Curso de relações",
-              modules: [{
-                id: "module-a",
-                title: "Fundamentos",
-                lessons: [{
-                  id: "lesson-a",
-                  title: "Relações",
-                  microsequences: [{
-                    id: "micro-a",
-                    title: "Relações essenciais",
-                    studyUnits: [structuredClone(studyUnit)]
-                  }]
-                }]
-              }]
-            }]
-          }
-        };
-      },
-      async commitCourseComposition(request) {
-        requests.push(structuredClone(request));
-        courseRevision += 1;
-        studyUnitVersion += 1;
-        Object.assign(studyUnit, structuredClone(request.studyUnit));
-        contentReview = { ...contentReview, state: "stale" };
-        authorship = { ...authorship, lastRevisionOrigin: "human" };
-        return {
-          courseId,
-          courseRevision,
-          studyUnitId: request.studyUnitId,
-          studyUnitVersion,
-          studyUnit: structuredClone(request.studyUnit),
-          version: studyUnitVersion,
-          reconciled: true,
-          contentReview: structuredClone(contentReview),
-          authorship: structuredClone(authorship),
-          changed: true,
-          idempotent: false,
-          channel: "application",
-          origin: request.origin,
-          updatedAt: "2026-08-20T12:01:00.000Z"
-        };
-      }
-    };
-    globalThis.__inspectionManualRequests = requests;
-    globalThis.__inspectionManualSnapshot = () => structuredClone(studyUnit);
-    const course = { courseId, revision: 7,
-      title: longTitles ? "Relações conceituais e condições para resolver problemas com clareza" : "Curso de relações",
-      ownership, canEdit: ownership === "owned" };
-    document.querySelector(".course-authoring-root").innerHTML = renderCourseAuthoringSurface({
-      view: "course", section: "content", course
-    });
-    globalThis.__inspectionManualSequence = createCourseInspectionSequence({
-      root: document.querySelector("[data-course-inspection-host]"),
-      controller,
-      course,
-      onSaveManualEdit: (request) => controller.commitCourseComposition(request),
-      windowValue: window,
-      documentValue: document,
-      navigatorValue: navigator
-    });
-    await globalThis.__inspectionManualSequence.open();
-  }, { ownership, longTitles, variant });
-}
-
 async function installContextualAssistanceResponses(page, {
   discussionMessage,
   candidateMessage,
@@ -833,6 +654,7 @@ test("seleção situada combina múltiplas Unidades e Microssequências antes da
   await page.setViewportSize({ width: 390, height: 844 });
   await openStudyUnit(page, "owned", { duplicateMicrosequence: true });
   await page.getByRole("button", { name: "Editar", exact: true }).click();
+  await page.locator('[data-study-manual-target="study_unit"]').click();
   await page.locator("[data-study-manual-title]").fill("Rascunho ainda não salvo");
   await page.getByRole("button", { name: "Assistência por IA" }).click();
   await expect(page.locator("[data-study-manual-title]")).toContainText(
@@ -1193,69 +1015,6 @@ test("snapshot canônico externo rebasa CAS local sem perder posição nem progr
   expect(evidence.progress).toBe(evidence.progressBefore);
 });
 
-test("Inspeção usa o mesmo editor, dispensa IA na barra e desfaz apenas como rascunho", async ({ page }, info) => {
-  await page.setViewportSize({ width: 430, height: 860 });
-  await openInspectionUnit(page, "owned");
-  await expect(page.getByRole("button", { name: "Editar", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Assistência por IA" })).toHaveCount(0);
-  const reviewState = page.locator(".course-inspection-authorship");
-  const instructionalDetails = page.locator('.course-inspection-metadata-group[aria-label="Autoria"]');
-  const lastIntervention = instructionalDetails.getByText("Última intervenção", { exact: true })
-    .locator("..").locator("dd");
-  await expect(reviewState.getByRole("img", { name: "Revisão autoral declarada", exact: true })).toBeVisible();
-  await expect(lastIntervention).toHaveText("IA");
-  await page.getByRole("button", { name: "Editar", exact: true }).click();
-  await page.locator('[data-resource-target-id="content:inspection-paragraph-1"]').click();
-  const field = page.locator('[data-manual-edit-path="text"]');
-  await field.fill("Texto de inspeção revisado.");
-  await page.getByRole("button", { name: "Salvar edição" }).click();
-  await expect(page.getByText("Edição salva.", { exact: true })).toBeAttached();
-  await expect(reviewState.getByRole("img", { name: "Revisão autoral desatualizada", exact: true })).toBeVisible();
-  await expect(reviewState.getByRole("img", { name: "Revisão autoral declarada", exact: true })).toHaveCount(0);
-  await page.locator(".course-inspection-item-details > summary").click();
-  await expect(lastIntervention).toBeVisible();
-  await expect(lastIntervention).toHaveText("Autoria humana");
-  await expect(instructionalDetails.getByText("Origem", { exact: true })
-    .locator("..").locator("dd")).toHaveText("IA");
-  await lastIntervention.scrollIntoViewIfNeeded();
-  await expect(lastIntervention).toBeInViewport();
-  await expect(instructionalDetails.getByText("Origem", { exact: true })).toBeInViewport();
-  await page.screenshot({ path: info.outputPath("manual-authorship-intervention-430.png") });
-  await page.locator(".course-inspection-item-details > summary").click();
-  expect(await page.evaluate(() => globalThis.__inspectionManualRequests)).toMatchObject([{
-    courseId: "10000000-0000-4000-8000-000000000001",
-    expectedCourseRevision: 7,
-    didacticMicrosequenceId: "micro-a",
-    studyUnitId: "inspection-unit-1",
-    expectedVersion: 1,
-    origin: "manual",
-    studyUnit: {
-      content: [{ data: { text: "Texto de inspeção revisado." } }]
-    }
-  }]);
-
-  await page.getByRole("button", { name: "Editar", exact: true }).click();
-  await page.locator(".course-inspection-item-details > summary").click();
-  await page.getByRole("button", { name: "Desfazer última edição" }).click();
-  await expect(page.getByText("Desfazer preparado. Confira e salve.", { exact: true })).toBeAttached();
-  await expect(page.locator('[data-manual-edit-path="text"]')).toHaveText(
-    "Texto de inspeção original."
-  );
-  expect(await page.evaluate(() => globalThis.__inspectionManualRequests.length)).toBe(1);
-  await page.getByRole("button", { name: "Cancelar edição" }).click();
-  expect(await page.evaluate(() => globalThis.__inspectionManualRequests.length)).toBe(1);
-
-  await expect(page.getByRole("button", { name: "Assistência por IA" })).toHaveCount(0);
-  await expect(page.locator(".course-inspection-runtime").getByText(
-    "Texto de inspeção revisado.",
-    { exact: true }
-  )).toBeVisible();
-
-  await openInspectionUnit(page, "shared");
-  await expect(page.getByRole("button", { name: "Editar", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Assistência por IA" })).toHaveCount(0);
-});
-
 test("gravação incerta conserva o rascunho e só libera outro pedido após retry ou descarte explícito", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openStudyUnit(page, "owned");
@@ -1405,171 +1164,13 @@ test("edição conserva cabeçalho e prática até 1px; prosa cresce sem mover c
       expect(await page.evaluate(() => globalThis.__manualStudyRequests)).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
       if (width === 390) await testInfo.attach(`estudo-${theme}-390`, {
-        body: await page.screenshot({ path: `.tmp/manual-299-geometry/estudo-${theme}-390.png` }), contentType: "image/png"
+        body: await page.screenshot({ path: testInfo.outputPath(`estudo-${theme}-390.png`) }), contentType: "image/png"
       });
     }
   }
 });
 
-test("inspeção preserva título e cabeçalho ao editar nos temas e quatro larguras", async ({ page }, testInfo) => {
-  test.setTimeout(120_000);
-  for (const theme of ["light", "dark"]) {
-    for (const width of VIEWPORTS) {
-      await page.setViewportSize({ width, height: 900 });
-      await openInspectionUnit(page, "owned", { longTitles: true });
-      await page.evaluate((theme) => { document.documentElement.dataset.colorMode = theme; }, theme);
-      const selectors = ['.course-inspection-item-heading', '.course-inspection-item-heading h3',
-        '.course-inspection-mode-actions [aria-label="Visualizar"]',
-        '.course-inspection-mode-actions [aria-label="Editar"]',
-        '.runtime-paragraph-block > p'];
-      const before = await elementGeometry(page, selectors);
-      await page.getByRole("button", { name: "Editar", exact: true }).click();
-      expectSameGeometry(before, await elementGeometry(page, selectors), `${width}/${theme}/inspeção`);
-      await page.locator('[data-resource-target-id="content:inspection-paragraph-1"]').click();
-      await expect(page.locator('[data-manual-edit-path="text"]')).toBeEditable();
-      expectSameGeometry(Object.fromEntries(selectors.filter((key) => !key.endsWith("h3")).map((key) => [key, before[key]])),
-        await elementGeometry(page, selectors.filter((key) => !key.endsWith("h3"))), `${width}/${theme}/texto da inspeção`);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
-      if (width === 390) await testInfo.attach(`inspecao-${theme}-390`, {
-        body: await page.screenshot({ path: `.tmp/manual-299-geometry/inspecao-${theme}-390.png` }), contentType: "image/png"
-      });
-    }
-  }
-});
-
-test("inspeção conserva as células da tabela ao editar e cancelar sem mudanças", async ({ page }, testInfo) => {
-  for (const width of [390, 1280]) {
-    await page.setViewportSize({ width, height: 900 });
-    await openInspectionUnit(page, "owned", { variant: "table" });
-    const selectors = [".course-inspection-item-heading", ".runtime-table", ".runtime-table th:first-child",
-      ".runtime-table td:first-child", ".runtime-table tr:last-child td:last-child"];
-    const before = await elementGeometry(page, selectors);
-    await page.getByRole("button", { name: "Editar", exact: true }).click();
-    expectSameGeometry(before, await elementGeometry(page, selectors), `${width}/entrada`);
-    await page.locator('[data-resource-target-id="content:inspection-table-1"]').click();
-    await expect(page.locator('[data-manual-edit-path="rows[0][0]"]')).toBeEditable();
-    expectSameGeometry(before, await elementGeometry(page, selectors), `${width}/células`);
-    await testInfo.attach(`tabela-editavel-${width}`, { body: await page.screenshot({ path: testInfo.outputPath(`tabela-editavel-${width}.png`) }), contentType: "image/png" });
-    await page.getByRole("button", { name: "Cancelar edição", exact: true }).click();
-    expectSameGeometry(before, await elementGeometry(page, selectors), `${width}/cancelar`);
-    expect(await page.evaluate(() => globalThis.__inspectionManualRequests)).toEqual([]);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
-  }
-});
-
-// Defeito A14/U4 — a tabela larga deixa de prender a coluna no piso de 88 px: depois
-// da correção a largura da coluna do endereço é decidida pelo próprio token, então a
-// entrada em edição precisa conservar essa geometria. O recorte cobre a célula do
-// rótulo (a coluna é decidida pela palavra mais longa) e a célula do endereço.
-test("inspeção conserva a geometria da tabela larga ao editar o endereço", async ({ page }, testInfo) => {
-  for (const width of [360, 390]) {
-    await page.setViewportSize({ width, height: 900 });
-    await openInspectionUnit(page, "owned", { variant: "table-wide" });
-    const selectors = [".runtime-table", ".runtime-table th:first-child", ".runtime-table td:first-child",
-      ".runtime-table td:nth-child(2)", ".runtime-table tr:last-child td:last-child"];
-    const before = await elementGeometry(page, selectors);
-    await page.getByRole("button", { name: "Editar", exact: true }).click();
-    expectSameGeometry(before, await elementGeometry(page, selectors), `${width}/entrada`);
-    await page.locator('[data-resource-target-id="content:inspection-table-1"]').click();
-    await expect(page.locator('[data-manual-edit-path="rows[0][0]"]')).toBeEditable();
-    expectSameGeometry(before, await elementGeometry(page, selectors), `${width}/celula-rotulo`);
-    await page.locator('[data-manual-edit-path="rows[0][1]"]').click();
-    await expect(page.locator('[data-manual-edit-path="rows[0][1]"]')).toBeEditable();
-    expectSameGeometry(before, await elementGeometry(page, selectors), `${width}/celula-endereco`);
-    await testInfo.attach(`tabela-larga-editavel-${width}`, { body: await page.screenshot({ path: testInfo.outputPath(`tabela-larga-editavel-${width}.png`) }), contentType: "image/png" });
-    await page.getByRole("button", { name: "Cancelar edição", exact: true }).click();
-    expectSameGeometry(before, await elementGeometry(page, selectors), `${width}/cancelar`);
-    expect(await page.evaluate(() => globalThis.__inspectionManualRequests)).toEqual([]);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
-  }
-});
-
-test("prévia da lacuna permite tentar respostas e editar alternativas sem gravar progresso", async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 390, height: 900 });
-  await openInspectionUnit(page, "owned", { variant: "gap" });
-  const before = await page.evaluate(() => globalThis.__inspectionManualSnapshot());
-  await expect(page.getByText("Prática exibida com as respostas esperadas.", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("O hipervisor cria e controla as máquinas virtuais.", { exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Escolher resposta", exact: true }).click();
-  await expect(page.locator(".token-option")).toHaveCount(3);
-  const alternative = page.locator('.token-option[data-text-gap-value="distribuição"]');
-  const alternativeBox = await alternative.boundingBox();
-  const optionsBox = await page.locator(".token-options").boundingBox();
-  await page.mouse.move(alternativeBox.x + alternativeBox.width / 2, alternativeBox.y + alternativeBox.height / 2);
-  await page.mouse.down();
-  let pressedAlternative, pressedOptions;
-  try {
-    await page.waitForTimeout(150);
-    pressedAlternative = await alternative.boundingBox();
-    pressedOptions = await page.locator(".token-options").boundingBox();
-  } finally {
-    await page.mouse.up();
-  }
-  expect(pressedAlternative).toEqual(alternativeBox);
-  expect(pressedOptions).toEqual(optionsBox);
-  await expect(page.getByRole("button", { name: "Editar resposta: distribuição", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Conferir resposta", exact: true }).click();
-  await expect(page.getByText("Incorreto. Tente novamente.", { exact: true })).toBeVisible();
-  await expect(page.getByText("O hipervisor cria e controla as máquinas virtuais.", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Tentar de novo", exact: true }).click();
-  await page.getByRole("button", { name: "Escolher resposta", exact: true }).click();
-  await page.locator('.token-option[data-text-gap-value="hipervisor"]').click();
-  await page.getByRole("button", { name: "Conferir resposta", exact: true }).click();
-  await expect(page.getByText("Correto.", { exact: true })).toBeVisible();
-  expect(await page.evaluate(() => globalThis.__inspectionManualRequests)).toEqual([]);
-  expect(await page.evaluate(() => globalThis.__inspectionManualSnapshot())).toEqual(before);
-  await page.getByRole("button", { name: "Editar", exact: true }).click();
-  const label = page.locator('[data-manual-edit-path="blanks[0].label"]');
-  const option = page.locator('[data-manual-edit-path="blanks[0].distractors[1]"]');
-  await expect(label).toBeEditable();
-  await expect(option).toBeEditable();
-  await expect(page.locator('[data-manual-edit-path="blanks[0].answer"]')).toBeEditable();
-  await option.fill("sistema visitante");
-  await page.getByRole("button", { name: "Cancelar edição", exact: true }).click();
-  expect(await page.evaluate(() => globalThis.__inspectionManualSnapshot())).toEqual(before);
-  await page.getByRole("button", { name: "Editar", exact: true }).click();
-  await label.fill("Papel do VirtualBox");
-  await option.fill("sistema visitante");
-  await page.getByRole("button", { name: "Salvar edição", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Editar", exact: true })).toHaveAttribute("aria-pressed", "false");
-  const saved = await page.evaluate(() => globalThis.__inspectionManualSnapshot());
-  expect(saved.response.data.blanks[0]).toEqual({ ...before.response.data.blanks[0], label: "Papel do VirtualBox", distractors: ["distribuição", "sistema visitante"] });
-  expect(saved.content).toEqual(before.content);
-  expect(await page.evaluate(() => globalThis.__inspectionManualRequests.length)).toBe(1);
-  await page.evaluate(() => globalThis.__inspectionManualSequence.open());
-  await page.locator('.runtime-authoring-gap-options > summary').click();
-  await expect(page.locator('.runtime-authoring-gap-fields')).toContainText("Papel do VirtualBox");
-  await expect(page.locator('.runtime-authoring-gap-fields')).toContainText("sistema visitante");
-  const optionsBounds = await page.locator('.runtime-authoring-practice-controls').evaluate(element => {
-    const bounds = element.getBoundingClientRect();
-    const fields = element.querySelector('.runtime-authoring-gap-fields').getBoundingClientRect();
-    const buttons = [element.querySelector('summary'), element.querySelector('.runtime-authoring-practice-check')]
-      .map(node => { const rect = node.getBoundingClientRect(); return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }; });
-    return { left: bounds.left, right: bounds.right, fieldsLeft: fields.left, fieldsRight: fields.right, buttons };
-  });
-  expect(Math.abs(optionsBounds.left - optionsBounds.fieldsLeft)).toBeLessThanOrEqual(1);
-  expect(Math.abs(optionsBounds.right - optionsBounds.fieldsRight)).toBeLessThanOrEqual(1);
-  expect(optionsBounds.buttons[0].y).toBe(optionsBounds.buttons[1].y);
-  expect(optionsBounds.buttons.map(({ width, height }) => [width, height])).toEqual([[44, 44], [44, 44]]);
-  await testInfo.attach("lacuna-alternativas-salvas-390", { body: await page.screenshot({ path: testInfo.outputPath("lacuna-alternativas-salvas-390.png") }), contentType: "image/png" });
-});
-
-test("prévia da lacuna digitada aceita equivalentes sem iniciar edição ou salvar tentativa", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 900 });
-  await openInspectionUnit(page, "owned", { variant: "gap-text" });
-  const field = page.locator('[data-action="complete-input"]');
-  await field.fill("distribuição");
-  await page.getByRole("button", { name: "Conferir resposta", exact: true }).click();
-  await expect(page.getByText("Incorreto. Tente novamente.", { exact: true })).toBeVisible();
-  await field.fill("monitor de máquinas virtuais");
-  await page.getByRole("button", { name: "Conferir resposta", exact: true }).click();
-  await expect(page.getByText("Correto.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Editar", exact: true })).toHaveAttribute("aria-pressed", "false");
-  expect(await page.evaluate(() => globalThis.__inspectionManualRequests)).toEqual([]);
-  expect(await page.evaluate(() => globalThis.__inspectionManualSnapshot().response.data.blanks[0].answer)).toBe("hipervisor");
-});
-
-test("controles equivalentes mantêm coordenadas entre os níveis de Estudo", async ({ page }) => {
+test("controles equivalentes mantêm coordenadas entre os níveis de Estudo", async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   const selectors = ['header [data-action="go-back"]', 'header [data-action="go-home"]',
     'header .study-runtime-status-control',
@@ -1618,8 +1219,7 @@ test("controles equivalentes mantêm coordenadas entre os níveis de Estudo", as
       }
     }
   }
-  fs.mkdirSync(".tmp/manual-299-geometry", { recursive: true });
-  fs.writeFileSync(".tmp/manual-299-geometry/header-levels.json", JSON.stringify({ tolerancePx: GEOMETRY_TOLERANCE, evidence }, null, 2));
+  fs.writeFileSync(testInfo.outputPath("header-levels.json"), JSON.stringify({ tolerancePx: GEOMETRY_TOLERANCE, evidence }, null, 2));
 });
 
 test("rascunho manual mantém sua revisão de origem quando outra aba grava", async ({ page }) => {

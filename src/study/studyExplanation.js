@@ -10,14 +10,21 @@ import { publicErrorMessage } from "../ui/publicErrorMessage.js";
 import { placeStudyCitationMarkers, renderStudyCitations, renderStudySourceMarkers, studyCitationMarkers } from "./studyCitations.js";
 import { createStudyTools, openStudyResourceUrl, renderStudyToolActions } from "./studyTools.js";
 import { buildSourceDocumentUrl } from "./sourceDocumentUrl.js";
+import {
+  activateManualStudyUnitEdit,
+  applyExplanationTextFields,
+  listExplanationEditableFields,
+  readManualStudyUnitEditPathValues
+} from "../ui/manualStudyUnitEdit.js";
 
 const SOURCE_OPTIONS = Object.freeze({ targetKind: "microsequence_explanation" });
+export { applyExplanationTextFields, listExplanationEditableFields };
 // Identidade semântica do alvo focado dentro da folha. O caminho por índices deixa de valer
 // quando o conteúdo muda de forma entre a leitura e a reabertura (bloco preposto, retirada ou
 // reordenação). Os atributos já existem nos marcadores, nas referências e nas ações da folha.
 const FOCUS_IDENTITY_ATTRIBUTES = Object.freeze(["data-citation-occurrence-id", "data-citation-link-id",
-  "data-citation-reference-id", "data-manual-edit-path", "data-study-source-return", "data-action",
-  "data-explanation-reading"]);
+  "data-citation-reference-id", "data-manual-edit-path", "data-explanation-edit-key",
+  "data-explanation-title", "data-action", "data-explanation-reading"]);
 function semanticFocusIdentities(root, active) {
   if (!root || !active || active === root || !root.contains(active)) return [];
   if (active.hasAttribute("data-close-explanation")) return [];
@@ -73,8 +80,17 @@ export function explanationRenderingUnit(explanation, id = "explanation") {
 
 /** Folha de leitura: mantém o card montado e usa os mesmos componentes, fontes e ferramentas. */
 export function createStudyExplanation({ root, repository, getContext, getReference, getContextKey,
-  getStudyUnit = () => null, loadUnitCitations, canOpen, canAuthorSources, onOpen, downloadPdf,
-  reconcileCitationsRevision = null }) {
+  getStudyUnit = () => null, loadUnitCitations, canOpen, canEditExplanation = null, onSaveExplanation = null,
+  applySavedExplanation = null, onOpen, downloadPdf, reconcileCitationsRevision = null }) {
+  if (canEditExplanation !== null && typeof canEditExplanation !== "function") {
+    throw new TypeError("Permissão de edição da explicação inválida.");
+  }
+  if (onSaveExplanation !== null && typeof onSaveExplanation !== "function") {
+    throw new TypeError("Gravação da explicação inválida.");
+  }
+  if (applySavedExplanation !== null && typeof applySavedExplanation !== "function") {
+    throw new TypeError("Aplicação da explicação salva inválida.");
+  }
   let overlay = null;
   let tools = null;
   let captured = null;
@@ -105,6 +121,18 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
   let unitValue = null;
   let requestedCitation = null;
   let sourceScroll = 0;
+  let editing = false;
+  let editFields = [];
+  let editBaseline = new Map();
+  let inlineControllers = [];
+  let savingExplanation = false;
+  let editError = "";
+  let editStatus = "";
+  let editEpoch = 0;
+  let contentGeneration = 0;
+  let overlayTitle = "Explicação";
+  let overlayCloseLabel = "Fechar explicação";
+  let readingFailure = "";
   const scrollByContext = new Map();
 
   const panel = () => overlay?.querySelector(".study-explanation-panel");
@@ -117,6 +145,365 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
   const reference = () => ({ ...getReference(), targetKind: "microsequence_explanation",
     courseRevision: contextValue?.courseRevision,
     targetId: contextValue?.microsequenceId || getReference().microsequenceId });
+
+  function explanationEditable() {
+    const allowed = typeof canEditExplanation === "function" ? canEditExplanation() : true;
+    return Boolean(renderingUnit && contextValue?.explanation &&
+      typeof onSaveExplanation === "function" && allowed);
+  }
+
+  function stopInlineEditors() {
+    inlineControllers.forEach((controller) => controller?.destroy?.());
+    inlineControllers = [];
+  }
+
+  function setExplanationStatus(message = "", error = false) {
+    editStatus = error ? "" : message;
+    editError = error ? message : "";
+    const node = overlay?.querySelector("[data-explanation-status]");
+    if (!node) return;
+    node.textContent = editError || editStatus || "";
+    node.classList.toggle("is-error", Boolean(editError));
+    node.setAttribute("role", editError ? "alert" : "status");
+  }
+
+  function captureExplanationFields() {
+    if (!editing || !overlay || !contextValue?.explanation) return editFields;
+    const title = body()?.querySelector("[data-explanation-title]");
+    if (title) {
+      const field = editFields.find((item) => item.targetId === "study_unit" && item.path === "title");
+      if (field) field.value = title.textContent || "";
+    }
+    body()?.querySelectorAll("[data-explanation-edit-target]").forEach((container) => {
+      const targetId = container.dataset.explanationEditTarget;
+      const values = readManualStudyUnitEditPathValues(container);
+      editFields.filter((field) => field.targetId === targetId && Object.hasOwn(values, field.path))
+        .forEach((field) => { field.value = values[field.path]; });
+    });
+    return editFields;
+  }
+
+  function explanationEditChanged() {
+    if (!editing || !contextValue?.explanation) return false;
+    captureExplanationFields();
+    return editFields.some((field) => {
+      const key = `${field.targetId}:${field.path}`;
+      return editBaseline.has(key) && editBaseline.get(key) !== field.value;
+    });
+  }
+
+  function pathSegments(path) {
+    const segments = [];
+    let current = "";
+    for (const character of String(path || "")) {
+      if (character === "." || character === "[") {
+        if (current) { segments.push(current); current = ""; }
+      } else if (character === "]") {
+        if (current !== "") { segments.push(Number(current)); current = ""; }
+      } else current += character;
+    }
+    if (current !== "") segments.push(current);
+    return segments;
+  }
+
+  function draftUnitFromFields(unit, fields) {
+    const draft = structuredClone(unit);
+    for (const field of fields) {
+      if (field.targetId === "study_unit") {
+        if (field.path === "title") draft.title = String(field.value ?? "");
+        continue;
+      }
+      const instanceId = String(field.targetId).replace(/^content:/u, "");
+      const instance = draft.content?.find((item) => item.id === instanceId);
+      if (!instance?.data) continue;
+      const segments = pathSegments(field.path);
+      const last = segments.pop();
+      if (last === undefined) continue;
+      const parent = segments.reduce((value, segment) => value?.[segment], instance.data);
+      if (parent && typeof parent === "object" && Object.hasOwn(parent, last) && typeof parent[last] === "string") {
+        parent[last] = String(field.value ?? "");
+      }
+    }
+    return draft;
+  }
+
+  function placeCaretAtEnd(field) {
+    const selection = field?.ownerDocument?.getSelection?.();
+    if (!selection || !field?.ownerDocument?.createRange) return;
+    const range = field.ownerDocument.createRange();
+    range.selectNodeContents(field);
+    range.collapse(false);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+
+  function currentEditFocusKey() {
+    const active = overlay?.ownerDocument?.activeElement;
+    if (!active || !overlay?.contains(active)) return "";
+    if (active.hasAttribute("data-explanation-title")) return "title";
+    return active.dataset?.explanationEditKey ? `key:${active.dataset.explanationEditKey}` : "";
+  }
+
+  function focusEditTarget(kind = "first") {
+    const host = body();
+    if (!host) return false;
+    const title = host.querySelector("[data-explanation-title]");
+    if (kind === "title" && title) {
+      title.focus({ preventScroll: true });
+      placeCaretAtEnd(title);
+      return true;
+    }
+    if (typeof kind === "string" && kind.startsWith("key:")) {
+      const key = kind.slice(4);
+      const field = [...host.querySelectorAll("[data-explanation-edit-key]")]
+        .find((node) => node.dataset.explanationEditKey === key);
+      if (field) { field.focus({ preventScroll: true }); return true; }
+    }
+    const fields = inlineControllers.flatMap((controller) => controller?.fields || []);
+    const target = fields.find((field) => !field.classList?.contains("is-manual-edit-proxied-source")) ||
+      fields[0] || title;
+    if (!target) return false;
+    target.focus({ preventScroll: true });
+    if (target === title) placeCaretAtEnd(target);
+    return true;
+  }
+
+  function activateEditControllers() {
+    stopInlineEditors();
+    const host = body();
+    if (!host) return;
+    [...host.querySelectorAll("[data-explanation-edit-target]")].forEach((container) => {
+      const targetId = container.dataset.explanationEditTarget;
+      const pathValues = {};
+      editFields.filter((field) => field.targetId === targetId).forEach((field) => {
+        const key = `${targetId}:${field.path}`;
+        if (!editBaseline.has(key) || editBaseline.get(key) !== field.value) pathValues[field.path] = field.value;
+      });
+      const controller = activateManualStudyUnitEdit(container, { pathValues });
+      (controller?.fields || []).forEach((field) => {
+        if (field.dataset?.manualEditPath) {
+          field.dataset.explanationEditKey = `${targetId}::${field.dataset.manualEditPath}`;
+        }
+      });
+      if (controller) inlineControllers.push(controller);
+    });
+  }
+
+  function headerHtml() {
+    const actions = [];
+    if (editing) {
+      actions.push(`<button class="icon-ghost" type="button" data-explanation-save aria-label="Salvar explicação" title="Salvar explicação"${savingExplanation ? ' disabled aria-disabled="true"' : ""}>${renderUiIcon(savingExplanation ? "rotate" : "save", "home-tab-icon")}</button>`);
+      actions.push(`<button class="icon-ghost" type="button" data-explanation-cancel aria-label="Cancelar edição" title="Cancelar edição"${savingExplanation ? ' disabled aria-disabled="true"' : ""}>${renderUiIcon("remove-state", "home-tab-icon")}</button>`);
+    } else if (explanationEditable()) {
+      actions.push(`<button class="icon-ghost" type="button" data-explanation-edit aria-label="Editar explicação" title="Editar explicação">${renderUiIcon("edit", "home-tab-icon")}</button>`);
+    }
+    actions.push(`<button class="icon-ghost" type="button" data-close-explanation aria-label="${overlayCloseLabel}" title="${overlayCloseLabel}">${renderUiIcon("remove-state", "home-tab-icon")}</button>`);
+    return `<header class="editor-head"><h2 id="study-explanation-title">${escape(overlayTitle)}</h2><div class="study-explanation-head-actions">${actions.join("")}</div></header>`;
+  }
+
+  const HEADER_ACTIONS = ["data-explanation-edit", "data-explanation-save", "data-explanation-cancel", "data-close-explanation"];
+  function renderHeader() {
+    if (!overlay) return;
+    const active = overlay.ownerDocument?.activeElement;
+    const focusAttribute = active && overlay.contains(active)
+      ? HEADER_ACTIONS.find((name) => active.hasAttribute(name)) || "" : "";
+    const header = overlay.querySelector(".study-explanation-reading > .editor-head");
+    if (!header) return;
+    header.outerHTML = headerHtml();
+    if (focusAttribute) overlay.querySelector(`[${focusAttribute}]`)?.focus?.({ preventScroll: true });
+  }
+
+  function updateToolButtons() {
+    if (!overlay) return;
+    const locked = editing || savingExplanation;
+    overlay.querySelectorAll(".study-explanation-tools [data-study-tool-id]").forEach((button) => {
+      button.disabled = locked;
+      if (locked) button.setAttribute("aria-disabled", "true");
+      else button.removeAttribute("aria-disabled");
+    });
+  }
+
+  function renderExplanationContent({ focus = false, restoreFocusKey = "" } = {}) {
+    if (!overlay) return;
+    const host = body();
+    const marker = host?.querySelector("[data-explanation-source-markers]");
+    if (!host || !marker) return;
+    const scrollTop = host.scrollTop;
+    [...host.children].forEach((child) => {
+      if (child !== marker && !child.hasAttribute("data-explanation-references")) child.remove();
+    });
+    let html = "";
+    if (editing) {
+      const explanation = contextValue?.explanation;
+      const unit = explanation ? explanationRenderingUnit(explanation, contextValue.microsequenceId) : null;
+      if (unit) {
+        const draft = draftUnitFromFields(unit, editFields);
+        const titleField = editFields.find((field) => field.targetId === "study_unit" && field.path === "title");
+        const title = titleField ? titleField.value : draft.title;
+        const components = draft.content.map((instance) => {
+          const targetId = `content:${instance.id}`;
+          return `<div class="study-explanation-component" data-explanation-edit-target="${escape(targetId)}">` +
+            renderPackageStudyUnitBlocks({ ...draft, content: [instance] }, {
+              revealPracticeAnswers: true,
+              sourceTextTargets: listCourseSourceOccurrenceTargets(explanation, SOURCE_OPTIONS),
+              blockKeyPrefix: "study-explanation",
+              manualEditingTargetId: targetId
+            }) + "</div>";
+        }).join("");
+        html = `<h3 data-explanation-title="true" contenteditable="${savingExplanation ? "false" : "plaintext-only"}" role="textbox" aria-multiline="false" spellcheck="true" aria-label="Título da explicação">${escape(title ?? "")}</h3>` +
+          (components ? `<div class="runtime-resource-stack">${components}</div>` : "");
+      }
+    } else if (readingFailure) {
+      html = `<p role="alert">${escape(readingFailure)}</p>`;
+    } else if (!contextValue?.explanation) {
+      html = sourceScope === SOURCE_SCOPE_UNIT ? "" : '<p role="status">Esta microssequência ainda não tem explicação. Você pode continuar o estudo.</p>';
+    } else {
+      const title = renderingUnit?.title || contextValue.explanation.title;
+      const blocks = renderPackageStudyUnitBlocks(renderingUnit, {
+        toolsInActionBar: true,
+        sourceTextTargets: listCourseSourceOccurrenceTargets(contextValue.explanation, SOURCE_OPTIONS),
+        blockKeyPrefix: `explanation:${contextKey}`
+      });
+      html = `<h3>${escape(title)}</h3>${blocks}`;
+    }
+    marker.insertAdjacentHTML("beforebegin", html);
+    host.scrollTop = scrollTop;
+    const generation = ++contentGeneration;
+    void RESOURCE_PACKAGE_REGISTRY.hydrate(host).then(() => {
+      if (!overlay || generation !== contentGeneration) return;
+      if (editing) {
+        placeSources({ allowEditing: true });
+        activateEditControllers();
+        if (restoreFocusKey) focusEditTarget(restoreFocusKey);
+        else if (focus) focusEditTarget("first");
+      } else {
+        placeSources();
+      }
+    }).catch(() => {
+      if (!overlay || generation !== contentGeneration) return;
+      host.insertAdjacentHTML("beforeend", '<p role="alert">Um componente não pôde ser preparado. Feche e reabra a explicação para tentar novamente.</p>');
+    });
+  }
+
+  function beginExplanationEdit() {
+    if (!explanationEditable() || editing || savingExplanation) return false;
+    tools?.close?.();
+    editing = true;
+    ++editEpoch;
+    editFields = listExplanationEditableFields(contextValue.explanation);
+    editBaseline = new Map(editFields.map((field) => [`${field.targetId}:${field.path}`, field.value]));
+    editError = "";
+    editStatus = "";
+    updateToolButtons();
+    renderHeader();
+    renderExplanationContent({ focus: true });
+    setExplanationStatus("");
+    return true;
+  }
+
+  function cancelExplanationEdit({ focus = true, status = "Edição cancelada." } = {}) {
+    if (!editing) return false;
+    ++editEpoch;
+    stopInlineEditors();
+    editing = false;
+    savingExplanation = false;
+    editFields = [];
+    editBaseline = new Map();
+    editError = "";
+    editStatus = "";
+    overlay?.removeAttribute("aria-busy");
+    const host = body();
+    if (!host || !contextValue?.explanation) return false;
+    renderHeader();
+    renderExplanationContent({ focus: false });
+    updateToolButtons();
+    setExplanationStatus(status);
+    if (focus) overlay?.querySelector("[data-explanation-edit]")?.focus?.({ preventScroll: true });
+    return true;
+  }
+
+  async function saveExplanationEdit() {
+    if (!editing || savingExplanation || !explanationEditable()) return false;
+    captureExplanationFields();
+    let next;
+    try {
+      next = applyExplanationTextFields(contextValue.explanation, editFields);
+    } catch (error) {
+      setExplanationStatus(publicErrorMessage(error, "A edição da explicação é inválida."), true);
+      return false;
+    }
+    if (JSON.stringify(next) === JSON.stringify(contextValue.explanation)) {
+      cancelExplanationEdit({ status: "Nenhuma alteração para salvar." });
+      return true;
+    }
+    const fallback = getReference();
+    const courseId = contextValue.courseId || fallback.courseId;
+    const microsequenceId = contextValue.microsequenceId || fallback.microsequenceId;
+    const expectedRevision = Number(contextValue.courseRevision);
+    if (typeof courseId !== "string" || !courseId || typeof microsequenceId !== "string" || !microsequenceId ||
+        !Number.isSafeInteger(expectedRevision) || expectedRevision < 1) {
+      setExplanationStatus("O estado atual da explicação não está disponível para edição.", true);
+      return false;
+    }
+    const ownEpoch = editEpoch;
+    savingExplanation = true;
+    overlay?.setAttribute("aria-busy", "true");
+    renderHeader();
+    setExplanationStatus("Salvando explicação…");
+    const lockedFields = [...(body()?.querySelectorAll("[data-explanation-title], [data-manual-edit-path]") || [])]
+      .filter((node) => node.getAttribute("contenteditable") === "plaintext-only");
+    lockedFields.forEach((node) => node.setAttribute("contenteditable", "false"));
+    updateToolButtons();
+    try {
+      const receipt = await onSaveExplanation({
+        courseId,
+        microsequenceId,
+        expectedRevision,
+        explanation: structuredClone(next)
+      });
+      if (!overlay || ownEpoch !== editEpoch) return false;
+      if (!Number.isSafeInteger(receipt?.courseRevision) || receipt.courseRevision < expectedRevision ||
+          typeof receipt.reconciled !== "boolean" || !receipt.requestId) {
+        throw new TypeError("Não foi possível confirmar a edição da explicação.");
+      }
+      const saved = normalizeMicrosequenceExplanation(receipt.explanation);
+      const nextRevision = receipt.courseRevision;
+      contextValue = { ...contextValue, courseRevision: nextRevision, explanation: saved };
+      renderingUnit = explanationRenderingUnit(saved, contextValue.microsequenceId);
+      signature = contentSignature(contextValue);
+      applySavedExplanation?.(saved, receipt);
+      savingExplanation = false;
+      editing = false;
+      stopInlineEditors();
+      editFields = [];
+      editBaseline = new Map();
+      overlay.removeAttribute("aria-busy");
+      renderHeader();
+      renderExplanationContent({ focus: false });
+      updateToolButtons();
+      setExplanationStatus(receipt.reconciled ? "Explicação salva." : "Explicação salva. A atualização deste dispositivo está pendente.");
+      overlay.querySelector("[data-explanation-edit]")?.focus?.({ preventScroll: true });
+      return true;
+    } catch (error) {
+      if (!overlay || ownEpoch !== editEpoch) return false;
+      savingExplanation = false;
+      overlay.removeAttribute("aria-busy");
+      lockedFields.forEach((node) => { if (node.isConnected) node.setAttribute("contenteditable", "plaintext-only"); });
+      renderHeader();
+      updateToolButtons();
+      setExplanationStatus(publicErrorMessage(error, "Não foi possível salvar a explicação. Seu texto foi preservado."), true);
+      return false;
+    }
+  }
+
+  function requestClose() {
+    if (!overlay || savingExplanation) return false;
+    if (editing && explanationEditChanged()) {
+      setExplanationStatus("Conclua ou cancele a edição antes de fechar.", true);
+      return false;
+    }
+    return close();
+  }
 
   function setBackground(inert) {
     const screen = root.querySelector(".app-shell > .screen");
@@ -132,6 +519,16 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
   function close({ restore = true } = {}) {
     if (!overlay) return false;
     ++epoch;
+    ++editEpoch;
+    ++contentGeneration;
+    stopInlineEditors();
+    editing = false;
+    savingExplanation = false;
+    editFields = [];
+    editBaseline = new Map();
+    editError = "";
+    editStatus = "";
+    readingFailure = "";
     // A folha desanexada em beforeRender leria scrollTop 0: isso sobrescreveria a posição
     // da leitura com o valor de um DOM fora do documento. Só a folha no documento registra.
     const scrollNode = body();
@@ -147,7 +544,8 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
     if (restore) {
       restoreRenderState(root, captured, { restoreFocus: false, restorePageScroll: true });
       const returnNode = requestedCitation?.trigger?.isConnected ? requestedCitation.trigger :
-        root.querySelector(`[data-action='${entryAction()}']`);
+        root.querySelector(`[data-action='${entryAction()}']`) ||
+        root.querySelector("[data-study-destination-heading]");
       returnNode?.focus({ preventScroll: true });
     }
     return true;
@@ -157,7 +555,7 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
     if (!overlay || tools?.isOpen() || overlay.querySelector("dialog[open]")) return;
     if (event.key === "Escape") {
       event.preventDefault(); event.stopPropagation();
-      if (sourceOpen) closeSources(); else close();
+      if (sourceOpen) closeSources(); else requestClose();
       return;
     }
     if (event.key !== "Tab") return;
@@ -198,12 +596,11 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
     host.innerHTML = unit ? renderStudyCitations({ open: true, contextId: "unit",
       heading: "Referências desta unidade", loading: !unitSources, value: unitSources?.citations,
       error: unitSources?.error, formattedReferences: unitSources?.references, studyUnit: unitValue,
-      courseId: contextValue.courseId, canAuthorSources: canAuthorSources(), selectedOccurrenceId,
+      selectedOccurrenceId,
       sourceOptions: {},
       downloadPending: unitSources?.downloadPending, downloadError: unitSources?.downloadError })
       : explanationEmpty ? "" : renderStudyCitations({ open: true, heading: "Referências",
-        loading, value: citations, error: sourceError, courseId: contextValue.courseId,
-        canAuthorSources: canAuthorSources(), downloadPending, downloadError,
+        loading, value: citations, error: sourceError, downloadPending, downloadError,
         selectedOccurrenceId, formattedReferences: references, studyUnit: contextValue.explanation,
         sourceOptions: SOURCE_OPTIONS });
     const notice = unit ? citationStatusNotice(unitSources?.status) : sourceNotice;
@@ -270,8 +667,9 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
     marker?.focus({ preventScroll: true });
   }
 
-  function placeSources() {
+  function placeSources({ allowEditing = false } = {}) {
     if (!overlay || !contextValue?.explanation) return;
+    if (editing && !allowEditing) return;
     const reading = body();
     const markers = studyCitationMarkers(contextValue.explanation, citations, SOURCE_OPTIONS);
     placeStudyCitationMarkers(reading, contextValue.explanation, citations, SOURCE_OPTIONS);
@@ -286,6 +684,10 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
       : "";
     reading.querySelectorAll("[data-action='open-citation']").forEach(node =>
       node.addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); openSources(node); }));
+    if (editing) reading.querySelectorAll("[data-action='open-citation']").forEach((node) => {
+      node.disabled = true;
+      node.setAttribute("aria-disabled", "true");
+    });
   }
 
   async function loadSources({ retry = false } = {}) {
@@ -345,7 +747,11 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
         network: "As fontes não estão salvas nesta cópia e não foi possível consultá-las."
       });
     } finally {
-      if (overlay && ownEpoch === epoch) { loading = false; updateSources(); }
+      if (overlay && ownEpoch === epoch) {
+        loading = false;
+        if (!editing) placeSources();
+        updateSources();
+      }
     }
   }
 
@@ -394,41 +800,42 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
     sourceScope = explanationSourceScope(request);
     selectedOccurrenceId = request?.occurrenceId || "";
     downloadPending = false; downloadError = "";
-    contextValue = null; signature = "";
+    contextValue = null; signature = ""; renderingUnit = null; readingFailure = "";
+    editing = false; savingExplanation = false; editFields = []; editBaseline = new Map();
+    editError = ""; editStatus = "";
     const unitSourcesOnly = sourceScope === SOURCE_SCOPE_UNIT;
-    let content;
     try {
       contextValue = unitSourcesOnly ? { courseId: getReference().courseId } : getContext();
       signature = contentSignature(contextValue);
       renderingUnit = contextValue.explanation ? explanationRenderingUnit(contextValue.explanation, contextValue.microsequenceId) : null;
-      content = renderingUnit ? `<h3>${escape(renderingUnit.title)}</h3>` +
-        renderPackageStudyUnitBlocks(renderingUnit, { toolsInActionBar: true,
-          sourceTextTargets: listCourseSourceOccurrenceTargets(contextValue.explanation, SOURCE_OPTIONS),
-          blockKeyPrefix: `explanation:${contextKey}` }) :
-        unitSourcesOnly ? "" : '<p role="status">Esta microssequência ainda não tem explicação. Você pode continuar o estudo.</p>';
     } catch (error) {
       renderingUnit = null;
-      content = `<p role="alert">${escape(publicErrorMessage(error, "Não foi possível abrir a explicação desta cópia."))}</p>`;
+      readingFailure = publicErrorMessage(error, "Não foi possível abrir a explicação desta cópia.");
     }
+    overlayTitle = unitSourcesOnly ? "Fontes da unidade" : "Explicação";
+    overlayCloseLabel = unitSourcesOnly ? "Fechar fontes" : "Fechar explicação";
     overlay = root.ownerDocument.createElement("section");
     overlay.className = "editor-overlay study-explanation-overlay";
-    const title = unitSourcesOnly ? "Fontes da unidade" : "Explicação";
-    const closeLabel = unitSourcesOnly ? "Fechar fontes" : "Fechar explicação";
     overlay.innerHTML = '<article class="editor-sheet study-explanation-panel" role="dialog" aria-modal="true" aria-labelledby="study-explanation-title">' +
-      '<div class="study-explanation-reading"><header class="editor-head">' +
-      `<h2 id="study-explanation-title">${title}</h2><button class="icon-ghost" type="button" data-close-explanation aria-label="${closeLabel}" title="${closeLabel}">` +
-      renderUiIcon("remove-state", "home-tab-icon") + '</button></header>' +
-      '<div class="editor-body study-explanation-body" tabindex="0" data-explanation-reading="body">' + content + '<div data-explanation-source-markers></div><div data-explanation-references></div></div>' +
+      '<div class="study-explanation-reading">' + headerHtml() +
+      '<p class="study-explanation-status" data-explanation-status role="status" aria-live="polite"></p>' +
+      '<div class="editor-body study-explanation-body" tabindex="0" data-explanation-reading="body"><div data-explanation-source-markers></div><div data-explanation-references></div></div>' +
       (renderingUnit ? `<footer class="study-explanation-tools">${renderStudyToolActions(renderingUnit, RESOURCE_PACKAGE_REGISTRY, { compact: true, contextual: true })}</footer>` : "") +
       '</div></article>';
     overlay.classList.toggle("is-without-base", !renderingUnit);
     root.querySelector(".app-shell").append(overlay);
+    renderExplanationContent({ focus: false });
     setBackground(true);
     body().scrollTop = scrollByContext.get(scrollKey()) || 0;
-    overlay.querySelector("[data-close-explanation]").addEventListener("click", () => close());
-    overlay.addEventListener("click", event => { if (event.target === overlay) close(); });
+    overlay.addEventListener("click", (event) => {
+      if (event.target === overlay) { requestClose(); return; }
+      if (event.target.closest("[data-close-explanation]")) { requestClose(); return; }
+      if (event.target.closest("[data-explanation-edit]")) { beginExplanationEdit(); return; }
+      if (event.target.closest("[data-explanation-save]")) { void saveExplanationEdit(); return; }
+      if (event.target.closest("[data-explanation-cancel]")) { cancelExplanationEdit(); return; }
+    });
     root.ownerDocument.addEventListener("keydown", handleKeyDown);
-    overlay.querySelector("[data-close-explanation]").focus({ preventScroll: true });
+    overlay.querySelector("[data-close-explanation]")?.focus({ preventScroll: true });
     tools = createStudyTools({ root: overlay, getStudyUnit: () => renderingUnit, getContextKey: () => contextKey,
       // A folha da explicação é aria-modal: o apoio encaixado precisa viver dentro dela
       // para continuar exposto à tecnologia assistiva.
@@ -436,7 +843,7 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
       contextual: true,
       // Apoio encaixado dentro da folha: divide a altura com a leitura em vez de sobrepô-la.
       docked: true,
-      canOpen: () => Boolean(overlay && renderingUnit && !sourceOpen), getHost: async () => ({
+      canOpen: () => Boolean(overlay && renderingUnit && !sourceOpen && !editing && !savingExplanation), getHost: async () => ({
         canRevealAnswers: false,
         loadAudioConfiguration: () => repository.loadStudyAudioConfiguration(reference()),
         downloadMedia: (media, options) => repository.downloadExplanationMedia(reference(), media, options),
@@ -447,22 +854,28 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
         }
       }) });
     tools.afterRender();
-    const currentOverlay = overlay;
-    if (renderingUnit) void RESOURCE_PACKAGE_REGISTRY.hydrate(body()).then(() => {
-      if (overlay === currentOverlay) placeSources();
-    }).catch(() => {
-      if (overlay === currentOverlay) body().insertAdjacentHTML("beforeend", '<p role="alert">Um componente não pôde ser preparado. Feche e reabra a explicação para tentar novamente.</p>');
-    });
+    updateToolButtons();
     if (contextValue) void loadSources();
     return true;
   }
 
   return Object.freeze({
-    open, close, isOpen: () => Boolean(overlay),
+    open, close, isOpen: () => Boolean(overlay), isEditing: () => editing,
     handleBack() {
       const diagram = overlay?.querySelector("dialog[open]");
       if (diagram) { diagram.close(); return true; }
-      return tools?.isOpen() ? tools.close() : sourceOpen ? closeSources() : close();
+      if (tools?.isOpen()) return tools.close();
+      if (editing) {
+        if (savingExplanation) return true;
+        captureExplanationFields();
+        if (explanationEditChanged()) {
+          setExplanationStatus("Conclua ou cancele a edição antes de fechar.", true);
+          return true;
+        }
+        requestClose();
+        return true;
+      }
+      return sourceOpen ? closeSources() : close();
     },
     beforeRender() {
       // Só a folha aberta tem foco a preservar: sem ela o alvo ativo é irrelevante, e a
@@ -489,6 +902,29 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
       let nextSignature;
       try { nextSignature = sourceScope === SOURCE_SCOPE_UNIT ? signature : contentSignature(getContext()); } catch { nextSignature = "unavailable"; }
       if (signature !== nextSignature) {
+        if (editing) {
+          captureExplanationFields();
+          const draftFields = editFields.map((field) => ({ ...field }));
+          const focusKey = currentEditFocusKey();
+          open(requestedCitation);
+          if (overlay && contextValue?.explanation && explanationEditable()) {
+            ++editEpoch;
+            editing = true;
+            savingExplanation = false;
+            editFields = draftFields;
+            editBaseline = new Map(listExplanationEditableFields(contextValue.explanation)
+              .map((field) => [`${field.targetId}:${field.path}`, field.value]));
+            editError = "";
+            editStatus = "";
+            updateToolButtons();
+            renderHeader();
+            renderExplanationContent({ focus: Boolean(focusKey), restoreFocusKey: focusKey });
+          } else if (overlay) {
+            setExplanationStatus("O conteúdo mudou e a edição não está mais disponível.", true);
+          }
+          detachedFocus = null; detachedIdentities = [];
+          return;
+        }
         // open() reabre e o close interno limpa o estado de foco: as identidades precisam ser
         // lidas antes, senão a reabertura perde o alvo capturado em beforeRender.
         const focusIdentities = detachedIdentities;
@@ -522,6 +958,11 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
       restoreRenderState(overlay, detachedState, { restoreFocus: false, restorePageScroll: false });
       if (detachedFocus?.isConnected) detachedFocus.focus({ preventScroll: true });
       detachedFocus = null;
+      renderHeader();
+      updateToolButtons();
+      if (editing && !explanationEditable()) {
+        cancelExplanationEdit({ focus: false, status: "A edição da explicação não está mais disponível." });
+      }
     },
     destroy() { close({ restore: false }); scrollByContext.clear(); }
   });
