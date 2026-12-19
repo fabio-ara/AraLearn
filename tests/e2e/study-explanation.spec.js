@@ -657,3 +657,47 @@ test("interrupção com diagrama expandido conserva modalidade e retorno em duas
   await page.keyboard.press("Escape"); await expect(overlay(page)).toHaveCount(0);
   await expect(page.locator('[data-action="choice-toggle"][data-choice-option-id="local"]')).toHaveAttribute("aria-checked", "true");
 });
+
+test("somente o titular edita a Explicação, preserva o texto diante de conflito e confirma sem concluir a prática", async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  const errors = await mount(page, "?owner=1");
+  await openButton(page).click();
+  const dialog = overlay(page);
+  const edit = dialog.getByRole("button", { name: "Editar explicação", exact: true });
+  await edit.click();
+  const title = dialog.getByRole("textbox", { name: "Título da explicação", exact: true });
+  await title.fill("Rascunho descartado");
+  await page.keyboard.press("Escape");
+  await expect(title).toHaveText("Rascunho descartado");
+  await dialog.locator("[data-explanation-cancel]").click();
+  await expect(edit).toBeFocused();
+  await edit.click();
+  await expect(title).not.toHaveText("Rascunho descartado");
+  await title.fill("Como duas interfaces se comunicam");
+  const paragraph = dialog.locator('[data-explanation-edit-target="content:support-lead"] [data-manual-edit-path]').first();
+  await paragraph.fill("Um quadro leva dados de uma interface à outra na rede local.");
+  await page.screenshot({ path: info.outputPath("explicacao-em-edicao-390.png") });
+  const save = dialog.getByRole("button", { name: "Salvar explicação", exact: true });
+  await page.evaluate(() => { globalThis.__explanationFixture.probe.rejectSave = true; });
+  await save.click();
+  await expect(dialog).toContainText(/preservado|mudou/u);
+  await expect(paragraph).toContainText("Um quadro leva dados");
+  await page.evaluate(() => { globalThis.__explanationFixture.probe.rejectSave = false; });
+  await save.click();
+  await expect(edit).toBeFocused();
+  await expect(dialog).toContainText("Um quadro leva dados");
+  const proof = await page.evaluate(() => globalThis.__explanationFixture.probe);
+  expect(proof.saves).toHaveLength(1);
+  expect(proof.saves[0]).toMatchObject({ expectedRevision: 1,
+    explanation: { title: "Como duas interfaces se comunicam" } });
+  expect(proof.saves[0].explanation.content[0].data.text).toBe("Um quadro leva dados de uma interface à outra na rede local.");
+  expect(proof.completions).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("o visitante lê a Explicação sem o lápis de edição", async ({ page }) => {
+  await mount(page);
+  await openButton(page).click();
+  await expect(overlay(page)).toBeVisible();
+  await expect(overlay(page).locator("[data-explanation-edit]")).toHaveCount(0);
+});

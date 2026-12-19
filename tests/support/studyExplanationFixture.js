@@ -243,7 +243,8 @@ export async function mountStudyExplanationFixture(root, { unit = "theory", stat
   if (practiceResponse) practice.response = structuredClone(practiceResponse);
   ms.studyUnits = [theory, practice]; ms.explanation = support;
   const path = [course.id, module.id, lesson.id, ms.id];
-  const probe = { reads: [], downloads: [], opened: [], completions: [], state, offline: state === "offline", sourceError: false };
+  const owner = new URLSearchParams(globalThis.location.search).has("owner");
+  const probe = { saves: [], reads: [], downloads: [], opened: [], completions: [], state, offline: state === "offline", sourceError: false };
   const citations = { contract: "aralearn.course-study-citations.v2", bibliographyStyle: "abnt-2025", courseId: course.id,
     courseRevision: 1, targetKind: "microsequence_explanation", targetId: ms.id, citations: [{
       linkId: "support-link", sourceId: "synthetic-source", sourceRevision: 1, kind: "article", title: "Fonte sintética do mecanismo",
@@ -281,7 +282,7 @@ export async function mountStudyExplanationFixture(root, { unit = "theory", stat
     loadStudyAudioConfiguration: async () => ({ nativeVoiceURI: null, rate: 1, locale: "pt-BR",
       allowRemoteNativeVoice: false, service: null }),
     setStudyUnitCompleted: async reference => { probe.completions.push(structuredClone(reference)); return true; },
-    loadCourseSummaries: () => [{ courseId: course.id, title: course.title, ownership: "public", canEdit: false,
+    loadCourseSummaries: () => [{ courseId: course.id, title: course.title, ownership: owner ? "owned" : "public", canEdit: owner,
       revision: 1, studyUnitCount: 2, availableOffline: true }],
     loadStudyUnitCitations: async reference => {
       // Fluxo real: a leitura de citações chega depois da conferência. Com o parâmetro
@@ -333,7 +334,15 @@ export async function mountStudyExplanationFixture(root, { unit = "theory", stat
       return { signedUrl: `https://example.test/synthetic.pdf?token=fixture-${probe.downloads.length}` };
     }, flush: async () => true
   };
-  const app = createCourseStudyApplication({ root, initialProject: project, repository, visitor: true,
+  const app = createCourseStudyApplication({ root, initialProject: project, repository, visitor: !owner,
+    onSaveExplanation: async intent => {
+      if (!owner || intent.microsequenceId !== ms.id || intent.courseId !== course.id) throw new Error("Acesso negado.");
+      if (probe.rejectSave) throw Object.assign(new Error("O curso mudou."), { status: 409 });
+      probe.saves.push(structuredClone(intent));
+      Object.assign(support, structuredClone(intent.explanation));
+      return { courseRevision: intent.expectedRevision + 1, explanation: structuredClone(support),
+        requestId: crypto.randomUUID(), reconciled: true };
+    },
     downloadCitationPdf: url => probe.opened.push(url) });
   globalThis.__explanationFixture = { app, repository, probe, path, project,
     openUnit: name => app.openEntityPath([...path, `explanation-${name}`]) };
