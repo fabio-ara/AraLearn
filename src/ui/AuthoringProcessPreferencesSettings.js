@@ -18,22 +18,25 @@ function escapeHtml(value) {
 const equal = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 const reviewLabels = { curricular_map: "Mapa curricular", explanation: "Explicação", study_unit: "Unidade de estudo" };
 
-function parameterField(definition) {
-  const id = `authoring-process-${definition.id}`;
-  const schema = definition.valueSchema;
-  const value = schema.type === "integer"
-    ? `<input id="${id}-value" type="number" inputmode="numeric" min="${schema.minimum}" max="${schema.maximum}" step="1" value="${definition.defaultValue}" data-process-value="${definition.id}" required>`
-    : `<select id="${id}-value" data-process-value="${definition.id}">${schema.allowedValues.map(option =>
-      `<option value="${option}"${option === definition.defaultValue ? " selected" : ""}>${escapeHtml(definition.optionLabels[option] || option)}</option>`).join("")}</select>`;
-  return `<fieldset class="authoring-process-parameter" data-process-parameter="${definition.id}">
-    <legend>${escapeHtml(definition.label)}</legend>
-    <label class="visually-hidden" for="${id}-mode">Escolha para ${escapeHtml(definition.label)}</label>
-    <select id="${id}-mode" data-process-mode="${definition.id}"><option value="automatic">Automática</option><option value="fixed">Definir valor</option></select>
-    <div data-process-value-group="${definition.id}" hidden><label for="${id}-value">${escapeHtml(definition.unitLabel)}</label>${value}</div>
-    <details class="authoring-process-help authoring-process-parameter-help"><summary aria-label="Sobre ${escapeHtml(definition.label)}" title="Sobre ${escapeHtml(definition.label)}">${renderUiIcon("info", "account-settings-action-icon")}</summary>
-      <p>${escapeHtml(definition.construct)}</p>
-    </details>
-  </fieldset>`;
+const pause = AUTHORING_PROCESS_PARAMETER_DEFINITIONS.find(({ id }) => id === "authoring_pause_frequency");
+const defaults = defaultAuthoringProcessPreferences();
+const parameterDefinition = id => AUTHORING_PROCESS_PARAMETER_DEFINITIONS.find(item => item.id === id);
+const pauseValue = preferences => preferences.parameters.find(({ parameterId }) => parameterId === pause.id).value ?? "";
+
+function previousChoices(preferences) {
+  const choices = [];
+  if (preferences.focus !== defaults.focus) choices.push(["focus", "Foco", "Conteúdo"]);
+  if (preferences.cadence !== defaults.cadence) choices.push(["cadence", "Produção",
+    preferences.cadence === "batch" ? "Lote" : "Microssequência"]);
+  if (!equal(preferences.reviewPoints, defaults.reviewPoints)) {
+    choices.push(["reviewPoints", "Pontos de revisão", preferences.reviewPoints.map(key => reviewLabels[key]).join(", ") || "Nenhum"]);
+  }
+  for (const { parameterId, mode, value } of preferences.parameters) {
+    if (mode !== "fixed" || parameterId === pause.id) continue;
+    const definition = parameterDefinition(parameterId);
+    choices.push([parameterId, definition.label, definition.optionLabels?.[value] ?? String(value)]);
+  }
+  return choices;
 }
 
 export function mountAuthoringProcessPreferencesSettings(root, { client, createRequestId = createUuid } = {}) {
@@ -54,19 +57,18 @@ export function mountAuthoringProcessPreferencesSettings(root, { client, createR
     </details>
     <fieldset class="authoring-process-fields" data-process-fields disabled>
       <legend class="visually-hidden">Processo pessoal de autoria</legend>
-      <div class="authoring-process-field"><label for="authoring-process-focus">Foco</label>
-        <select id="authoring-process-focus" data-process-focus><option value="content">Conteúdo</option><option value="full_cycle">Ciclo completo</option></select>
-        <p>Conteúdo trabalha bases e fontes. Ciclo completo inclui também desenho e unidades no recorte combinado.</p></div>
-      <div class="authoring-process-field"><label for="authoring-process-cadence">Cadência do trabalho</label>
-        <select id="authoring-process-cadence" data-process-cadence><option value="microsequence">Microssequência</option><option value="part">Parte</option><option value="batch">Lote</option></select>
-        </div>
-      <fieldset class="authoring-process-review"><legend>Pontos de revisão</legend>
-        ${Object.entries(reviewLabels).map(([key, label]) => `<label><input type="checkbox" data-process-review="${key}"><span>${label}</span></label>`).join("")}
-
-      </fieldset>
-      ${["conversation", "cadence"].map(group => `<section class="authoring-process-group" aria-label="${group === "conversation" ? "Diálogo com o assistente" : "Organização da produção"}">
-        <h3>${group === "conversation" ? "Diálogo com o assistente" : "Organização da produção"}</h3>
-        ${AUTHORING_PROCESS_PARAMETER_DEFINITIONS.filter(definition => definition.group === group).map(parameterField).join("")}</section>`).join("")}
+      <div class="authoring-process-field">
+        <label for="authoring-process-pause">Quando o assistente deve parar para ouvir você?</label>
+        <select id="authoring-process-pause" data-process-pause>
+          <option value="">Deixar o assistente decidir</option>
+          ${Object.entries(pause.optionLabels).map(([value, label]) => `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`).join("")}
+        </select>
+        <p>As confirmações obrigatórias continuam valendo.</p>
+      </div>
+      <details data-process-previous hidden>
+        <summary>Escolhas anteriores</summary>
+        <div class="authoring-process-review" data-process-choices></div>
+      </details>
     </fieldset>
     <section class="authoring-process-conflict" data-process-conflict hidden aria-label="Preferências salvas em outro acesso">
       <p>Preferências alteradas em outro acesso. Escolha qual manter.</p>
@@ -89,37 +91,43 @@ export function mountAuthoringProcessPreferencesSettings(root, { client, createR
   const conflict = root.querySelector("[data-process-conflict]");
   const origin = root.querySelector("[data-process-origin]");
   const control = selector => root.querySelector(selector);
-  const readDraft = () => normalizeAuthoringProcessPreferences({
-    focus: control("[data-process-focus]").value,
-    cadence: control("[data-process-cadence]").value,
-    reviewPoints: [...root.querySelectorAll("[data-process-review]:checked")].map(node => node.dataset.processReview),
-    parameters: AUTHORING_PROCESS_PARAMETER_DEFINITIONS.map(({ id, valueSchema }) => {
-      const mode = control(`[data-process-mode='${id}']`).value;
-      const raw = control(`[data-process-value='${id}']`).value;
-      return { parameterId: id, mode, value: mode === "automatic" ? null : valueSchema.type === "integer" ? (raw === "" ? NaN : Number(raw)) : raw };
-    })
-  });
-  const dirty = () => { try { return Boolean(read && !equal(readDraft(), read.preferences)); } catch { return true; } };
-  const syncModes = () => {
-    for (const { id } of AUTHORING_PROCESS_PARAMETER_DEFINITIONS) {
-      const automatic = control(`[data-process-mode='${id}']`).value === "automatic";
-      control(`[data-process-value-group='${id}']`).hidden = automatic;
-      control(`[data-process-value='${id}']`).disabled = automatic;
+  const rhythm = control("[data-process-pause]");
+  const removals = new Set();
+  const readDraft = () => {
+    const next = structuredClone(read.preferences);
+    for (const key of ["focus", "cadence", "reviewPoints"]) {
+      if (removals.has(key)) next[key] = defaults[key];
     }
+    for (const item of next.parameters) {
+      const value = item.parameterId === pause.id ? rhythm.value : removals.has(item.parameterId) ? "" : undefined;
+      if (value !== undefined) Object.assign(item, { mode: value ? "fixed" : "automatic", value: value || null });
+    }
+    return normalizeAuthoringProcessPreferences(next);
   };
-  const applyPreferences = preferences => {
-    control("[data-process-focus]").value = preferences.focus;
-    control("[data-process-cadence]").value = preferences.cadence;
-    root.querySelectorAll("[data-process-review]").forEach(node => { node.checked = preferences.reviewPoints.includes(node.dataset.processReview); });
-    for (const { parameterId, mode, value } of preferences.parameters) {
-      control(`[data-process-mode='${parameterId}']`).value = mode;
-      if (mode === "fixed") control(`[data-process-value='${parameterId}']`).value = String(value);
+  const dirty = () => { try { return Boolean(read && !equal(readDraft(), read.preferences)); } catch { return true; } };
+  const applyPreferences = (preferences, keepDraft = false) => {
+    if (!keepDraft) {
+      rhythm.value = pauseValue(preferences);
+      removals.clear();
     }
-    syncModes();
+    const choices = previousChoices(preferences);
+    control("[data-process-previous]").hidden = !choices.length;
+    control("[data-process-choices]").innerHTML = choices.map(([id, label, value]) =>
+      `<label><input type="checkbox" data-process-reset="${escapeHtml(id)}" ${removals.has(id) ? "checked" : ""}>
+       <span>Voltar ao padrão de ${escapeHtml(label)} (hoje, ${escapeHtml(value)})</span></label>`).join("");
+  };
+  const acceptWrite = next => {
+    read = next;
+    pending = null;
+    // Um novo ajuste feito durante o envio não faz parte do recibo anterior.
+    const remaining = new Set(previousChoices(next.preferences).map(([id]) => id));
+    for (const id of removals) if (!remaining.has(id)) removals.delete(id);
+    applyPreferences(next.preferences, true);
   };
   const updateState = () => {
     if (destroyed) return;
     fields.disabled = !read;
+    for (const reset of root.querySelectorAll("[data-process-reset]")) reset.disabled = saving || Boolean(pending);
     let valid = true;
     try { readDraft(); } catch { valid = false; }
     saveButton.disabled = saving || loading || Boolean(incoming) || !read || (!pending && (!valid || !dirty()));
@@ -137,7 +145,7 @@ export function mountAuthoringProcessPreferencesSettings(root, { client, createR
       ["Pontos de revisão", p.reviewPoints.map(key => reviewLabels[key]).join(", ") || "Nenhum"],
       ...p.parameters.map(parameter => {
         const definition = AUTHORING_PROCESS_PARAMETER_DEFINITIONS.find(item => item.id === parameter.parameterId);
-        return [definition.label, parameter.mode === "automatic" ? "Automática" : definition.optionLabels[parameter.value] || String(parameter.value)];
+        return [definition.label, parameter.mode === "automatic" ? "Automática" : definition.optionLabels?.[parameter.value] || String(parameter.value)];
       })];
     control("[data-process-remote-values]").innerHTML = entries.map(([label, item]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(item)}</dd>`).join("");
   };
@@ -165,9 +173,13 @@ export function mountAuthoringProcessPreferencesSettings(root, { client, createR
       if (!destroyed && generation === readGeneration) status.textContent = publicErrorMessage(error, "Não foi possível consultar as preferências. Tente atualizar.");
     } finally { if (!destroyed && generation === readGeneration) { loading = false; updateState(); } }
   };
-  const onEdit = () => {
+  const onEdit = event => {
     editVersion += 1;
-    syncModes();
+    const key = event.target.dataset.processReset;
+    if (key) {
+      if (event.target.checked) removals.add(key);
+      else removals.delete(key);
+    }
     status.textContent = pending ? "Salvamento não confirmado." : "Alterações ainda não salvas.";
     updateState();
   };
@@ -175,8 +187,7 @@ export function mountAuthoringProcessPreferencesSettings(root, { client, createR
     const next = normalizeAuthoringProcessPreferencesRead(await client.getAuthoringProcessPreferences());
     if (destroyed || pending !== command) return false;
     if (next.revision <= command.expectedRevision || !equal(next.preferences, command.preferences)) return false;
-    read = next;
-    pending = null;
+    acceptWrite(next);
     status.textContent = dirty()
       ? "Preferências enviadas confirmadas pela releitura. Há alterações posteriores no rascunho."
       : "Preferências enviadas confirmadas pela releitura.";
@@ -203,9 +214,8 @@ export function mountAuthoringProcessPreferencesSettings(root, { client, createR
       if (destroyed || pending !== command) return;
       const result = normalizeAuthoringProcessPreferencesChange(await client.saveAuthoringProcessPreferences(command), command);
       if (destroyed || pending !== command) return;
-      read = normalizeAuthoringProcessPreferencesRead({ contract: AUTHORING_PROCESS_PREFERENCES_CONTRACT,
-        revision: result.revision, preferences: result.preferences, updatedAt: result.updatedAt });
-      pending = null;
+      acceptWrite(normalizeAuthoringProcessPreferencesRead({ contract: AUTHORING_PROCESS_PREFERENCES_CONTRACT,
+        revision: result.revision, preferences: result.preferences, updatedAt: result.updatedAt }));
       status.textContent = dirty() ? "Salvo. Há novas alterações." : "Preferências salvas na conta.";
     } catch (error) {
       if (destroyed || pending !== command) return;
@@ -232,15 +242,17 @@ export function mountAuthoringProcessPreferencesSettings(root, { client, createR
   for (const [selector, useSaved] of [["[data-process-keep-draft]", false], ["[data-process-use-saved]", true]]) {
     control(selector).addEventListener("click", () => {
       if (!incoming || saving || loading) return;
+      const keepRhythm = !useSaved && rhythm.value !== pauseValue(read.preferences);
       read = incoming;
       incoming = null;
-      if (useSaved) applyPreferences(read.preferences);
+      if (!keepRhythm) rhythm.value = pauseValue(read.preferences);
+      applyPreferences(read.preferences, !useSaved);
       editVersion += 1;
       status.textContent = useSaved ? "Preferências salvas carregadas." : "Rascunho mantido. Salve para aplicar.";
       updateState();
     });
   }
-  applyPreferences(defaultAuthoringProcessPreferences());
+  applyPreferences(defaults);
   updateState();
   return Object.freeze({
     open() { if (!read && !loading) void load(); },

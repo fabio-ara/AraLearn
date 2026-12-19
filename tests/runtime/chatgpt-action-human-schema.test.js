@@ -353,7 +353,7 @@ test("#357 OpenAPI preserva 56 tarefas em seis grupos e 24 operações diretas",
     openApi.info["x-aralearn-task-catalog-version"],
     COURSE_HUMAN_TASK_CATALOG_METADATA.version
   );
-  assert.equal(COURSE_HUMAN_TASK_CATALOG_METADATA.version, "11.12.0");
+  assert.equal(COURSE_HUMAN_TASK_CATALOG_METADATA.version, "11.13.0");
   assert.equal(
     openApi.info["x-aralearn-task-catalog-fingerprint"],
     COURSE_HUMAN_TASK_CATALOG_METADATA.hash
@@ -447,10 +447,10 @@ test("#272 argumentos humanos são documentados e não recebem controles interno
       "A triagem `resumo:true` só localiza estados; para novo parecer, releia integralmente o recorte com `auditoria:true`."
   );
   assert.match(operation("salvar_mapa_curricular").requestBody.content["application/json"].schema.properties.modulos.description,
-    /Árvore completa.*iniciar contexto e escopo.*salvar_ramo_curricular/iu);
+    /antes do primeiro módulo.*salvar_ramo_curricular/iu);
   assert.match(openApi.info.description, /Aprovação humana é só do mapa salvo visto pela pessoa/iu);
   assert.match(openApi.info.description, /mandato automático.*rascunho sem aprovação humana/iu);
-  assert.match(openApi.info.description, /Parte é lote técnico, não dependência pedagógica/iu);
+  assert.match(openApi.info.description, /Pendências fora do foco não bloqueiam a produção autorizada/iu);
   assert.match(openApi.info.description, /Triagem `resumo:true` só localiza estados.*releia integralmente.*`auditoria:true`/iu);
   assert.match(planningGuidance, /Mandato delimita escopo, lotes e restrições autorizados/iu);
   assert.match(planningGuidance, /continuidade autorizada, avance até o limite ou uma decisão material/iu);
@@ -492,20 +492,19 @@ test("#272 argumentos humanos são documentados e não recebem controles interno
 test("contrato global mantém a calibração automática fora do chat", () => {
   assert.match(
     openApi.info.description,
-    /resolva autonomamente escolhas deriváveis/iu
+    /só interrompa por decisão material/iu
   );
-  assert.match(planningGuidance, /em automático, escolha valores e motivos conforme assunto e planejamento/iu);
   assert.match(
     openApi.info.description,
     /Siga preferências, fixações e mandato/iu
   );
   assert.match(
     openApi.info.description,
-    /Chat breve; conteúdo completo e literal[\s\S]*Use o link exato em Markdown/iu
+    /Chat breve; conteúdo completo e literal[\s\S]*link exato em Markdown/iu
   );
   assert.match(
     planningGuidance,
-    /Em automático, escolha valores e motivos conforme assunto e planejamento.*não invente valor quando houver conflito/iu
+    /não invente valor quando houver conflito/iu
   );
   assert.match(
     operation("ajustar_configuracao").description,
@@ -734,7 +733,7 @@ test("MCP e Actions aceitam configuração contextual explícita sem torná-la o
       "A configuração derivável não é uma pré-condição humana obrigatória.");
     assert.deepEqual(
       [...(configuration.required ?? [])].sort(),
-      ["motivo", "parametros"]
+      []
     );
     assert.deepEqual(Object.keys(parameters.properties).sort(), expectedFields);
     assert.equal(parameters.minProperties, 1);
@@ -760,7 +759,7 @@ test("MCP e Actions aceitam configuração contextual explícita sem torná-la o
       for (const field of fields) {
         const missing = structuredClone(samples.materializar_parte);
         delete missing.unidades[0].configuracao.motivo;
-        assert.equal(validate(missing), false, "Toda escolha contextual requer motivo.");
+        assert.equal(validate(missing), true, "Omitir a justificativa preserva a escolha explícita.");
 
         const nullValue = structuredClone(samples.materializar_parte);
         nullValue.unidades[0].configuracao[group][field] = null;
@@ -809,11 +808,7 @@ test("MCP e Actions conservam proposta e base completa, permitem reutilizar a ba
       "A preparação inicial ainda exige unidades.");
     for (const name of ["preparar_materializacao", "materializar_parte"]) {
       const description = tools.find(task => task.name === name).inputSchema.properties.unidades.description;
-      assert.match(description, /ordem final da microssequência/u, name);
-      assert.match(description, /preserve a cobertura/u, name);
-      assert.match(description, /preparo devolve ready ou blocked sem gravar/u, name);
-      assert.match(description, /escrita conclui a parte inteira, não só a micro/u, name);
-      assert.match(description, /conteúdo salvo, sem reenviar nem regravar unidades/u, name);
+      assert.match(description, /ordem final.*concluir:true.*acumulado.*sem regravar/u);
       assert.doesNotMatch(description, /aprovad|revisão humana/iu, name);
     }
     const planned = structuredClone(samples.salvar_mapa_curricular);
@@ -904,7 +899,7 @@ test("Actions orienta proveniência, componentes locais e formas calibradas no p
   const instance = unit.properties.conteudo.properties.content.items;
   assert.deepEqual(instance.required, ["package", "data"]);
   const materializationTask = actionTools.find(({ name }) => name === "materializar_parte");
-  assert.match(materializationTask.description, /Exige preparationReference do preparo/u);
+  assert.match(materializationTask.description, /revisaoDoCurso.*preparationReference/u);
   assert.match(materializationGuidance, /declare na aplicação da unidade as formas explicativas efetivamente realizadas/iu);
   assert.match(materializationGuidance, /justifique as não aplicáveis/iu);
   assert.match(
@@ -1045,9 +1040,14 @@ test("schemas compartilhados de Actions preservam integralmente os argumentos do
     }
   }
   const report = COURSE_HUMAN_TASKS.find(task => task.name === "registrar_inspecao").inputSchema.properties.parecer;
-  assert.match(report.properties.findings.description, /Pendências; consistent exige \[\].*summary\/checks.reason/u);
-  assert.equal(taskInputSchema("registrar_inspecao").properties.parecer.properties.findings.description,
-    report.properties.findings.description);
+  assert.equal(report.oneOf.length, 3);
+  const variants = taskInputSchema("registrar_inspecao").properties.parecer.oneOf;
+  assert.deepEqual(variants, report.oneOf);
+  const validate = new Ajv2020({ strict: false }).compile(report);
+  assert.equal(validate({ outcome: "consistent" }), false);
+  assert.equal(validate({ outcome: "consistent", verified: true }), true);
+  assert.equal(validate({ outcome: "needs_attention", findings: [] }), false);
+  assert.equal(validate({ outcome: "needs_attention", findings: [{ dimension: "alignment", reason: "A prática exige outra operação." }] }), true);
 });
 
 test("#305 instruções iniciais e confirmação de Actions preservam autoridade", () => {
@@ -1147,7 +1147,7 @@ test("#091 autonomia explícita é opcional no preparo e na produção, sem comb
     assert.match(approval, /continuar não aprova/iu);
     for (const task of tools.filter(candidate => ["materializar_parte", "preparar_materializacao"].includes(candidate.name))) {
       assert.match(task.inputSchema.properties.unidades.items.properties.unidade.description,
-        /posição final não identifica uma unidade existente/u, task.name);
+        /identifique a unidade.*Omita ao criar/u, task.name);
     }
   }
   for (const name of names) {
@@ -1160,7 +1160,7 @@ test("#091 autonomia explícita é opcional no preparo e na produção, sem comb
     if (name !== "salvar_parte") {
       assert.match(operation(name).requestBody.content["application/json"].schema
         .properties.unidades.items.properties.unidade.description,
-      /posição final não identifica uma unidade existente/u, name);
+      /identifique a unidade.*Omita ao criar/u, name);
     }
   }
 });

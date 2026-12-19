@@ -131,7 +131,7 @@ const HUMAN_REFERENCE_LIST_SCHEMA = Object.freeze({
 // processo no caso comum autorizado. Não concede acesso nem aprova o mapa.
 const AUTONOMOUS_PRODUCTION_SCHEMA = Object.freeze({
   type: "boolean",
-  description: "Pedido humano expresso; produz sem aguardar a revisão curricular. Não combine com processo."
+  description: "Só a pedido expresso, sem revisão curricular. Incompatível com processo."
 });
 // Recuperação compartilhada dos bloqueios de mapa: distingue ausência de
 // rascunho e nomeia as duas decisões humanas possíveis sem transformar
@@ -216,7 +216,7 @@ const CURRICULAR_MAP_MICROSEQUENCE_SCHEMA = Object.freeze({
 
 const MATERIALIZATION_CONFIGURATION_SCHEMA = Object.freeze({
   type: "object", additionalProperties: false,
-  required: Object.freeze(["parametros", "motivo"]),
+  description: "Opcional. Preserve as escolhas vigentes e indique só variações necessárias.",
   properties: Object.freeze({
     parametros: parametersSchema(),
     motivo: { type: "string", minLength: 1, maxLength: 1000 },
@@ -438,7 +438,7 @@ const STUDY_UNIT_CONTENT_SCHEMA = Object.freeze({
 });
 
 const EXPLANATION_RECONCILIATION_SCHEMA = Object.freeze({ type: "array", minItems: 1, maxItems: 512,
-  description: "Declare a função do recurso inteiro (sem trecho) ou de um trecho; o servidor deriva as folhas e devolve o que falta. Prévia não conclui ensino.",
+  description: "Sem trecho, a função abrange todo o recurso. O servidor deriva as folhas.",
   items: { type: "object", additionalProperties: false,
     required: ["recurso", "papel", "motivo", "ideias", "requisitos"],
     properties: { recurso: { type: "integer", minimum: 1, maximum: 64 },
@@ -527,7 +527,7 @@ const EXPLANATION_MATERIALIZATION_BRANCHES = Object.freeze([
 // devolvida por course_write_uncertain sem payload, sem preparo e sem reaplicar.
 // O modo é fechado e exclusivo com os argumentos de produção.
 const MATERIALIZATION_PRODUCTION_FIELDS = Object.freeze([
-  "curso", "microssequencia", "explicacoes", "concluir", "processo", "autonomo", "unidades", "preparationReference"
+  "curso", "microssequencia", "explicacoes", "concluir", "processo", "autonomo", "unidades", "revisaoDoCurso", "preparationReference"
 ]);
 // Duas leituras fechadas da mesma tentativa: a referência exata devolvida pelo
 // erro e, quando ela se perdeu, o curso e a microssequência do recorte. Nenhuma
@@ -550,7 +550,7 @@ const MATERIALIZATION_RECOVERY_SCHEMA = Object.freeze({
       type: "object",
       additionalProperties: false,
       required: Object.freeze(["curso"]),
-      description: "Localização somente-leitura da tentativa perdida: informe o curso e, quando conhecida, a microssequência. Devolve os recibos vigentes do recorte, com totais e continuação, sem escrever.",
+      description: "Busque tentativas por curso e, se conhecida, microssequência. Sem regravar.",
       properties: Object.freeze({ curso: COURSE_SCHEMA, microssequencia: HUMAN_REFERENCE_SCHEMA,
         continuacao: READ_CONTINUATION_SCHEMA })
     })
@@ -578,7 +578,7 @@ const MATERIALIZATION_UNIT_SCHEMA = Object.freeze({
   ]),
   properties: Object.freeze({
     microssequencia: HUMAN_REFERENCE_SCHEMA,
-    unidade: { ...HUMAN_REFERENCE_SCHEMA, description: "Unidade existente a substituir ou mover; omita para criar; posição final não identifica uma unidade existente." },
+    unidade: { ...HUMAN_REFERENCE_SCHEMA, description: "Para mover ou substituir, identifique a unidade. Omita ao criar." },
     posicao: Object.freeze({ type: "integer", minimum: 1, maximum: 1000000 }),
     conteudo: STUDY_UNIT_CONTENT_SCHEMA,
     configuracao: MATERIALIZATION_CONFIGURATION_SCHEMA,
@@ -647,7 +647,7 @@ const MATERIALIZATION_INPUT_SCHEMA = Object.freeze({
   type: "array",
   maxItems: 64,
   items: MATERIALIZATION_UNIT_SCHEMA,
-  description: "Unidades novas ou alteradas, na ordem final da microssequência; preserve a cobertura. Com [] e concluir:true, o foco valida o acumulado: o preparo devolve ready ou blocked sem gravar; a escrita conclui a parte inteira, não só a micro, pelo conteúdo salvo, sem reenviar nem regravar unidades."
+  description: "Só unidades novas ou alteradas em ordem final. Com concluir:true, [] usa o acumulado da parte sem regravar."
 });
 
 // O `outputSchema` MCP exige raiz `type: "object"` (spec 2025-11-25). A raiz
@@ -844,12 +844,12 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
   task(
     "preparar_materializacao",
     "Preparar a materialização",
-    "Confere a estrutura do candidato antes de gravar; ready é estrutural. Após uma página, use curso e continuacao; a forma completa continua aceita.",
+    "Conferência opcional, sem gravar. ready é estrutural. Após uma página, use curso e continuacao; a forma completa continua aceita.",
     {
       ...inputSchema({ curso: COURSE_SCHEMA, microssequencia: HUMAN_REFERENCE_SCHEMA, processo: AUTHORING_PROCESS_REFERENCE_SCHEMA,
         autonomo: AUTONOMOUS_PRODUCTION_SCHEMA,
         unidades: MATERIALIZATION_INPUT_SCHEMA,
-        concluir: { type: "boolean", description: "false mantém produção parcial; true valida o acumulado salvo e o novo candidato antes de concluir a Parte." },
+        concluir: { type: "boolean", description: "true valida o acumulado e conclui a parte." },
         explicacoes: EXPLANATIONS_SCHEMA,
         continuacao: { type: "string", maxLength: 4096,
           description: "Token opaco; após a primeira página use somente curso e continuacao." }
@@ -864,7 +864,7 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
   task(
     "consultar_configuracao",
     "Consultar a configuração autoral",
-    "Lê a configuração solicitada e, na unidade, o aplicado. A aplicação também distingue oportunidade autoral, operação do requisito e dimensões variadas. Intenção efetiva automática nula pede calibração; aplicado nulo é pendente; vazio é escolha resolvida.",
+    "Compara solicitado e aplicado. Nulo indica pendência. Vazio é escolha resolvida.",
     inputSchema({
       curso: COURSE_SCHEMA,
       modulo: HUMAN_REFERENCE_SCHEMA,
@@ -890,7 +890,7 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
   task(
     "preparar_revisao",
     "Preparar uma revisão coerente",
-    "Após salvar use percurso:true. Registre cada leitura e só depois acrescente auditoria:true para confrontar. resumo:true é triagem. Na auditoria, oportunidade é o caso aplicado, operação invariável é a tarefa do requisito e dimensões são variações declaradas.",
+    "Use percurso:true. Registre cada leitura antes de confrontar com auditoria:true. resumo:true é só triagem.",
     inputSchema({
       curso: COURSE_SCHEMA,
       comparacao: OBSERVATION_COMPARISON_SCHEMA,
@@ -989,7 +989,7 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
       }),
       modulos: Object.freeze({
         type: "array", minItems: 0, maxItems: 64,
-        description: "Árvore completa, ou [] para iniciar contexto e escopo somente se ainda não houver módulos. Depois acrescente os ramos por salvar_ramo_curricular; não reenvie uma árvore parcial como substituição.",
+        description: "Árvore inteira ou [] para iniciar antes do primeiro módulo. Amplie com salvar_ramo_curricular.",
         items: CURRICULAR_MAP_MODULE_SCHEMA
       })
     }, ["curso", "publico", "preRequisitos", "itensDeEscopo", "modulos"]),
@@ -1022,7 +1022,7 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
   task(
     "materializar_parte",
     "Produzir uma microssequência",
-    "Exige preparationReference do preparo para o candidato. Deriva parte, IDs, versões e posições. " + COURSE_AUTHORING_ALIGNMENT_GUIDANCE + " Com recuperacao, consulta o recibo.",
+    "Grave com revisaoDoCurso do planejamento ou da retomada, ou preparationReference do preparo opcional. " + COURSE_AUTHORING_ALIGNMENT_GUIDANCE + " Com recuperacao, consulta o recibo.",
     { ...inputSchema({
       curso: COURSE_SCHEMA,
       microssequencia: { ...HUMAN_REFERENCE_SCHEMA, description: "Copie o título do planejamento, sem prefixos. O AraLearn resolve a parte." },
@@ -1031,11 +1031,12 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
       processo: AUTHORING_PROCESS_REFERENCE_SCHEMA,
       autonomo: AUTONOMOUS_PRODUCTION_SCHEMA,
       unidades: MATERIALIZATION_INPUT_SCHEMA,
-      preparationReference: { type: "string" },
+      revisaoDoCurso: { type: "integer", minimum: 1, description: "Versão lida." },
+      preparationReference: { type: "string", minLength: 1 },
       recuperacao: MATERIALIZATION_RECOVERY_SCHEMA
     }), allOf: Object.freeze([
       ifThen({ required: ["unidades"], properties: { unidades: { minItems: 1 } } },
-        { required: ["preparationReference"] }),
+        { anyOf: [{ required: ["revisaoDoCurso"] }, { required: ["preparationReference"] }] }),
       ifThen({ required: ["recuperacao"] }, { allOf: Object.freeze(MATERIALIZATION_PRODUCTION_FIELDS.map(field =>
         Object.freeze({ not: Object.freeze({ required: Object.freeze([field]) }) }))) }),
       ifThen({ not: { required: ["recuperacao"] } }, { required: ["curso", "unidades"] })
@@ -1109,19 +1110,35 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
           posicao: { type: "integer", minimum: 1 } } },
       confronto: { type: "string", minLength: 1, maxLength: 600,
         description: "Só com parecer do percurso. Cite o trecho da leitura e explique a comparação." },
-      parecer: { type: "object", additionalProperties: false,
-      description: "Após a auditoria, julgue as seis dimensões com evidências do alvo.",
-      required: ["summary", "outcome", "findings", "checks"], properties: { summary: { type: "string", minLength: 1, maxLength: 2000 },
-        outcome: { type: "string", enum: ["consistent", "needs_attention", "human_preference_retained"] },
-        findings: { type: "array", description: "Pendências; consistent exige []. Positivos em summary/checks.reason.",
-          maxItems: 20, items: { type: "string", minLength: 1, maxLength: 1000 } },
-        checks: { type: "array", minItems: 5, maxItems: 6,
-          description: "Seis dimensões; cinco só recuperam tentativa salva. Cite a base.",
-          items: { type: "object", additionalProperties: false, required: ["dimension", "result", "reason", "evidence"],
-            properties: { dimension: { type: "string", enum: PEDAGOGICAL_AUDIT_DIMENSIONS },
-              result: { type: "string", enum: ["sufficient", "insufficient", "not_applicable"] },
-              reason: { type: "string", minLength: 1, maxLength: 1000 },
-              evidence: { type: "array", minItems: 1, maxItems: 6, items: { type: "string", minLength: 1, maxLength: 500 } } } } } } }
+      parecer: { type: "object", description: "Após conferir os ramos, confirme ou relate os problemas.",
+        oneOf: [
+          { type: "object", additionalProperties: false, required: ["outcome", "verified"], properties: {
+            outcome: { type: "string", enum: ["consistent"] }, verified: { type: "boolean", enum: [true] },
+            evidence: { type: "array", minItems: 1, maxItems: 6, items: { type: "string", minLength: 1, maxLength: 500 } }
+          } },
+          { type: "object", additionalProperties: false, required: ["outcome", "findings"], properties: {
+            outcome: { type: "string", enum: ["needs_attention"] },
+            findings: { type: "array", minItems: 1, maxItems: 20, items: { type: "object", additionalProperties: false,
+              required: ["dimension", "reason"], properties: {
+                dimension: { type: "string", enum: PEDAGOGICAL_AUDIT_DIMENSIONS },
+                reason: { type: "string", minLength: 1, maxLength: 600 },
+                evidence: { type: "array", minItems: 1, maxItems: 2, items: { type: "string", minLength: 1, maxLength: 150 } }
+              } } }
+          } },
+          { type: "object", additionalProperties: false,
+          description: "Relatório completo de inspeção avulsa ou anterior.",
+          required: ["summary", "outcome", "findings", "checks"], properties: { summary: { type: "string", minLength: 1, maxLength: 2000 },
+            outcome: { type: "string", enum: ["consistent", "needs_attention", "human_preference_retained"] },
+            findings: { type: "array", description: "Pendências; consistent exige []. Positivos em summary/checks.reason.",
+              maxItems: 20, items: { type: "string", minLength: 1, maxLength: 1000 } },
+            checks: { type: "array", minItems: 5, maxItems: 6,
+              description: "Seis dimensões; cinco só recuperam tentativa salva. Cite a base.",
+              items: { type: "object", additionalProperties: false, required: ["dimension", "result", "reason", "evidence"],
+                properties: { dimension: { type: "string", enum: PEDAGOGICAL_AUDIT_DIMENSIONS },
+                  result: { type: "string", enum: ["sufficient", "insufficient", "not_applicable"] },
+                  reason: { type: "string", minLength: 1, maxLength: 1000 },
+                  evidence: { type: "array", minItems: 1, maxItems: 6, items: { type: "string", minLength: 1, maxLength: 500 } } } } } } }
+        ] }
     }, ["referencia"]),
       // Com leitura, só cabe a referência obrigatória. A etapa da referência
       // determina no servidor se o parecer exige confronto ou é avulso.
@@ -1319,9 +1336,9 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
 ]);
 
 export const COURSE_HUMAN_TASK_CATALOG_ID = "aralearn.human-authoring-tasks";
-export const COURSE_HUMAN_TASK_CATALOG_VERSION = "11.12.0";
+export const COURSE_HUMAN_TASK_CATALOG_VERSION = "11.13.0";
 export const COURSE_HUMAN_TASK_CATALOG_HASH =
-  "sha256:15e5abe316d371c40959964af35049aec50b495832364aa1b09f0942bd5020a1";
+  "sha256:b5069443703c0c4c097029b2f29e714bcdf2d43f7a698d398538763f33fa7043";
 export const COURSE_HUMAN_TASK_CATALOG_METADATA = Object.freeze({
   id: COURSE_HUMAN_TASK_CATALOG_ID,
   version: COURSE_HUMAN_TASK_CATALOG_VERSION,
@@ -3049,6 +3066,7 @@ HUMAN_TASK_HANDLERS.retomar_curso = async ({ adapter, principal, args, deadlineA
         ? "Continue a produção autorizada no recorte e na cadência vigentes."
         : "Escolha uma parte ou microssequência para continuar a produção autorizada.";
   const context = {
+    revisaoDoCurso: resolved.course.revision,
     criteriosDeEntrega: COURSE_AUTHORING_DELIVERY_CORE,
     ...(resume ? { revisaoPedagogica: resume.status } : {}),
     ...compactAuthoringProcessContext(process),
@@ -3079,6 +3097,7 @@ HUMAN_TASK_HANDLERS.consultar_planejamento = async ({
   if (args.resumo !== undefined && typeof args.resumo !== "boolean") fail("invalid_human_task_argument", "resumo precisa ser booleano.");
   const focused = args.parte !== undefined || args.microssequencia !== undefined;
   const context = args.resumo === true ? planConfirmationContext(plan) : {
+    revisaoDoCurso: resolved.course.revision,
     criteriosDeEntrega: COURSE_AUTHORING_DELIVERY_CORE,
     ...(focused ? focusedReviewPlan(plan, part, [], focalMicrosequences({ ...resolved, plan, part }))
       : projectedPlanContext(plan, part))
@@ -4409,6 +4428,7 @@ HUMAN_TASK_HANDLERS.salvar_parte = async ({ adapter, principal, args, deadlineAt
     deepLink: courseDeepLink(adapter, savedCourse, "planning", [["authoringPartId", savedPartId]]),
     nextDecision: "A parte está pronta para leitura focal e produção.",
     context: {
+      revisaoDoCurso: receipt.courseRevision,
       parte: { titulo: title, intencao: intent, microssequencias: titles, progressao: progression },
       changed: receipt.changed !== false,
       ...(process || {})
@@ -4478,7 +4498,17 @@ HUMAN_TASK_HANDLERS.materializar_parte = async ({
   if (process.exigeConciliacao) fail("authoring_process_conflict", "Resolva as condições conflitantes do recorte antes de produzir.", null, 409);
   let allowDraft = process.processoCorrente.pontosDeRevisao.includes("curricular_map") === false;
   let preparationValidatedBeforeDerivedPart = false;
-  let expectedPreparationCourseRevision = null;
+  // A revisão lida protege a gravação direta inclusive entre resolução e escrita.
+  let expectedPreparationCourseRevision = args.revisaoDoCurso ?? null;
+  if (Object.hasOwn(args, "revisaoDoCurso") && (!Number.isSafeInteger(args.revisaoDoCurso) ||
+      args.revisaoDoCurso < 1 || args.revisaoDoCurso !== resolved.course.revision)) {
+    fail("human_materialization_preflight_stale",
+      "A versão do curso mudou. Retome o foco e confira o conteúdo salvo antes de gravar.", null, 409);
+  }
+  if (Object.hasOwn(args, "preparationReference") &&
+      (typeof args.preparationReference !== "string" || !args.preparationReference.trim())) {
+    fail("invalid_human_task_argument", "A referência do preparo precisa ser válida.");
+  }
   if (focal.part.id === null) {
     // Agrupamento técnico derivado do mapa em rascunho: persiste a Parte com a
     // autonomia que o processo validado autoriza e relê antes de materializar.
@@ -4491,12 +4521,11 @@ HUMAN_TASK_HANDLERS.materializar_parte = async ({
         planUnits: safeClone(focal.units, "unidades", 480 * 1024),
         explanations: safeClone(focal.explanations, "explicacoes", 480 * 1024),
         complete: args.concluir === true, allowDraftCurricularMap: allowDraft, deadlineAt });
-      if (prepared.state === "ready" && typeof args.preparationReference !== "string") {
+      if (prepared.state === "ready" && expectedPreparationCourseRevision === null && !args.preparationReference) {
         fail("human_materialization_preparation_required",
-          "Antes de criar a Parte técnica, execute preparar_materializacao e envie a referência exata devolvida.",
-          { nextDecision: "Execute preparar_materializacao com o mesmo curso, foco e unidades candidatas." });
+          "Informe revisaoDoCurso da retomada ou a referência de preparar_materializacao.");
       }
-      if (prepared.state !== "ready" || prepared.referencia !== args.preparationReference) {
+      if (prepared.state !== "ready" || (args.preparationReference && prepared.referencia !== args.preparationReference)) {
         fail("human_materialization_preflight_stale",
           "A preparação não corresponde à base e às unidades atuais; prepare novamente antes de criar a Parte técnica.",
           { preflight: prepared }, 409);

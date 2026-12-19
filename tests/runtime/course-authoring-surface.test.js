@@ -1415,7 +1415,7 @@ test("refresh de Parâmetros preserva Curso e desenho até aplicar o snapshot co
   });
 
   assert.equal(await surface.open(), true);
-  designAction(root, "edit-design-parameter", { parameterId: COURSE_DESIGN_PARAMETER_DEFINITIONS[0].id });
+  designAction(root, "select-design-category", { designCategory: COURSE_DESIGN_PARAMETER_DEFINITIONS[0].group });
   assert.match(root.innerHTML, /Hipótese inicial do produto\./u);
   delayed = true;
   root.renderWrites.length = 0;
@@ -1553,9 +1553,10 @@ test("Parâmetros lê somente o escopo e separa pedagogia, direção editorial e
   }]);
   assert.equal(outlineReads, 0);
   assert.equal(planReads, 0);
-  assert.match(root.innerHTML, /<h1[^>]*>Parâmetros<\/h1>/u);
+  assert.match(root.innerHTML, /<h1[^>]*>Controle do curso<\/h1>/u);
   assert.match(root.innerHTML, /course-design-direct-dialog/u);
-  assert.equal((root.innerHTML.match(/class="course-design-parameter"/gu) || []).length, 2);
+  assert.match(root.innerHTML, /Orientação do curso \(opcional\)/u);
+  assert.doesNotMatch(root.innerHTML, /class="course-design-parameter"/u);
   assert.doesNotMatch(root.innerHTML, /data-course-design-parameter[ >]/u);
   const seen = new Set();
   for (const group of new Set(COURSE_DESIGN_PARAMETER_DEFINITIONS.map(definition => definition.group))) {
@@ -1563,16 +1564,14 @@ test("Parâmetros lê somente o escopo e separa pedagogia, direção editorial e
     for (const definition of COURSE_DESIGN_PARAMETER_DEFINITIONS.filter(item => item.group === group)) {
       assert.ok(root.innerHTML.includes(`data-parameter-id="${definition.id}"`));
       seen.add(definition.id);
-      designAction(root, "edit-design-parameter", { parameterId: definition.id });
-      assert.match(root.innerHTML, /<summary>Definição e origem<\/summary>/u);
-      assert.match(root.innerHTML, /Automático pelo contexto/u);
-      assert.match(root.innerHTML, /aria-label="Salvar neste escopo"/u);
-      designAction(root, "design-group-back");
+      assert.match(root.innerHTML, /Por que esta configuração/u);
+      assert.match(root.innerHTML, /Automático/u);
+      assert.doesNotMatch(root.innerHTML, /data-course-design-parameter[ >]/u);
     }
   }
   assert.equal(seen.size, COURSE_DESIGN_PARAMETER_DEFINITIONS.length);
-  designAction(root, "select-design-category", { designCategory: "editorial" });
-  assert.match(root.innerHTML, /aria-label="Editar direção editorial neste escopo"/u);
+  designAction(root, "select-design-category", { designCategory: "guidance" });
+  assert.match(root.innerHTML, /aria-label="Salvar orientação do curso"/u);
   designAction(root, "select-design-category", { designCategory: "resources" });
   assert.match(root.innerHTML, /aria-label="Ajustar componentes neste escopo"/u);
   assert.equal((root.innerHTML.match(/class="course-design-component-option"/gu) || []).length, COURSE_COMPONENT_CATALOG.options.length);
@@ -1614,23 +1613,17 @@ test("Parâmetros recolhe texto migratório de bastidor sem perder orientação 
   });
 
   assert.equal(await surface.open(), true);
-  designAction(root, "select-design-category", { designCategory: "editorial" });
+  designAction(root, "select-design-category", { designCategory: "guidance" });
   assert.match(root.innerHTML, /<small>Importada<\/small>/u);
   assert.doesNotMatch(root.innerHTML, /Migrada do planejamento/u);
-  assert.match(
-    root.innerHTML,
-    /<blockquote>Fixture course-design-cutover com hash 3e5629f8c0de\.<\/blockquote><p class="course-design-reason">Orientação preservada pelo corte #122\.<\/p>/u
-  );
+  assert.match(root.innerHTML, /<p class="course-design-reason">Orientação preservada pelo corte #122/u);
   assert.doesNotMatch(root.innerHTML, /Ainda não há interpretação estruturada/u);
   assert.doesNotMatch(root.innerHTML, /Interpretar direção editorial/u);
   assert.match(
     root.innerHTML,
-    /<textarea name="guidance"[^>]*>Fixture course-design-cutover com hash 3e5629f8c0de\.<\/textarea>/u
+    /<textarea [^>]*name="guidance"[^>]*>Fixture course-design-cutover com hash 3e5629f8c0de\.<\/textarea>/u
   );
-  assert.match(
-    root.innerHTML,
-    /<textarea name="reason"[^>]*>Orientação preservada pelo corte #122\.<\/textarea>/u
-  );
+  assert.doesNotMatch(root.innerHTML, /<textarea name="reason"|<blockquote>/u);
 });
 
 for (const diverged of [false, true]) test(`Parâmetros lê produção da unidade exata sem confundir configuração corrente: divergência ${diverged}`, async () => {
@@ -1703,10 +1696,10 @@ test("Módulo mostra herança, mas desabilita atribuição de parâmetro pedagó
   assert.equal(await surface.open(), true);
   assert.deepEqual(calls[0].options.scope, { kind: "module", ref: "module-a" });
   assert.match(root.innerHTML, /Módulo: Base/u);
-  designAction(root, "edit-design-parameter", { parameterId: COURSE_DESIGN_PARAMETER_DEFINITIONS[0].id });
+  designAction(root, "select-design-category", { designCategory: COURSE_DESIGN_PARAMETER_DEFINITIONS[0].group });
   assert.match(root.innerHTML, /Herdado de Fundamentos · Definido pelo autor/u);
-  assert.match(root.innerHTML, /Ajuste disponível em: Curso/u);
-  assert.match(root.innerHTML, /aria-disabled="true"/u);
+  assert.match(root.innerHTML, /Onde se aplica/u);
+  assert.doesNotMatch(root.innerHTML, /clear-design-parameter/u);
   assert.doesNotMatch(root.innerHTML, /data-course-design-parameter/u);
   assert.match(root.innerHTML, /Configuração atual/u);
 });
@@ -1773,14 +1766,14 @@ test("Microssequência mostra parâmetros em linguagem humana sem expor o metamo
   });
 
   assert.equal(await surface.open(), true);
-  assert.match(root.innerHTML, /Exceções locais são preservadas/u);
-  assert.match(root.innerHTML, /Abrir unidade de estudo/iu);
+  designAction(root, "select-design-category", { designCategory: "instruction" });
+  assert.match(root.innerHTML, /Explicação e aprendizagem/u);
   assert.doesNotMatch(root.innerHTML, /StudyUnits?|AnalysisUnits?/u);
   assert.doesNotMatch(root.innerHTML, /Requisitos de evidência|Unidades de análise instrucional/u);
   assert.doesNotMatch(root.innerHTML, /data-course-design-target-items|Salvar cobertura/u);
 });
 
-test("salvar e limpar parâmetro usa CAS, origem explícita e restaura herança", async () => {
+test("desfazer ajuste anterior exige confirmação, usa CAS e restaura herança", async () => {
   const root = new FakeRoot();
   const calls = [];
   let revision = 5;
@@ -1811,30 +1804,11 @@ test("salvar e limpar parâmetro usa CAS, origem explícita e restaura herança"
         calls.push(structuredClone(request));
         revision += 1;
         const parameter = design.parameters[0];
-        if (request.command.type === "set_parameter") {
-          const assignment = {
-            mode: "fixed",
-            value: request.command.value,
-            origin: request.command.origin,
-            reason: request.command.reason
-          };
-          parameter.localAssignment = assignment;
-          parameter.effectiveAssignment = {
-            ...assignment,
-            sourceScope: { kind: "course", ref: COURSE_ID },
-            inherited: false
-          };
-        } else {
-          parameter.localAssignment = null;
-          parameter.effectiveAssignment = {
-            mode: "automatic",
-            value: null,
-            origin: "system_default",
-            reason: "Hipótese inicial do produto.",
-            sourceScope: null,
-            inherited: false
-          };
-        }
+        parameter.localAssignment = null;
+        parameter.effectiveAssignment = {
+          mode: "automatic", value: null, origin: "system_default",
+          reason: "Hipótese inicial do produto.", sourceScope: null, inherited: false
+        };
         design.courseRevision = revision;
         return {
           contract: "aralearn.course-design-change.v3",
@@ -1859,45 +1833,10 @@ test("salvar e limpar parâmetro usa CAS, origem explícita e restaura herança"
     windowValue: new FakeWindow()
   });
   await surface.open();
-  designAction(root, "edit-design-parameter", { parameterId: COURSE_DESIGN_PARAMETER_DEFINITIONS[0].id });
-  const parameterForm = root.innerHTML.match(
-    /<form class="course-design-parameter-form"[\s\S]*?<\/form>/u
-  )?.[0] || "";
-  assert.match(parameterForm, /name="reason"/u);
-  assert.match(parameterForm, /aria-label="Salvar neste escopo"/u);
-  assert.doesNotMatch(parameterForm, /Este formulário fixa uma decisão explícita/iu);
-  assert.match(parameterForm, /<option value="automatic"/u);
-  root.listeners.get("submit")({
-    preventDefault() {},
-    target: {
-      matches(selector) { return selector === "[data-course-design-parameter]"; },
-      elements: {
-        parameterId: { value: "new_analysis_unit_ceiling_per_expository_study_unit" },
-        parameterValue: { value: "4" },
-        origin: { value: "research_condition" },
-        reason: { value: "Condição experimental registrada." }
-      }
-    }
-  });
-  await new Promise((resolve) => setImmediate(resolve));
-  await new Promise((resolve) => setImmediate(resolve));
-
-  assert.equal(calls.length, 1);
-  assert.deepEqual({ ...calls[0], requestId: "<uuid>" }, {
-    requestId: "<uuid>",
-    courseId: COURSE_ID,
-    expectedCourseRevision: 5,
-    command: {
-      type: "set_parameter",
-      scope: { kind: "course", ref: COURSE_ID },
-      parameterId: "new_analysis_unit_ceiling_per_expository_study_unit",
-      value: 4,
-      origin: "research_condition",
-      reason: "Condição experimental registrada."
-    }
-  });
-  assert.match(root.innerHTML, /Parâmetro salvo neste escopo/u);
-
+  designAction(root, "select-design-category", { designCategory: COURSE_DESIGN_PARAMETER_DEFINITIONS[0].group });
+  assert.match(root.innerHTML, /Decisão local anterior/u);
+  assert.match(root.innerHTML, /Desfazer atribuição local/u);
+  assert.doesNotMatch(root.innerHTML, /data-course-design-parameter[ >]/u);
   root.listeners.get("click")({
     preventDefault() {},
     target: {
@@ -1911,7 +1850,7 @@ test("salvar e limpar parâmetro usa CAS, origem explícita e restaura herança"
       }
     }
   });
-  assert.equal(calls.length, 1, "Restaurar herança deve aguardar confirmação local.");
+  assert.equal(calls.length, 0, "Restaurar herança deve aguardar confirmação local.");
   root.listeners.get("click")({
     preventDefault() {},
     target: {
@@ -1922,14 +1861,14 @@ test("salvar e limpar parâmetro usa CAS, origem explícita e restaura herança"
   });
   await new Promise((resolve) => setImmediate(resolve));
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(calls.length, 2);
-  assert.deepEqual(calls[1].command, {
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].command, {
     type: "clear_parameter",
     scope: { kind: "course", ref: COURSE_ID },
     parameterId: "new_analysis_unit_ceiling_per_expository_study_unit"
   });
-  assert.equal(calls[1].expectedCourseRevision, 6);
-  assert.match(root.innerHTML, /valor herdado voltou a valer/u);
+  assert.equal(calls[0].expectedCourseRevision, 5);
+  assert.match(root.innerHTML, /Atribuição local removida/u);
 });
 
 test("repete mutação de desenho com o mesmo requestId e payload após perder a resposta", async () => {
@@ -1969,24 +1908,13 @@ test("repete mutação de desenho com o mesmo requestId e payload após perder a
           };
         }
         revision = 6;
-        const assignment = {
-          mode: "fixed",
-            value: request.command.value,
-          origin: request.command.origin,
-          reason: request.command.reason
-        };
+        const assignment = { origin: request.command.origin, guidance: request.command.guidance,
+          reason: request.command.reason };
         design = {
-          ...design,
-          courseRevision: revision,
-          parameters: design.parameters.map((parameter, index) => index === 0 ? {
-            ...parameter,
-            localAssignment: assignment,
-            effectiveAssignment: {
-              ...assignment,
-              sourceScope: { kind: "course", ref: COURSE_ID },
-              inherited: false
-            }
-          } : parameter)
+          ...design, courseRevision: revision,
+          guidance: { localAssignment: assignment, effectiveAssignments: [{
+            ...assignment, sourceScope: { kind: "course", ref: COURSE_ID }, inherited: false
+          }] }
         };
         const result = {
           contract: "aralearn.course-design-change.v3",
@@ -2015,13 +1943,8 @@ test("repete mutação de desenho com o mesmo requestId e payload após perder a
   const submit = {
     preventDefault() {},
     target: {
-      matches(selector) { return selector === "[data-course-design-parameter]"; },
-      elements: {
-        parameterId: { value: "new_analysis_unit_ceiling_per_expository_study_unit" },
-        parameterValue: { value: "4" },
-        origin: { value: "author" },
-        reason: { value: "Decisão editorial explícita." }
-      }
+      matches(selector) { return selector === "[data-course-design-guidance]"; },
+      elements: { guidance: { value: "Comece por um exemplo." } }
     }
   };
 
@@ -2052,9 +1975,9 @@ test("repete mutação de desenho com o mesmo requestId e payload após perder a
   assert.equal(calls.length, 2);
   assert.deepEqual(calls[1], calls[0]);
   assert.equal(confirmations.size, 1);
-  assert.match(root.innerHTML, /Parâmetro salvo neste escopo/u);
-  designAction(root, "edit-design-parameter", { parameterId: "new_analysis_unit_ceiling_per_expository_study_unit" });
-  assert.match(root.innerHTML, /value="4"/u);
+  assert.equal(calls[0].command.type, "set_guidance");
+  assert.match(root.innerHTML, /Orientação do curso salva/u);
+  assert.match(root.innerHTML, /Comece por um exemplo/u);
 });
 
 test("desenho mantém o envelope até a releitura e não reaplica escrita já confirmada", async () => {
@@ -2109,13 +2032,8 @@ test("desenho mantém o envelope até a releitura e não reaplica escrita já co
   root.listeners.get("submit")({
     preventDefault() {},
     target: {
-      matches: (selector) => selector === "[data-course-design-parameter]",
-      elements: {
-        parameterId: { value: "new_analysis_unit_ceiling_per_expository_study_unit" },
-        parameterValue: { value: "4" },
-        origin: { value: "author" },
-        reason: { value: "Decisão editorial confirmada." }
-      }
+      matches: selector => selector === "[data-course-design-guidance]",
+      elements: { guidance: { value: "Compare os dois resultados." } }
     }
   });
   await new Promise((resolve) => setImmediate(resolve));
@@ -3001,7 +2919,7 @@ test("shell mantém Conteúdo e Planejamento icon-only e recolhe destinos ocasio
   assert.doesNotMatch(markup, /Visão geral|section=overview|course-authoring-overview/u);
   assert.doesNotMatch(markup, /course-authoring-sidebar-navigation/u);
   for (const label of [
-    "Parâmetros", "Fontes", "Revisão", "Dados de autoria", "Pessoas e acesso"
+    "Controle do curso", "Fontes", "Revisão", "Dados de autoria", "Pessoas e acesso"
   ]) assert.match(markup, new RegExp(`<strong>${label}<\\/strong>`, "u"));
   for (const section of ["planning", "content", "parameters", "sources", "review", "research", "people"]) {
     assert.match(markup, new RegExp(`section=${section}`, "u"));

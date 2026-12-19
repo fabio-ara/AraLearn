@@ -62,7 +62,7 @@ test("recursos publicados preservam a orientação e o orçamento do núcleo de 
     assert.ok(resource, key);
     const guide = COURSE_AUTHORING_GUIDES[key];
     assert.ok(
-      guide.instructions.some((line) => line.includes("preparar_revisao") && line.includes("percurso:true")),
+      guide.instructions.some((line) => line.includes("auditoria:true") && line.includes("antes de ver a resposta")),
       `${key} recebe a orientação pós-gravação`
     );
     for (const instruction of guide.instructions) {

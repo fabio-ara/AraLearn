@@ -44,7 +44,7 @@ async function verifySheetGeometry(page, dialog, name, info, { groups = false } 
     colors.push(await dialog.evaluate(node => getComputedStyle(node).color));
     await page.screenshot({ path: info.outputPath(`${name}-${width}-${mode}.png`), fullPage: true });
     if (groups) {
-      const chooser = dialog.getByLabel("Escolher grupo de ajustes");
+      const chooser = dialog.getByLabel("Escolher o que consultar");
       const before = await dialog.boundingBox();
       const selected = await chooser.inputValue();
       await chooser.selectOption({ label: "Perfis" });
@@ -105,6 +105,10 @@ test.describe("folhas contextuais com curso local real", () => {
         sourceRevision: 1, expectedAnchorRevision: 0, selector: { kind: "page_range", startPage: 1, endPage: 1 },
         contentHash: null, humanLocator: "Seção sintética de consulta", verificationExcerpt: null
       } });
+      await client.mutateCourseDesign({ courseId, expectedRevision: await revision(),
+        designCommand: { type: "set_parameter", parameterId: "study_unit_content_word_target",
+          scope: { kind: "study_unit", ref: UNIT_ID }, value: 320, origin: "author",
+          reason: "Exceção de uma edição anterior." } });
       context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block", permissions: ["local-network-access"] });
       const page = await context.newPage(); page.setDefaultTimeout(15000);
       const errors = []; page.on("pageerror", error => errors.push(error.message));
@@ -189,9 +193,9 @@ test.describe("folhas contextuais com curso local real", () => {
       heldResponses.push(profilesResponse, appliedResponse);
       const parameters = page.locator("[data-inspection-open-parameters]");
       await parameters.click();
-      const dialog = page.getByRole("dialog", { name: "Parâmetros", exact: true });
+      const dialog = page.getByRole("dialog", { name: "Controle do curso", exact: true });
       await expect(dialog).toBeVisible();
-      const chooser = dialog.getByLabel("Escolher grupo de ajustes");
+      const chooser = dialog.getByLabel("Escolher o que consultar");
       const categoryMenu = dialog.locator('.course-design-category-menu');
       await chooser.selectOption({ label: "Leitura e estilo" });
       await chooser.focus();
@@ -212,19 +216,17 @@ test.describe("folhas contextuais com curso local real", () => {
       await expect(chooser).toBeFocused();
       expect(await dialog.boundingBox()).toEqual(sheetBeforeResponses);
       await page.screenshot({ path: info.outputPath('parameters-late-responses-menu-open.png'), fullPage: true });
-      await expect(dialog.getByRole("button", { name: "Ajustar Extensão das unidades", exact: true })).toBeVisible();
       await verifySheetGeometry(page, dialog, "parameters-context", info, { groups: true });
-      await dialog.getByRole("button", { name: "Ajustar Extensão das unidades", exact: true }).click();
-      const parameter = dialog.locator('.course-design-parameter-editor[data-parameter-id="study_unit_content_word_target"]');
-      await parameter.locator('[name="mode"]').selectOption("fixed");
-      await parameter.locator('[name="parameterValue"]').fill("320");
-      await parameter.getByLabel("Justificativa").fill("Ajuste sintético para conferir a conciliação do contexto.");
-      await parameter.getByRole("button", { name: "Salvar neste escopo" }).click();
+      const parameter = dialog.locator('.course-design-parameter[data-parameter-id="study_unit_content_word_target"]');
+      await parameter.locator("summary").first().click();
+      await expect(parameter).toContainText("320");
+      await parameter.getByRole("button", { name: /Desfazer atribuição local/ }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Desfazer atribuição local" }).click();
       await expect.poll(revision).toBe(afterSource + 1);
-      await expect(dialog.getByRole("status").filter({ hasText: /^Parâmetro salvo neste escopo\.$/ })).toBeVisible();
-      await expect(dialog.getByRole("button", { name: "Fechar parâmetros" })).toBeEnabled();
+      await expect(dialog.getByText("Atribuição local removida.")).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Fechar controle do curso" })).toBeEnabled();
       await page.screenshot({ path: info.outputPath("parameters-context-390.png"), fullPage: true });
-      await dialog.getByRole("button", { name: "Fechar parâmetros" }).click();
+      await dialog.getByRole("button", { name: "Fechar controle do curso" }).click();
       await expect(dialog).toHaveCount(0);
       await expect(title).toHaveText("Rascunho contextual preservado");
       await expect(parameters).toBeFocused();

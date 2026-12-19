@@ -13,7 +13,6 @@ import { createCourseAudioPanel } from "./CourseAudioPanel.js";
 import { createCoursePartsPanel } from "./CoursePartsPanel.js";
 import { formatProfilePreference } from "./CourseAuthoringProfiles.js";
 import { readDesignValue, updateDesignModeControl } from "./courseDesignControls.js";
-import { normalizeCourseDesignPreference } from "../domain/courseDesignParameters.js";
 import {
   normalizeAuthoringProfileList, normalizeAuthoringProfileChange,
   normalizeAuthoringProfilePreferences, normalizeCourseAuthoringProfilePreview
@@ -53,7 +52,7 @@ const PART_STATUS_LABELS = Object.freeze({
 const AUTHORING_TASKS = Object.freeze([
   Object.freeze({ key: "content", label: "Conteúdo", icon: "module", primary: true }),
   Object.freeze({ key: "planning", label: "Planejamento", icon: "intent", ownerOnly: true, primary: true }),
-  Object.freeze({ key: "parameters", label: "Parâmetros", icon: "tags", ownerOnly: true }),
+  Object.freeze({ key: "parameters", label: "Controle do curso", icon: "tags", ownerOnly: true }),
   Object.freeze({ key: "sources", label: "Fontes", icon: "study", ownerOnly: true }),
   Object.freeze({ key: "audio", label: "Áudio", icon: "audio", ownerOnly: true }),
   Object.freeze({ key: "review", label: "Revisão", icon: "preview" }),
@@ -62,7 +61,7 @@ const AUTHORING_TASKS = Object.freeze([
 ]);
 const AUTHORING_SECTION_LABELS = Object.freeze({
   ...Object.fromEntries(AUTHORING_TASKS.map(({ key, label }) => [key, label])),
-  parameters: "Parâmetros",
+  parameters: "Controle do curso",
   research: "Dados de autoria"
 });
 
@@ -743,7 +742,7 @@ function renderCourseSection(state) {
   }
   if (state.section === "parameters") {
     return '<dialog class="course-design-direct-dialog course-design-context-dialog" aria-labelledby="course-design-direct-title">' +
-      '<header><h2 id="course-design-direct-title">Parâmetros</h2><button type="button" data-course-authoring-action="close-design-direct" aria-label="Fechar parâmetros" title="Fechar parâmetros">' +
+      '<header><h2 id="course-design-direct-title">Controle do curso</h2><button type="button" data-course-authoring-action="close-design-direct" aria-label="Fechar controle do curso" title="Fechar controle do curso">' +
       renderUiIcon("remove-state", "course-authoring-button-icon") + '</button></header>' +
       '<div class="course-design-context-body">' + renderCourseDesignPanel(state) + '</div></dialog>';
   }
@@ -1046,8 +1045,7 @@ export function createCourseAuthoringSurface({
     designInstructionalContext: null,
     designInstructionalLoading: false,
     designBusy: false,
-    designCategory: "content",
-    designParameterId: null,
+    designCategory: null,
     designFormDrafts: new Map(),
     designFormFocus: null,
     pendingCreateCommand: null,
@@ -1115,9 +1113,11 @@ export function createCourseAuthoringSurface({
     const courseId = state.course.courseId;
     const revision = state.course.revision;
     if (["parameters", "guidance", "instruction"].includes(action)) {
-      state.designCategory = action === "guidance" ? "editorial" : action === "instruction" ? "instruction" : "content";
-      state.designParameterId = null;
-      return openTargetParameters({ targetScope: { kind: targetKind, ref: targetId }, returnFocusKey: button?.dataset.curriculumKey });
+      return openTargetParameters({
+        targetScope: { kind: targetKind, ref: targetId },
+        returnFocusKey: button?.dataset.curriculumKey,
+        category: action === "guidance" ? "guidance" : action === "instruction" ? "instruction" : "content"
+      });
     }
     if (targetKind !== "didactic_microsequence") return false;
     if (action === "explanation") {
@@ -1223,7 +1223,7 @@ export function createCourseAuthoringSurface({
 
   async function closeContextSheet() {
     if (state.designBusy || state.profileBusy || state.pendingDesignCommands.size || state.pendingProfileMutation) {
-      state.designFailure = 'Conclua ou confirme a gravação pendente antes de fechar os parâmetros.';
+      state.designFailure = 'Conclua ou confirme a gravação pendente antes de fechar o controle do curso.';
       renderContextSheet(); return false;
     }
     const returning = contextReturn;
@@ -1254,6 +1254,17 @@ export function createCourseAuthoringSurface({
       }
     }
     return true;
+  }
+
+  function preserveDesignDisclosure(container) {
+    const openIds = new Set(Array.from(
+      container?.querySelectorAll?.(".course-design details[id][open]") || [], (details) => details.id
+    ));
+    return (next) => {
+      for (const details of next?.querySelectorAll?.(".course-design details[id]") || []) {
+        if (openIds.has(details.id)) details.open = true;
+      }
+    };
   }
 
   function renderContextSheet({ focus = "" } = {}) {
@@ -1297,13 +1308,15 @@ export function createCourseAuthoringSurface({
       const saved = firstRender ? null : captureRenderState(contextSheet);
       const categoryMenu = contextSheet.querySelector('.course-design-category-menu');
       const categorySummaryFocused = categoryMenu === documentValue.activeElement;
+      const restoreDisclosure = preserveDesignDisclosure(contextSheet);
       const bodyScroll = contextSheet.querySelector('.course-design-context-body')?.scrollTop || 0;
       contextSheet.innerHTML = '<section class="course-design-context-dialog" data-course-design-context-dialog' +
         ' role="dialog" aria-modal="true" aria-labelledby="course-design-context-title" tabindex="-1">' +
-        '<header><h2 id="course-design-context-title">Parâmetros</h2>' +
-        '<button type="button" data-course-authoring-action="close-context" aria-label="Fechar parâmetros" title="Fechar parâmetros">' +
+        '<header><h2 id="course-design-context-title">Controle do curso</h2>' +
+        '<button type="button" data-course-authoring-action="close-context" aria-label="Fechar controle do curso" title="Fechar controle do curso">' +
         renderUiIcon('remove-state', 'course-authoring-button-icon') + '</button></header>' +
         '<div class="course-design-context-body">' + renderCourseDesignPanel(state) + '</div></section>';
+      restoreDisclosure(contextSheet);
       const restoredCategoryMenu = contextSheet.querySelector('.course-design-category-menu');
       restoreDesignFormDrafts({ restoreFocus: !firstRender });
       if (state.designBusy || state.profileBusy || state.pendingProfileMutation || state.pendingDesignCommands.size) {
@@ -1323,6 +1336,7 @@ export function createCourseAuthoringSurface({
   function openTargetParameters(target) {
     if (!state.course || !canAccessPlanning(state.course) || state.sourceTarget) return false;
     captureContextReturn(target);
+    state.designCategory = target.category || null;
     state.parameterTarget = { ...target, scope: target.targetScope || { kind: 'study_unit', ref: target.studyUnitId } };
     void loadDesign(state.course.courseId, { scope: state.parameterTarget.scope });
     return true;
@@ -1823,6 +1837,9 @@ export function createCourseAuthoringSurface({
   function render({ focus = "" } = {}) {
     if (!state.opened) return;
     if (renderContextSheet({ focus })) return;
+    const oldDesign = root.querySelector?.(".course-design-direct-dialog");
+    const restoreDisclosure = preserveDesignDisclosure(oldDesign);
+    const designScroll = oldDesign?.querySelector?.(".course-design-context-body")?.scrollTop || 0;
     const peopleSettings = root.querySelector?.("[data-people-settings]");
     if (peopleSettings && typeof peopleSettings.open === "boolean") state.peopleSettingsOpen = peopleSettings.open;
     const rootScroll = {
@@ -1843,6 +1860,8 @@ export function createCourseAuthoringSurface({
       const confirmationHost = root.querySelector?.("[data-course-authoring-confirm-host]");
       if (confirmationHost) directDesignDialog.append(confirmationHost);
       directDesignDialog.showModal();
+      restoreDisclosure(directDesignDialog);
+      directDesignDialog.querySelector(".course-design-context-body").scrollTop = designScroll;
     }
     restoreDesignFormDrafts({ restoreFocus: !focus });
     if (state.designBusy || state.profileBusy || state.pendingProfileMutation || state.pendingDesignCommands.size) {
@@ -2397,6 +2416,9 @@ export function createCourseAuthoringSurface({
         state.actionConfirmation = null;
         root.scrollTop = 0;
         root.scrollLeft = 0;
+      }
+      if (route.section === "parameters" && (state.section !== route.section || state.course?.courseId !== route.courseId)) {
+        state.designCategory = null;
       }
       state.section = route.section;
       state.routeTarget = route.target;
@@ -3147,7 +3169,7 @@ export function createCourseAuthoringSurface({
         state.routeKey !== routeKey || state.parameterTarget !== target ||
         state.section !== "parameters" && !contextualDesignOpen()) return result;
     const focus = result === true
-      ? '[data-course-design-category], [data-course-authoring-action="design-group-back"]'
+      ? '[data-course-design-category]'
       : '[data-course-authoring-action="retry-design"]';
     globalThis.queueMicrotask?.(() => root.querySelector?.(focus)?.focus?.({ preventScroll: true }));
     return result;
@@ -3190,7 +3212,6 @@ export function createCourseAuthoringSurface({
   }
 
   const DESIGN_FORM_SELECTOR = [
-    "[data-course-design-parameter]",
     "[data-course-design-guidance]",
     "[data-course-design-policy]"
   ].join(",");
@@ -3203,9 +3224,6 @@ export function createCourseAuthoringSurface({
   function designFormKey(form) {
     if (!form?.matches?.(DESIGN_FORM_SELECTOR)) return "";
     const scope = designDraftScopeKey();
-    if (form.matches("[data-course-design-parameter]")) {
-      return `${scope}:parameter:${formValue(form, "parameterId")}`;
-    }
     if (form.matches("[data-course-design-guidance]")) {
       return `${scope}:guidance`;
     }
@@ -3272,7 +3290,6 @@ export function createCourseAuthoringSurface({
         control.value = saved.value;
       });
       const details = form.closest?.("details");
-      updateDesignModeControl(form);
       if (details && draft.detailsOpen) details.open = true;
       if (restoreFocus && state.designFormFocus?.key === key) {
         focusControl = controls[state.designFormFocus.index] || null;
@@ -3393,7 +3410,7 @@ export function createCourseAuthoringSurface({
       draft,
       command,
       formKey,
-      startedMessage: "Atualizando parâmetros…",
+      startedMessage: "Atualizando decisões do curso…",
       successMessage
     });
   }
@@ -3419,7 +3436,7 @@ export function createCourseAuthoringSurface({
     state.profileEditor.name = formValue(form, "name");
     state.profileEditor.preferences = state.courseDesign.definitions.flatMap((definition) => {
       const mode = formValue(form, `mode:${definition.id}`);
-      if (mode === "omit") return [];
+      if (!mode || mode === "omit") return [];
       return [{ parameterId: definition.id, mode,
         value: mode === "automatic" ? null : readDesignValue(form, definition, `value:${definition.id}`) }];
     });
@@ -3567,7 +3584,6 @@ export function createCourseAuthoringSurface({
     if (event.type === "change" && event.target?.matches?.("[data-course-design-category]")) {
       if (!state.courseDesign || state.designBusy || state.profileBusy) return;
       state.designCategory = event.target.value;
-      state.designParameterId = null;
       if (state.designCategory === "instruction" && !state.designInstructionalContext) {
         void loadDesignInstructionalContext(state.courseDesign, state.courseDesign.scopeContext.current);
       }
@@ -3586,6 +3602,14 @@ export function createCourseAuthoringSurface({
     }
     if (event.target?.closest?.("[data-course-profile-editor]")) {
       const form = event.target.closest("form");
+      if (event.target.matches("[data-add-preference]")) {
+        if (event.type !== "change" || !event.target.value) return;
+        captureProfileEditor(form);
+        const parameterId = event.target.value;
+        state.profileEditor.preferences.push({ parameterId, mode: "automatic", value: null });
+        render({ focus: `[data-parameter-id="${parameterId}"] > summary` });
+        return;
+      }
       captureProfileEditor(form);
       updateDesignModeControl(form);
       const row = event.target.closest(".course-profile-preference");
@@ -3615,7 +3639,6 @@ export function createCourseAuthoringSurface({
     const form = event.target?.closest?.(DESIGN_FORM_SELECTOR);
     if (!form) return;
     captureDesignFormDraft(form, event.target);
-    updateDesignModeControl(form);
   }
 
   function resetDesignFormDraft(event) {
@@ -3627,7 +3650,6 @@ export function createCourseAuthoringSurface({
       render(); return;
     }
     forgetDesignFormDraft(key);
-    state.pendingDesignCommands.delete(key);
     state.designFailure = "";
     state.designMessage = "";
     render();
@@ -3738,71 +3760,34 @@ export function createCourseAuthoringSurface({
       void navigate(designScopeRoute(state.course.courseId, child));
       return;
     }
-    if (event.target.matches?.("[data-course-design-parameter]")) {
-      event.preventDefault();
-      if (!state.courseDesign || state.designBusy) return;
-      const parameterId = formValue(event.target, "parameterId");
-      const definition = state.courseDesign.definitions.find((item) => item.id === parameterId);
-      const scope = activeDesignScope();
-      if (!definition || !scope || !definition.supportedScopes.includes(scope.kind)) {
-        state.designFailure = "Este parâmetro não pode ser definido no escopo atual.";
-        render();
-        return;
-      }
-      const origin = formValue(event.target, "origin");
-      const reason = formValue(event.target, "reason");
-      const mode = formValue(event.target, "mode") || "fixed";
-      if (mode === "automatic") {
-        if (!reason || reason.length > 1_000) {
-          state.designFailure = "Justifique a escolha automática neste escopo."; render(); return;
-        }
-        const command = { type: "delegate_parameter", scope, parameterId, reason };
-        void runDesignCommand({ draft: command, command, formKey: submittedDesignFormKey,
-          startedMessage: "Delegando escolha contextual…", successMessage: "Escolha automática registrada. O valor será explicado antes da produção." });
-        return;
-      }
-      let value;
-      try {
-        value = normalizeCourseDesignPreference({ parameterId, mode, value: readDesignValue(event.target, definition) }).value;
-      } catch (error) { state.designFailure = writeFailureMessage(error); render(); return; }
-      if (!new Set(["author", "research_condition"]).has(origin) ||
-          !reason || reason.length > 1_000) {
-        state.designFailure = "Informe a origem e uma justificativa clara.";
-        render();
-        return;
-      }
-      const command = { type: "set_parameter", scope, parameterId, value, origin, reason };
-      void runDesignCommand({
-        draft: command,
-        command,
-        formKey: submittedDesignFormKey,
-        startedMessage: "Salvando parâmetro…",
-        successMessage: "Parâmetro salvo neste escopo."
-      });
-      return;
-    }
     if (event.target.matches?.("[data-course-design-guidance]")) {
       event.preventDefault();
       if (!state.courseDesign || state.designBusy) return;
       const scope = activeDesignScope();
+      const local = state.courseDesign.guidance.localAssignment;
+      if (scope?.kind !== "course" || local?.origin === "research_condition") return;
       const guidance = formValue(event.target, "guidance");
-      const origin = formValue(event.target, "origin");
-      const reason = formValue(event.target, "reason");
-      if (!scope || !guidance || guidance.length > 8_192 ||
-          new TextEncoder().encode(JSON.stringify(guidance)).byteLength > 8_192 ||
-          !new Set(["automatic", "author", "research_condition"]).has(origin) ||
-          !reason || reason.length > 1_000) {
-        state.designFailure = "Revise a direção editorial, a origem e a justificativa.";
+      if (guidance === (local?.guidance || "")) {
+        forgetDesignFormDraft(submittedDesignFormKey);
+        state.designFailure = "";
+        state.designMessage = "Orientação do curso sem alterações.";
+        render({ focus: "#course-design-guidance" });
+        return;
+      }
+      if (new TextEncoder().encode(JSON.stringify(guidance)).byteLength > 8_192) {
+        state.designFailure = "A orientação do curso excede 8.192 bytes.";
         render();
         return;
       }
-      const command = { type: "set_guidance", scope, guidance, origin, reason };
+      const command = guidance
+        ? { type: "set_guidance", scope, guidance, origin: "author", reason: "Orientação editorial registrada pelo autor do curso." }
+        : { type: "clear_guidance", scope };
       void runDesignCommand({
         draft: command,
         command,
         formKey: submittedDesignFormKey,
-        startedMessage: "Salvando direção editorial…",
-        successMessage: "Direção editorial salva neste escopo."
+        startedMessage: "Salvando orientação do curso…",
+        successMessage: guidance ? "Orientação do curso salva." : "Orientação do curso removida."
       });
       return;
     }
@@ -3951,13 +3936,6 @@ export function createCourseAuthoringSurface({
       return;
     }
     if (action === "close-design-direct") { closeDirectDesign(); return; }
-    if (action === "edit-design-parameter" || action === "design-group-back") {
-      if (!state.courseDesign || state.designBusy || state.profileBusy) return;
-      if (action === "edit-design-parameter") state.designParameterId = node.dataset.parameterId;
-      else state.designParameterId = null;
-      render({ focus: action === "edit-design-parameter" ? "[data-course-design-parameter] select" : "[data-course-design-context-dialog], .course-design-direct-dialog" });
-      return;
-    }
     if (action === "dismiss-feedback") {
       event.preventDefault();
       dismissFeedback({ restoreFocus: true });
@@ -4086,29 +4064,33 @@ export function createCourseAuthoringSurface({
         item.parameterId === parameterId);
       if (resolution?.localAssignment) {
         openActionConfirmation({
-          message: "Remover esta atribuição local e restaurar o valor herdado?",
-          confirmLabel: "Restaurar herança",
+          message: resolution.localAssignment.origin === "research_condition"
+            ? "Desfazer esta condição de pesquisa no escopo atual?"
+            : "Desfazer esta atribuição local? O parâmetro voltará a seguir a configuração herdada ou automática.",
+          confirmLabel: "Desfazer atribuição local",
           tone: "secondary",
           icon: "reset",
           execute: () => runDirectDesignCommand({
             type: "clear_parameter",
             scope: activeDesignScope(),
             parameterId
-          }, "A atribuição local foi removida; o valor herdado voltou a valer.",
+          }, "Atribuição local removida.",
           `${designDraftScopeKey()}:parameter:${parameterId}`)
         });
       }
     } else if (action === "clear-design-guidance" && state.courseDesign?.guidance.localAssignment &&
         !state.designBusy) {
       openActionConfirmation({
-        message: "Remover esta direção editorial local e restaurar a herdada?",
-        confirmLabel: "Restaurar herança",
+        message: state.courseDesign.guidance.localAssignment.origin === "research_condition"
+          ? "Remover a orientação editorial registrada como condição de pesquisa neste escopo?"
+          : "Remover a orientação editorial deste escopo?",
+        confirmLabel: "Remover orientação",
         tone: "secondary",
         icon: "reset",
         execute: () => runDirectDesignCommand({
           type: "clear_guidance",
           scope: activeDesignScope()
-        }, "A direção editorial local foi removida; a pilha ancestral permanece.",
+        }, "Orientação editorial removida deste escopo.",
         `${designDraftScopeKey()}:guidance`)
       });
     } else if (action === "clear-design-policy" && state.courseDesign?.componentPolicy.localAssignment &&

@@ -111,36 +111,17 @@ test("D001/O039: Parâmetros mantém inspeção/auditoria e distingue salvar, de
     studyUnitId: studyUnit.id
   };
   const design = courseDesignFixture(selection);
-  const parameterId = design.definitions[0].id;
   const editor = renderCourseDesignPanel({
-    courseDesign: design,
-    designParameterId: parameterId,
-    designBusy: false,
-    designAppliedParameters: [],
-    pendingDesignCommands: new Set()
+    courseDesign: design, designCategory: design.definitions[0].group, designBusy: false,
+    designAppliedParameters: [], pendingDesignCommands: new Set()
   });
-  const effects = [...editor.matchAll(/data-action-effect="([^"]+)"/gu)].map(match => match[1]);
-
-  assert.match(editor, /Definição e origem/u);
-  assert.match(editor, /O que muda ao salvar/u);
+  assert.match(editor, /O que regula/u);
   assert.match(editor, /Configuração atual/u);
-  assert.match(editor, /role="group" aria-label="Ações do parâmetro"/u);
-  assert.deepEqual(effects.slice(0, 3), [
-    "restores-inherited-value",
-    "discards-form-draft",
-    "updates-next-production"
-  ]);
-  assert.ok(buttonMarkup(editor).every(markup => visibleButtonText(markup) === ""));
-  assert.match(editor, /aria-label="Salvar neste escopo" title="Salvar neste escopo"/u);
-  assert.match(editor, /aria-label="Descartar alterações" title="Descartar alterações"/u);
-  assert.match(editor, /aria-label="Restaurar herança" title="Restaurar herança"/u);
-
-  const editorial = renderCourseDesignPanel({
-    courseDesign: design,
-    designCategory: "editorial",
-    designBusy: false,
-    pendingDesignCommands: new Set()
-  });
-  assert.match(editorial, /role="group" aria-label="Ações da direção editorial"/u);
-  assert.match(editorial, /data-action-effect="updates-next-production-guidance"/u);
+  assert.match(editor, /Por que esta configuração/u);
+  assert.doesNotMatch(editor, /data-course-design-parameter[ >]|data-course-design-guidance/u);
+  const courseDesign = courseDesignFixture({ courseId: selection.courseId }, { scope: "course" });
+  const editorial = renderCourseDesignPanel({ courseDesign, designBusy: false, pendingDesignCommands: new Set() });
+  assert.match(editorial, /aria-label="Descartar alterações">Descartar/u);
+  assert.match(editorial, /aria-label="Salvar orientação do curso">Salvar/u);
+  assert.equal((editorial.match(/<textarea/gu) || []).length, 1);
 });

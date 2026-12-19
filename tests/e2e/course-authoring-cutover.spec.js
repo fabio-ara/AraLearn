@@ -186,7 +186,7 @@ async function expectResponsiveAuthoringNavigation(page, width) {
   await expect(menu.locator(":scope > summary")).toHaveCount(1);
   await expect(menu.locator(":scope > nav > a")).toHaveCount(8);
   await expect(menu.locator(":scope > summary")).toHaveAccessibleName("Abrir tarefas do curso");
-  const designDialog = page.getByRole("dialog", { name: "Parâmetros", exact: true });
+  const designDialog = page.getByRole("dialog", { name: "Controle do curso", exact: true });
   const dialogOpen = await designDialog.isVisible();
   if (dialogOpen) await expectModalDialogOwnsTopLayer(designDialog);
   else {
@@ -267,7 +267,7 @@ async function authoringAreaLink(page, section) {
 }
 
 async function navigateToAuthoringArea(page, section) {
-  const close = page.getByRole("button", { name: "Fechar parâmetros", exact: true });
+  const close = page.getByRole("button", { name: "Fechar controle do curso", exact: true });
   if (await close.isVisible()) await close.click();
   const source = page.getByRole("dialog", { name: "Fonte", exact: true });
   if (await source.isVisible()) {
@@ -2380,7 +2380,7 @@ async function mountCourseAuthoring(page, {
 async function selectDesignGroup(page, name) {
   const back = page.getByRole("button", { name: "Voltar aos ajustes", exact: true });
   if (await back.isVisible()) await back.click();
-  await page.getByLabel("Escolher grupo de ajustes").selectOption({ label: name });
+  await page.getByLabel("Escolher o que consultar").selectOption({ label: name });
 }
 
 test("Parâmetros separa grupos, conserva rascunhos e mantém a folha nas oito combinações", async ({ page }, info) => {
@@ -2389,10 +2389,10 @@ test("Parâmetros separa grupos, conserva rascunhos e mantém a folha nas oito c
     await page.setViewportSize({ width, height: 844 });
     await mountCourseAuthoring(page, { hash: `#/authoring/courses/${COURSE_IDS[0]}?section=parameters` });
     await page.evaluate(theme => { document.documentElement.dataset.colorMode = theme; }, theme);
-    const dialog = page.getByRole("dialog", { name: "Parâmetros", exact: true });
+    const dialog = page.getByRole("dialog", { name: "Controle do curso", exact: true });
     await expect(dialog).toBeVisible();
     const initial = await dialog.boundingBox();
-    const close = dialog.getByRole("button", { name: "Fechar parâmetros", exact: true });
+    const close = dialog.getByRole("button", { name: "Fechar controle do curso", exact: true });
     const closeBox = await close.boundingBox();
     const expectDialogGeometry = async () => {
       const current = await dialog.boundingBox();
@@ -2412,61 +2412,24 @@ test("Parâmetros separa grupos, conserva rascunhos e mantém a folha nas oito c
         return node.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
       })).toBe(true);
     };
-    const visited = new Set();
+    const guidance = dialog.getByLabel("Orientação do curso (opcional)");
+    await guidance.fill("Comece pela decisão que o exemplo permite tomar.");
     for (const group of ["Explicações", "Prática", "Leitura e estilo", "Produção", "Conversa", "Recursos", "Perfis"]) {
-      await dialog.getByLabel("Escolher grupo de ajustes").selectOption({ label: group });
+      await selectDesignGroup(page, group);
       await expectDialogGeometry();
-      for (const id of await dialog.locator(".course-design-parameter").evaluateAll(nodes => nodes.map(node => node.dataset.parameterId))) visited.add(id);
-      const geometry = await dialog.evaluate(node => {
-        const group = node.querySelector(".course-design-category-menu").getBoundingClientRect();
-        const scope = node.querySelector(".course-design-scope").getBoundingClientRect();
-        const scopeSummary = node.querySelector(".course-design-scope > summary").getBoundingClientRect();
-        const navigation = node.querySelector(".course-design-settings-nav").getBoundingClientRect();
-        return { groupTop: group.top, scopeBottom: scope.bottom, scopeTargetHeight: scopeSummary.height,
-          scopeWidthDifference: Math.abs(scope.width - navigation.width),
-          buttons: [...node.querySelectorAll(".course-design-parameter > button")].map(button => {
-            const box = button.getBoundingClientRect(), style = getComputedStyle(button);
-            return { width: box.width, height: box.height, radius: parseFloat(style.borderRadius), background: style.backgroundColor };
-          }) };
-      });
-      expect(geometry.groupTop).toBeGreaterThanOrEqual(geometry.scopeBottom);
-      expect(geometry.scopeWidthDifference).toBeLessThanOrEqual(1);
-      expect(geometry.scopeTargetHeight).toBeGreaterThanOrEqual(44);
-      for (const button of geometry.buttons) { expect(button.width).toBe(44); expect(button.height).toBe(44); expect(button.radius).toBeGreaterThan(0); }
-
+      await expect(dialog.locator("[data-course-design-parameter]")).toHaveCount(0);
       await expectNoHorizontalOverflow(page);
-      await page.screenshot({ path: info.outputPath(`parameters-${group}-${width}-${theme}.png`) });
     }
-    expect(visited.size).toBe(12);
-    await dialog.getByLabel("Escolher grupo de ajustes").selectOption({ label: "Explicações" });
-    await dialog.getByRole("button", { name: "Ajustar Novas unidades de análise", exact: true }).click();
-    const form = dialog.locator("[data-course-design-parameter]");
-    await page.screenshot({ path: info.outputPath(`parameter-editor-${width}-${theme}.png`) });
-    await form.locator("select[name=mode]").selectOption("fixed");
-    await form.locator("input[name=parameterValue]").fill("3");
-    await form.locator("textarea[name=reason]").fill("Distribuir a novidade para este público.");
-    await dialog.getByRole("button", { name: "Voltar aos ajustes", exact: true }).click();
-    await dialog.getByRole("button", { name: "Ajustar Novas unidades de análise", exact: true }).click();
-    await expect(form.locator("input[name=parameterValue]")).toHaveValue("3");
-    await expect(form.locator("textarea[name=reason]")).toHaveValue("Distribuir a novidade para este público.");
-    const save = form.getByRole("button", { name: "Salvar neste escopo", exact: true });
-    await save.scrollIntoViewIfNeeded();
-    const saveBox = await save.boundingBox();
-    const editorBox = await dialog.boundingBox();
-    expect(saveBox.y + saveBox.height).toBeLessThan(editorBox.y + editorBox.height);
-    await save.click();
-    await expect(dialog.getByRole("status")).toContainText("Parâmetro salvo");
-    await save.scrollIntoViewIfNeeded();
-    const savedBox = await save.boundingBox();
-    expect(savedBox.x).toBe(saveBox.x);
-    expect(savedBox.width).toBe(saveBox.width);
-    expect(savedBox.height).toBe(saveBox.height);
-    expect(await save.evaluate(node => {
-      const rect = node.getBoundingClientRect();
-      return node.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
-    })).toBe(true);
+    await selectDesignGroup(page, "Orientação do curso");
+    await expect(guidance).toHaveValue("Comece pela decisão que o exemplo permite tomar.");
+    await dialog.getByRole("button", { name: "Salvar orientação do curso" }).click();
+    await expect(dialog.getByRole("status")).toContainText("Orientação do curso salva.");
     await expectDialogGeometry();
-    await close.focus();
+    const actions = dialog.locator(".course-design-guidance button");
+    expect(await actions.count()).toBeGreaterThanOrEqual(2);
+    expect(await actions.evaluateAll(buttons => buttons.every(button =>
+      button.scrollWidth <= button.clientWidth + 1 && button.scrollHeight <= button.clientHeight + 1))).toBe(true);
+    await page.screenshot({ path: info.outputPath(`orientacao-${width}-${theme}.png`) });
     await page.keyboard.press("Shift+Tab");
     expect(await dialog.evaluate(node => node.contains(document.activeElement))).toBe(true);
     await close.click();
@@ -2514,16 +2477,16 @@ test("#345 Parâmetros mostra produção inspecionada e conserva retorno à unid
   await page.setViewportSize({ width: 390, height: 820 });
   await mountCourseAuthoring(page, { hash: `#/authoring/courses/${COURSE_IDS[0]}?section=content&studyUnitId=study-unit-01` });
   const item = page.locator('[data-inspection-study-unit="study-unit-01"]');
-  const action = item.getByRole('button', { name: 'Parâmetros aplicáveis a Exemplo guiado com diagrama', exact: true });
+  const action = item.getByRole('button', { name: 'Consultar parâmetros aplicáveis a Exemplo guiado com diagrama', exact: true });
   await action.click();
-  const dialog = page.getByRole('dialog', { name: 'Parâmetros', exact: true });
-  await dialog.getByRole('button', { name: 'Ajustar Novas unidades de análise', exact: true }).click();
-  await dialog.getByText('Definição e origem', { exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Controle do curso', exact: true });
+  await selectDesignGroup(page, "Explicações");
+  await dialog.locator(".course-design-parameter > summary").filter({ hasText: "Novas unidades de análise" }).click();
   await expect(dialog).toContainText('Aplicado nesta produção:');
   await expect(dialog).toContainText('Escolha registrada na fixture de autoria.');
   await expect(dialog).toContainText('Configuração atual:');
   await page.screenshot({ path: info.outputPath('345-parametros-aplicados-390.png'), fullPage: true });
-  await dialog.getByRole('button', { name: 'Fechar parâmetros', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Fechar controle do curso', exact: true }).click();
   await expect(action).toBeFocused();
   const probe = await page.evaluate(() => globalThis.__courseAuthoringHarness.probe);
   expect(probe.analyticsReads.at(-1).options.query.scope).toEqual({ kind: 'study_unit', ref: 'study-unit-01' });
@@ -2836,24 +2799,20 @@ test.describe("Autoria canônica mobile-first", () => {
     const hash = `#/authoring/courses/${COURSE_IDS[0]}?section=parameters`;
     await mountCourseAuthoring(page, { cardinality: "many", hash });
 
-    const parameter = page.locator(
-      '[data-parameter-id="new_analysis_unit_ceiling_per_expository_study_unit"]'
-    );
-    await parameter.getByLabel(/^Ajustar /u).click();
-    const reason = parameter.getByLabel("Justificativa");
-    const draft = "Hipótese ainda em discussão com a equipe autora.";
-    await reason.fill(draft);
+    const guidance = page.getByLabel("Orientação do curso (opcional)");
+    const draft = "Comece com uma situação de trabalho.";
+    await guidance.fill(draft);
     const readsBefore = await page.evaluate(() =>
       globalThis.__courseAuthoringHarness.probe.headerReads);
 
     expect(await page.evaluate(() =>
       globalThis.__courseAuthoringHarness.surface.refresh())).toBe("deferred");
-    await expect(reason).toHaveValue(draft);
+    await expect(guidance).toHaveValue(draft);
     expect(await page.evaluate(() =>
       globalThis.__courseAuthoringHarness.probe.headerReads)).toBe(readsBefore);
 
-    await parameter.getByRole("button", { name: "Descartar alterações" }).click();
-    await expect(reason).not.toHaveValue(draft);
+    await page.getByRole("button", { name: "Descartar alterações" }).click();
+    await expect(guidance).not.toHaveValue(draft);
     await page.evaluate(() => globalThis.__courseAuthoringHarness.surface.refresh());
     await expect.poll(() => page.evaluate(() =>
       globalThis.__courseAuthoringHarness.probe.headerReads)).toBe(readsBefore + 1);
@@ -2869,9 +2828,11 @@ test.describe("Autoria canônica mobile-first", () => {
       const parametersHash = `#/authoring/courses/${COURSE_IDS[0]}?section=parameters`;
       await mountCourseAuthoring(page, { cardinality: "many", hash: parametersHash });
 
-      await expect(page.locator(".course-authoring-course-heading h1")).toHaveText("Parâmetros");
+      await expect(page.locator(".course-authoring-course-heading h1")).toHaveText("Controle do curso");
+      await expect(page.getByLabel("Orientação do curso (opcional)")).toBeVisible();
+      await selectDesignGroup(page, "Explicações");
       await expect(page.locator(".course-design-parameter")).toHaveCount(2);
-      await expect(page.locator(".course-design-parameters").getByLabel(/^Ajustar /u)).toHaveCount(2);
+      await expect(page.locator("[data-course-design-parameter]")).toHaveCount(0);
       await selectDesignGroup(page, "Recursos");
       await expect(page.locator(".course-design-component-option")).toHaveCount(COURSE_COMPONENT_CATALOG.options.length);
       await expectNoHorizontalOverflow(page);
@@ -3024,8 +2985,8 @@ test.describe("aceite focal do shell simples da Autoria", () => {
   const remainingAreas = [
     {
       section: "parameters",
-      heading: "Parâmetros",
-      ready: ".course-design-parameter"
+      heading: "Controle do curso",
+      ready: "[data-course-design-guidance]"
     },
     { section: "sources", heading: "Fontes", ready: ".course-source-card" },
       {
@@ -4001,26 +3962,26 @@ test("Inspeção abre os Parâmetros da StudyUnit em folha e retorna ao mesmo co
 
   const item = page.locator("[data-inspection-study-unit]").first();
   const designAction = item.getByRole("button", {
-    name: "Parâmetros aplicáveis a Exemplo guiado com diagrama",
+    name: "Consultar parâmetros aplicáveis a Exemplo guiado com diagrama",
     exact: true
   });
   await designAction.click();
-  const dialog = page.getByRole("dialog", { name: "Parâmetros", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Controle do curso", exact: true });
   await expectModalDialogOwnsTopLayer(dialog);
-  await expect(dialog.getByLabel("Escolher grupo de ajustes")).toContainText("Explicações");
+  await expect(dialog.getByLabel("Escolher o que consultar")).toContainText("Explicações");
   await dialog.locator(".course-design-scope > summary").click();
   await expect(dialog.locator(".course-design-scope-target > strong"))
     .toHaveText("Unidade de estudo: Exemplo guiado com diagrama");
-  await expect(dialog.getByRole("button", { name: "Fechar parâmetros", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Fechar controle do curso", exact: true })).toBeVisible();
   const probe = await page.evaluate(() => globalThis.__courseAuthoringHarness.probe);
   expect(probe.planReads).toBe(0);
   expect(probe.designReads).toHaveLength(1);
 
-  await dialog.getByRole("button", { name: "Fechar parâmetros", exact: true }).click();
+  await dialog.getByRole("button", { name: "Fechar controle do curso", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp("section=content"));
   await expect(page.getByRole("button", {
-    name: "Parâmetros aplicáveis a Exemplo guiado com diagrama",
+    name: "Consultar parâmetros aplicáveis a Exemplo guiado com diagrama",
     exact: true
   })).toBeFocused();
   expect(clientErrors).toEqual([]);
@@ -4580,8 +4541,8 @@ test("deep link separa Planejamento, Parâmetros, Conteúdo e Pessoas", async ({
   });
 
   await navigateToAuthoringArea(page, "parameters", 390);
-  await expect(page.locator(".course-authoring-course-heading h1")).toHaveText("Parâmetros");
-  await expect(page.locator(".course-design-parameter")).toHaveCount(2);
+  await expect(page.locator(".course-authoring-course-heading h1")).toHaveText("Controle do curso");
+  await expect(page.getByLabel("Orientação do curso (opcional)")).toBeVisible();
   expect(await page.evaluate(() => globalThis.__courseAuthoringHarness.probe)).toMatchObject({
     outlineReads: 0,
     planReads: 1,
@@ -4600,7 +4561,7 @@ test("deep link separa Planejamento, Parâmetros, Conteúdo e Pessoas", async ({
     return scroller.scrollTop;
   });
   await page.evaluate(() => globalThis.__courseAuthoringHarness.surface.refresh());
-  await expect(page.locator(".course-authoring-course-heading h1")).toHaveText("Parâmetros");
+  await expect(page.locator(".course-authoring-course-heading h1")).toHaveText("Controle do curso");
   await expect.poll(() => page.evaluate(() => window.location.hash)).toBe(
     `#/authoring/courses/${COURSE_IDS[0]}?section=parameters`
   );
@@ -4778,7 +4739,7 @@ test("Pessoas repete a mesma revogação após commit com resposta ambígua", as
   expect(probe.peopleMutations[0].request.requestId).toMatch(/^[0-9a-f-]{36}$/u);
 });
 
-test("Parâmetros salva condição, direção editorial e política local", async ({
+test("Controle salva orientação e política local", async ({
   page
 }) => {
   const clientErrors = captureClientErrors(page);
@@ -4786,38 +4747,9 @@ test("Parâmetros salva condição, direção editorial e política local", asyn
   const hash = `#/authoring/courses/${COURSE_IDS[0]}?section=parameters`;
   await mountCourseAuthoring(page, { cardinality: "many", hash });
 
-  const parameter = page.locator(
-    '[data-parameter-id="new_analysis_unit_ceiling_per_expository_study_unit"]'
-  );
-  await parameter.getByLabel(/^Ajustar /u).click();
-  await parameter.getByLabel("Decisão neste escopo", { exact: true }).selectOption("fixed");
-  await parameter.getByRole("spinbutton", { name: /^Valor · /u }).fill("4");
-  await parameter.getByLabel("Origem", { exact: true }).selectOption("research_condition");
-  await parameter.getByLabel("Justificativa").fill(
-    "Condição experimental registrada antes da produção."
-  );
-  await parameter.getByRole("button", { name: "Salvar neste escopo" }).click();
-  await expect(page.getByText("Parâmetro salvo neste escopo.")).toBeVisible();
-
-  await selectDesignGroup(page, "Leitura e estilo");
-  await page.getByLabel("Editar direção editorial neste escopo", { exact: true }).click();
-  const guidanceEditor = page.locator(".course-design-local-editor");
-  await guidanceEditor.getByRole("textbox", {
-    name: "Direção editorial",
-    exact: true
-  }).fill(
-    "Defina DNS, mostre resolução de nomes e contraste com DHCP."
-  );
-  await guidanceEditor.getByLabel("Origem da decisão").selectOption("author");
-  await guidanceEditor.getByLabel("Justificativa").fill(
-    "Preservar a progressão conceitual solicitada pelo autor."
-  );
-  await guidanceEditor.getByRole("button", { name: "Salvar direção editorial" }).click();
-  await expect(page.getByText("Direção editorial salva neste escopo.")).toBeVisible();
-  await expect(page.getByRole("blockquote")).toContainText(
-    "Defina DNS, mostre resolução de nomes e contraste com DHCP."
-  );
-
+  await page.getByLabel("Orientação do curso (opcional)").fill("Mostre a decisão antes dos procedimentos.");
+  await page.getByRole("button", { name: "Salvar orientação do curso" }).click();
+  await expect(page.getByText("Orientação do curso salva.")).toBeVisible();
   await selectDesignGroup(page, "Recursos");
   await page.getByLabel("Ajustar componentes neste escopo", { exact: true }).click();
   const policy = page.locator(".course-design-policy");
@@ -4840,7 +4772,7 @@ test("Parâmetros salva condição, direção editorial e política local", asyn
   await expect(restorePolicy).toBeVisible();
   await expect(restorePolicy).toHaveAttribute("data-confirmation-tone", "secondary");
   await expect.poll(async () => page.evaluate(() =>
-    globalThis.__courseAuthoringHarness.probe.designMutations.length)).toBe(3);
+    globalThis.__courseAuthoringHarness.probe.designMutations.length)).toBe(2);
   await restorePolicy.getByRole("button", { name: "Restaurar herança" }).click();
   await expect(page.getByText(
     "A política local foi removida; a política herdada voltou a valer."
@@ -4849,28 +4781,25 @@ test("Parâmetros salva condição, direção editorial e política local", asyn
   const mutations = await page.evaluate(() =>
     globalThis.__courseAuthoringHarness.probe.designMutations);
   expect(mutations.map((mutation) => mutation.command.type)).toEqual([
-    "set_parameter",
+
     "set_guidance",
     "set_component_policy",
     "clear_component_policy"
   ]);
-  expect(mutations.map((mutation) => mutation.expectedCourseRevision)).toEqual([5, 6, 7, 8]);
-  expect(mutations[0].command).toMatchObject({
-    scope: { kind: "course", ref: COURSE_IDS[0] },
-    value: 4,
-    origin: "research_condition"
-  });
-  expect(mutations[2].command.policy).toMatchObject({
+  expect(mutations.map(mutation => mutation.expectedCourseRevision)).toEqual([5, 6, 7]);
+  expect(mutations[0].command).toMatchObject({ scope: { kind: "course", ref: COURSE_IDS[0] },
+    guidance: "Mostre a decisão antes dos procedimentos.", origin: "author" });
+  expect(mutations[1].command.policy).toMatchObject({
     catalogVersion: COURSE_COMPONENT_CATALOG.version,
     availability: "allow_only"
   });
-  expect(mutations[2].command.policy.allowedRefs).toEqual([
+  expect(mutations[1].command.policy.allowedRefs).toEqual([
     COURSE_COMPONENT_CATALOG.options[0].ref
   ]);
-  expect(mutations[2].command.policy.excludedRefs).toEqual([
+  expect(mutations[1].command.policy.excludedRefs).toEqual([
     COURSE_COMPONENT_CATALOG.options[1].ref
   ]);
-  expect(mutations[2].command.policy.preferredRefs).toEqual([
+  expect(mutations[1].command.policy.preferredRefs).toEqual([
     COURSE_COMPONENT_CATALOG.options[0].ref
   ]);
   await expectNoHorizontalOverflow(page);
@@ -4886,42 +4815,22 @@ test("Parâmetros preserva o formulário e repete a mesma operação após respo
     designMutationScenario: "ambiguous-once"
   });
 
-  const parameter = page.locator(
-    '[data-parameter-id="new_analysis_unit_ceiling_per_expository_study_unit"]'
-  );
-  await parameter.getByLabel(/^Ajustar /u).click();
-  await parameter.getByLabel("Decisão neste escopo", { exact: true }).selectOption("fixed");
-  const value = parameter.getByRole("spinbutton", { name: /^Valor · /u });
-  const origin = parameter.getByLabel("Origem", { exact: true });
-  const reason = parameter.getByLabel("Justificativa");
-  await value.fill("4");
-  await origin.selectOption("research_condition");
-  await reason.fill("Condição preservada para confirmar a mesma gravação.");
-  await parameter.getByRole("button", { name: "Salvar neste escopo" }).click();
-
-  await expect(page.getByText(/Tente novamente para confirmar a mesma operação/u)).toBeVisible();
-  await expect(value).toHaveValue("4");
-  await expect(origin).toHaveValue("research_condition");
-  await expect(reason).toHaveValue("Condição preservada para confirmar a mesma gravação.");
-  await expect(reason).toBeDisabled();
+  const value = page.getByLabel("Orientação do curso (opcional)");
+  await value.fill("Compare as duas situações.");
+  await page.getByRole("button", { name: "Salvar orientação do curso" }).click();
   await expect(page.getByRole("button", { name: "Repetir gravação", exact: true })).toBeFocused();
-  await page.getByRole("button", { name: "Fechar parâmetros", exact: true }).click();
+  await page.getByRole("button", { name: "Fechar controle do curso", exact: true }).click();
   await expect(page.locator(".course-authoring-surface")).toHaveAttribute(
     "data-section",
     "parameters"
   );
   expect(await page.evaluate(() =>
     globalThis.__courseAuthoringHarness.surface.handleBack())).toBe(true);
-  expect(await page.evaluate(() =>
-    globalThis.__courseAuthoringHarness.surface.close())).toBe("deferred");
-  await expect(reason).toHaveValue("Condição preservada para confirmar a mesma gravação.");
-
-  await expect(value).toHaveValue("4");
-  await expect(origin).toHaveValue("research_condition");
-  await expect(reason).toHaveValue("Condição preservada para confirmar a mesma gravação.");
+  expect(await page.evaluate(() => globalThis.__courseAuthoringHarness.surface.close())).toBe("deferred");
+  await expect(value).toHaveValue("Compare as duas situações.");
 
   await page.getByRole("button", { name: "Repetir gravação", exact: true }).click();
-  await expect(page.getByText("Parâmetro salvo neste escopo.")).toBeVisible();
+  await expect(page.getByText("Orientação do curso salva.")).toBeVisible();
   const mutations = await page.evaluate(() =>
     globalThis.__courseAuthoringHarness.probe.designMutations);
   expect(mutations).toHaveLength(2);
@@ -4937,32 +4846,13 @@ test("Parâmetros mantém direção editorial e política após validação loca
     hash: `#/authoring/courses/${COURSE_IDS[0]}?section=parameters`
   });
 
-  await selectDesignGroup(page, "Leitura e estilo");
-  const guidance = page.locator(".course-design-local-editor");
-  await guidance.getByLabel("Editar direção editorial neste escopo", { exact: true }).click();
-  await guidance.getByRole("textbox", {
-    name: "Direção editorial",
-    exact: true
-  }).fill("Direção que não pode ser apagada.");
-  await guidance.getByLabel("Justificativa").fill("Razão ainda em revisão.");
-  await guidance.locator('select[name="origin"]').evaluate((select) => {
-    select.value = "";
-    select.dispatchEvent(new Event("input", { bubbles: true }));
-    select.closest("form").dispatchEvent(new Event("submit", {
-      bubbles: true,
-      cancelable: true
-    }));
-  });
-  await expect(page.getByText("Revise a direção editorial, a origem e a justificativa.")).toBeVisible();
-  await expect(guidance.getByRole("textbox", {
-    name: "Direção editorial",
-    exact: true
-  })).toHaveValue(
-    "Direção que não pode ser apagada."
-  );
-  await expect(guidance.getByLabel("Justificativa")).toHaveValue("Razão ainda em revisão.");
-  await expect(guidance.getByLabel("Justificativa")).toBeFocused();
-
+  const guidance = page.getByLabel("Orientação do curso (opcional)");
+  const longText = "á".repeat(4200);
+  await guidance.fill(longText);
+  await page.getByRole("button", { name: "Salvar orientação do curso" }).click();
+  await expect(page.getByText("A orientação do curso excede 8.192 bytes.")).toBeVisible();
+  await expect(guidance).toHaveValue(longText);
+  await guidance.fill("");
   await selectDesignGroup(page, "Recursos");
   const policy = page.locator(".course-design-policy");
   await policy.getByLabel("Ajustar componentes neste escopo", { exact: true }).click();
@@ -5388,8 +5278,8 @@ test("#345 Perfil mostra prévia e cancelamento preserva curso, exceções e per
       probe.writes.push({ method, request }); throw new Error("Cancelar não pode gravar perfil.");
     };
   });
-  const dialog = page.getByRole("dialog", { name: "Parâmetros", exact: true });
-  await dialog.getByLabel("Escolher grupo de ajustes").selectOption({ label: "Perfis" });
+  const dialog = page.getByRole("dialog", { name: "Controle do curso", exact: true });
+  await dialog.getByLabel("Escolher o que consultar").selectOption({ label: "Perfis" });
   await dialog.getByRole("button", { name: "Recarregar perfis", exact: true }).click();
   const open = dialog.getByRole("button", { name: "Aplicar perfil Leitura focal", exact: true });
   await open.click();
@@ -5539,7 +5429,7 @@ test("Explicação atravessa Autoria real e Fontes com ocorrência literal e ret
     return { left: bounds.left, right: bounds.right, controls };
   });
   expect(narrowActions.controls.map(({ label }) => label)).toEqual([
-    'Abrir explicação', 'Ferramentas da unidade', 'Parâmetros aplicáveis a Unidade curricular 12',
+    'Abrir explicação', 'Ferramentas da unidade', 'Consultar parâmetros aplicáveis a Unidade curricular 12',
     'Observações autorais do curso, 0 pendentes', 'Mostrar somente esta unidade',
     'Adicionar Unidade curricular 12 à seleção para observação', 'Editar'
   ]);
@@ -5569,50 +5459,19 @@ test("Conjunto vazio de dimensões de variação é escolha explícita, distinto
     hash: "#/authoring/courses/" + COURSE_IDS[0] + "?section=parameters&studyUnitId=study-unit-01",
     designEmptySetScenario: true
   });
-  const dialog = page.getByRole("dialog", { name: "Parâmetros", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Controle do curso", exact: true });
   await expect(dialog).toBeVisible();
-  const chooseGroup = dialog.getByLabel("Escolher grupo de ajustes");
+  const chooseGroup = dialog.getByLabel("Escolher o que consultar");
   const rowFor = (id) => dialog.locator(".course-design-parameter[data-parameter-id=\"" + id + "\"]");
-  const editorFor = (id) => dialog.locator("section.course-design-parameter-editor[data-parameter-id=\"" + id + "\"]");
-
   await chooseGroup.selectOption({ label: "Prática" });
-  await rowFor("required_practice_variation_dimensions").getByRole("button", { name: /^Ajustar /u }).click();
-  const variationEditor = editorFor("required_practice_variation_dimensions");
-  await expect(variationEditor).toContainText("Aplicado nesta produção: Nenhuma dimensão exigida");
-  await variationEditor.locator("details.course-design-explanation > summary").click();
-  await variationEditor.getByText("Aplicado nesta produção:").scrollIntoViewIfNeeded();
+  const variation = rowFor("required_practice_variation_dimensions");
+  await variation.locator("summary").first().click();
+  await expect(variation).toContainText("Aplicado nesta produção: Nenhuma dimensão exigida");
   await page.screenshot({ path: info.outputPath("variacao-vazia-aplicado-390.png") });
-  await dialog.getByRole("button", { name: "Voltar aos ajustes", exact: true }).click();
-
   await chooseGroup.selectOption({ label: "Explicações" });
-  await rowFor("required_explanation_forms").getByRole("button", { name: /^Ajustar /u }).click();
-  const explanationEditor = editorFor("required_explanation_forms");
-  await expect(explanationEditor).toContainText("Aplicado nesta produção: Automático · escolha contextual pendente");
-  await explanationEditor.locator("details.course-design-explanation > summary").click();
-  await explanationEditor.getByText("Aplicado nesta produção:").scrollIntoViewIfNeeded();
+  const explanation = rowFor("required_explanation_forms");
+  await explanation.locator("summary").first().click();
+  await expect(explanation).toContainText("Aplicado nesta produção: Automático · escolha contextual pendente");
   await page.screenshot({ path: info.outputPath("variacao-pendencia-390.png") });
-  await dialog.getByRole("button", { name: "Voltar aos ajustes", exact: true }).click();
-
-  await chooseGroup.selectOption({ label: "Prática" });
-  await rowFor("required_practice_variation_dimensions").getByRole("button", { name: /^Ajustar /u }).click();
-  const form = variationEditor.locator("[data-course-design-parameter]");
-  await form.locator("select[name=mode]").selectOption("fixed");
-  const dimensionBoxes = form.locator("fieldset.course-design-value-options input[name=parameterValue]");
-  expect(await dimensionBoxes.count()).toBeGreaterThan(0);
-  for (const box of await dimensionBoxes.all()) await expect(box).not.toBeChecked();
-  await form.locator("textarea[name=reason]").fill("Nesta etapa nenhuma dimensão de variação é exigida.");
-  await page.screenshot({ path: info.outputPath("variacao-vazia-editor-390.png") });
-  await form.getByRole("button", { name: "Salvar neste escopo", exact: true }).click();
-  await expect(dialog.getByRole("status")).toContainText("Parâmetro salvo");
-  const mutation = await page.evaluate(() => globalThis.__courseAuthoringHarness.probe.designMutations.at(-1) ?? null);
-  expect(mutation.command).toMatchObject({
-    parameterId: "required_practice_variation_dimensions",
-    value: []
-  });
-  await dialog.getByRole("button", { name: "Voltar aos ajustes", exact: true }).click();
-  await rowFor("required_practice_variation_dimensions").getByRole("button", { name: /^Ajustar /u }).click();
-  await expect(editorFor("required_practice_variation_dimensions")).toContainText("Fixo: Nenhuma dimensão exigida");
-  await editorFor("required_practice_variation_dimensions").locator("details.course-design-explanation > summary").click();
-  await editorFor("required_practice_variation_dimensions").getByText("Fixo: Nenhuma dimensão exigida").scrollIntoViewIfNeeded();
-  await page.screenshot({ path: info.outputPath("variacao-vazia-fixo-390.png") });
+  expect(await page.evaluate(() => globalThis.__courseAuthoringHarness.probe.designMutations)).toHaveLength(0);
 });

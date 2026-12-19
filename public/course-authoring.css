@@ -2229,7 +2229,6 @@ dialog.course-copy-dialog::backdrop { background: color-mix(in srgb, var(--surfa
 
 .course-design-subheading p,
 .course-design-scope-leaf,
-.course-design-empty-copy,
 .course-design-reason {
   margin: 3px 0 0;
   overflow-wrap: anywhere;
@@ -2330,8 +2329,7 @@ dialog.course-copy-dialog::backdrop { background: color-mix(in srgb, var(--surfa
 }
 
 .course-design-scope-selector > label,
-.course-design-parameter-form > label,
-.course-design-local-editor form > label,
+.course-design-guidance-form > label,
 .course-design-policy form > label {
   color: var(--text-secondary);
   font-size: var(--type-xs);
@@ -2389,10 +2387,6 @@ dialog.course-copy-dialog::backdrop { background: color-mix(in srgb, var(--surfa
   gap: 9px;
 }
 
-.course-design-parameters > .course-design-subheading {
-  grid-column: 1 / -1;
-}
-
 .course-design-parameter {
   min-width: 0;
   align-self: start;
@@ -2400,32 +2394,6 @@ dialog.course-copy-dialog::backdrop { background: color-mix(in srgb, var(--surfa
   border-radius: 0;
   border-width: 0 0 1px;
   background: transparent;
-}
-
-.course-design-parameter > header {
-  min-width: 0;
-  display: grid;
-  align-items: start;
-}
-
-.course-design-parameter > header > div {
-  min-width: 0;
-}
-
-.course-design-parameter > header p {
-  margin: 0 0 2px;
-  color: var(--text-secondary);
-  font-size: 0.68rem;
-}
-
-.course-design-parameter h3 {
-  font-size: var(--type-sm);
-}
-
-.course-design-parameter > header > strong {
-  overflow-wrap: anywhere;
-  color: var(--action-primary-hover);
-  font-size: var(--type-xs);
 }
 
 .course-design-fixed-values,
@@ -2515,8 +2483,7 @@ dialog.course-copy-dialog::backdrop { background: color-mix(in srgb, var(--surfa
   display: none;
 }
 
-.course-design-parameter-form,
-.course-design-local-editor form,
+.course-design-guidance-form,
 .course-design-policy form {
   min-width: 0;
   display: grid;
@@ -2529,8 +2496,7 @@ dialog.course-copy-dialog::backdrop { background: color-mix(in srgb, var(--surfa
   line-height: var(--leading-normal);
 }
 
-.course-design-value-options,
-.course-design-disabled-editor fieldset {
+.course-design-value-options {
   min-width: 0;
   display: grid;
   gap: 4px;
@@ -2540,8 +2506,7 @@ dialog.course-copy-dialog::backdrop { background: color-mix(in srgb, var(--surfa
   border-radius: var(--radius-control);
 }
 
-.course-design-value-options legend,
-.course-design-disabled-editor legend {
+.course-design-value-options legend {
   padding-inline: 4px;
   color: var(--text-secondary);
   font-size: var(--type-xs);
@@ -2596,17 +2561,9 @@ dialog.course-copy-dialog::backdrop { background: color-mix(in srgb, var(--surfa
   background: var(--surface-raised);
 }
 
-.course-design :is(button, input, select, textarea):disabled,
-.course-design-disabled-editor {
+.course-design :is(button, input, select, textarea):disabled {
   cursor: default;
   opacity: 0.62;
-}
-
-.course-design-disabled-editor > p {
-  margin: 0 0 7px;
-  color: var(--text-secondary);
-  font-size: var(--type-xs);
-  line-height: var(--leading-normal);
 }
 
 .course-design-guidance-stack {
@@ -2734,16 +2691,6 @@ dialog.course-copy-dialog::backdrop { background: color-mix(in srgb, var(--surfa
   font-size: 0.64rem;
 }
 
-.course-design-parameter > header {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 4px;
-}
-
-.course-design-parameter > header > strong {
-  max-width: none;
-  text-align: left;
-}
-
 .course-design-component-option {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -2755,27 +2702,6 @@ dialog.course-copy-dialog::backdrop { background: color-mix(in srgb, var(--surfa
 .course-design-scope,
 .course-design-guidance-stack article {
   padding-inline: 10px;
-}
-
-.course-design-parameter {
-  position: relative;
-  padding: 10px 48px 10px 0;
-}
-
-.course-design-parameter > details {
-  margin-top: 0;
-  border-top: 0;
-}
-
-.course-design-parameter > details[open] {
-  margin-top: 12px;
-  margin-right: -48px;
-}
-
-.course-design-parameter > details > summary {
-  position: absolute;
-  top: 4px;
-  right: 0;
 }
 
 /* Conteúdo usa uma única sequência curricular; o DOM mantém no máximo três páginas. */
@@ -5312,7 +5238,6 @@ dialog.course-microsequence-review::backdrop { background: rgb(0 0 0 / 55%); }
 }
 .course-design-settings-nav { position: relative; min-width: 0; display: grid; gap: 12px; }
 .course-design-group-heading { min-width: 0; display: flex; align-items: center; gap: 8px; }
-.course-design-group-heading > span { min-width: 0; font-size: var(--type-sm); font-weight: var(--weight-title); }
 .course-design select.course-design-category-menu {
   width: 100%; min-width: 0; min-height: var(--tap); margin: 0; padding: 8px 10px;
   border: 1px solid var(--input-border); border-radius: var(--radius-control);
@@ -5336,23 +5261,37 @@ dialog.course-microsequence-review::backdrop { background: rgb(0 0 0 / 55%); }
 .course-design-settings-nav .course-design-scope[open] { padding-bottom: 10px; }
 
 .course-design-feedback .course-authoring-notice { position: static; margin: 0; padding: 4px; font-size: var(--type-xs); }
-.course-design-settings-body { min-height: 0; min-width: 0; padding-inline: 38px 10px; }
+.course-design-settings-body { min-height: 0; min-width: 0; padding-inline: 10px; }
 .course-design-settings-body :is(h3, strong) { font-size: var(--type-sm); font-weight: var(--weight-title); }
 .course-design-settings-body :is(p, small, .course-design-reason, .course-design-context-note, .course-design-explanation) { font-size: var(--type-xs); color: var(--text-secondary); }
 .course-design-settings-body .course-design-subheading { display: none; }
-.course-design-settings-body .course-design-parameter { padding-block: 10px; padding-inline: 0; display: flex; align-items: center; gap: 8px; }
-.course-design-settings-body .course-design-parameter > header { min-width: 0; flex: 1; display: grid; gap: var(--space-copy); }
-.course-design-settings-body .course-design-parameter > button { flex: 0 0 var(--tap); }
-.course-design-parameter-editor > h3 { margin: 0 0 12px; }
-.course-design-parameter-editor > form > .course-design-form-actions {
-  margin: 0; padding-top: 8px; background: var(--surface-raised);
-  border-top: 1px solid var(--border-default);
+.course-design-parameter > summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  padding-block: 8px;
+  min-height: var(--tap);
 }
-.course-design-settings-body .course-design-form-actions { justify-content: flex-end; }
+.course-design-parameter > summary :is(strong, small) {
+  display: block;
+  margin-inline-start: 16px;
+}
+.course-design-settings-body .course-design-parameter > summary > strong {
+  color: var(--text-primary);
+  font-weight: var(--weight-body);
+}
+.course-design-parameter .course-design-explanation { margin-block: 8px; }
+.course-design-guidance-form > p { margin: 0; }
+.course-design-guidance .course-design-form-actions button,
+.course-design-parameter .course-design-form-actions button {
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  padding: 8px 12px;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .course-design-settings-body details > summary.course-authoring-icon-action { display: flex; margin-inline-start: auto; }
-.course-design-settings-body .course-design-parameter-form { margin: 0; }
-.course-design-explanation { margin-top: 16px; }
-.course-design-explanation > summary { min-height: var(--tap); align-content: center; cursor: pointer; }
 
 .course-parts-editor { display: grid; gap: 16px; min-width: 0; }
 .course-parts-editor .course-parts-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -5847,9 +5786,7 @@ dialog.course-microsequence-review::backdrop { background: rgb(0 0 0 / 55%); }
   text-transform: none;
 }
 
-.course-design-settings-body .course-design-parameter > header > strong { color: var(--text-primary); font-size: var(--type-sm); font-weight: var(--weight-body); }
-
-/* Atribuição de fontes: título, objeto, conteúdo e controles têm papéis distintos. */
+.course-design-settings-body /* Atribuição de fontes: título, objeto, conteúdo e controles têm papéis distintos. */
 .course-source-target-dialog { font-size: var(--type-xs); font-weight: var(--weight-body); line-height: var(--leading-normal); }
 .course-source-target-dialog > header h2 { font-size: var(--type-base); font-weight: var(--weight-title); }
 .course-source-target-dialog :is(h3, h4) { font-size: var(--type-sm); font-weight: var(--weight-title); margin-block: 0 var(--space-copy); }

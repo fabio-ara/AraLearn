@@ -1,5 +1,5 @@
-import { isCourseContentInspectionSatisfied } from "./courseContentInspection.js";
-import { normalizePedagogicalAudit, requirePedagogicalAuditConsistency } from "./coursePedagogicalAudit.js";
+import { isCourseContentInspectionSatisfied, normalizeCourseContentInspectionReport } from "./courseContentInspection.js";
+import { normalizePedagogicalAudit, PEDAGOGICAL_AUDIT_DIMENSIONS, requirePedagogicalAuditConsistency } from "./coursePedagogicalAudit.js";
 
 const origins = new Set(["tela", "percurso", "pre_requisito", "sondagem", "lacuna"]);
 const digest = /^[0-9a-f]{64}$/u;
@@ -72,12 +72,20 @@ export function validateLearnerReading(reading, target, targets, view, priorView
   }
 }
 
-export function validateLearnerReport(report, comparison, reading, basis) {
+function validateComparison(comparison, reading) {
   checkReading(reading);
   if (!bounded(comparison, 600) || !normalize(comparison).includes(normalize(reading.trecho)) ||
       [reading.trecho, reading.interpretacao, reading.premissa].some(text => normalize(comparison) === normalize(text))) {
     invalid("No confronto, cite o trecho da leitura e explique o que a comparação com a solução e os retornos revelou.");
   }
+}
+
+export function validateLearnerReport(report, comparison, reading, basis) {
+  validateComparison(comparison, reading);
+  validateReport(report, reading, basis, false);
+}
+
+function validateReport(report, reading, basis, compact) {
   report.checks = normalizePedagogicalAudit(report.checks, basis);
   requirePedagogicalAuditConsistency(report, basis);
   if (report.outcome === "consistent") {
@@ -85,9 +93,10 @@ export function validateLearnerReport(report, comparison, reading, basis) {
       invalid("Uma lacuna identificada exige registrar a dificuldade e corrigir sua origem antes de concluir.");
     }
     const positive = report.checks.filter(check => check.result === "sufficient");
-    if (new Set(positive.map(check => normalize(check.reason))).size < 2 ||
+    if ((!compact && new Set(positive.map(check => normalize(check.reason))).size < 2) ||
         positive.some(check => check.evidence.some(quote => normalize(quote) === normalize(check.reason)))) {
-      invalid("Explique a relação observada em cada dimensão. Uma citação solta ou a mesma justificativa em todas não basta.");
+      invalid(compact ? "Explique o que a evidência demonstra no confronto." :
+        "Explique a relação observada em cada dimensão. Uma citação solta ou a mesma justificativa em todas não basta.");
     }
     if (reading.origem === "sondagem") {
       const unit = basis.studyUnits.find(item => item.id === basis.targetId);
@@ -98,6 +107,61 @@ export function validateLearnerReport(report, comparison, reading, basis) {
       }
     }
   }
+}
+
+const exact = (value, required, optional = []) => value && typeof value === "object" &&
+  [Object.prototype, null].includes(Object.getPrototypeOf(value)) && required.every(key => Object.hasOwn(value, key)) &&
+  Object.keys(value).every(key => required.includes(key) || optional.includes(key));
+const boundedEvidence = (value, count, max) => Array.isArray(value) && value.length >= 1 && value.length <= count &&
+  value.every(quote => bounded(quote, max));
+
+export function prepareLearnerReport(value, comparison, reading, basis) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) invalid("Informe o parecer do confronto.");
+  if (Object.hasOwn(value, "summary") || Object.hasOwn(value, "checks")) {
+    const report = normalizeCourseContentInspectionReport(value);
+    validateLearnerReport(report, comparison, reading, basis);
+    report.summary = comparison + "\n" + report.summary;
+    if ([...report.summary].length > 2000) invalid("Reduza o resumo e o confronto a 2.000 caracteres no total.");
+    return report;
+  }
+  validateComparison(comparison, reading);
+  if (!/\p{L}/u.test(normalize(comparison).replace(normalize(reading.trecho), ""))) {
+    invalid("Explique o que o confronto revelou além de citar o trecho.");
+  }
+  const { outcome } = value;
+  const positive = outcome === "consistent";
+  let findings = [];
+  if (positive) {
+    if (!exact(value, ["outcome", "verified"], ["evidence"]) || value.verified !== true ||
+        (Object.hasOwn(value, "evidence") && !boundedEvidence(value.evidence, 6, 500))) {
+      invalid("Para declarar consistência, envie verified:true após conferir todos os critérios e ramos aplicáveis.");
+    }
+  } else if (outcome === "needs_attention" && exact(value, ["outcome", "findings"]) &&
+      Array.isArray(value.findings) && value.findings.length >= 1 && value.findings.length <= 20 && value.findings.every(item =>
+        exact(item, ["dimension", "reason"], ["evidence"]) && PEDAGOGICAL_AUDIT_DIMENSIONS.includes(item.dimension) &&
+        bounded(item.reason, 600) && /\p{L}/u.test(item.reason) && (!Object.hasOwn(item, "evidence") ||
+          boundedEvidence(item.evidence, 2, 150) && item.evidence.every(quote => containsText(basis, normalize(quote)))))) {
+    findings = value.findings;
+  } else {
+    invalid("Registre de um a vinte achados com dimensão, problema e, se útil, trechos da base salva.");
+  }
+  const evidence = value.evidence ?? findings.find(item => item.evidence)?.evidence ?? [reading.trecho];
+  const hasPractice = basis.studyUnits.some(unit =>
+    (basis.targetKind !== "study_unit" || unit.id === basis.targetId) && unit.content?.response);
+  // A persistência exige seis dimensões. Um parecer por achados deixa
+  // pendente o julgamento das demais, sem aprová-las por omissão.
+  const checks = PEDAGOGICAL_AUDIT_DIMENSIONS.map(dimension => {
+    const issue = findings.find(item => item.dimension === dimension);
+    const inapplicable = !hasPractice && ["evidence", "feedback"].includes(dimension) && !issue;
+    return { dimension, result: inapplicable ? "not_applicable" : positive ? "sufficient" : "insufficient",
+      reason: inapplicable ? "O recorte do alvo não contém prática." : positive ? comparison :
+        issue?.reason ?? "Verificação pendente diante dos achados registrados.",
+      evidence: issue?.evidence ?? evidence };
+  });
+  const report = { outcome, summary: comparison, checks, findings: findings.map(item =>
+    `${item.dimension}: ${item.reason}${item.evidence ? " — “" + item.evidence.join("”; “") + "”" : ""}`) };
+  validateReport(report, reading, basis, true);
+  return report;
 }
 
 // O índice vem de um só instantâneo do servidor. reviewed exige que o

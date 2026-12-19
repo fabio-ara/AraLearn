@@ -577,9 +577,9 @@ function renderManualModeActions(item, state, editing, observationCount) {
     `${renderUiIcon("preview", "course-authoring-button-icon")}</button>` +
     (state.canAccessDesign
       ? `<button type="button" data-inspection-open-parameters data-study-unit-id="${id}"` +
-        ` data-inspection-control-key="design:${id}" aria-label="Parâmetros aplicáveis a ${escapeHtml(
+        ` data-inspection-control-key="design:${id}" aria-label="Consultar parâmetros aplicáveis a ${escapeHtml(
           item.studyUnit.title
-        )}" title="Parâmetros da unidade de estudo">` +
+        )}" title="Consultar parâmetros da unidade de estudo">` +
         `${renderUiIcon("tags", "course-authoring-button-icon")}</button>`
       : "") +
     `<button type="button" data-inspection-observations data-study-unit-id="${id}"` +

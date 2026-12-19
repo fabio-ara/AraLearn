@@ -230,29 +230,15 @@ async function verifyFocus(client, course, lot, indexInCourse, defect = false) {
     assert.ok(audit.auditoriaPedagogica.basis.citations.length);
     assert.match(JSON.stringify(audit.auditoriaPedagogica), /É a relação de comunicação/u);
     const quote = audit.leitura.trecho;
-    const reasons = { alignment: "A distinção entre interface e conexão atende à identificação solicitada.",
-      evidence: "Escolher entre dois papéis exige identificar a interface de uma única ponta.",
-      representation: "A expressão localiza a interface no processo que envia dados.",
-      feedback: "A devolutiva separa o papel da conexão do papel do socket.",
-      sufficiency: "A definição vem antes da escolha e independe de abrir a consulta.",
-      configuration: "A definição direta precede o exercício de identificação no " + scenario + "." };
-    const entry = { referencia: audit.referencia, confronto: "“" + quote + "” — " + explanation,
-      parecer: { summary: explanation, outcome: "consistent", findings: [],
-        checks: Object.entries(reasons).map(([dimension, reason]) => {
-          const theory = index === 0 && ["feedback", "evidence"].includes(dimension);
-          return { dimension, result: theory ? "not_applicable" : "sufficient",
-            reason: theory ? "Esta tela apresenta o conceito sem recolher uma resposta." : reason, evidence: [quote] };
-        }) } };
+    const entry = { referencia: audit.referencia, confronto: "“" + quote + "” no " + scenario + ". " + explanation,
+      parecer: { outcome: "consistent", verified: true } };
     if (defect && index === 2) {
       entry.confronto = "“" + quote + "” permite atribuir ao socket uma ação do processo.";
-      entry.parecer.outcome = "needs_attention";
-      entry.parecer.summary = "A consulta deixa ambíguo quem usa a interface.";
-      entry.parecer.findings = ["O processo e o socket podem ser o antecedente de Ele. Nomeie o processo."];
-      Object.assign(entry.parecer.checks.find(check => check.dimension === "representation"),
-        { result: "insufficient", reason: entry.parecer.findings[0] });
+      const reason = "O processo e o socket podem ser o antecedente de Ele. Nomeie o processo.";
+      entry.parecer = { outcome: "needs_attention", findings: [{ dimension: "representation", reason }] };
       const failed = await client.call("registrar_inspecao", entry);
       assert.equal(failed.context.revisaoPedagogica.etapa, "correcao");
-      assert.deepEqual((await read()).falha.parecer.findings, entry.parecer.findings);
+      assert.ok((await read()).falha.parecer.findings.some(item => item.includes(reason)));
       const resume = await completeRead(client, "retomar_curso", { titulo: course, microssequencia, autonomo: true });
       assert.equal(resume.context.revisaoPedagogica.etapa, "correcao");
       const fixed = structuredClone(explicacoes[0]);
@@ -365,16 +351,29 @@ export async function runLocalAuthoringChannels(environment = process.env) {
       for (const entry of fixture.repertoire) await client.call(entry.task, entry.args);
       let firstLot; let firstSourceLinks; const lots = [];
       for (const [index, group] of fixture.parts.entries()) {
-        await client.call("salvar_parte", group.part);
-        let prepared;
-        for (const lot of group.lots) {
-          const closing = false; // Complete separately without rewriting the saved production.
-          prepared = await materializeChannelPart(client, lot, { concluir: closing });
-          assert.equal(prepared.saved.context.revisaoPedagogicaDoCurso.etapa, "leitura");
-          assert.equal(prepared.context.preflight.completion, closing ? "complete" : "partial",
-            "O preparo focal precisa acompanhar a conclusão da parte.");
-          assert.equal(prepared.context.parte.titulo, group.part.titulo,
-            "A parte derivada pelo servidor precisa ser a parte declarada do foco.");
+        const part = await client.call("salvar_parte", group.part);
+        let { revisaoDoCurso } = part.context;
+        assert.ok(Number.isSafeInteger(revisaoDoCurso));
+        let preparePages = 0;
+        for (const [position, lot] of group.lots.entries()) {
+          // A última sequência exercita a conferência opcional dos clientes anteriores.
+          if (position === group.lots.length - 1) {
+            const prepared = await materializeChannelPart(client, lot, { concluir: false });
+            assert.equal(prepared.context.preflight.completion, "partial");
+            assert.equal(prepared.context.parte.titulo, group.part.titulo);
+            assert.equal(prepared.saved.context.revisaoPedagogicaDoCurso.etapa, "leitura");
+            preparePages += prepared.pages;
+            continue;
+          }
+          const unidades = lot.materialization.unidades.map(unit => {
+            const copy = structuredClone(unit);
+            delete copy.configuracao;
+            return copy;
+          });
+          const saved = await client.call("materializar_parte", { ...lot.materialization, unidades, revisaoDoCurso });
+          assert.equal(saved.context.revisaoPedagogicaDoCurso.etapa, "leitura");
+          assert.ok(saved.context.revisaoDoCurso > revisaoDoCurso);
+          revisaoDoCurso = saved.context.revisaoDoCurso;
         }
         const pass = { curso: title, parte: index + 1, percurso: true };
         const first = (await completeRead(client, "preparar_revisao", pass)).context;
@@ -471,7 +470,7 @@ export async function runLocalAuthoringChannels(environment = process.env) {
           assert.deepEqual(all.slice(0, 3), firstLot, "O segundo lote alterou o conteúdo do primeiro.");
           assert.deepEqual(stableSourceLinks, firstSourceLinks, "O segundo lote alterou as fontes do apoio do primeiro.");
         }
-        lots.push({ lot: index + 1, revision: context.course.revision, preparePages: prepared.pages,
+        lots.push({ lot: index + 1, revision: context.course.revision, preparePages,
           exportPages: read.pages, studyUnits: (index + 1) * 6, explanations: materialized.length,
           emptyClosure: { ready: true, revisionBefore: beforeClose.course.revision, revisionAfter: afterClose.course.revision, contentPreserved: true, sourcesPreserved: true },
           firstLotContentSha256: digest(firstLot), firstLotSourceLinksSha256: digest(firstSourceLinks) });

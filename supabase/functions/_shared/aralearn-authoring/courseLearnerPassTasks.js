@@ -1,7 +1,8 @@
-import { learnerPassState, validateLearnerReading, validateLearnerReport } from "../aralearn/runtime/domain/courseLearnerPass.js";
+import { EDITORIAL_REVIEW_GUIDANCE } from "./courseKnowledge.js";
+import { learnerPassState, prepareLearnerReport, validateLearnerReading } from "../aralearn/runtime/domain/courseLearnerPass.js";
 import { projectLearnerView } from "../aralearn/runtime/domain/courseLearnerView.js";
 import { canonicalAuthoringValue } from "../aralearn/runtime/domain/courseAuthoringBasis.js";
-import { normalizeCourseContentInspection, normalizeCourseContentInspectionReport } from "../aralearn/runtime/domain/courseContentInspection.js";
+import { normalizeCourseContentInspection } from "../aralearn/runtime/domain/courseContentInspection.js";
 import { PEDAGOGICAL_AUDIT_DIMENSIONS, projectPedagogicalAudit } from "../aralearn/runtime/domain/coursePedagogicalAudit.js";
 import { openHumanReadContinuation, paginateHumanReadContext, prepareHumanReadContextLiteral, encodeHumanReadContinuation, decodeHumanReadContinuation } from "./courseHumanReadContext.js";
 import { presentPersistedHumanRead } from "./coursePreparedHumanRead.js";
@@ -14,13 +15,10 @@ function readingGuide(screen, isReference) {
     : screen.atividade
       ? "Tente responder. O cabeçalho, o título ou outra pista permitem acertar por cópia ou inversão? Distinga valor e formato se pertinente."
       : "O que você entendeu até aqui? Uma pergunta pode ficar em aberto. Mesmo sem saber a resposta, dá para entender exatamente o que se pede?";
-  return focus + " Se a mesma passagem admitir duas leituras que levam a conclusões diferentes, registre ambas em interpretacao. " +
-    "Use registrar_inspecao só com referencia (copie sem editar, até 2048 caracteres) e leitura. " +
-    "Em leitura, envie trecho literal da tela (1 a 300 caracteres), interpretacao (paráfrase ou previsão), premissa (dado ou regra), ambas de 1 a 600 caracteres, e origem. " +
-    "Use só os complementos da origem escolhida. Em tela, cite a regra em apoio apenas se houver atividade. " +
-    "Em percurso, indique a posicao da unidade que ensinou a regra e cite o ensino em apoio. Em pre_requisito, cite em apoio o repertório declarado do público. " +
-    "Em sondagem deliberada, indique a posicao da retomada posterior. Se faltar uma premissa necessária, use lacuna. " +
-    "Use 1 a 300 caracteres em apoio e posicao global inteira a partir de 1.";
+  return focus + " Registre a hipótese inicial, mesmo incerta. Se duas leituras mudarem a conclusão, registre ambas em interpretacao. " +
+    "Use registrar_inspecao com referencia (copie sem editar) e leitura. Envie trecho literal (até 300 caracteres), interpretacao e premissa (até 600 cada) e origem. " +
+    "Em tela com atividade, cite a regra em apoio. Em percurso, cite o ensino em apoio e dê a posicao anterior. Em pre_requisito, cite o repertório declarado em apoio. " +
+    "Em sondagem deliberada, dê a posicao da retomada. Se faltar uma premissa necessária, use lacuna. Apoio tem até 300 caracteres e posicao é global, a partir de 1.";
 }
 
 export const inspectionReportGuide = "Em parecer, envie summary não vazio, outcome (consistent, needs_attention ou human_preference_retained), " +
@@ -30,9 +28,9 @@ export const inspectionReportGuide = "Em parecer, envie summary não vazio, outc
   "Cada dimension uma vez (" + PEDAGOGICAL_AUDIT_DIMENSIONS.join(", ") + "). " +
   "Julgue sempre alignment, representation e sufficiency e, com prática, evidence e feedback.";
 
-const comparisonGuide = "Use registrar_inspecao só com referencia (até 2048 caracteres), parecer e confronto. " +
-  "Em confronto (1 a 600 caracteres), cite leitura.trecho e explique a comparação. Ambiguidade que prejudica a compreensão exige needs_attention. " +
-  "Limite confronto + quebra de linha + summary a 2000 caracteres. Confira rotas, retornos, fontes e retomadas. " + inspectionReportGuide;
+const comparisonGuide = "Em registrar_inspecao, cite leitura.trecho no confronto e explique o que a solução, as fontes e cada retorno confirmam ou corrigem. " +
+  "Após verificar objetivo, evidência, representação, feedback, suficiência e configuração, use parecer {outcome:\"consistent\", verified:true} " +
+  "ou {outcome:\"needs_attention\", findings:[{dimension, reason, evidence?}]}. Localize cada problema e seu efeito. A evidência pode reutilizar o trecho lido.";
 
 const next = {
   leitura: "Continue preparar_revisao no mesmo recorte com percurso:true, sem auditoria. Registre a leitura de cada tela antes de avançar.",
@@ -136,7 +134,7 @@ export async function prepareLearnerPass({ adapter, principal, args, resolved, d
     context.auditoriaPedagogica = projectPedagogicalAudit(basis);
     context.alvo = target.targetKind === "study_unit" ? { unidade: basis.studyUnits.findIndex(unit => unit.id === target.targetId) + 1 }
       : { consulta: true };
-    decision = comparisonGuide;
+    decision = EDITORIAL_REVIEW_GUIDANCE + " " + comparisonGuide;
   }
   const literal = project(context);
   const page = await paginateHumanReadContext(literal, { state });
@@ -183,48 +181,45 @@ export async function registerLearnerPass({ adapter, principal, args, deadlineAt
   const { targetKind, targetId, basisHash } = target;
   const write = { principal, courseId: scope.courseId, targetKind, targetId, pathHash,
     expectedRevision: snapshot.courseRevision, deadlineAt };
-  const { pedagogicalBasis: basis } = await readBasis(input, target, snapshot);
-  let replay;
   if (reading) {
     if (target.reading) {
       if (canonicalAuthoringValue(target.reading) !== canonicalAuthoringValue(args.leitura)) changed();
-      replay = true;
-    } else {
-      if (revision !== snapshot.courseRevision || before.target !== target || before.status.etapa !== phase) changed();
-      const prior = args.leitura.origem === "percurso" && Number.isSafeInteger(args.leitura.posicao)
-        && args.leitura.posicao < target.ordinal ? snapshot.targets[args.leitura.posicao - 1] : null;
-      const priorView = prior?.targetKind === "study_unit"
-        ? projectLearnerView((await readBasis(input, prior, snapshot)).pedagogicalBasis) : null;
-      validateLearnerReading(args.leitura, target, snapshot.targets, projectLearnerView(basis), priorView, basis.audience);
-      const saved = await adapter.recordCourseLearnerPass({ ...write, basisHash, reading: args.leitura });
-      replay = saved.idempotent;
+      return registered(before, true);
     }
-  } else {
-    if (!target.reading) changed();
-    const report = normalizeCourseContentInspectionReport(args.parecer);
-    validateLearnerReport(report, args.confronto, target.reading, basis);
-    if (target.reading.origem === "sondagem" && report.outcome === "consistent") {
-      const later = snapshot.targets[target.reading.posicao - 1];
-      const view = projectLearnerView((await readBasis(input, later, snapshot)).pedagogicalBasis);
-      if (!view.screen.conteudo?.length || view.limitations.length) reject("A sondagem exige uma retomada com ensino visível.");
-    }
-    report.summary = args.confronto + "\n" + report.summary;
-    if ([...report.summary].length > 2000) reject("Reduza o resumo e o confronto a 2.000 caracteres no total.");
-    const hash = await sha256Hex(args.referencia);
-    const requestId = [hash.slice(0, 8), hash.slice(8, 12), "4" + hash.slice(13, 16),
-      "8" + hash.slice(17, 20), hash.slice(20, 32)].join("-");
-    const request = { ...write, expectedBasisHash: basisHash, report, requestId };
-    const receipt = await adapter.getCourseContentInspectionReceipt(request);
-    if (receipt) replay = true;
-    else {
-      if (revision !== snapshot.courseRevision || before.target !== target || before.status.etapa !== phase) changed();
-      const saved = await adapter.recordCourseLearnerPass({ ...request, basisHash });
-      replay = saved.idempotent;
-    }
+    if (revision !== snapshot.courseRevision || before.target !== target || before.status.etapa !== phase) changed();
+    const { pedagogicalBasis: basis } = await readBasis(input, target, snapshot);
+    const prior = args.leitura.origem === "percurso" && Number.isSafeInteger(args.leitura.posicao)
+      && args.leitura.posicao < target.ordinal ? snapshot.targets[args.leitura.posicao - 1] : null;
+    const priorView = prior?.targetKind === "study_unit"
+      ? projectLearnerView((await readBasis(input, prior, snapshot)).pedagogicalBasis) : null;
+    validateLearnerReading(args.leitura, target, snapshot.targets, projectLearnerView(basis), priorView, basis.audience);
+    const saved = await adapter.recordCourseLearnerPass({ ...write, basisHash, reading: args.leitura });
+    return registered(await current(input), saved.idempotent);
   }
-  const after = await current(input);
-  return result(replay ? "Recuperei o registro sem duplicá-lo." :
-    reading ? "Registrei a leitura antes do confronto." : "Registrei o parecer de IA e conferi a cobertura.",
-  { context: { ...(reading ? { leituraRegistrada: true } : { parecerRegistrado: true }),
-    revisaoPedagogica: after.status }, nextDecision: after.nextDecision });
+  if (!target.reading) changed();
+  const { pedagogicalBasis: basis } = await readBasis(input, target, snapshot);
+  const report = prepareLearnerReport(args.parecer, args.confronto, target.reading, basis);
+  const hash = await sha256Hex(args.referencia);
+  const requestId = [hash.slice(0, 8), hash.slice(8, 12), "4" + hash.slice(13, 16),
+    "8" + hash.slice(17, 20), hash.slice(20, 32)].join("-");
+  const request = { ...write, expectedBasisHash: basisHash, report, requestId };
+  const receipt = await adapter.getCourseContentInspectionReceipt(request);
+  if (receipt) {
+    return registered(receipt.courseRevision > snapshot.courseRevision ? await current(input) : before, true);
+  }
+  if (revision !== snapshot.courseRevision || before.target !== target || before.status.etapa !== phase) changed();
+  if (target.reading.origem === "sondagem" && report.outcome === "consistent") {
+    const later = snapshot.targets[target.reading.posicao - 1];
+    const view = projectLearnerView((await readBasis(input, later, snapshot)).pedagogicalBasis);
+    if (!view.screen.conteudo?.length || view.limitations.length) reject("A sondagem exige uma retomada com ensino visível.");
+  }
+  const saved = await adapter.recordCourseLearnerPass({ ...request, basisHash });
+  return registered(await current(input), saved.idempotent);
+
+  function registered(state, replay) {
+    return result(replay ? "Recuperei o registro sem duplicá-lo." :
+      reading ? "Registrei a leitura antes do confronto." : "Registrei o parecer de IA e conferi a cobertura.",
+    { context: { ...(reading ? { leituraRegistrada: true } : { parecerRegistrado: true }),
+      revisaoPedagogica: state.status }, nextDecision: state.nextDecision });
+  }
 }

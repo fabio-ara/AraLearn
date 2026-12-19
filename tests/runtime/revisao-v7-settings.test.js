@@ -126,7 +126,7 @@ test('campos, conteúdo e explicações permanecem fora dos controles icon-only'
   }
   assert.match(assistantConnection, /O segredo aparece somente nesta sessão: copie-o para a configuração do seu assistente antes de fechar esta tela\./u);
   assert.match(assistantConnection, /<summary>Conexão por OpenAPI<\/summary>/u);
-  for (const label of ['Foco', 'Cadência do trabalho', 'Pontos de revisão', 'Diálogo com o assistente', 'Organização da produção']) {
+  for (const label of ['Quando o assistente deve parar para ouvir você?', 'Escolhas anteriores', 'As confirmações obrigatórias continuam valendo.']) {
     assert.ok(authoringPreferences.includes(label), 'rótulo ausente: ' + label);
   }
   assert.match(authoringPreferences, /<p class="authoring-process-scope">Suas preferências para novos trabalhos\.<\/p>/u);

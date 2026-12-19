@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderCourseDesignPanel } from "../../src/ui/CourseDesignPanel.js";
-import { formatDesignValue, readDesignValue } from "../../src/ui/courseDesignControls.js";
+import { formatDesignValue } from "../../src/ui/courseDesignControls.js";
 import { normalizeCourseDesign } from "../../src/ui/courseAuthoringViewModel.js";
 import { courseDesignFixture } from "../helpers/courseDesignFixture.js";
 import { COURSE_DESIGN_PARAMETER_DEFINITIONS } from "../../src/domain/courseDesignParameters.js";
@@ -9,6 +9,17 @@ import { COURSE_DESIGN_PARAMETER_DEFINITIONS } from "../../src/domain/courseDesi
 const selection = { courseId: "10000000-0000-4000-8000-000000000001", moduleId: "module-1",
   lessonId: "lesson-1", microsequenceId: "micro-1", studyUnitId: "unit-1" };
 const parameterId = "study_unit_content_word_target";
+
+function parameterCard(html, id) {
+  const marker = `data-parameter-id="${id}"`;
+  const markerIndex = html.indexOf(marker);
+  assert.notEqual(markerIndex, -1, `cartão do parâmetro ${id} não encontrado`);
+  const start = html.lastIndexOf("<details", markerIndex);
+  const end = html.indexOf("</details>", markerIndex);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  return html.slice(start, end + "</details>".length);
+}
 
 test("alcance explicita os cinco níveis e mantém nó corrente sem link para si", () => {
   const design = normalizeCourseDesign(courseDesignFixture(selection));
@@ -21,8 +32,8 @@ test("alcance explicita os cinco níveis e mantém nó corrente sem link para si
   assert.equal((path.match(/<a /g) || []).length, 4);
   assert.match(path, /<span aria-current="page"><small>Unidade de estudo<\/small><span>study_unit sintético<\/span>/);
   assert.doesNotMatch(path, /studyUnitId=unit-1/);
-  assert.match(html, /class="course-design-scope-target"><p id="course-design-scope-title">Aplicar em<\/p><strong>/);
-  assert.match(html, /<\/strong><span class="course-design-context-note">Orienta/);
+  assert.match(html, /class="course-design-scope-target"><p id="course-design-scope-title">Escopo consultado<\/p><strong>Unidade de estudo: study_unit sintético<\/strong>/);
+  assert.match(html, /<\/strong><span class="course-design-context-note">As decisões são consultadas no escopo onde se aplicam\./);
   assert.deepEqual(design, before);
 });
 
@@ -34,11 +45,13 @@ test("valor numérico configurado automaticamente permanece distinto de uma deci
   const design = normalizeCourseDesign(input);
   const before = structuredClone(design);
   const html = renderCourseDesignPanel({ courseDesign: design, designCategory: "editorial" });
-  assert.match(html, /<strong>180<\/strong>/);
-  assert.match(html, /Configuração · decisão automática/);
-  const editor = renderCourseDesignPanel({ courseDesign: design, designCategory: "editorial", designParameterId: parameterId });
-  assert.match(editor, /value="automatic" selected>Automático pelo contexto/);
-  assert.match(editor, /data-design-values hidden/);
+  const card = parameterCard(html, parameterId);
+  assert.match(card, /<strong>180<\/strong>/);
+  assert.match(card, /class="course-design-value-origin">Decisão automática<\/small>/);
+  assert.match(card, /Configuração atual:<\/strong> Automático: 180\./);
+  assert.match(card, /Escolha automática · study_unit sintético\./);
+  assert.doesNotMatch(card, /data-course-authoring-action="clear-design-parameter"/);
+  assert.doesNotMatch(card, /data-design-values|data-design-value-owner|name="parameterValue"/);
   assert.deepEqual(design, before);
 });
 
@@ -50,11 +63,14 @@ test("valor fixo herdado comunica origem sem criar atribuição local ao abrir",
   const design = normalizeCourseDesign(input);
   const before = structuredClone(design);
   const html = renderCourseDesignPanel({ courseDesign: design, designCategory: "editorial" });
-  assert.match(html, /Herdado de course sintético/);
-  assert.doesNotMatch(html, /Configuração · decisão automática/);
-  const editor = renderCourseDesignPanel({ courseDesign: design, designCategory: "editorial", designParameterId: parameterId });
-  assert.match(editor, /value="fixed" selected>Fixar valor/);
-  assert.match(editor, /aria-label="Restaurar herança" title="Restaurar herança" disabled/);
+  const card = parameterCard(html, parameterId);
+  assert.match(card, /<strong>180<\/strong>/);
+  assert.match(card, /class="course-design-value-origin">Herdado de course sintético<\/small>/);
+  assert.match(card, /Configuração atual:<\/strong> Fixo: 180\./);
+  assert.match(card, /Herdado de course sintético · Definido pelo autor\./);
+  assert.doesNotMatch(card, /Decisão automática/);
+  assert.doesNotMatch(card, /data-course-authoring-action="clear-design-parameter"/);
+  assert.doesNotMatch(card, /data-design-values|data-design-value-owner|name="parameterValue"/);
   assert.deepEqual(design, before);
   assert.equal(design.parameters.find((item) => item.parameterId === parameterId).localAssignment, null);
 });
@@ -62,11 +78,13 @@ test("valor fixo herdado comunica origem sem criar atribuição local ao abrir",
 test("automático ainda não calibrado não inventa valor aplicado", () => {
   const design = normalizeCourseDesign(courseDesignFixture(selection));
   const html = renderCourseDesignPanel({ courseDesign: design, designCategory: "editorial" });
-  assert.match(html, /<strong>Automático<\/strong>/);
-  assert.doesNotMatch(html, /Configuração · decisão automática/);
+  const card = parameterCard(html, parameterId);
+  assert.match(card, /<strong>Automático<\/strong>/);
+  assert.match(card, /Consultando o registro desta produção/);
+  assert.doesNotMatch(card, /Aplicado nesta produção:|Motivo registrado:/);
 });
 
-test("card automático mostra a intenção e editor conserva o aplicado divergente", () => {
+test("card automático mostra a intenção e conserva o aplicado divergente com acesso a desfazer", () => {
   const input = courseDesignFixture(selection);
   const formsId = "required_explanation_forms";
   const parameter = input.parameters.find(item => item.parameterId === formsId);
@@ -82,16 +100,55 @@ test("card automático mostra a intenção e editor conserva o aplicado divergen
       sourceScope: { kind: "study_unit", ref: selection.studyUnitId } }] };
   const before = structuredClone(state);
   const card = renderCourseDesignPanel(state);
-  assert.match(card, /<strong>Condição de aplicação · Limite ou exceção · Exemplo resolvido<\/strong>/u);
-  assert.match(card, /Configuração · decisão automática/u);
-  assert.doesNotMatch(card, /Valor aplicado · decisão automática|Exemplo concreto/u);
-  const editor = renderCourseDesignPanel({ ...state, designParameterId: formsId });
-  assert.match(editor, /Aplicado nesta produção:<\/strong> Condição de aplicação · Exemplo concreto · Limite ou exceção/u);
-  assert.match(editor, /Escolha registrada na produção existente\./u);
-  assert.match(editor, /Configuração atual:<\/strong> Automático: escolher e justificar/u);
-  assert.match(editor, /value="automatic" selected>Automático pelo contexto/u);
-  assert.match(editor, /data-design-values hidden/u);
+  const formsCard = parameterCard(card, formsId);
+  assert.match(formsCard, /<strong>Condição de aplicação · Limite ou exceção · Exemplo resolvido<\/strong>/u);
+  assert.match(formsCard, /class="course-design-value-origin">Decisão automática · Atribuição local<\/small>/u);
+  assert.match(formsCard, /Configuração atual:<\/strong> Automático: Condição de aplicação · Limite ou exceção · Exemplo resolvido\./u);
+  assert.match(formsCard, /Aplicado nesta produção:<\/strong> Condição de aplicação · Exemplo concreto · Limite ou exceção\./u);
+  assert.match(formsCard, /Escolha registrada na produção existente\./u);
+  assert.match(formsCard, /Essa escolha descreve a produção existente; o modo automático permite uma nova escolha contextual\./u);
+  assert.match(formsCard, /<button type="button" data-course-authoring-action="clear-design-parameter" data-parameter-id="required_explanation_forms"[^>]*>Desfazer atribuição local<\/button>/);
+  assert.match(formsCard, /aria-label="Desfazer atribuição local de [^"]+"/);
+  assert.doesNotMatch(formsCard, /data-design-values|value="automatic" selected|name="parameterValue"/);
   assert.deepEqual(state, before);
+});
+
+test("desfazer atribuição local fica disponível e respeita bloqueio durante gravação", () => {
+  const input = courseDesignFixture(selection);
+  const parameter = input.parameters.find(item => item.parameterId === parameterId);
+  parameter.localAssignment = { mode: "fixed", value: 220, origin: "author", reason: "Ajuste local sintético." };
+  parameter.effectiveAssignment = { ...parameter.localAssignment,
+    sourceScope: { kind: "study_unit", ref: selection.studyUnitId }, inherited: false };
+  const design = normalizeCourseDesign(input);
+  const enabledCard = parameterCard(
+    renderCourseDesignPanel({ courseDesign: design, designCategory: "editorial" }), parameterId);
+  assert.match(enabledCard, /data-course-authoring-action="clear-design-parameter"/);
+  assert.doesNotMatch(enabledCard, /data-course-authoring-action="clear-design-parameter"[^>]* disabled/);
+  const disabledCard = parameterCard(
+    renderCourseDesignPanel({ courseDesign: design, designCategory: "editorial", designBusy: true }), parameterId);
+  assert.match(disabledCard, /data-course-authoring-action="clear-design-parameter"[^>]* disabled/);
+});
+
+test("orientação do curso mantém editor e remoção, mas não é editável em escopo derivado", () => {
+  const courseDesign = normalizeCourseDesign(courseDesignFixture(selection, { scope: "course" }));
+  const courseHtml = renderCourseDesignPanel({ courseDesign, designCategory: "guidance" });
+  assert.match(courseHtml, /<form class="course-design-guidance-form" data-course-design-guidance>/);
+  assert.match(courseHtml, /<label for="course-design-guidance">Orientação do curso \(opcional\)<\/label>/);
+  assert.match(courseHtml, /<textarea id="course-design-guidance" name="guidance" maxlength="8192" rows="5"/);
+  assert.match(courseHtml, />Descartar<\/button>/);
+  assert.match(courseHtml, />Salvar<\/button>/);
+
+  const withLocal = structuredClone(courseDesign);
+  withLocal.guidance = { ...withLocal.guidance,
+    localAssignment: { guidance: "Orientação local sintética.", origin: "author", reason: "Registro sintético." } };
+  const localHtml = renderCourseDesignPanel({ courseDesign: withLocal, designCategory: "guidance" });
+  assert.match(localHtml, /data-course-authoring-action="clear-design-guidance"/);
+  assert.match(localHtml, />Remover orientação do curso<\/button>/);
+  assert.match(localHtml, /Orientação local sintética\./);
+
+  const unitDesign = normalizeCourseDesign(courseDesignFixture(selection));
+  const unitHtml = renderCourseDesignPanel({ courseDesign: unitDesign, designCategory: "guidance" });
+  assert.doesNotMatch(unitHtml, /data-course-design-guidance/);
 });
 
 function inspectionState({ applied = null, currentValue = 240, currentMode = "fixed" } = {}) {
@@ -111,29 +168,35 @@ test("inspeção separa ajuste herdado vigente do valor registrado na produção
   const state = inspectionState({ applied: [appliedParameter()] });
   const before = structuredClone(state);
   const html = renderCourseDesignPanel(state);
-  assert.match(html, /Configuração atual:<\/strong> Fixo: 240/u);
-  assert.match(html, /Aplicado nesta produção:<\/strong> 180/u);
-  assert.match(html, /Herdado de course sintético/u);
-  assert.match(html, /Motivo registrado:<\/strong> Escolha feita para a primeira produção/u);
-  assert.match(html, /O valor aplicado difere da configuração atual/u);
-  assert.match(html, /Onde se aplica:<\/strong> Unidade de estudo: study_unit sintético/u);
-  assert.match(html, /não reescreve as unidades nem a explicação/u);
-  assert.ok(html.indexOf("Definição e origem") < html.indexOf("data-course-design-parameter "));
+  const card = parameterCard(html, parameterId);
+  assert.match(card, /Configuração atual:<\/strong> Fixo: 240\./u);
+  assert.match(card, /Aplicado nesta produção:<\/strong> 180\./u);
+  assert.match(card, /Herdado de course sintético/u);
+  assert.match(card, /Motivo registrado:<\/strong> Escolha feita para a primeira produção/u);
+  assert.match(card, /O valor aplicado difere da configuração atual\. Salvar um ajuste não atualiza esta produção\./u);
+  assert.match(card, /Onde se aplica:<\/strong> Unidade de estudo: study_unit sintético/u);
+  assert.ok(card.indexOf("O que regula:") < card.indexOf("Configuração atual:"));
+  assert.ok(card.indexOf("Configuração atual:") < card.indexOf("Aplicado nesta produção:"));
+  assert.ok(card.indexOf("Aplicado nesta produção:") < card.indexOf("Limites:"));
   assert.deepEqual(state, before);
 });
 
 test("automático conserva escolha histórica sem tratá-la como fixação futura", () => {
-  const html = renderCourseDesignPanel(inspectionState({ applied: [appliedParameter()], currentMode: "automatic", currentValue: 180 }));
-  assert.match(html, /Configuração atual:<\/strong> Automático: escolher e justificar/u);
-  assert.match(html, /modo automático permite uma nova escolha contextual/u);
-  assert.doesNotMatch(html, /Configuração atual:<\/strong> Fixo/u);
+  const html = renderCourseDesignPanel(inspectionState({
+    applied: [appliedParameter()], currentMode: "automatic", currentValue: 180
+  }));
+  const card = parameterCard(html, parameterId);
+  assert.match(card, /Configuração atual:<\/strong> Automático: 180\./u);
+  assert.match(card, /modo automático permite uma nova escolha contextual/u);
+  assert.doesNotMatch(card, /Configuração atual:<\/strong> Fixo/u);
 });
 
 test("mesmo valor não certifica adequação e motivo histórico ausente não é inventado", () => {
   const html = renderCourseDesignPanel(inspectionState({ applied: [appliedParameter(240, null)] }));
-  assert.match(html, /O valor coincide com a configuração atual/u);
-  assert.match(html, /não comprova que o conteúdo a realiza adequadamente/u);
-  assert.match(html, /Não há justificativa registrada para esta produção/u);
+  const card = parameterCard(html, parameterId);
+  assert.match(card, /O valor coincide com a configuração atual/u);
+  assert.match(card, /não comprova que o conteúdo a realiza adequadamente/u);
+  assert.match(card, /Não há justificativa registrada para esta produção/u);
 });
 
 test("registro ausente, consulta pendente e erro não se confundem", () => {
@@ -152,7 +215,7 @@ test("ancestral não herda o snapshot da unidade como configuração do curso", 
   const state = inspectionState({ applied: [appliedParameter()] });
   state.courseDesign = normalizeCourseDesign(courseDesignFixture(selection, { scope: "course" }));
   const html = renderCourseDesignPanel(state);
-  assert.match(html, /registro de produção é inspecionado em cada Unidade de estudo/u);
+  assert.match(html, /O registro da produção pode ser consultado na unidade de estudo/u);
   assert.doesNotMatch(html, /Aplicado nesta produção:<\/strong> 180/u);
 });
 
@@ -160,9 +223,11 @@ test("cadência restrita ao curso continua inspecionável sem editor local na un
   const state = inspectionState(); state.designParameterId = "authoring_part_microsequence_target";
   state.designCategory = "cadence";
   const html = renderCourseDesignPanel(state);
-  assert.match(html, /Ajuste disponível em: Curso/u);
-  assert.match(html, /configuração e o registro de produção continuam inspecionáveis/u);
-  assert.doesNotMatch(html, /data-course-design-parameter data-design-value-owner/u);
+  const card = parameterCard(html, "authoring_part_microsequence_target");
+  assert.match(card, /Configuração atual:<\/strong>/);
+  assert.match(card, /Onde se aplica:<\/strong> Unidade de estudo:/);
+  assert.match(card, /Não há valor aplicado registrado/u);
+  assert.doesNotMatch(card, /data-design-value-owner|name="parameterValue"/);
 });
 
 test("variação requerida sem dimensão tem rótulo humano e não vira pendência nem vazio", () => {
@@ -180,15 +245,15 @@ test("variação requerida sem dimensão tem rótulo humano e não vira pendênc
     designParameterId: variationId, designAppliedParameters: [{ parameterId: variationId, value: [],
       origin: "automatic", reason: "A etapa não exige dimensão de variação própria.",
       sourceScope: { kind: "study_unit", ref: selection.studyUnitId } }] });
-  assert.match(html, /Configuração atual:<\/strong> Fixo: Nenhuma dimensão exigida\./u);
-  assert.match(html, /Aplicado nesta produção:<\/strong> Nenhuma dimensão exigida\./u);
-  assert.match(html, /Motivo registrado:<\/strong> A etapa não exige dimensão de variação própria\./u);
-  assert.doesNotMatch(html, /Fixo: \./u);
-  assert.doesNotMatch(html, /escolha contextual pendente/u);
-  const editor = renderCourseDesignPanel({ courseDesign: design, designCategory: "practice",
+  const card = parameterCard(html, variationId);
+  assert.match(card, /Configuração atual:<\/strong> Fixo: Nenhuma dimensão exigida\./u);
+  assert.match(card, /Aplicado nesta produção:<\/strong> Nenhuma dimensão exigida\./u);
+  assert.match(card, /Motivo registrado:<\/strong> A etapa não exige dimensão de variação própria\./u);
+  assert.doesNotMatch(card, /Fixo: \./u);
+  assert.doesNotMatch(card, /escolha contextual pendente/u);
+  const inspector = renderCourseDesignPanel({ courseDesign: design, designCategory: "practice",
     designParameterId: variationId });
-  assert.doesNotMatch(editor, /checked/u);
-  assert.deepEqual(readDesignValue({ querySelectorAll: () => [], elements: {} }, definition, "parameterValue"), []);
+  assert.doesNotMatch(inspector, /name="parameterValue"|data-design-values|data-design-value-owner|checked/u);
   assert.deepEqual(design.parameters.find((item) => item.parameterId === variationId)
     .effectiveAssignment.value, []);
   assert.deepEqual(design, before);
