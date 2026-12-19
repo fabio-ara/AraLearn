@@ -100,7 +100,6 @@ export function createCourseStudyApplication({
   onSaveManualEdit = null,
   onSaveExplanation = null,
   onSaveAssistedStructure = null,
-  loadAssistanceConfiguration = null,
   providerAssistanceSession = null,
   visitor = false,
   downloadRecovery = downloadTextFile,
@@ -1912,20 +1911,11 @@ export function createCourseStudyApplication({
       const configurationScope = { kind: scope, ref: scope === "study_unit"
         ? baselineSelection.studyUnitId : scope === "didactic_microsequence"
           ? baselineSelection.microsequenceId : baselineSelection.lessonId };
-      const loadConfiguration = loadAssistanceConfiguration || (
-        typeof repository.loadAssistanceConfiguration === "function"
-          ? ({ courseId, scope: targetScope }) => repository.loadAssistanceConfiguration(courseId, { scope: targetScope })
-          : typeof repository.loadCourseDesign === "function"
-            ? ({ courseId, scope: targetScope }) => repository.loadCourseDesign(courseId, { scope: targetScope, limit: 1 })
-            : null
-      );
-      if (!loadConfiguration) {
+      if (typeof repository.loadAssistanceConfiguration !== "function") {
         throw new TypeError("A configuração da assistência não está disponível neste dispositivo.");
       }
       state.assistanceLoading = true;
-      const configuration = await loadConfiguration({
-        courseId: baselineSelection.courseId, scope: configurationScope
-      });
+      const configuration = await repository.loadAssistanceConfiguration(baselineSelection.courseId, { scope: configurationScope });
       if (destroyed || JSON.stringify(state.selection) !== JSON.stringify(baselineSelection) ||
           !assistanceCapability(scope)) return false;
       if (configuration?.courseId !== baselineComposition.courseId ||

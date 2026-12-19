@@ -1,7 +1,6 @@
 import { normalizeCourseAuthoringPartRequest, normalizeCourseAuthoringPartChange } from "../domain/courseAuthoringParts.js";
 import { composeCourseDocument as composeStoredCourseDocument } from "../domain/courseEntities.js";
 import { UUID_PATTERN } from "../domain/identifiers.js";
-import { normalizeCurricularMapRead, normalizeCurricularMapSlice, normalizeCurricularMapChange } from "../domain/courseCurricularMapSlices.js";
 import { normalizeMicrosequenceExplanation } from "../domain/courseExplanation.js";
 import { normalizeCourseContentReview, normalizeCourseContentReviewChange,
   normalizeCourseContentReviewPolicyChange } from "../domain/courseContentReview.js";
@@ -10,11 +9,6 @@ import { normalizeCourseCopyRequest, normalizeCourseCopyResult } from "../domain
 import { courseMediaReadRequest, courseMediaDownloadRequest, courseMediaWriteRequest,
   boundCourseMediaRead, boundCourseMediaDownload, boundCourseMediaChange } from "./courseMediaRequests.js";
 import {
-  normalizeAuthoringProfileList, normalizeAuthoringProfileSave, normalizeAuthoringProfileDelete,
-  normalizeAuthoringProfileChange, normalizeCourseAuthoringProfileRequest, normalizeCourseAuthoringProfilePreview,
-  normalizeCourseAuthoringProfileChange
-} from "../domain/authoringProfiles.js";
-import {
   normalizeCourseAnchoredAnnotationChange,
   normalizeCourseAnchoredAnnotationCommand,
   normalizeCourseAnchoredAnnotationPage,
@@ -22,12 +16,6 @@ import {
   normalizeCourseAnchoredAnnotationReadOptions,
   normalizeCourseObservationComparison
 } from "../domain/courseAnchoredAnnotations.js";
-import {
-  normalizeCourseAuthoringAnalyticsPage,
-  normalizeCourseAuthoringAnalyticsQuery
-} from "../domain/courseAuthoringAnalytics.js";
-import { normalizeCourseAuthoringSelection, normalizeCourseAuthoringComparisonRequest,
-  normalizeCourseAuthoringComparison, normalizeCourseAuthoringExport } from "../domain/courseAuthoringComparison.js";
 import {
   normalizeCourseSourcePdfDownload,
   normalizeCourseSourceChange,
@@ -39,6 +27,7 @@ import {
   normalizeFocalStudyUnitCompositionIntent,
   normalizeCourseMetadata
 } from "../domain/courseComposition.js";
+import { buildCourseStudyRoute } from "../domain/courseStudyRoute.js";
 import {
   COURSE_ANNOTATION_CACHE_CONTRACT,
   COURSE_ANNOTATION_OUTBOX_CONTRACT
@@ -90,8 +79,6 @@ function normalizeCachedPersonProfile(value, expectedUserId = null) {
 }
 const AUTHORING_INSPECTION_PAGE_CONTRACT =
   "aralearn.course-study-unit-inspection-page.v2";
-const AUTHORING_INSPECTION_POSITION_CONTRACT =
-  "aralearn.course-authoring-inspection-position.v1";
 const AUTHORING_INSPECTION_CACHE_MAX_PAGES = 4;
 const AUTHORING_INSPECTION_CACHE_MAX_BYTES = 8 * 1024 * 1024;
 function stableCursor(cursor) {
@@ -305,10 +292,10 @@ function invalidCourseComposition(message) {
   return error;
 }
 
-function isInvalidCourseComposition(error) {
-  return error?.invalidCourseComposition === true ||
-    error?.name === "CourseEntityError" ||
-    String(error?.code || "").toLowerCase() === "course_revision_changed";
+function incompatibleCachedCourse(message, cause = null) {
+  const error = new TypeError(message + " Os dados locais foram preservados.", cause ? { cause } : undefined);
+  error.code = "course_local_cache_incompatible";
+  return error;
 }
 
 function validCourseEntityPage(page, courseId, revision) {
@@ -584,30 +571,6 @@ function normalizePendingCompositionSnapshot(value) {
   };
 }
 
-function normalizeInspectionPosition(courseId, value) {
-  if (value == null) return null;
-  const normalizedCourseId = String(courseId || "").trim().toLowerCase();
-  const studyUnitId = String(value?.studyUnitId || "").trim();
-  const offsetFromStickyTop = Number(value?.offsetFromStickyTop);
-  const courseRevision = Number(value?.courseRevision);
-  if (!UUID_PATTERN.test(normalizedCourseId) ||
-      !value || typeof value !== "object" || Array.isArray(value) ||
-      Object.keys(value).some((field) => !new Set([
-        "scope", "studyUnitId", "offsetFromStickyTop", "courseRevision"
-      ]).has(field)) ||
-      !studyUnitId || studyUnitId.length > 240 ||
-      !Number.isFinite(offsetFromStickyTop) || Math.abs(offsetFromStickyTop) > 100_000 ||
-      !Number.isSafeInteger(courseRevision) || courseRevision < 1) {
-    throw new TypeError("Posição da inspeção inválida.");
-  }
-  return {
-    scope: normalizedInspectionScope(value.scope),
-    studyUnitId,
-    offsetFromStickyTop,
-    courseRevision
-  };
-}
-
 function inspectionRequestOptions({
   expectedRevision,
   scope = { kind: "course", id: null },
@@ -683,7 +646,8 @@ export class CourseController {
     }
     if (!store || typeof store.getCache !== "function" ||
         typeof store.putCache !== "function" ||
-        typeof store.deleteCachePrefix !== "function") {
+        typeof store.deleteCachePrefix !== "function" ||
+        typeof store.updateCache !== "function") {
       throw new TypeError("Persistência local obrigatória.");
     }
     this.api = api;
@@ -701,12 +665,7 @@ export class CourseController {
     const key = pendingCompositionCacheKey(courseId);
     const cached = cachedPayload(await this.store.getCache(key));
     if (cached == null) return null;
-    try {
-      return normalizePendingCompositionSnapshot(cached);
-    } catch {
-      await this.store.putCache(key, null);
-      return null;
-    }
+    return normalizePendingCompositionSnapshot(cached);
   }
 
   #clearPendingComposition(courseId) {
@@ -743,7 +702,6 @@ export class CourseController {
     if (!pending || expectedRequestId !== null && pending.requestId !== expectedRequestId ||
         pending.recoveryId !== expectedRecoveryId) return false;
     let removed = false;
-    if (typeof this.store.updateCache !== "function") return false;
     await this.store.updateCache(STUDY_DRAFT_RECOVERY_CACHE_KEY, (cached) => {
       const entries = readStudyDraftRecoveries(cached);
       // Upgrade creates immutable entries. Only their explicit removal is a
@@ -920,13 +878,10 @@ export class CourseController {
         data: { ...payload.data, items }
       };
     };
-    if (typeof this.store.updateCachePrefix === "function") {
-      await this.store.updateCachePrefix(`${CACHE_PREFIX}.list:`, update);
-      return;
+    if (typeof this.store.updateCachePrefix !== "function") {
+      throw new TypeError("A persistência local não oferece atualização atômica de listas.");
     }
-    const key = listCacheKey("", null, CACHE_PREFIX);
-    const cached = await this.store.getCache(key);
-    if (cached != null) await this.store.putCache(key, update(cached));
+    await this.store.updateCachePrefix(`${CACHE_PREFIX}.list:`, update);
   }
 
   async #promotePendingStudyComposition(pending) {
@@ -1066,8 +1021,13 @@ export class CourseController {
                   }
                 },
                 authoringPart: null,
-                deepLink: `#/authoring/courses/${intent.courseId}` +
-                  `?section=content&studyUnitId=${encodeURIComponent(intent.studyUnit.id)}`
+                deepLink: buildCourseStudyRoute([
+                  intent.courseId,
+                  moduleValue.id,
+                  lesson.id,
+                  microsequence.id,
+                  studyUnit.id
+                ], { revision: result.courseRevision })
               },
               inspectionScopeOptions: {
                 authoringParts: [],
@@ -1494,36 +1454,40 @@ export class CourseController {
     preservedCourse = null,
     prefix = this.cachePrefix
   ) {
-    const cachedCourse = preservedCourse || cachedPayload(await this.store.getCache(
-      courseCacheKey(courseId, prefix)
-    ))?.data;
-    if (String(cachedCourse?.courseId || "").trim().toLowerCase() !== courseId ||
-        Number(cachedCourse?.revision) !== revision) return null;
+    let cachedCourse = preservedCourse;
+    if (!cachedCourse) {
+      const rawCourse = await this.store.getCache(courseCacheKey(courseId, prefix));
+      if (rawCourse == null) return null;
+      cachedCourse = cachedPayload(rawCourse)?.data;
+    }
+    if (!cachedCourse || typeof cachedCourse !== "object" || Array.isArray(cachedCourse) ||
+        String(cachedCourse.courseId || "").trim().toLowerCase() !== courseId ||
+        !Number.isSafeInteger(Number(cachedCourse.revision)) ||
+        Number(cachedCourse.revision) < 1) {
+      throw incompatibleCachedCourse("O cabeçalho guardado do Curso é incompatível com esta versão.");
+    }
+    if (Number(cachedCourse.revision) !== revision) return null;
     const rows = [];
     const pendingReview = new Set();
     const cursors = new Set();
     let cursor = null;
     for (let pageIndex = 0; pageIndex < MAX_ENTITY_PAGES; pageIndex += 1) {
-      const page = cachedPayload(await this.store.getCache(
+      const rawPage = await this.store.getCache(
         entityCacheKey(courseId, revision, entityPageSize, cursor, prefix)
-      ))?.data;
-      if (!validCourseEntityPage(page, courseId, revision)) return null;
+      );
+      if (rawPage == null) return null;
+      const page = cachedPayload(rawPage)?.data;
+      if (!validCourseEntityPage(page, courseId, revision)) {
+        throw incompatibleCachedCourse("A página de entidades guardada do Curso é incompatível com esta versão.");
+      }
       rows.push(...page.items);
       for (const id of page.pendingReviewMicrosequenceIds || []) pendingReview.add(id);
       if (page.hasMore !== true) {
-        let document;
-        try {
-          document = composeCourseDocument({
-            id: String(cachedCourse.courseId || "").trim(),
-            title: String(cachedCourse.title || "").trim(),
-            goal: String(cachedCourse.goal || "").trim()
-          }, rows, this.ownerOnly ? [] : [...pendingReview]);
-        } catch {
-          await this.store.deleteCachePrefix(
-            `${prefix}.entities:${courseId}:${revision}:`
-          );
-          return null;
-        }
+        const document = composeCourseDocument({
+          id: String(cachedCourse.courseId || "").trim(),
+          title: String(cachedCourse.title || "").trim(),
+          goal: String(cachedCourse.goal || "").trim()
+        }, rows, this.ownerOnly ? [] : [...pendingReview]);
         return {
           course: structuredClone(cachedCourse),
           rows,
@@ -1546,6 +1510,7 @@ export class CourseController {
   async #readLastVerifiedComposition(courseId) {
     const key = verifiedCompositionCacheKey(courseId, this.cachePrefix);
     const cached = cachedPayload(await this.store.getCache(key));
+    if (cached == null) return null;
     const revision = Number(cached?.revision);
     const entityPageSize = Number(cached?.entityPageSize);
     if (cached?.contract !== VERIFIED_COMPOSITION_CACHE_CONTRACT ||
@@ -1553,8 +1518,7 @@ export class CourseController {
         !Number.isSafeInteger(revision) || revision < 1 ||
         !Number.isSafeInteger(entityPageSize) || entityPageSize < 1 ||
         entityPageSize > 1_000) {
-      if (cached != null) await this.#clearCacheValueIfUnchanged(key, cached);
-      return null;
+      throw incompatibleCachedCourse("O snapshot verificado do Curso é incompatível com esta versão.");
     }
     const result = await this.#readVerifiedCachedDocument(
       courseId,
@@ -1562,10 +1526,7 @@ export class CourseController {
       entityPageSize,
       cached.course
     );
-    if (!result) {
-      await this.#clearCacheValueIfUnchanged(key, cached);
-      return null;
-    }
+    if (!result) return null;
     return {
       ...result,
       stale: true,
@@ -1578,25 +1539,6 @@ export class CourseController {
         pendingReviewMicrosequenceIds: [...cached.reviewRetention.pendingReviewMicrosequenceIds]
       } : {})
     };
-  }
-
-  async #clearCacheValueIfUnchanged(key, expected) {
-    const signature = JSON.stringify(expected);
-    let removed = false;
-    const clearExpected = (cached) => {
-      const current = cachedPayload(cached);
-      if (JSON.stringify(current) !== signature) return cached;
-      removed = true;
-      return null;
-    };
-    if (typeof this.store.updateCache === "function") {
-      await this.store.updateCache(key, clearExpected);
-    } else {
-      const current = await this.store.getCache(key);
-      const next = clearExpected(current);
-      if (removed) await this.store.putCache(key, next);
-    }
-    return removed;
   }
 
   async hasVerifiedCourseDocument(courseId, { revision = null } = {}) {
@@ -1657,13 +1599,7 @@ export class CourseController {
       promoted = true;
       return candidate;
     };
-    if (typeof this.store.updateCache === "function") {
-      await this.store.updateCache(key, choose);
-    } else {
-      const current = await this.store.getCache(key);
-      const next = choose(current);
-      if (promoted) await this.store.putCache(key, next);
-    }
+    await this.store.updateCache(key, choose);
     if (promoted && Number.isSafeInteger(previousRevision) &&
         previousRevision !== revision) {
       await this.store.deleteCachePrefix(
@@ -1682,16 +1618,14 @@ export class CourseController {
     }
     const pending = await this.#readPendingComposition(courseId);
     const requestedRevision = verifiedRevision == null ? null : Number(verifiedRevision);
-    const pendingFallback = pending &&
-      (requestedRevision == null || requestedRevision <= pending.courseRevision)
-      ? await this.#composePendingCourseDocument(pending)
-      : null;
+    const pendingAtRequestedRevision = pending &&
+      (requestedRevision == null || requestedRevision >= pending.courseRevision);
     if (verifiedRevision != null) {
       const revision = requestedRevision;
       if (!Number.isSafeInteger(revision) || revision < 1) {
         throw new TypeError("A versão verificada do Curso é inválida.");
       }
-      if (!pendingFallback) {
+      if (!pendingAtRequestedRevision) {
         const cached = await this.#readVerifiedCachedDocument(
           courseId,
           revision,
@@ -1701,20 +1635,11 @@ export class CourseController {
           const retained = await this.#retainReviewedCopy(courseId, cached);
           if (retained) return retained;
           await this.#promoteVerifiedComposition(courseId, cached.course, entityPageSize);
-          if (pending && revision >= pending.courseRevision) {
-            await this.#clearPendingComposition(courseId);
-          }
           return cached;
         }
       }
     }
-    let course;
-    try {
-      course = await this.getCourse(courseId);
-    } catch (error) {
-      if (pendingFallback && retryableReadFailure(error)) return pendingFallback;
-      throw error;
-    }
+    const course = await this.getCourse(courseId);
     const revision = Number(course?.revision);
     if (!Number.isSafeInteger(revision) || revision < 1) {
       throw new TypeError("A versão do Curso é inválida.");
@@ -1725,77 +1650,63 @@ export class CourseController {
     let cursor = null;
     let offline = course.offline === true;
     let stale = course.stale === true;
-    try {
-      for (let pageIndex = 0; pageIndex < MAX_ENTITY_PAGES; pageIndex += 1) {
-        const page = await this.getCourseEntities(courseId, {
-          revision,
-          cursor,
-          limit: entityPageSize
-        });
-        const pageRevision = Number(page?.revision);
-        if (pageRevision !== revision) {
-          const error = new Error("O Curso mudou durante a leitura; atualize e tente novamente.");
-          error.name = "CourseRevisionChangedError";
-          error.code = "course_revision_changed";
-          error.expectedRevision = revision;
-          error.currentRevision = pageRevision || null;
-          throw error;
-        }
-        if (!validCourseEntityPage(page, courseId, revision)) {
-          throw invalidCourseComposition("A página de entidades do Curso é inválida.");
-        }
-        rows.push(...page.items);
-        for (const id of page.pendingReviewMicrosequenceIds || []) pendingReview.add(id);
-        offline ||= page.offline === true;
-        stale ||= page.stale === true;
-        if (page.hasMore !== true) {
-          const document = composeCourseDocument({
-            id: String(course?.courseId || "").trim(),
-            title: String(course?.title || "").trim(),
-            goal: String(course?.goal || "").trim()
-          }, rows, this.ownerOnly ? [] : [...pendingReview]);
-          const candidate = { course, rows, document, offline, stale,
-            ...(pendingReview.size ? { pendingReviewMicrosequenceIds: [...pendingReview] } : {}) };
-          const retained = await this.#retainReviewedCopy(courseId, candidate);
-          if (retained) return retained;
-          await this.#promoteVerifiedComposition(courseId, course, entityPageSize);
-          if (pending && offline !== true && stale !== true &&
-              revision >= pending.courseRevision) {
-            await this.#clearPendingComposition(courseId);
-          }
-          if (pendingFallback && (offline === true || stale === true ||
-              revision < pending.courseRevision)) return pendingFallback;
-          return {
-            ...candidate,
-            ...(offline || stale ? { readOnly: true } : {})
-          };
-        }
-        if (!page.nextCursor) {
-          throw invalidCourseComposition("A página omitiu o cursor seguinte.");
-        }
-        const cursorKey = JSON.stringify(page.nextCursor);
-        if (cursors.has(cursorKey)) {
-          throw invalidCourseComposition("A paginação repetiu o mesmo cursor.");
-        }
-        cursors.add(cursorKey);
-        cursor = page.nextCursor;
-      }
-      throw invalidCourseComposition("O Curso excedeu o limite seguro de páginas.");
-    } catch (error) {
-      if (pendingFallback && (retryableReadFailure(error) ||
-          isInvalidCourseComposition(error))) return pendingFallback;
-      if (!isInvalidCourseComposition(error)) throw error;
-      await this.store.deleteCachePrefix(
-        `${this.cachePrefix}.entities:${courseId}:${revision}:`
-      );
-      const preserved = await this.#readLastVerifiedComposition(courseId);
-      if (!preserved) throw error;
-      await this.store.putCache(courseCacheKey(courseId, this.cachePrefix), {
-        savedAt: preserved.cachedAt || this.now(),
-        data: structuredClone(preserved.course)
+    for (let pageIndex = 0; pageIndex < MAX_ENTITY_PAGES; pageIndex += 1) {
+      const page = await this.getCourseEntities(courseId, {
+        revision,
+        cursor,
+        limit: entityPageSize
       });
-      return preserved;
+      const pageRevision = Number(page?.revision);
+      if (pageRevision !== revision) {
+        const error = new Error("O Curso mudou durante a leitura; atualize e tente novamente.");
+        error.name = "CourseRevisionChangedError";
+        error.code = "course_revision_changed";
+        error.expectedRevision = revision;
+        error.currentRevision = pageRevision || null;
+        throw error;
+      }
+      if (!validCourseEntityPage(page, courseId, revision)) {
+        throw invalidCourseComposition("A página de entidades do Curso é inválida.");
+      }
+      rows.push(...page.items);
+      for (const id of page.pendingReviewMicrosequenceIds || []) pendingReview.add(id);
+      offline ||= page.offline === true;
+      stale ||= page.stale === true;
+      if (page.hasMore !== true) {
+        const document = composeCourseDocument({
+          id: String(course?.courseId || "").trim(),
+          title: String(course?.title || "").trim(),
+          goal: String(course?.goal || "").trim()
+        }, rows, this.ownerOnly ? [] : [...pendingReview]);
+        const candidate = { course, rows, document, offline, stale,
+          ...(pendingReview.size ? { pendingReviewMicrosequenceIds: [...pendingReview] } : {}) };
+        const retained = await this.#retainReviewedCopy(courseId, candidate);
+        if (retained) return retained;
+        await this.#promoteVerifiedComposition(courseId, course, entityPageSize);
+        let pendingConfirmed = false;
+        if (pending && offline !== true && stale !== true &&
+            revision >= pending.courseRevision) {
+          await this.#clearPendingComposition(courseId);
+        } else {
+          pendingConfirmed = Boolean(pending && revision === pending.courseRevision);
+        }
+        return {
+          ...candidate,
+          ...(pendingConfirmed ? { pendingConfirmed: true } : {}),
+          ...(offline || stale ? { readOnly: true } : {})
+        };
+      }
+      if (!page.nextCursor) {
+        throw invalidCourseComposition("A página omitiu o cursor seguinte.");
+      }
+      const cursorKey = JSON.stringify(page.nextCursor);
+      if (cursors.has(cursorKey)) {
+        throw invalidCourseComposition("A paginação repetiu o mesmo cursor.");
+      }
+      cursors.add(cursorKey);
+      cursor = page.nextCursor;
     }
+    throw invalidCourseComposition("O Curso excedeu o limite seguro de páginas.");
   }
 
   async #retainReviewedCopy(courseId, candidate) {
@@ -1815,8 +1726,7 @@ export class CourseController {
       return Number(value?.revision) === previous.course.revision
         ? { ...value, reviewRetention } : cached;
     };
-    if (typeof this.store.updateCache === "function") await this.store.updateCache(key, retain);
-    else await this.store.putCache(key, retain(await this.store.getCache(key)));
+    await this.store.updateCache(key, retain);
     // Preserve one complete course revision. Never splice old microsequences
     // into the newly filtered server projection under its newer revision.
     return { ...previous, offline: candidate.offline === true, stale: true, readOnly: true,
@@ -1826,80 +1736,6 @@ export class CourseController {
 
   clearCourse(courseId, { clearLists = true } = {}) {
     return this.#purgeCoursePrivacyCache(courseId, { clearLists: clearLists !== false });
-  }
-
-  async getCurricularMap(courseId) {
-    if (!this.ownerOnly || typeof this.api.getCurricularMap !== "function") throw new TypeError("O mapa exige acesso de autoria.");
-    try { return normalizeCurricularMapRead(await this.api.getCurricularMap(courseId), courseId); }
-    catch (error) {
-      if (accessWasRevoked(error)) await this.#purgeCoursePrivacyCache(courseId, { clearLists: true });
-      throw error;
-    }
-  }
-
-  async getPendingCurricularMapChange(courseId) {
-    if (!this.ownerOnly || !UUID_PATTERN.test(courseId)) throw new TypeError("O mapa exige acesso de autoria.");
-    const pending = await this.store.getCache(`course.v1.pending-curricular-map:${courseId}`);
-    if (pending == null) return null;
-    if (!["slice", "approval"].includes(pending.operation) || pending.command?.courseId !== courseId ||
-        pending.signature !== JSON.stringify(pending.command) || typeof pending.uncertain !== "boolean") {
-      throw new TypeError("A tentativa curricular pendente é inválida.");
-    }
-    return structuredClone(pending);
-  }
-
-  async #writeCurricularMap(operation, command) {
-    if (!this.ownerOnly || !UUID_PATTERN.test(command.courseId)) throw new TypeError("O mapa exige acesso de autoria.");
-    const { courseId } = command;
-    const signature = JSON.stringify(command);
-    const key = `course.v1.pending-curricular-map:${courseId}`;
-    let pending = await this.getPendingCurricularMapChange(courseId);
-    if (pending && (pending.signature !== signature || pending.operation !== operation)) {
-      throw new TypeError("Reconcilie a tentativa curricular pendente antes de enviar outra alteração.");
-    }
-    if (pending?.uncertain) await this.getCurricularMap(courseId);
-    if (!pending) {
-      pending = { operation, command: structuredClone(command), signature, uncertain: true };
-      await this.store.putCache(key, pending);
-    }
-    try {
-      const value = operation === "approval"
-        ? await this.api.approveCurricularMap(courseId, command.reference)
-        : await this.api.saveCurricularMapSlice(structuredClone(command));
-      const result = normalizeCurricularMapChange(value, { ...command, approval: operation === "approval" ? "approved" : "draft" });
-      await this.#clearCourseDesignCache(courseId);
-      await Promise.all([
-        `${this.cachePrefix}.entities:${courseId}:`, `${this.cachePrefix}.list:`,
-        courseCacheKey(courseId, this.cachePrefix),
-        verifiedCompositionCacheKey(courseId, this.cachePrefix),
-        instructionalPlanCacheKey(courseId, this.cachePrefix),
-        authoringOutlineCacheKey(courseId, this.cachePrefix),
-        authoringInspectionCacheKey(courseId, this.cachePrefix)
-      ].map(prefix => this.store.deleteCachePrefix(prefix)));
-      await this.store.putCache(key, null);
-      return result;
-    } catch (error) {
-      if (Number(error?.status) >= 400 && Number(error?.status) < 500 &&
-          ![408, 425, 429].includes(Number(error.status)) && error?.code !== "course_write_uncertain") {
-        await this.store.putCache(key, null);
-      }
-      if (accessWasRevoked(error)) await this.#purgeCoursePrivacyCache(courseId, { clearLists: true });
-      throw error;
-    }
-  }
-
-  saveCurricularMapSlice(value) {
-    const fields = ["courseId", "expectedCourseRevision", "expectedPlanVersion", "command", "requestId"];
-    if (!value || fields.some(key => !Object.hasOwn(value, key)) || Object.keys(value).some(key => !fields.includes(key)) ||
-        !Number.isSafeInteger(value.expectedCourseRevision) || value.expectedCourseRevision < 1 ||
-        !Number.isSafeInteger(value.expectedPlanVersion) || value.expectedPlanVersion < 1 ||
-        !/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/u.test(value.requestId)) throw new TypeError("Recorte curricular inválido.");
-    return this.#writeCurricularMap("slice", { ...value, command: normalizeCurricularMapSlice(value.command) });
-  }
-
-  approveCurricularMap(courseId, reference) {
-    if (typeof reference !== "string" || reference.length > 2048 || !/^[A-Za-z0-9_-]+$/u.test(reference)) throw new TypeError("Referência curricular inválida.");
-    return this.#writeCurricularMap("approval", { courseId, reference });
   }
 
   async saveCourseAuthoringPart(value) {
@@ -1961,32 +1797,6 @@ export class CourseController {
       }
       throw error;
     }
-  }
-
-  async listAuthoringProfiles() {
-    return normalizeAuthoringProfileList(await this.api.listAuthoringProfiles());
-  }
-
-  async mutateAuthoringProfile(value) {
-    const command = normalizeAuthoringProfileSave(value);
-    return normalizeAuthoringProfileChange(await this.api.mutateAuthoringProfile(command), { ...command, deleted: false });
-  }
-
-  async deleteAuthoringProfile(value) {
-    const command = normalizeAuthoringProfileDelete(value);
-    return normalizeAuthoringProfileChange(await this.api.deleteAuthoringProfile(command), { ...command, deleted: true });
-  }
-
-  async previewCourseAuthoringProfile(value) {
-    const command = normalizeCourseAuthoringProfileRequest(value);
-    return normalizeCourseAuthoringProfilePreview(await this.api.previewCourseAuthoringProfile(command), command);
-  }
-
-  async applyCourseAuthoringProfile(value) {
-    const command = normalizeCourseAuthoringProfileRequest(value, { apply: true });
-    const result = normalizeCourseAuthoringProfileChange(await this.api.applyCourseAuthoringProfile(command), command);
-    await this.#clearCourseDesignCache(command.courseId);
-    return result;
   }
 
   async getContentReview(courseId, targetKind, targetId) {
@@ -2218,73 +2028,6 @@ export class CourseController {
     }
   }
 
-  async loadCourseAuthoringAnalytics(courseId, value = {}) {
-    if (!this.ownerOnly || typeof this.api.loadCourseAuthoringAnalytics !== "function") {
-      throw new TypeError("A API de Autoria não oferece Analytics.");
-    }
-    if (!value || typeof value !== "object" || Array.isArray(value) ||
-        Object.keys(value).some((field) => !new Set([
-          "expectedCourseRevision", "query"
-        ]).has(field))) {
-      throw new TypeError("Leitura de Analytics inválida.");
-    }
-    const normalizedCourseId = String(courseId || "").trim().toLowerCase();
-    const expectedCourseRevision = Number(value.expectedCourseRevision);
-    if (!UUID_PATTERN.test(normalizedCourseId) ||
-        !Number.isSafeInteger(expectedCourseRevision) || expectedCourseRevision < 1) {
-      throw new TypeError("Leitura de Analytics inválida.");
-    }
-    const query = normalizeCourseAuthoringAnalyticsQuery(value.query ?? {});
-    try {
-      const page = normalizeCourseAuthoringAnalyticsPage(
-        await this.api.loadCourseAuthoringAnalytics(normalizedCourseId, {
-          expectedCourseRevision,
-          query
-        }),
-        { expectedCourseId: normalizedCourseId, expectedQuery: query }
-      );
-      if (page.course.revision !== expectedCourseRevision) {
-        throw new TypeError("O snapshot de Analytics não corresponde ao pedido.");
-      }
-      return page;
-    } catch (error) {
-      if (accessWasRevoked(error)) {
-        await this.#purgeCoursePrivacyCache(normalizedCourseId, { clearLists: true });
-      }
-      throw error;
-    }
-  }
-
-  async loadCourseAuthoringComparison(value) {
-    if (!this.ownerOnly || typeof this.api.loadCourseAuthoringComparison !== "function") {
-      throw new TypeError("A comparação exige acesso de autoria.");
-    }
-    const request = normalizeCourseAuthoringComparisonRequest(value);
-    try {
-      return normalizeCourseAuthoringComparison(await this.api.loadCourseAuthoringComparison(request), { expectedRequest: request });
-    } catch (error) {
-      if (accessWasRevoked(error)) {
-        for (const courseId of new Set([request.left.courseId, request.right.courseId])) {
-          await this.#purgeCoursePrivacyCache(courseId, { clearLists: true });
-        }
-      }
-      throw error;
-    }
-  }
-
-  async exportCourseAuthoring(value) {
-    if (!this.ownerOnly || typeof this.api.exportCourseAuthoring !== "function") {
-      throw new TypeError("A exportação exige acesso de autoria.");
-    }
-    const selection = normalizeCourseAuthoringSelection(value);
-    try {
-      return normalizeCourseAuthoringExport(await this.api.exportCourseAuthoring(selection), { expectedSelection: selection });
-    } catch (error) {
-      if (accessWasRevoked(error)) await this.#purgeCoursePrivacyCache(selection.courseId, { clearLists: true });
-      throw error;
-    }
-  }
-
   loadAuthoringOutline(courseId) {
     if (typeof this.api.loadAuthoringOutline !== "function") {
       throw new TypeError("A API de Cursos não oferece a estrutura autoral.");
@@ -2412,43 +2155,6 @@ export class CourseController {
     }
   }
 
-  async loadAuthoringInspectionPosition(courseId) {
-    const normalizedCourseId = String(courseId || "").trim().toLowerCase();
-    if (!UUID_PATTERN.test(normalizedCourseId)) throw new TypeError("Curso inválido.");
-    const key = authoringInspectionPositionKey(normalizedCourseId, this.cachePrefix);
-    const cached = cachedPayload(await this.store.getCache(key));
-    if (cached == null) return null;
-    try {
-      if (cached.contract !== AUTHORING_INSPECTION_POSITION_CONTRACT ||
-          cached.courseId !== normalizedCourseId) {
-        throw new TypeError("Posição da inspeção inválida.");
-      }
-      return normalizeInspectionPosition(normalizedCourseId, cached.position);
-    } catch {
-      await this.store.putCache(key, null);
-      return null;
-    }
-  }
-
-  async saveAuthoringInspectionPosition(courseId, position) {
-    const normalizedCourseId = String(courseId || "").trim().toLowerCase();
-    if (!UUID_PATTERN.test(normalizedCourseId)) throw new TypeError("Curso inválido.");
-    const key = authoringInspectionPositionKey(normalizedCourseId, this.cachePrefix);
-    if (position == null) {
-      await this.store.putCache(key, null);
-      return null;
-    }
-    const normalized = normalizeInspectionPosition(normalizedCourseId, position);
-    await this.store.putCache(key, {
-      contract: AUTHORING_INSPECTION_POSITION_CONTRACT,
-      courseId: normalizedCourseId,
-      position: normalized,
-      savedAt: this.now()
-    });
-    return structuredClone(normalized);
-  }
-
-
   async getMicrosequenceForExplanation(courseId, microsequenceId, { expectedRevision } = {}) {
     if (!this.ownerOnly || !UUID_PATTERN.test(courseId) || !courseSourceOpaqueId(microsequenceId) ||
         !Number.isSafeInteger(expectedRevision) || expectedRevision < 1) {
@@ -2483,7 +2189,7 @@ export class CourseController {
 
   async loadPendingMicrosequenceExplanationEdit(courseId, microsequenceId) {
     if (!this.ownerOnly || !UUID_PATTERN.test(courseId) || !courseSourceOpaqueId(microsequenceId)) {
-      throw new TypeError("A recuperação exige um recorte de Autoria válido.");
+      throw new TypeError("Informe o curso e a microssequência para recuperar a edição.");
     }
     const pending = await this.store.getCache(`course.v1.pending-explanation-composition:${courseId}:${microsequenceId}`);
     if (!pending) return null;
@@ -2507,7 +2213,7 @@ export class CourseController {
 
   async saveMicrosequenceExplanation(value = {}) {
     if (!this.ownerOnly || typeof this.api.saveMicrosequenceExplanation !== "function") {
-      throw new TypeError("Somente a Autoria permite editar a explicação.");
+      throw new TypeError("Somente o proprietário pode editar a explicação.");
     }
     const fields = new Set(["courseId", "microsequenceId", "expectedRevision", "expectedEntityVersion", "explanation", "requestId"]);
     if (!value || typeof value !== "object" || Array.isArray(value) ||
@@ -2549,17 +2255,23 @@ export class CourseController {
         parentId: entity.parentId, position: entity.position,
         content: { ...structuredClone(entity.content), explanation }
       }, sourceLinks: structuredClone(attribution?.sourceLinks ?? []) } };
-      await this.store.putCache(key, pending);
+      await this.store.updateCache(key, current => {
+        if (current && current.signature !== signature) {
+          throw new TypeError("Outra aba já iniciou uma edição desta explicação. Confira o resultado antes de continuar.");
+        }
+        return current ?? pending;
+      });
     }
+    const finish = () => this.store.updateCache(key, current => current?.signature === signature ? null : current);
     try {
       const result = await this.api.saveMicrosequenceExplanation(structuredClone(pending.command));
       await this.#clearCourseDesignCache(intent.courseId);
       await this.store.deleteCachePrefix(`${this.cachePrefix}.entities:${intent.courseId}:`);
-      await this.store.putCache(key, null);
+      await finish();
       return result;
     } catch (error) {
       if (Number(error?.status) >= 400 && Number(error?.status) < 500 &&
-          ![408,425,429].includes(Number(error.status)) && error?.code !== "course_write_uncertain") await this.store.putCache(key, null);
+          ![408,425,429].includes(Number(error.status)) && error?.code !== "course_write_uncertain") await finish();
       if (accessWasRevoked(error)) await this.#purgeCoursePrivacyCache(intent.courseId, { clearLists: true });
       throw error;
     }
@@ -2806,27 +2518,6 @@ export class CourseController {
       }
       throw error;
     }
-  }
-
-  async mutateCourseDesign(value = {}) {
-    if (typeof this.api.mutateCourseDesign !== "function") {
-      throw new TypeError("A API de Cursos não oferece a alteração dos parâmetros.");
-    }
-    if (!value || typeof value !== "object" || Array.isArray(value) ||
-        Object.keys(value).some((field) => !new Set([
-          "requestId", "courseId", "expectedCourseRevision", "command"
-        ]).has(field))) {
-      throw new TypeError("Alteração do desenho inválida.");
-    }
-    const { requestId, courseId, expectedCourseRevision, command } = value;
-    const result = await this.api.mutateCourseDesign({
-      requestId,
-      courseId,
-      expectedRevision: expectedCourseRevision,
-      designCommand: command
-    });
-    await this.#clearCourseDesignCache(courseId);
-    return result;
   }
 
   #clearCourseDesignCache(courseId) {

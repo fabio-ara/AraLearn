@@ -1536,11 +1536,11 @@ export class CourseStudyRepository {
     return this.loadProject();
   }
 
-  loadCourseDesign(courseId, options = {}) {
-    if (this.visitor || typeof this.bridge.loadCourseDesign !== "function") {
-      throw new TypeError("Os ajustes de autoria exigem uma conta proprietária.");
+  loadAssistanceConfiguration(courseId, { scope }) {
+    if (this.visitor || typeof this.bridge.loadAssistanceConfiguration !== "function") {
+      throw new TypeError("A assistência de edição exige acesso de proprietário.");
     }
-    return this.bridge.loadCourseDesign(courseId, options);
+    return this.bridge.loadAssistanceConfiguration(courseId, { scope });
   }
 
   async checkAccess() {

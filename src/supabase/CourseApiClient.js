@@ -20,14 +20,8 @@ import {
 } from "../domain/courseAuthoringAnalytics.js";
 import { normalizeCourseDesignCommand } from "../domain/courseDesignParameters.js";
 import {
-  normalizeAuthoringProfileList, normalizeAuthoringProfileSave, normalizeAuthoringProfileDelete,
-  normalizeAuthoringProfileChange, normalizeCourseAuthoringProfileRequest, normalizeCourseAuthoringProfilePreview,
-  normalizeCourseAuthoringProfileChange
-} from "../domain/authoringProfiles.js";
-import {
   normalizeFocalStudyUnitCompositionCommand,
   normalizeFocalStudyUnitCompositionReceipt,
-  normalizeCourseCompositionBpmnReview,
   normalizeCourseMetadata,
   normalizeOwnedCourseCopyRecoveryCommand,
   normalizeOwnedCourseCopyRecoveryReceipt
@@ -48,8 +42,6 @@ import { SupabaseHttpClient, SupabaseHttpError } from "./SupabaseHttpClient.js";
 import { courseMediaReadRequest, courseMediaDownloadRequest, courseMediaWriteRequest,
   boundCourseMediaRead, boundCourseMediaDownload, boundCourseMediaChange } from "./courseMediaRequests.js";
 import { inspectCourseAudioBytes } from "../domain/courseMedia.js";
-import { normalizeAuthoringProcessPreferencesRead, normalizeAuthoringProcessPreferencesSave,
-  normalizeAuthoringProcessPreferencesChange } from "../domain/authoringProcessPreferences.js";
 import { normalizeCurricularMapSlice, normalizeCurricularMapRead, normalizeCurricularMapChange } from "../domain/courseCurricularMapSlices.js";
 
 const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u;
@@ -1031,7 +1023,7 @@ export class CourseApiClient {
     if (normalizedMethod === "GET" && normalizedBody !== null) {
       throw new TypeError("Leitura de Curso não aceita corpo.");
     }
-    const requestHeaders = { ...headers, "X-AraLearn-App-Contract": "authoring-v3" };
+    const requestHeaders = { ...headers, "X-AraLearn-App-Contract": "study-v4" };
     if (typeof normalizedBody?.requestId === "string") {
       requestHeaders["Idempotency-Key"] = requestIdentity(normalizedBody.requestId);
     }
@@ -1115,14 +1107,6 @@ export class CourseApiClient {
     });
   }
 
-  listAuthoringProfiles() {
-    return this.requestCourseApi("/v1/authoring-profiles").then(normalizeAuthoringProfileList);
-  }
-
-  getAuthoringProcessPreferences() {
-    return this.requestCourseApi("/v1/authoring-process-preferences").then(normalizeAuthoringProcessPreferencesRead);
-  }
-
   getCurricularMap(courseId) {
     const id = uuid(courseId, "Curso");
     return this.requestCourseApi(`${courseResourcePath(id)}/curricular-map`).then(result => normalizeCurricularMapRead(result, id));
@@ -1143,46 +1127,6 @@ export class CourseApiClient {
     return this.requestCourseApi(`${courseResourcePath(courseId)}/curricular-map/approval`, {
       method: "POST", body: { reference }
     }).then(result => normalizeCurricularMapChange(result, { courseId: id, approval: "approved" }));
-  }
-
-  saveAuthoringProcessPreferences(value) {
-    const command = normalizeAuthoringProcessPreferencesSave(value);
-    return this.requestCourseApi("/v1/authoring-process-preferences", {
-      method: "PATCH", body: command
-    }).then(result => normalizeAuthoringProcessPreferencesChange(result, command));
-  }
-
-  mutateAuthoringProfile(value = {}) {
-    const command = normalizeAuthoringProfileSave(value);
-    const create = command.expectedRevision === 0;
-    const { profileId, ...body } = command;
-    return this.requestCourseApi(create ? "/v1/authoring-profiles" : `/v1/authoring-profiles/${profileId}`, {
-      method: create ? "POST" : "PATCH", body: create ? command : body
-    }).then((result) => normalizeAuthoringProfileChange(result, { ...command, deleted: false }));
-  }
-
-  deleteAuthoringProfile(value = {}) {
-    const command = normalizeAuthoringProfileDelete(value);
-    const { profileId, ...body } = command;
-    return this.requestCourseApi(`/v1/authoring-profiles/${profileId}`, {
-      method: "DELETE", body
-    }).then((result) => normalizeAuthoringProfileChange(result, { ...command, deleted: true }));
-  }
-
-  previewCourseAuthoringProfile(value = {}) {
-    const command = normalizeCourseAuthoringProfileRequest(value);
-    const { courseId, ...body } = command;
-    return this.requestCourseApi(`${courseResourcePath(courseId)}/authoring-profile/preview`, {
-      method: "POST", body
-    }).then((result) => normalizeCourseAuthoringProfilePreview(result, command));
-  }
-
-  applyCourseAuthoringProfile(value = {}) {
-    const command = normalizeCourseAuthoringProfileRequest(value, { apply: true });
-    const { courseId, ...body } = command;
-    return this.requestCourseApi(`${courseResourcePath(courseId)}/authoring-profile/applications`, {
-      method: "POST", body
-    }).then((result) => normalizeCourseAuthoringProfileChange(result, command));
   }
 
   async loadCourseMedia(courseId, options = {}) {
@@ -1544,7 +1488,7 @@ export class CourseApiClient {
     exactObject(result, new Set(["courseId", "revision", "operation", "createdCount", "updatedCount",
       "upsertedCount", "deletedCount", "idempotent", "updatedAt", "channel", "applicationOrigin",
       "expectedStudyUnitVersion", "expectedMicrosequenceVersion", "microsequenceId", "microsequenceVersion",
-      "changeOrigin", "deepLink", "bpmnReview"]), "Confirmação da edição da explicação");
+      "changeOrigin", "deepLink"]), "Confirmação da edição da explicação");
     if (result?.courseId !== courseId || result?.operation !== "commit_course_composition" ||
         result?.microsequenceId !== microsequenceId || result?.channel !== "application" ||
         result?.applicationOrigin !== "manual" || result?.changeOrigin !== "human" ||
@@ -1559,8 +1503,7 @@ export class CourseApiClient {
         result.microsequenceVersion !== expectedEntityVersion + result.updatedCount) {
       throw new TypeError("A confirmação não corresponde à edição manual da explicação.");
     }
-    return { ...structuredClone(result), requestId, changed: result.revision !== expectedRevision,
-      ...(Object.hasOwn(result, "bpmnReview") ? { bpmnReview: normalizeCourseCompositionBpmnReview(result.bpmnReview) } : {}) };
+    return { ...structuredClone(result), requestId, changed: result.revision !== expectedRevision };
   }
 
   async commitCourseComposition(value = {}) {
@@ -1622,8 +1565,7 @@ export class CourseApiClient {
     return {
       ...result,
       requestId: result?.requestId || requestId,
-      courseRevision: Number(result?.courseRevision ?? result?.revision),
-      ...(Object.hasOwn(result ?? {}, "bpmnReview") ? { bpmnReview: normalizeCourseCompositionBpmnReview(result.bpmnReview) } : {})
+      courseRevision: Number(result?.courseRevision ?? result?.revision)
     };
   }
 

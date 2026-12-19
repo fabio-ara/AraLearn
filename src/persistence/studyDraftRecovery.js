@@ -1,5 +1,4 @@
 import { UUID_PATTERN } from "../domain/identifiers.js";
-import { normalizeOwnedCourseCopyRecoveryCommand } from "../domain/courseComposition.js";
 
 export const STUDY_DRAFT_RECOVERY_CACHE_KEY = "course.v1.study-draft-recoveries";
 export const STUDY_DRAFT_RECOVERY_CONTRACT = "aralearn.study-draft-recoveries.v1";
@@ -68,50 +67,4 @@ export function readStudyDraftRecoveries(value) {
     throw new TypeError("Os rascunhos guardados não puderam ser lidos. Os dados foram preservados; atualize o aplicativo e tente novamente.");
   }
   return structuredClone(value.entries);
-}
-
-// Called only by the IndexedDB versionchange transaction, never by a draft read.
-export function upgradeStudyDraftRecoveries(store, afterUpgrade = () => {}) {
-  const previousKeys = ["course.v1.study-draft-recovery", "aralearn.personal-course-copy-edit-pending.v1"];
-  const keys = [STUDY_DRAFT_RECOVERY_CACHE_KEY, ...previousKeys];
-  const rows = new Map();
-  for (const key of keys) {
-    const request = store.get(key);
-    request.onsuccess = () => {
-      rows.set(key, request.result);
-      if (rows.size !== keys.length) return;
-      // An unexpected destination must not be overwritten, even during upgrade.
-      if (rows.get(STUDY_DRAFT_RECOVERY_CACHE_KEY)) {
-        store.transaction.abort();
-        return;
-      }
-      const entries = previousKeys.filter((key) => rows.get(key)).map((key, index) => {
-        const originalSnapshot = rows.get(key).value;
-        const snapshot = originalSnapshot?.value ?? originalSnapshot;
-        let command = null;
-        try {
-          command = normalizeOwnedCourseCopyRecoveryCommand(Object.fromEntries([
-            "requestId", "sourceCourseId", "expectedSourceCourseRevision", "expectedStudyUnitVersion",
-            "didacticMicrosequenceId", "studyUnit", "origin"
-          ].map((field) => [field, snapshot?.[field]])));
-        } catch {
-          // Unknown evidence remains intact, but cannot generate a request.
-        }
-        const sourceCourseId = String(snapshot?.sourceCourseId || "").trim().toLowerCase();
-        return {
-          recoveryId: `draft-${index + 1}`,
-          sourceCourseId: UUID_PATTERN.test(sourceCourseId) ? sourceCourseId : null,
-          requestId: typeof snapshot?.requestId === "string" ? snapshot.requestId : null,
-          command,
-          studyUnit: snapshot?.studyUnit ?? null,
-          targetId: typeof snapshot?.targetId === "string" ? snapshot.targetId : null,
-          originalSnapshot
-        };
-      });
-      if (entries.length) store.put({ key: STUDY_DRAFT_RECOVERY_CACHE_KEY,
-        value: { contract: STUDY_DRAFT_RECOVERY_CONTRACT, entries } });
-      for (const key of previousKeys) store.delete(key);
-      afterUpgrade();
-    };
-  }
 }

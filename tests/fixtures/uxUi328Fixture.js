@@ -105,7 +105,7 @@ export function createUxUi328Fixture() {
     async loadAuthoringInspectionPosition() { return null; },
     async saveAuthoringInspectionPosition(_courseId, value) { positionSaves.push(structuredClone(value)); },
     async loadAuthoringPlan() { return { contract: "aralearn.course-instructional-plan.v3", courseId, courseRevision: course.revision, plan: { ...structuredClone(plan), title: course.title, objective: course.goal } }; },
-    async loadCourseDesign(_courseId, { scope }) {
+    async loadAssistanceConfiguration(_courseId, { scope }) {
       requests.push({ kind: "design", scope: structuredClone(scope) });
       const item = units.find(unit => unit.studyUnit.id === scope.ref) || units[0];
       const path = item.curriculumPath;

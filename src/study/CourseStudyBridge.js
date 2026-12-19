@@ -12,8 +12,8 @@ export class CourseStudyBridge {
     return this.controller.listCourses(options);
   }
 
-  loadCourseDesign(courseId, options = {}) {
-    return this.controller.loadCourseDesign(courseId, options);
+  loadAssistanceConfiguration(courseId, { scope }) {
+    return this.controller.loadCourseDesign(courseId, { scope, limit: 1 });
   }
 
   loadCourseMedia(courseId, options = {}) {

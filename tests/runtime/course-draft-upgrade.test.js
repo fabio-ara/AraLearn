@@ -1,101 +1,172 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
+import { IDBFactory } from "fake-indexeddb";
 import { CourseLocalStore, COURSE_LOCAL_DATABASE_PREFIX } from "../../src/persistence/CourseLocalStore.js";
 import { CourseController } from "../../src/supabase/CourseController.js";
-import { STUDY_DRAFT_RECOVERY_CACHE_KEY, readStudyDraftRecoveries, serializeStudyDraftSnapshot } from "../../src/persistence/studyDraftRecovery.js";
+import {
+  STUDY_DRAFT_RECOVERY_CACHE_KEY,
+  STUDY_DRAFT_RECOVERY_CONTRACT,
+  readStudyDraftRecoveries,
+  serializeStudyDraftSnapshot
+} from "../../src/persistence/studyDraftRecovery.js";
 
 const USER = "10000000-0000-4000-8000-000000000001";
 const OTHER_COURSE = "20000000-0000-4000-8000-000000000002";
 const NAME = `${COURSE_LOCAL_DATABASE_PREFIX}-${USER}`;
 const PREVIOUS_KEYS = ["course.v1.study-draft-recovery", "aralearn.personal-course-copy-edit-pending.v1"];
-const draft = (requestId, sourceCourseId = USER) => ({ sourceCourseId, requestId,
-  studyUnit: { title: `Texto ${requestId}`, unknown: { preserve: "Integral" } },
-  sourceSelection: { courseId: sourceCourseId, studyUnitId: "unit-a" }, extra: [1, 2, 3] });
 
-async function versionOne(indexedDb, records = null) {
-  const database = await new Promise((resolve, reject) => {
-    const request = indexedDb.open(NAME, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore("course_cache", { keyPath: "key" });
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  if (records) {
-    const transaction = database.transaction("course_cache", "readwrite");
-    for (const [key, value] of records) transaction.objectStore("course_cache").put({ key, value });
-    await new Promise((resolve, reject) => {
-      transaction.oncomplete = resolve;
-      transaction.onabort = () => reject(transaction.error);
-    });
-  }
-  return database;
+function draft(requestId, sourceCourseId = USER) {
+  return {
+    sourceCourseId,
+    requestId,
+    studyUnit: { title: `Texto ${requestId}`, unknown: { preserve: "Integral" } },
+    sourceSelection: { courseId: sourceCourseId, studyUnitId: "unit-a" },
+    extra: [1, 2, 3]
+  };
 }
 
-async function upgraded(t, records) {
+function currentEntry(recoveryId, originalSnapshot, fields = {}) {
+  return {
+    recoveryId,
+    sourceCourseId: null,
+    requestId: null,
+    command: null,
+    studyUnit: null,
+    targetId: null,
+    originalSnapshot,
+    ...fields
+  };
+}
+
+async function rawDatabase(indexedDb, version, rows) {
+  await new Promise((resolve, reject) => {
+    const request = indexedDb.open(NAME, version);
+    request.onupgradeneeded = () => request.result.createObjectStore("course_cache", { keyPath: "key" });
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const database = request.result;
+      const transaction = database.transaction("course_cache", "readwrite");
+      for (const [key, value] of rows) transaction.objectStore("course_cache").put({ key, value });
+      transaction.oncomplete = () => { database.close(); resolve(); };
+      transaction.onabort = () => reject(transaction.error);
+    };
+  });
+}
+
+async function readRows(indexedDb, version) {
+  return new Promise((resolve, reject) => {
+    const request = indexedDb.open(NAME, version);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const database = request.result;
+      const read = database.transaction("course_cache", "readonly")
+        .objectStore("course_cache").getAll();
+      read.onsuccess = () => {
+        const rows = read.result;
+        database.close();
+        resolve(rows);
+      };
+      read.onerror = () => {
+        database.close();
+        reject(read.error);
+      };
+    };
+  });
+}
+
+async function currentStore(t, entries = []) {
   const indexedDb = new IDBFactory();
-  (await versionOne(indexedDb, records)).close();
+  await rawDatabase(indexedDb, 4, entries.length ? [[STUDY_DRAFT_RECOVERY_CACHE_KEY, {
+    contract: STUDY_DRAFT_RECOVERY_CONTRACT,
+    entries
+  }]] : []);
   const store = await CourseLocalStore.open(indexedDb, { userId: USER });
   t.after(() => store.close());
   const calls = [];
-  const controller = new CourseController({ store, api: { listCourses: async () => ({}),
-    getCourse: async () => ({}), recoverOwnedCourseCopy: async (input) => { calls.push(input); return {}; } } });
+  const controller = new CourseController({
+    store,
+    api: {
+      listCourses: async () => ({}),
+      getCourse: async () => ({}),
+      recoverOwnedCourseCopy: async (input) => {
+        calls.push(input);
+        return { status: "confirmed" };
+      }
+    }
+  });
   return { store, indexedDb, controller, calls };
 }
 
-test("instalação nova não lê chaves anteriores e upgrade vazio converge à mesma versão", async (t) => {
+test("instalação nova mantém coleção de recuperação ausente sem migrar chaves antigas", async (t) => {
   const fresh = await CourseLocalStore.open(new IDBFactory(), { userId: USER });
   t.after(() => fresh.close());
-  const { store } = await upgraded(t, []);
   assert.equal(fresh.database.version, 4);
-  assert.equal(store.database.version, fresh.database.version);
   assert.equal(await fresh.getCache(STUDY_DRAFT_RECOVERY_CACHE_KEY), null);
-  assert.equal(await store.getCache(STUDY_DRAFT_RECOVERY_CACHE_KEY), null);
-  assert.equal(typeof store.moveCacheValue, "undefined");
+  assert.equal(typeof fresh.moveCacheValue, "undefined");
 });
 
-test("duas chaves de cursos distintos convergem sem sobrescrever conteúdo nem cache corrente", async (t) => {
-  const snapshots = [draft("one"), draft("two", OTHER_COURSE)];
-  const { store, controller } = await upgraded(t,
-    [...PREVIOUS_KEYS.map((key, index) => [key, snapshots[index]]), ["course.v1.header:useful", { revision: 9 }]]);
-  for (const key of PREVIOUS_KEYS) assert.equal(await store.getCache(key), null);
-  assert.deepEqual(await store.getCache("course.v1.header:useful"), { revision: 9 });
-  assert.deepEqual((await controller.loadStudyDraftRecovery(USER)).originalSnapshot, snapshots[0]);
-  assert.deepEqual((await controller.loadStudyDraftRecovery(OTHER_COURSE)).originalSnapshot, snapshots[1]);
-  const collection = await store.getCache(STUDY_DRAFT_RECOVERY_CACHE_KEY);
-  assert.deepEqual(readStudyDraftRecoveries(collection).map(({ originalSnapshot }) => originalSnapshot), snapshots);
+test("banco anterior com rascunhos legados é recusado sem apagar nenhuma chave", async () => {
+  const indexedDb = new IDBFactory();
+  const rows = PREVIOUS_KEYS.map((key, index) => [key, draft(index ? "two" : "one", index ? OTHER_COURSE : USER)]);
+  rows.push(["course.v1.header:useful", { revision: 9 }]);
+  await rawDatabase(indexedDb, 1, rows);
+
+  await assert.rejects(
+    CourseLocalStore.open(indexedDb, { userId: USER }),
+    (error) => error.code === "course_local_cache_incompatible" &&
+      /preservados/u.test(error.message)
+  );
+  assert.deepEqual(
+    (await readRows(indexedDb, 1)).map(({ key, value }) => [key, value])
+      .sort(([left], [right]) => left.localeCompare(right)),
+    [...rows].sort(([left], [right]) => left.localeCompare(right))
+  );
 });
 
-for (const sameRequest of [false, true]) {
-  test(`duas intenções do mesmo curso ficam acessíveis com requestId ${sameRequest ? "igual" : "distinto"}`, async (t) => {
-    const first = draft("one");
-    const second = { ...draft(sameRequest ? "one" : "two"), usefulDifference: "Outra intenção" };
-    const { controller, calls } = await upgraded(t, [[PREVIOUS_KEYS[0], first], [PREVIOUS_KEYS[1], second]]);
-    const current = await controller.loadStudyDraftRecovery(USER);
-    assert.equal(await controller.clearStudyDraftRecovery(USER, current.requestId, current.recoveryId), true);
-    const next = await controller.loadStudyDraftRecovery(USER);
-    assert.notEqual(next.recoveryId, current.recoveryId);
-    assert.deepEqual(next.originalSnapshot, second);
-    assert.equal(await controller.clearStudyDraftRecovery(USER, current.requestId, current.recoveryId), false);
-    assert.equal(await controller.recoverStudyDraft(USER, current.recoveryId), null);
-    assert.equal(calls.length, 0);
-    assert.equal(await controller.clearStudyDraftRecovery(USER, next.requestId, next.recoveryId), true);
-    assert.equal(await controller.loadStudyDraftRecovery(), null);
-  });
-}
+test("recuperação corrente consulta snapshots preservados e descarta apenas a identidade exata", async (t) => {
+  const first = currentEntry(
+    "draft-1",
+    draft("one"),
+    { sourceCourseId: USER, requestId: "request-one" }
+  );
+  const second = currentEntry(
+    "draft-2",
+    draft("two", OTHER_COURSE),
+    { sourceCourseId: OTHER_COURSE, requestId: "request-two" }
+  );
+  const { store, controller, calls } = await currentStore(t, [first, second]);
 
-test("snapshots idênticos ainda são duas entradas e descarte remove somente a selecionada", async (t) => {
+  assert.deepEqual(await controller.loadStudyDraftRecovery(USER), first);
+  assert.deepEqual(await controller.loadStudyDraftRecovery(OTHER_COURSE), second);
+  assert.equal(await controller.clearStudyDraftRecovery(USER, "request-one", "draft-1"), true);
+  assert.deepEqual(readStudyDraftRecoveries(await store.getCache(STUDY_DRAFT_RECOVERY_CACHE_KEY)), [second]);
+  assert.equal(await controller.clearStudyDraftRecovery(USER, "request-one", "draft-1"), false);
+  assert.equal(await controller.recoverStudyDraft(USER, "draft-1"), null);
+  assert.equal(calls.length, 0);
+  assert.equal(await controller.clearStudyDraftRecovery(OTHER_COURSE, "request-two", "draft-2"), true);
+  assert.equal(await controller.loadStudyDraftRecovery(), null);
+});
+
+test("snapshots idênticos continuam entradas distintas e preservam estado sem comando", async (t) => {
   const snapshot = draft("same");
-  const { store, controller } = await upgraded(t, PREVIOUS_KEYS.map((key) => [key, snapshot]));
-  const first = await controller.loadStudyDraftRecovery();
-  assert.equal(await controller.clearStudyDraftRecovery(USER, first.requestId, first.recoveryId), true);
-  assert.equal((await store.getCache(STUDY_DRAFT_RECOVERY_CACHE_KEY)).entries.length, 1);
-  assert.deepEqual((await controller.loadStudyDraftRecovery()).originalSnapshot, snapshot);
+  const first = currentEntry("draft-1", snapshot, { sourceCourseId: USER, requestId: "same" });
+  const second = currentEntry("draft-2", snapshot, { sourceCourseId: USER, requestId: "same" });
+  const { store, controller } = await currentStore(t, [first, second]);
+
+  assert.equal(await controller.clearStudyDraftRecovery(USER, "same", "draft-1"), true);
+  assert.deepEqual(
+    readStudyDraftRecoveries(await store.getCache(STUDY_DRAFT_RECOVERY_CACHE_KEY)),
+    [second]
+  );
+  assert.deepEqual((await controller.recoverStudyDraft()).pending.originalSnapshot, snapshot);
 });
 
-test("formatos desconhecidos, falsy e cíclicos são preservados integralmente sem chamada de rede", async (t) => {
-  const cycle = { useful: "Não apagar" }; cycle.self = cycle;
+test("formatos desconhecidos, falsy e cíclicos permanecem até descarte explícito sem rede", async (t) => {
+  const cycle = { useful: "Não apagar" };
+  cycle.self = cycle;
   for (const snapshot of [{ unknown: ["preservar", { useful: true }] }, ["array"], "texto", false, 0, null, cycle]) {
-    const { controller, calls } = await upgraded(t, [[PREVIOUS_KEYS[0], snapshot]]);
+    const entry = currentEntry("draft-cycle", snapshot);
+    const { controller, calls } = await currentStore(t, [entry]);
     const result = await controller.recoverStudyDraft();
     assert.equal(result.status, "unresolved");
     assert.deepEqual(result.pending.originalSnapshot, snapshot);
@@ -106,79 +177,22 @@ test("formatos desconhecidos, falsy e cíclicos são preservados integralmente s
   }
 });
 
-test("falha após gravação do destino reverte exclusões, conteúdo e versão; nova tentativa recupera", async (t) => {
+test("coleção corrente inválida falha fechada sem apagar os dados guardados", async () => {
   const indexedDb = new IDBFactory();
-  const snapshots = [draft("one"), draft("two")];
-  (await versionOne(indexedDb, PREVIOUS_KEYS.map((key, index) => [key, snapshots[index]]))).close();
-  const originalPut = IDBObjectStore.prototype.put;
-  IDBObjectStore.prototype.put = function (value, ...rest) {
-    const request = originalPut.call(this, value, ...rest);
-    if (value.key === STUDY_DRAFT_RECOVERY_CACHE_KEY) {
-      request.addEventListener("success", () => this.transaction.abort());
-    }
-    return request;
-  };
-  try {
-    await assert.rejects(CourseLocalStore.open(indexedDb, { userId: USER }), /preservados.*tente abrir/u);
-  } finally {
-    IDBObjectStore.prototype.put = originalPut;
-  }
-  const original = await versionOne(indexedDb);
-  assert.equal(original.version, 1);
-  const rows = await new Promise((resolve, reject) => {
-    const request = original.transaction("course_cache").objectStore("course_cache").getAll();
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  assert.equal(rows.length, 2);
-  for (let i = 0; i < PREVIOUS_KEYS.length; i += 1) {
-    assert.deepEqual(rows.find(({ key }) => key === PREVIOUS_KEYS[i]).value, snapshots[i]);
-  }
-  original.close();
-  const store = await CourseLocalStore.open(indexedDb, { userId: USER });
-  t.after(() => store.close());
-  assert.equal(store.database.version, 4);
-  assert.equal((await store.getCache(STUDY_DRAFT_RECOVERY_CACHE_KEY)).entries.length, 2);
-});
-
-test("destino inesperado interrompe upgrade sem apagar qualquer registro", async () => {
-  const indexedDb = new IDBFactory();
-  const records = [[PREVIOUS_KEYS[0], draft("one")], [STUDY_DRAFT_RECOVERY_CACHE_KEY, { unknown: "Útil" }]];
-  (await versionOne(indexedDb, records)).close();
-  await assert.rejects(CourseLocalStore.open(indexedDb, { userId: USER }), /dados locais.*preservados/u);
-  const original = await versionOne(indexedDb);
-  const rows = await new Promise((resolve) => {
-    const request = original.transaction("course_cache").objectStore("course_cache").getAll();
-    request.onsuccess = () => resolve(request.result);
-  });
-  assert.equal(rows.length, 2);
-  for (const [key, value] of records) assert.deepEqual(rows.find((row) => row.key === key).value, value);
-  original.close();
-});
-
-test("reabertura não remigra e leitura corrente nunca consulta as chaves removidas", async (t) => {
-  const { store, indexedDb } = await upgraded(t, [[PREVIOUS_KEYS[0], draft("one")]]);
-  const before = await store.getCache(STUDY_DRAFT_RECOVERY_CACHE_KEY);
-  store.close();
-  const reopened = await CourseLocalStore.open(indexedDb, { userId: USER });
-  t.after(() => reopened.close());
-  const read = reopened.getCache.bind(reopened);
-  const reads = [];
-  reopened.getCache = (key) => { reads.push(key); return read(key); };
-  const controller = new CourseController({ store: reopened, api: { listCourses: async () => ({}), getCourse: async () => ({}) } });
-  await controller.loadStudyDraftRecovery();
-  await controller.loadStudyDraftRecovery(USER);
-  assert.deepEqual(reads, [STUDY_DRAFT_RECOVERY_CACHE_KEY, STUDY_DRAFT_RECOVERY_CACHE_KEY]);
-  assert.deepEqual(await read(STUDY_DRAFT_RECOVERY_CACHE_KEY), before);
-  await assert.rejects(versionOne(indexedDb), { name: "VersionError" });
-});
-
-test("coleção corrente inválida falha fechada sem aceitar snapshot antigo como fallback", async (t) => {
-  const { store, controller } = await upgraded(t, []);
+  const key = STUDY_DRAFT_RECOVERY_CACHE_KEY;
   const unknown = { arbitrary: "recuperar fora do leitor corrente" };
-  await store.putCache(STUDY_DRAFT_RECOVERY_CACHE_KEY, unknown);
-  await assert.rejects(controller.loadStudyDraftRecovery(), /dados foram preservados/u);
-  assert.deepEqual(await store.getCache(STUDY_DRAFT_RECOVERY_CACHE_KEY), unknown);
+  await rawDatabase(indexedDb, 4, [[key, unknown]]);
+  const store = await CourseLocalStore.open(indexedDb, { userId: USER });
+  try {
+    const controller = new CourseController({
+      store,
+      api: { listCourses: async () => ({}), getCourse: async () => ({}) }
+    });
+    await assert.rejects(controller.loadStudyDraftRecovery(), /dados foram preservados/u);
+    assert.deepEqual(await store.getCache(key), unknown);
+  } finally {
+    store.close();
+  }
 });
 
 test("exportação mantém JSON original e reconstrói conteúdo e identidade de snapshot cíclico", () => {
@@ -208,7 +222,8 @@ test("exportação mantém JSON original e reconstrói conteúdo e identidade de
   assert.equal(restored.self, restored);
   assert.equal(restored.alias, restored.values);
   assert.equal(restored.values[4], restored);
-  const array = [1]; array.note = "Propriedade útil";
+  const array = [1];
+  array.note = "Propriedade útil";
   const arrayExport = JSON.parse(serializeStudyDraftSnapshot(array));
   assert.equal(arrayExport.contract, "aralearn.study-draft-snapshot-graph.v1");
   const restoredArray = new Array(arrayExport.nodes[0].length);
