@@ -809,6 +809,19 @@ export class CourseStudyRepository {
       if (!Number.isSafeInteger(resultRevision) || resultRevision < 1) {
         throw new TypeError("A versão do documento carregado é inválida.");
       }
+      // O curso pode ter mudado entre a leitura da lista e a leitura das entidades.
+      // Só o documento atual, com acesso confirmado, pode avançar a revisão da lista.
+      if (this.courseList.find((item) => item.courseId === courseId) !== descriptor ||
+          this.loadedCourseById.get(courseId) !== loaded) {
+        throw new Error("O acesso ou a versão do curso mudou. Abra o curso novamente.");
+      }
+      const current = result.offline !== true && result.stale !== true && result.readOnly !== true &&
+        result.retainedForReview !== true && result.cacheOnly !== true;
+      if (current && resultRevision > descriptor.revision && result.course?.courseId === courseId &&
+          result.course.revision === resultRevision && result.course.ownership === descriptor.ownership &&
+          typeof result.course.canEdit === "boolean") {
+        Object.assign(descriptor, clone(result.course));
+      }
       loaded = {
         revision: resultRevision,
         course: clone(course),
@@ -818,12 +831,12 @@ export class CourseStudyRepository {
         availableRevision: result.availableRevision ?? null,
         offline: result.offline === true,
         stale: result.stale === true || resultRevision !== descriptor.revision,
-        readOnly: result.readOnly === true || result.offline === true ||
-          resultRevision !== descriptor.revision
+        readOnly: result.readOnly === true || result.offline === true || result.stale === true ||
+          result.retainedForReview === true || resultRevision !== descriptor.revision
       };
       this.loadedCourseById.set(courseId, loaded);
-      if (!loaded.readOnly && result.course?.canEdit === true) {
-        descriptor.canEdit = true;
+      if (!loaded.readOnly && result.course?.courseId === courseId && result.course.revision === resultRevision) {
+        descriptor.canEdit = result.course.ownership === "owned" && result.course.canEdit === true;
       }
     }
     await this.refreshCourseOfflineAvailability(courseId);
@@ -1151,7 +1164,8 @@ export class CourseStudyRepository {
       title: item.title,
       revision: item.revision,
       ownership: item.ownership,
-      canEdit: !this.visitor && item.ownership === "owned" && item.canEdit === true,
+      canEdit: !this.visitor && item.ownership === "owned" && item.canEdit === true &&
+        !this.listRuntimeStatus.readOnly && this.loadedCourseById.get(item.courseId)?.readOnly !== true,
       canCopy: !this.visitor && item.canCopy === true,
       canObserve: !this.visitor && item.canObserve === true,
       ...(item.ownership === "owned" && item.copyOrigin ? { copyOrigin: clone(item.copyOrigin) } : {}),

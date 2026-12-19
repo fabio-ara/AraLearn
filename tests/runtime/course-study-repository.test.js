@@ -264,6 +264,36 @@ async function savedCourseRepositoryFixture() {
   return { repository, calls, result, setSaved(value) { saved = value; } };
 }
 
+test("a abertura atualiza a lista antes de salvar quando o documento autorizado é mais novo", async () => {
+  const fixture = await savedCourseRepositoryFixture();
+  const { repository } = fixture;
+  try {
+    const current = { ...fixture.result(0, 3), cacheOnly: false };
+    await repository.loadCourse(COURSE_A, { initialResult: current, explicit: true });
+    assert.equal(repository.loadCourseSummaries()[0].revision, 3);
+    assert.equal(repository.loadCourseSummaries()[0].canEdit, true);
+    fixture.setSaved(fixture.result(0, 4));
+    assert.equal(await repository.reconcileSavedCourse(COURSE_A, 4), true);
+    assert.equal(repository.loadCourseSummaries()[0].revision, 4);
+    for (const condition of [{ stale: true }, { offline: true }, { readOnly: true },
+      { retainedForReview: true }, { cacheOnly: true }]) {
+      await repository.loadCourse(COURSE_A, {
+        initialResult: { ...fixture.result(0, 5), cacheOnly: false, ...condition }, explicit: true
+      });
+      assert.equal(repository.loadCourseSummaries()[0].revision, 4);
+      assert.equal(repository.loadCourseSummaries()[0].canEdit, false);
+      assert.equal(await repository.reconcileSavedCourse(COURSE_A, 5), false);
+    }
+    const denied = { ...fixture.result(0, 5), cacheOnly: false };
+    denied.course.canEdit = false;
+    await repository.loadCourse(COURSE_A, { initialResult: denied, explicit: true });
+    assert.equal(repository.loadCourseSummaries()[0].canEdit, false);
+    assert.equal(await repository.reconcileSavedCourse(COURSE_A, 5), false);
+  } finally {
+    await repository.close();
+  }
+});
+
 test("reconcilia gravação confirmada pelo cache no modo manual e usa a nova revisão nas citações", async () => {
   const fixture = await savedCourseRepositoryFixture();
   const { repository, calls } = fixture;
