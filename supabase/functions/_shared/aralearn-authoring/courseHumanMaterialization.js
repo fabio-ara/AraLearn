@@ -705,7 +705,6 @@ export async function preflightHumanCourseMaterialization({ adapter, principal, 
   planUnits = [], explanations = [], complete = false, allowDraftCurricularMap = false,
   deadlineAt = null }) {
   const blockers = [];
-  const bpmnIssues = [];
   const add = (code, message, details = {}) => blockers.push({ code, message, ...details });
   const capture = (callback, details = {}) => {
     try { return callback(); }
@@ -744,7 +743,9 @@ export async function preflightHumanCourseMaterialization({ adapter, principal, 
   const arrangement = arrangeMaterializationUnits(existingBySlot, planUnits, micros, add);
   for (const retained of arrangement.retained) {
     const saved = retained.existing.item.studyUnit;
-    bpmnIssues.push(...inspectBpmnAuthoring(saved, saved).map(issue => ({ ...issue, studyUnit: saved.title })));
+    for (const issue of inspectBpmnAuthoring(saved)) {
+      add(issue.code, issue.message, { studyUnit: saved.title, path: issue.path });
+    }
   }
   const targetMicrosequenceIds = new Set([...arrangement.planned.values()]
     .map(value => value.microsequenceId).filter(Boolean));
@@ -798,9 +799,8 @@ export async function preflightHumanCourseMaterialization({ adapter, principal, 
       normalizedContent = structuredClone(contentValidation.normalized);
       try { requireCoursePracticeAuthoring(normalizedContent); }
       catch (error) { add(error.code ?? "invalid_human_study_unit", error.message, details); }
-      for (const issue of inspectBpmnAuthoring(normalizedContent, existing?.studyUnit)) {
-        bpmnIssues.push({ ...issue, ...details });
-        if (issue.blocking) add(issue.code, issue.message, { ...details, path: issue.path });
+      for (const issue of inspectBpmnAuthoring(normalizedContent)) {
+        add(issue.code, issue.message, { ...details, path: issue.path });
       }
       const evidence = inspectPedagogicalEvidence({ content: normalizedContent, practices, heading: micro?.title,
         requirements: planItems(context.plan, "evidenceRequirements") });
@@ -995,8 +995,9 @@ export async function preflightHumanCourseMaterialization({ adapter, principal, 
       : allMicros.find(item => item.id === micro.id)?.explanation ?? micro.explanation;
     if (!explanation) { add("human_materialization_missing_explanation", "Salve e reconcilie a Explicação antes de produzir as unidades.", { microsequence: micro.title }); continue; }
     audioCandidates.push({ content: explanation, microsequence: micro.title });
-    bpmnIssues.push(...inspectBpmnAuthoring(explanation, explanation)
-      .map(issue => ({ ...issue, explanation: micro.title })));
+    for (const issue of inspectBpmnAuthoring(explanation)) {
+      add(issue.code, issue.message, { explanation: micro.title, path: issue.path });
+    }
     if (!supplied) {
       const sources = await adapter.getCourseSources({ principal, courseId: context.course.id,
         expectedRevision: context.course.revision, mode: "target", sourceId: null,
@@ -1086,8 +1087,7 @@ export async function preflightHumanCourseMaterialization({ adapter, principal, 
   const unique = [...new Map(blockers.map(blocker => [JSON.stringify(blocker), blocker])).values()];
   return { state: unique.length ? "blocked" : "ready", referencia: unique.length ? null : `materialization-v1:${identity}`,
     blockers: unique, reconciliations, completion: complete ? "complete" : "partial",
-    ...(editorialProjection.length ? { leituraEditorial: editorialProjection } : {}),
-    ...(bpmnIssues.length ? { bpmnReview: { state: "needs_review", issues: bpmnIssues } } : {}) };
+    ...(editorialProjection.length ? { leituraEditorial: editorialProjection } : {}) };
 }
 
 function validateUnitConfiguration(configuration) {
@@ -2094,7 +2094,7 @@ async function prepareExplanations({ explanations, adapter, principal, context, 
     const persistedSupport = saved.find(item => (item.id ?? item.microsequenceId) === microsequence.id)?.explanation ?? null;
     let content;
     try {
-      requireBpmnAuthoring(normalizeMicrosequenceExplanation(entry.conteudo), persistedSupport);
+      requireBpmnAuthoring(normalizeMicrosequenceExplanation(entry.conteudo));
       content = await reconcileHumanExplanation(entry.conteudo, entry.reconciliacao, context);
     }
     catch (error) {
@@ -2156,7 +2156,6 @@ export async function materializeHumanCoursePart({
   let producedPartPosition = null;
   let producedContentTarget = null;
   let practiceObservations = [];
-  let bpmnReview = null;
   const receipt = await executeTrustedCourseWrite({
     load: () => resolveHumanCourseContext({
       adapter,
@@ -2188,7 +2187,6 @@ export async function materializeHumanCoursePart({
         throw new AuthoringApiError(422, "human_materialization_preparation_required",
           "Informe revisaoDoCurso da retomada ou a referência de preparar_materializacao.");
       }
-      bpmnReview = preflight.bpmnReview ?? null;
       const prepared = await prepareUnits({
         adapter,
         principal,
@@ -2246,9 +2244,12 @@ export async function materializeHumanCoursePart({
         }
       }
       preparedUnits.sort((left, right) => left.inputIndex - right.inputIndex);
-      producedContentTarget = { courseId: context.course.id, partId: context.part.id };
+      producedContentTarget = { courseId: context.course.id };
       const placements = [...arrangement.retained.map(value => ({ studyUnitId: value.existing.studyUnitId, didacticMicrosequenceId: value.microsequenceId, position: value.position })),
         ...preparedUnits.map(({ studyUnitId, didacticMicrosequenceId, position }) => ({ studyUnitId, didacticMicrosequenceId, position }))];
+      producedContentTarget.target = preparedUnits.length
+        ? { kind: "study_unit", id: preparedUnits[0].studyUnitId }
+        : preparedExplanations.length ? { kind: "microsequence_explanation", id: preparedExplanations[0].microsequenceId } : null;
       return {
         principal,
         courseId: context.course.id,
@@ -2275,16 +2276,16 @@ export async function materializeHumanCoursePart({
       ? `Parte ${producedPartPosition} concluída a partir do conteúdo já salvo.`
       : complete ? (producedPartPosition === 1 ? "Primeira parte produzida." : `Parte ${producedPartPosition} produzida.`)
       : "Gravação parcial: o conteúdo solicitado foi salvo, mas a parte ainda não está concluída.",
-    ...buildHumanNavigationEnvelope(producedContentTarget ? createHumanNavigation(adapter, {
-      courseId: producedContentTarget.courseId, relation: "content", target: { kind: "authoring_part", id: producedContentTarget.partId }
-    }) : null, [], { nextDecision: completesSavedContent
+    ...buildHumanNavigationEnvelope(createHumanNavigation(adapter, {
+      courseId: producedContentTarget.courseId, relation: "content",
+      target: producedContentTarget.target ?? null, revision: receipt.courseRevision
+    }), [], { nextDecision: completesSavedContent
       ? "A Parte foi concluída tecnicamente sem regravar unidades. Confira preparar_revisao com percurso:true. Trate somente o que estiver pendente ou obsoleto. Preserve os pareceres atuais e complete as leituras ausentes."
       : complete
       ? "Conteúdo salvo. Faça a segunda leitura pedagógica com preparar_revisao e percurso:true. Registre cada leitura antes de avançar. Só depois acrescente auditoria: true e registre as seis dimensões, incluindo configuration. Corrija e releia até cobrir o pedido."
       : "A gravação é parcial. Use preparar_revisao com percurso:true no recorte salvo. Continue somente o que falta, confira o acumulado e conclua a parte antes da inspeção final." }),
     context: { distribuicaoDaPratica: practiceObservations, completion: complete ? "complete" : "partial",
       ...await coverageAfterWrite({ adapter, principal, courseId: producedContentTarget?.courseId, deadlineAt }),
-      ...(bpmnReview ? { bpmnReview } : {}),
       qualidadePedagogica: completesSavedContent
         ? "not_reevaluated_existing_inspections_preserved" : "pending_independent_inspection",
       revisaoDoCurso: receipt.courseRevision }
@@ -2330,12 +2331,10 @@ export async function resumeHumanCoursePartMaterialization({ adapter, principal,
   }
   if (receipt?.status === "confirmed") {
     const { result } = receipt;
-    const navigation = createHumanNavigation(adapter, { courseId, relation: "content",
-      target: { kind: "authoring_part", id: result.authoringPartId }, revision: result.courseRevision });
     return {
       result: `Recuperei o recibo confirmado da materialização desta tentativa: ${result.studyUnitCount} ` +
         "unidades já salvas, sem nova escrita.",
-      ...buildHumanNavigationEnvelope(navigation, [], { nextDecision:
+      ...buildHumanNavigationEnvelope(null, [], { nextDecision:
         "A tentativa original está confirmada. Continue a produção a partir do conteúdo salvo e não reaplique esta escrita. Confira preparar_revisao com percurso:true." }),
       // Fatos humanos do recibo; identidades e revisões técnicas seguem no
       // vínculo tipado e no erro, não no contexto público.
@@ -2411,8 +2410,7 @@ export async function discoverHumanCoursePartMaterialization({ adapter, principa
   const status = discovery.status;
   const escolhida = status === "candidate"
     ? discovery.items.find(entry => !entry.expired) ?? null : null;
-  const navigation = escolhida === null ? null : createHumanNavigation(adapter, { courseId, relation: "content",
-    target: { kind: "authoring_part", id: escolhida.authoringPartId } });
+  const navigation = null;
   const continuacao = discovery.hasMore ? discovery.nextCursor : null;
   const totais = { vigentes: discovery.candidateCount, expirados: discovery.expiredCount,
     ilegiveis: discovery.illegible };

@@ -1,3 +1,4 @@
+import { buildCourseStudyRoute } from "../aralearn/runtime/domain/courseStudyRoute.js";
 import { normalizeCourseAuthoringPartRequest, normalizeCourseAuthoringPartChange } from "../aralearn/runtime/domain/courseAuthoringParts.js";
 import { normalizeCourseMetadata } from "../aralearn/runtime/domain/courseComposition.js";
 import { CourseCopyError, normalizeCourseCopyRequest, normalizeCourseCopyResult } from "../aralearn/runtime/domain/courseCopy.js";
@@ -6,11 +7,6 @@ import { COURSE_MEDIA_BUCKET, COURSE_MEDIA_MAX_BYTES, CourseMediaError, inspectC
   normalizeCourseMediaChange, normalizeCourseMediaCommand, normalizeCourseMediaDownload
 } from "../aralearn/runtime/domain/courseMedia.js";
 import { normalizeEditorialOrigin, normalizeEditorialInterventions } from "../aralearn/runtime/domain/courseEditorialProvenance.js";
-import {
-  AuthoringProfilesError, normalizeAuthoringProfileList, normalizeAuthoringProfileSave, normalizeAuthoringProfileDelete,
-  normalizeAuthoringProfileChange, normalizeCourseAuthoringProfileRequest, normalizeCourseAuthoringProfilePreview,
-  normalizeCourseAuthoringProfileChange
-} from "../aralearn/runtime/domain/authoringProfiles.js";
 import { AuthoringApiError, withDependencyDiagnostic, closedAuthoringRpcName } from "./errors.js";
 import { expandPlanningTransport, expandReviewPlanningTransport } from "./coursePlanningTransport.js";
 import { normalizeCourseContentInspection, normalizeCourseContentInspectionReport } from "../aralearn/runtime/domain/courseContentInspection.js";
@@ -21,9 +17,6 @@ import { createMapApprovalReference, openMapApprovalReference } from "./courseMa
 import { applyCurricularMapSlice, normalizeCurricularMapSlice, inspectCurricularMapCompleteness,
   normalizeCurricularMapRead, normalizeCurricularMapChange }
   from "../aralearn/runtime/domain/courseCurricularMapSlices.js";
-import { AuthoringProcessPreferencesError, normalizeAuthoringProcessPreferencesRead,
-  normalizeAuthoringProcessPreferencesSave, normalizeAuthoringProcessPreferencesChange }
-  from "../aralearn/runtime/domain/authoringProcessPreferences.js";
 import { decodeJwtClaims } from "./security.js";
 import { supabaseServerHeaders } from "./supabaseEnvironment.js";
 import { SupabaseOAuthJwtVerifier } from "./oauthJwtVerifier.js";
@@ -1084,7 +1077,7 @@ async function normalizedCourseSourcePdfIngestionIdentity({
   };
 }
 
-function withDeepLink(value, publicAppUrl, section = "planning") {
+function withDeepLink(value, publicAppUrl) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return value;
   const result = structuredClone(value);
   const attach = (course) => {
@@ -1092,7 +1085,7 @@ function withDeepLink(value, publicAppUrl, section = "planning") {
     return courseId
       ? {
           ...course,
-          deepLink: `${publicAppUrl}/#/authoring/courses/${courseId}?section=${section}`
+          deepLink: `${publicAppUrl}/${buildCourseStudyRoute([courseId], { revision: course.courseRevision ?? course.revision ?? null })}`
         }
       : course;
   };
@@ -1111,8 +1104,9 @@ function withInspectionDeepLinks(value, publicAppUrl) {
     if (!studyUnitId) return item;
     return {
       ...item,
-      deepLink: `${publicAppUrl}/#/authoring/courses/${result.courseId}` +
-        `?section=content&studyUnitId=${encodeURIComponent(studyUnitId)}`
+      deepLink: `${publicAppUrl}/${buildCourseStudyRoute([result.courseId], {
+        target: { kind: "study_unit", id: studyUnitId }, revision: result.courseRevision ?? null
+      })}`
     };
   });
   return result;
@@ -1129,17 +1123,6 @@ function normalizeCourseDesignDatabaseValue(normalize) {
       "course_service_unavailable",
       "O serviço devolveu um contrato de parâmetros inválido."
     );
-  }
-}
-
-function normalizeProfileValue(normalize, { database = false } = {}) {
-  try { return normalize(); }
-  catch (error) {
-    if (!(error instanceof AuthoringProfilesError) && !(error instanceof CourseDesignParametersError) &&
-        !(error instanceof AuthoringProcessPreferencesError)) throw error;
-    throw new AuthoringApiError(database ? 503 : 422,
-      database ? "course_service_unavailable" : error.code,
-      database ? "O serviço devolveu um contrato de perfil inválido." : error.message);
   }
 }
 
@@ -2351,7 +2334,7 @@ export class CourseSupabaseAdapter {
     }
     const mapApprovalReference = result.plan.curriculumMapStatus === "absent" ? null
       : createMapApprovalReference({ principal, courseId, basis: result.approvalBasis });
-    return withDeepLink({ ...result, mapApprovalReference }, this.publicAppUrl, "planning");
+    return withDeepLink({ ...result, mapApprovalReference }, this.publicAppUrl);
   }
 
   async getCourseInstructionalRepertoire({ principal, courseId, expectedRevision, deadlineAt = null }) {
@@ -2372,7 +2355,7 @@ export class CourseSupabaseAdapter {
     if (result.courseRevision !== expectedRevision) {
       throw new AuthoringApiError(409, "course_revision_conflict", "O curso mudou durante a leitura do repertório.");
     }
-    return withDeepLink(result, this.publicAppUrl, "planning");
+    return withDeepLink(result, this.publicAppUrl);
   }
 
   async getCourseReviewPlan({
@@ -2428,7 +2411,7 @@ export class CourseSupabaseAdapter {
         throw unavailable();
       }
       const result = expandReviewPlanningTransport(JSON.parse(cached.representationJson));
-      return withDeepLink({ ...result, sourceFingerprint: response.fingerprint }, this.publicAppUrl, "planning");
+      return withDeepLink({ ...result, sourceFingerprint: response.fingerprint }, this.publicAppUrl);
     }
     if (response.notModified !== false || !exactRecord(response,
       new Set([...snapshotFields, "representation"])) || !jsonRecord(response.representation)) {
@@ -2469,7 +2452,7 @@ export class CourseSupabaseAdapter {
     });
     // Somente preparar_revisao consome esta projeção. Uma referência de aprovação
     // do mapa pertence ao leitor integral e não deve ser derivada aqui.
-    return withDeepLink({ ...result, sourceFingerprint: response.fingerprint }, this.publicAppUrl, "planning");
+    return withDeepLink({ ...result, sourceFingerprint: response.fingerprint }, this.publicAppUrl);
   }
 
   async getCourseInspectionTriageOutline({ principal, courseId, expectedRevision, deadlineAt = null }) {
@@ -2489,79 +2472,6 @@ export class CourseSupabaseAdapter {
     }, { deadlineAt, responseLimitBytes: 96 * 1024 }));
     try { return normalizeCourseInspectionTriagePage(value, { courseId, expectedRevision, cursorOrdinal }); }
     catch { throw new AuthoringApiError(503, "course_service_unavailable", "A página compacta de triagem é inválida ou excede seu contrato."); }
-  }
-
-  async listAuthoringProfiles({ principal, deadlineAt = null }) {
-    const value = first(await this.rpc("list_authoring_profiles_for_actor_v1", {
-      p_actor_id: principal.actorId
-    }, { deadlineAt, responseLimitBytes: COURSE_DESIGN_RESPONSE_LIMIT_BYTES }));
-    return normalizeProfileValue(() => normalizeAuthoringProfileList(value), { database: true });
-  }
-
-  async getAuthoringProcessPreferences({ principal, deadlineAt = null }) {
-    const value = first(await this.rpc("get_authoring_process_preferences_for_actor_v1", {
-      p_actor_id: principal.actorId
-    }, { deadlineAt, responseLimitBytes: COURSE_DESIGN_RESPONSE_LIMIT_BYTES }));
-    return normalizeProfileValue(() => normalizeAuthoringProcessPreferencesRead(value), { database: true });
-  }
-
-  async saveAuthoringProcessPreferences({ principal, deadlineAt = null, ...input }) {
-    const command = normalizeProfileValue(() => normalizeAuthoringProcessPreferencesSave(input));
-    const value = first(await this.rpc("save_authoring_process_preferences_for_actor_v1", {
-      p_actor_id: principal.actorId, p_expected_revision: command.expectedRevision,
-      p_preferences: command.preferences, p_request_id: command.requestId
-    }, { deadlineAt, retry: false, responseLimitBytes: COURSE_DESIGN_RESPONSE_LIMIT_BYTES }));
-    return normalizeProfileValue(() => normalizeAuthoringProcessPreferencesChange(value, command), { database: true });
-  }
-
-  saveAuthoringProfile(value) {
-    return this.#writeAuthoringProfile(value, false);
-  }
-
-  deleteAuthoringProfile(value) {
-    return this.#writeAuthoringProfile(value, true);
-  }
-
-  async #writeAuthoringProfile({ principal, deadlineAt = null, ...input }, deleted) {
-    const command = normalizeProfileValue(() => (deleted ? normalizeAuthoringProfileDelete : normalizeAuthoringProfileSave)(input));
-    const requestHash = await sha256Hex(new TextEncoder().encode(JSON.stringify({ operation: deleted ? "delete" : "save", ...command })));
-    let value;
-    try {
-      value = first(await this.rpc(deleted ? "delete_authoring_profile_for_actor_v1" : "save_authoring_profile_for_actor_v1", {
-        p_actor_id: principal.actorId, p_profile_id: command.profileId, p_expected_revision: command.expectedRevision,
-        ...(deleted ? {} : { p_name: command.name, p_preferences: command.preferences }),
-        p_request_id: command.requestId, p_request_hash: requestHash
-      }, { deadlineAt, responseLimitBytes: COURSE_DESIGN_RESPONSE_LIMIT_BYTES }));
-    } catch (error) {
-      if (error?.code === "stale_course_state") {
-        throw new AuthoringApiError(409, "stale_authoring_profile", "O perfil mudou. Releia antes de salvar.");
-      }
-      throw error;
-    }
-    return normalizeProfileValue(() => normalizeAuthoringProfileChange(value, { ...command, deleted }), { database: true });
-  }
-
-  async previewCourseAuthoringProfile({ principal, deadlineAt = null, ...input }) {
-    const command = normalizeProfileValue(() => normalizeCourseAuthoringProfileRequest(input));
-    const value = first(await this.rpc("preview_course_authoring_profile_for_actor_v1", {
-      p_actor_id: principal.actorId, p_course_id: command.courseId,
-      p_expected_course_revision: command.expectedCourseRevision,
-      p_profile_id: command.profileId, p_profile_revision: command.profileRevision
-    }, { deadlineAt, responseLimitBytes: COURSE_DESIGN_RESPONSE_LIMIT_BYTES }));
-    return normalizeProfileValue(() => normalizeCourseAuthoringProfilePreview(value, command), { database: true });
-  }
-
-  async applyCourseAuthoringProfile({ principal, deadlineAt = null, ...input }) {
-    const command = normalizeProfileValue(() => normalizeCourseAuthoringProfileRequest(input, { apply: true }));
-    const requestHash = await sha256Hex(new TextEncoder().encode(JSON.stringify(command)));
-    const value = first(await this.rpc("apply_course_authoring_profile_for_actor_v1", {
-      p_actor_id: principal.actorId, p_course_id: command.courseId,
-      p_expected_course_revision: command.expectedCourseRevision,
-      p_profile_id: command.profileId, p_profile_revision: command.profileRevision,
-      p_exception_policy: command.exceptionPolicy, p_request_id: command.requestId,
-      p_request_hash: requestHash, p_channel: authoringChannel(principal)
-    }, { deadlineAt, timeoutMs: 40_000, responseLimitBytes: COURSE_DESIGN_RESPONSE_LIMIT_BYTES }));
-    return normalizeProfileValue(() => normalizeCourseAuthoringProfileChange(value, command), { database: true });
   }
 
   async getCourseDesign({
@@ -3675,7 +3585,7 @@ export class CourseSupabaseAdapter {
         "A confirmação do mapa curricular é inválida."
       );
     }
-    return withDeepLink(result, this.publicAppUrl, "planning");
+    return withDeepLink(result, this.publicAppUrl);
   }
 
   async approveCourseCurricularMap({ principal, reference, courseId = null, deadlineAt = null }) {
@@ -3709,7 +3619,7 @@ export class CourseSupabaseAdapter {
         { requestId: basis.requestId, targetCourseId: basis.courseId, operation: "approve_curricular_map" });
       result = recovered;
     }
-    return withDeepLink(result, this.publicAppUrl, "planning");
+    return withDeepLink(result, this.publicAppUrl);
   }
 
   async getCourseCurricularMap({ principal, courseId, deadlineAt = null }) {
@@ -3747,7 +3657,7 @@ export class CourseSupabaseAdapter {
       return null;
     };
     const previous = await lookup();
-    if (previous) return withDeepLink(previous, this.publicAppUrl, "planning");
+    if (previous) return withDeepLink(previous, this.publicAppUrl);
     const current = await this.getCourseCurricularMap({ principal, courseId, deadlineAt });
     if (current.courseRevision !== expectedCourseRevision || current.planVersion !== expectedPlanVersion) {
       throw new AuthoringApiError(409, "stale_course_state", "O mapa mudou. Releia o recorte antes de editar.");
@@ -3761,7 +3671,7 @@ export class CourseSupabaseAdapter {
     } catch (error) {
       if (!(error instanceof TypeError) && Number(error?.status) < 500 && !["request_timeout", "course_service_unavailable"].includes(error?.code)) throw error;
       const confirmed = await lookup().catch(() => null);
-      if (confirmed) return withDeepLink(confirmed, this.publicAppUrl, "planning");
+      if (confirmed) return withDeepLink(confirmed, this.publicAppUrl);
       throw new AuthoringApiError(409, "course_write_uncertain", "O recorte ainda não teve confirmação. Preserve esta tentativa para reconciliar seu resultado.", {
         requestId, operation: "curricular_map_slice", targetCourseId: courseId
       });
@@ -3806,7 +3716,7 @@ export class CourseSupabaseAdapter {
     let normalized;
     try { normalized = normalizeCourseAuthoringPartChange(result, command); }
     catch { throw new AuthoringApiError(503, "course_service_unavailable", "A confirmação da reorganização é inválida."); }
-    return withDeepLink(normalized, this.publicAppUrl, "planning");
+    return withDeepLink(normalized, this.publicAppUrl);
   }
 
   async applyCourseDesignCommand({
@@ -4294,9 +4204,10 @@ export class CourseSupabaseAdapter {
     }
     return {
       ...result,
-      deepLink: `${this.publicAppUrl}/#/authoring/courses/${encodeURIComponent(courseId)}` +
-        `?section=content${normalizedUnits.length
-          ? `&studyUnitId=${encodeURIComponent(normalizedUnits[0].studyUnitId)}` : ""}`
+      deepLink: `${this.publicAppUrl}/${buildCourseStudyRoute([courseId], {
+        target: normalizedUnits.length ? { kind: "study_unit", id: normalizedUnits[0].studyUnitId } : null,
+        revision: result.courseRevision
+      })}`
     };
   }
 

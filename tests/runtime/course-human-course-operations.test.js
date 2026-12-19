@@ -11,6 +11,7 @@ import { createAuthoringActionHandler } from "../../supabase/functions/_shared/a
 import { encodeCourseActionTaskRequest } from "../../supabase/functions/_shared/aralearn-authoring/courseActionBindings.js";
 import { ARALEARN_MCP_PROTOCOL_VERSION, createAuthoringMcpHandler } from "../../supabase/functions/_shared/aralearn-authoring/mcpServer.js";
 import { preparedReadDatabase } from "../support/preparedHumanReadPglite.js";
+import { preparedReadFixture } from "../support/preparedReadFixture.js";
 
 const LEFT = "30600000-0000-4000-8000-000000000101";
 const RIGHT = "30600000-0000-4000-8000-000000000102";
@@ -19,13 +20,14 @@ const readPrincipal = { ...principal, scopes: ["authoring:read"] };
 const LITERAL_TEXT = 'Wi\u2011Fi, sequência literal \\u2011, 日本語 😀 e\u0301 <texto> "aspas" e \\ caminho.';
 const sha256 = value => createHash("sha256").update(value).digest("hex");
 const call = (adapter, name, rawArguments, actor = principal) => executeHumanCourseTask({ adapter, principal: actor, name, rawArguments });
-function readers() {
+function readers({ preparedRead = true } = {}) {
   const calls = [];
   const adapter = { publicAppUrl: "https://app.example", calls,
+    ...(preparedRead ? preparedReadFixture() : {}),
     resolvePrincipal: async () => readPrincipal,
     resolveActionPrincipal: async () => ({ ...readPrincipal, authenticationKind: "action" }),
     listCourses: async request => { calls.push(["list", request]); return { items: [{ courseId: request.query === "Direita" ? RIGHT : LEFT, title: request.query }], hasMore: false }; },
-    getCourse: async request => { calls.push(["get", request]); return { courseId: request.courseId, title: request.courseId === RIGHT ? "Direita" : "Esquerda", revision: 7, annotationSetVersion: 1, deepLink: "https://app.example/#/study" }; }
+    getCourse: async request => { calls.push(["get", request]); return { courseId: request.courseId, title: request.courseId === RIGHT ? "Direita" : "Esquerda", revision: 7, annotationSetVersion: 1, deepLink: `https://app.example/#/estudo/${request.courseId}?revisao=7` }; }
   };
   return adapter;
 }
@@ -52,7 +54,7 @@ test("exportação persiste o literal e retoma em novo adapter sem reler o curso
   try {
     const exported = exportValue({ large: 30 });
     let builds = 0;
-    const adapter = Object.assign(db.adapter(), readers());
+    const adapter = Object.assign(db.adapter(), readers({ preparedRead: false }));
     adapter.getCourseAuthoringExport = async () => { builds++; return structuredClone(exported); };
     const args = { recorte: { curso: "Esquerda" } };
     let response = await call(adapter, "exportar_autoria", args), literal = "", count = 0;
@@ -78,7 +80,7 @@ test("cópia humana prepara a intenção sem efeito e recupera a mesma identidad
   adapter.copyCourse = async request => {
     writes.push(request);
     if (writes.length === 1) throw Object.assign(new Error("Resposta perdida"), { status: 503 });
-    return { targetCourseId: RIGHT, idempotent: true };
+    return { targetCourseId: RIGHT, initialCourseRevision: 1, idempotent: true };
   };
   const prepared = await call(adapter, "copiar_curso", { curso: "Esquerda", titulo: "Minha cópia" });
   assert.equal(writes.length, 0);
@@ -88,7 +90,7 @@ test("cópia humana prepara a intenção sem efeito e recupera a mesma identidad
   await assert.rejects(call(adapter, "copiar_curso", args), /Resposta perdida/u);
   const recovered = await call(adapter, "copiar_curso", args);
   assert.equal(recovered.context.confirmacao, args.confirmacao);
-  assert.equal(recovered.deepLink, `https://app.example/#/authoring/courses/${RIGHT}?section=planning`);
+  assert.equal(recovered.deepLink, `https://app.example/#/estudo/${RIGHT}?revisao=1`);
   const { deadlineAt: ignored1, ...first } = writes[0]; const { deadlineAt: ignored2, ...second } = writes[1];
   assert.ok(ignored1 > 0 && ignored2 > 0); assert.deepEqual(first, second);
   assert.equal(first.confirmed, true);
@@ -403,6 +405,7 @@ test("exportação humana grande reconstrói JSON literal por fragmentos e recus
   assert.equal(exportReads, 1, "mutação do objeto retornado não substitui o literal já validado");
   text.text = originalText;
   adapter.getCourse = async request => ({ courseId: request.courseId, title: "Esquerda", revision: 8, annotationSetVersion: 1 });
+  adapter.revision = 8;
   await assert.rejects(call(adapter, "exportar_autoria", { recorte: { curso: "Esquerda" }, continuacao: firstContinuation }), error => error.code === "human_read_context_changed");
 });
 
@@ -418,6 +421,15 @@ test("exportação sem recibo do adapter normaliza integralmente e serializer ge
 test("cache revalida ACL e seleção antes de reutilizar literal, e versão de observações invalida o snapshot", async () => {
   const adapter = readers(); const exported = exportValue({ large: 24 }); let exportReads = 0; let annotationSetVersion = 4;
   adapter.getCourse = async request => ({ courseId: request.courseId, title: "Esquerda", revision: 7, annotationSetVersion });
+  const baseStamp = adapter.getPreparedHumanReadStamp.bind(adapter);
+  adapter.getPreparedHumanReadStamp = async input => ({ ...await baseStamp(input), annotationSetVersion });
+  const baseRead = adapter.readPreparedHumanRead.bind(adapter);
+  adapter.readPreparedHumanRead = async input => {
+    const read = await baseRead(input);
+    if (!read) return null;
+    const current = await adapter.getCourse({ courseId: read.courseId });
+    return current.revision === read.revision && current.annotationSetVersion === read.annotationSetVersion ? read : null;
+  };
   adapter.getCourseAuthoringExport = async () => { exportReads++; return exported; };
   const args = { recorte: { curso: "Esquerda" } };
   const first = await call(adapter, "exportar_autoria", args, readPrincipal);
@@ -436,12 +448,12 @@ test("cache revalida ACL e seleção antes de reutilizar literal, e versão de o
 test("exportação descarta cold read quando a versão de observações muda durante a montagem", async () => {
   const adapter = readers(); let exportReads = 0; let versionReads = 0;
   adapter.getCourse = async request => ({ courseId: request.courseId, title: "Esquerda", revision: 7,
-    annotationSetVersion: ++versionReads <= 2 ? 8 : 9 });
+    annotationSetVersion: ++versionReads <= 3 ? 8 : 9 });
   adapter.getCourseAuthoringExport = async () => { exportReads++; return exportValue(); };
   await assert.rejects(call(adapter, "exportar_autoria", { recorte: { curso: "Esquerda" } }, readPrincipal),
     error => error.code === "human_read_context_changed");
   assert.equal(exportReads, 1);
-  assert.equal(versionReads, 3, "seleção e fences usam o leitor de curso, sem RPC de limpeza de anotações");
+  assert.equal(versionReads, 4, "seleção e fences usam o leitor de curso, sem RPC de limpeza de anotações");
 });
 
 test("reader autenticado de curso devolve fence de anotações sem chamar limpeza na leitura", () => {
@@ -461,6 +473,15 @@ test("mudança de resultado da seleção invalida literal mesmo com curso e revi
     title: "Esquerda", curriculum: { modules: [{ id: "module-a", title: "Módulo", position: 0, lessons: [{ id: "lesson-a", title: "Lição", position: 0,
       microsequences: [{ id: selectedRef, title: "Contexto", position: 0 }] }] }] }, parts: [], studyUnits: []
   } });
+  const originalRef = selectedRef;
+  const baseRead = adapter.readPreparedHumanRead.bind(adapter);
+  adapter.readPreparedHumanRead = async input => {
+    const read = await baseRead(input);
+    if (!read) return null;
+    const outline = await adapter.getCourseInspectionTriageOutline({ courseId: LEFT, expectedRevision: 7 });
+    const currentRef = outline.plan.curriculum.modules[0].lessons[0].microsequences[0].id;
+    return currentRef === originalRef ? read : null;
+  };
   adapter.getCourseAuthoringExport = async request => {
     exportReads++;
     const exported = exportValue(); exported.scope = { kind: "didactic_microsequence", ref: request.scope.ref, label: "Contexto" };
@@ -475,25 +496,32 @@ test("mudança de resultado da seleção invalida literal mesmo com curso e revi
   assert.equal(exportReads, 1, "a identidade corrente selecionada participa da chave e o cursor antigo é recusado");
 });
 
-test("cache miss após substituição por outra consulta recompõe integralmente para o mesmo ator", async () => {
+test("continuação persistida preserva o literal para o mesmo ator após outra consulta", async () => {
   const adapter = readers(); let exportReads = 0;
   adapter.getCourseAuthoringExport = async () => { exportReads++; return exportValue({ large: 24 }); };
   const firstArgs = { recorte: { curso: "Esquerda" } };
   const first = await call(adapter, "exportar_autoria", firstArgs, readPrincipal);
-  await call(adapter, "exportar_autoria", { recorte: { curso: " Esquerda " } }, readPrincipal);
+  await call(adapter, "exportar_autoria", { recorte: { curso: "ESQUERDA" } }, readPrincipal);
   assert.equal(exportReads, 2);
   const replay = await call(adapter, "exportar_autoria", { ...firstArgs, continuacao: first.context.continuacao }, readPrincipal);
   assert.equal(replay.context.fragmento.inicio, first.context.fragmento.fim);
-  assert.equal(exportReads, 3, "cache miss pelo slot substituído continua funcional sem dependência da cache");
+  assert.equal(exportReads, 2, "a continuação usa a leitura persistida sem recompor a exportação");
 });
 
-test("continuação antiga falha após cache miss se annotationSetVersion mudou", async () => {
+test("continuação antiga falha quando annotationSetVersion muda após outra consulta", async () => {
   const adapter = readers(); let exportReads = 0; let annotationSetVersion = 2;
   adapter.getCourse = async request => ({ courseId: request.courseId, title: "Esquerda", revision: 7, annotationSetVersion });
+  const baseStamp = adapter.getPreparedHumanReadStamp.bind(adapter);
+  adapter.getPreparedHumanReadStamp = async input => ({ ...await baseStamp(input), annotationSetVersion });
+  const baseRead = adapter.readPreparedHumanRead.bind(adapter);
+  adapter.readPreparedHumanRead = async input => {
+    const read = await baseRead(input);
+    return read && read.annotationSetVersion === annotationSetVersion ? read : null;
+  };
   adapter.getCourseAuthoringExport = async () => { exportReads++; return exportValue({ large: 24 }); };
   const originalArgs = { recorte: { curso: "Esquerda" } };
   const first = await call(adapter, "exportar_autoria", originalArgs, readPrincipal);
-  await call(adapter, "exportar_autoria", { recorte: { curso: " Esquerda " } }, readPrincipal);
+  await call(adapter, "exportar_autoria", { recorte: { curso: "ESQUERDA" } }, readPrincipal);
   assert.equal(exportReads, 2, "a entrada original foi expulsa antes da retomada");
   annotationSetVersion += 1;
   await assert.rejects(call(adapter, "exportar_autoria", { ...originalArgs, continuacao: first.context.continuacao }, readPrincipal),
@@ -501,16 +529,17 @@ test("continuação antiga falha após cache miss se annotationSetVersion mudou"
   assert.equal(exportReads, 2, "a versão participa do hash assinado mesmo sem entrada de cache para comparar");
 });
 
-test("literal de exportação é isolado por ator e a entrada única expulsa a seleção anterior", async () => {
+test("literal de exportação é isolado por ator e a continuação não recompõe a consulta", async () => {
   const adapter = readers(); const exported = exportValue({ large: 24 }); let exportReads = 0;
   adapter.getCourseAuthoringExport = async () => { exportReads++; return exported; };
   const args = { recorte: { curso: "Esquerda" } };
   const first = await call(adapter, "exportar_autoria", args, readPrincipal);
   const cursor = first.context.continuacao;
   assert.ok(cursor);
-  await call(adapter, "exportar_autoria", { ...args, continuacao: cursor }, { ...readPrincipal, actorId: RIGHT });
-  assert.equal(exportReads, 2, "outro ator não reutiliza o literal retido pelo primeiro");
+  await assert.rejects(call(adapter, "exportar_autoria", { ...args, continuacao: cursor }, { ...readPrincipal, actorId: RIGHT }),
+    error => error.code === "human_read_context_changed");
+  assert.equal(exportReads, 1, "outro ator não reutiliza nem grava a leitura do primeiro");
   const replay = await call(adapter, "exportar_autoria", { ...args, continuacao: cursor }, readPrincipal);
   assert.equal(replay.context.fragmento.inicio, first.context.fragmento.fim);
-  assert.equal(exportReads, 3, "o slot limitado perdeu a entrada anterior e a continuação ainda recompõe integralmente");
+  assert.equal(exportReads, 1, "a continuação reutiliza a leitura persistida sem nova exportação");
 });

@@ -1,3 +1,4 @@
+import { preparedReadFixture } from "../support/preparedReadFixture.js";
 // Regressões do incidente de integração Codex/outubro de 2026, exercitadas
 // localmente contra o executor humano e o handler MCP, com fixture sintética
 // de 47 unidades, uma Explicação extensa e 32 fontes. Nenhuma dependência ou
@@ -10,7 +11,6 @@ import { ARALEARN_MCP_PROTOCOL_VERSION, createAuthoringMcpHandler } from "../../
 import { AuthoringApiError } from "../../supabase/functions/_shared/aralearn-authoring/errors.js";
 import { openContentReviewReference } from "../../supabase/functions/_shared/aralearn-authoring/courseContentReviewReference.js";
 import { PEDAGOGICAL_AUDIT_DIMENSIONS } from "../../src/domain/coursePedagogicalAudit.js";
-import { defaultAuthoringProcessPreferences } from "../../src/domain/authoringProcessPreferences.js";
 import { normalizeMicrosequenceExplanation } from "../../src/domain/courseExplanation.js";
 import { courseDesignFixture } from "../helpers/courseDesignFixture.js";
 
@@ -102,22 +102,27 @@ function createAdapter(options = {}) {
           .map((entry, index) => citationLink(entry, index + 1)) }],
       additionalContext: { literal: "Contexto sintético preservado", empty: null } };
   };
+  const prepared = preparedReadFixture();
   const adapter = {
     calls, state, revision: COURSE.revision, publicAppUrl: "https://app.example/",
     async resolvePrincipal() { return { ...PRINCIPAL, authenticationKind: "oauth" }; },
     async resolveActionPrincipal() { return { ...PRINCIPAL, authenticationKind: "action" }; },
+    ...prepared,
+    async readPreparedHumanRead(request) {
+      calls.resumed = (calls.resumed ?? 0) + 1;
+      return prepared.readPreparedHumanRead.call(this, request);
+    },
     async listCourses() { return { items: [{ courseId: COURSE.id, title: TITLE }], hasMore: false, nextCursor: null }; },
     async getCourse({ courseId }) { calls.course.push(courseId);
       return { courseId, revision: adapter.revision, title: TITLE,
         annotationSetVersion: state.annotationSetVersion }; },
+    async getCourseReviewPlan(request) { return this.getCourseInstructionalPlan(request); },
     async getCourseInstructionalPlan() { return { courseRevision: adapter.revision, plan: { title: TITLE,
       curriculumMapStatus: "approved", instructionalAnalysisUnits: [], evidenceRequirements: [], curriculumScopeItems: [],
       curriculum: { modules: [{ id: "module-1", title: "Módulo", position: 0, lessons: [
         { id: "lesson-1", title: "Lição", position: 0, microsequences: [microsequenceFixture()] }] }] },
       parts: [{ id: PART, position: 0, title: "Parte única", intent: "Cobrir protocolos.",
         microsequences: [{ ...microsequenceFixture(), productionPosition: 0 }] }] } }; },
-    async getAuthoringProcessPreferences() { return { contract: "aralearn.authoring-process-preferences.v1", revision: 0,
-      updatedAt: null, preferences: defaultAuthoringProcessPreferences() }; },
     async getCourseDesign(input) { return courseDesignFixture({ courseId: input.courseId, moduleId: "module-1",
       lessonId: "lesson-1", microsequenceId: MS, studyUnitId: "unit-1" },
       { scope: input.scopeKind ?? "course", revision: adapter.revision }); },
@@ -373,15 +378,15 @@ test("retomada de fragmento usa carimbo atual e não relê inspeções, fontes o
     "a base integral extensa abre uma continuação reutilizável");
   const afterCold = { course: calls.course.length, inspections: calls.inspections.length,
     sources: calls.sources.length, annotations: calls.annotations.length };
-  assert.equal(afterCold.course, 1, "a leitura fria consulta o Curso para fixar o carimbo atual");
+  assert.equal(afterCold.course, 2, "resolve a identidade e confere o curso ao preparar o carimbo");
 
   const resumed = await execute(adapter, "preparar_revisao",
     { auditoria: true, continuacao: first.context.continuacao });
   assert.ok(resumed.context.fragmento, "a continuação devolve o próximo fragmento literal");
   assert.equal(resumed.context.fragmento.inicio, first.context.fragmento.fim,
     "o fragmento retomado é contíguo ao anterior");
-  assert.equal(calls.course.length, afterCold.course + 2,
-    "a retomada resolve o Curso e valida novamente o carimbo fresco antes do reuso");
+  assert.equal(calls.resumed, 1, "a continuação consulta o leitor persistente uma vez");
+  assert.equal(calls.course.length, afterCold.course, "a autorização e a revisão são verificadas no próprio leitor");
   assert.equal(calls.inspections.length, afterCold.inspections,
     "a retomada não recompõe a base a partir de inspeções");
   assert.equal(calls.sources.length, afterCold.sources,
@@ -407,7 +412,7 @@ test("parecer de IA exige seis dimensões com evidência literal, vincula o alvo
 
   await assert.rejects(() => registerInspection(adapter, reference,
     parecer(checks(PEDAGOGICAL_AUDIT_DIMENSIONS.slice(0, 5), [literal]))),
-  { code: "pedagogical_audit_configuration_required" });
+  { code: "invalid_pedagogical_audit" });
   assert.equal(state.writes, 0, "cinco dimensões não gravam nada");
   await assert.rejects(() => registerInspection(adapter, reference,
     parecer(checks(PEDAGOGICAL_AUDIT_DIMENSIONS, ["Trecho que não existe na base inspecionada."]))),

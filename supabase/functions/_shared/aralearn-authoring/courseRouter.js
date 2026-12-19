@@ -7,13 +7,7 @@ import { AuthoringApiError } from "./errors.js";
 import { courseUuid, readCourseJsonBody } from "./courseProtocol.js";
 import { normalizeCourseAuthoringComparisonRequest } from "../aralearn/runtime/domain/courseAuthoringComparison.js";
 import { CourseAuthoringBasisError } from "../aralearn/runtime/domain/courseAuthoringBasis.js";
-import { AuthoringProcessPreferencesError, normalizeAuthoringProcessPreferencesSave }
-  from "../aralearn/runtime/domain/authoringProcessPreferences.js";
 import { normalizeCurricularMapSlice } from "../aralearn/runtime/domain/courseCurricularMapSlices.js";
-import {
-  AuthoringProfilesError, normalizeAuthoringProfileSave, normalizeAuthoringProfileDelete,
-  normalizeCourseAuthoringProfileRequest
-} from "../aralearn/runtime/domain/authoringProfiles.js";
 import {
   CourseDesignParametersError,
   normalizeCourseDesignCommand
@@ -57,15 +51,6 @@ const AUTHORING_ANALYTICS_REQUEST_TARGET_LIMIT_BYTES = 8 * 1024;
 
 function fail(code, message, details = null, status = 422) {
   throw new AuthoringApiError(status, code, message, details);
-}
-
-function normalizeProfileInput(operation) {
-  try { return operation(); }
-  catch (error) {
-    if (!(error instanceof AuthoringProfilesError) && !(error instanceof CourseDesignParametersError) &&
-        !(error instanceof AuthoringProcessPreferencesError)) throw error;
-    throw new AuthoringApiError(422, error.code, error.message);
-  }
 }
 
 function scopes(principal) {
@@ -763,48 +748,16 @@ async function validateCompositionChange(body, request) {
   };
 }
 
-// Before a new write, only a server read at the command's revision establishes legacy preservation.
-// Valid new diagrams need no additional read; clients cannot supply this basis.
 function compositionBpmnContent(row) {
   return row.entityType === "study_unit" ? row.content
     : row.entityType === "microsequence" ? row.content?.explanation : null;
 }
 
-async function inspectCompositionBpmn(value, { adapter, principal, courseId, deadlineAt }) {
-  const candidates = value.upserts.filter(row => inspectBpmnAuthoring(compositionBpmnContent(row)).length);
-  if (!candidates.length) return [];
-  if (typeof adapter.listCourseEntities !== "function") {
-    throw new AuthoringApiError(503, "course_service_unavailable", "Não foi possível conferir os diagramas com o conteúdo salvo.");
-  }
-  const saved = [];
-  let cursor = null;
-  const cursors = new Set();
-  for (let pageIndex = 0; pageIndex < 100; pageIndex += 1) {
-    const page = await adapter.listCourseEntities({ principal, courseId,
-      expectedRevision: value.expectedRevision, limit: 200, afterEntityType: cursor?.entityType ?? null,
-      afterEntityId: cursor?.entityId ?? null, deadlineAt });
-    if (!Array.isArray(page?.items)) {
-      throw new AuthoringApiError(503, "course_service_unavailable", "A leitura do conteúdo salvo está incompleta. Releia o recorte antes de editar o BPMN.");
-    }
-    saved.push(...page.items);
-    if (!page.hasMore) break;
-    const key = JSON.stringify(page.nextCursor);
-    if (!page.nextCursor || cursors.has(key) || pageIndex === 99) {
-      throw new AuthoringApiError(503, "course_service_unavailable", "A leitura do conteúdo salvo perdeu o ponto de continuação.");
-    }
-    cursor = page.nextCursor;
-    cursors.add(key);
-  }
-  const issues = candidates.flatMap(row => {
-    const previous = saved.find(item => item.entityType === row.entityType && item.entityId === row.entityId &&
-      item.parentType === row.parentType && item.parentId === row.parentId);
-    return inspectBpmnAuthoring(compositionBpmnContent(row), compositionBpmnContent(previous ?? {}))
-      .map(issue => ({ ...issue, target: row.content.title }));
-  });
-  const blockers = issues.filter(issue => issue.blocking);
+function inspectCompositionBpmn(value) {
+  const blockers = value.upserts.flatMap(row => inspectBpmnAuthoring(compositionBpmnContent(row))
+    .map(issue => ({ ...issue, target: row.content.title })));
   if (blockers.length) throw new AuthoringApiError(422, "bpmn_semantics_invalid",
     blockers.map(issue => `${issue.target}: ${issue.message}`).join(" "), { blockers });
-  return issues;
 }
 
 async function validateOwnedCourseCopyRecovery(body, request, sourceCourseId) {
@@ -1125,51 +1078,6 @@ export async function executeCourseRoute({ request, route, adapter, principal, d
     exactFields(body, new Set(["reference"]));
     return { requestId: null, data: await adapter.approveCourseCurricularMap({ principal, courseId: route.courseId,
       reference: text(body.reference, "reference", { maximum: 2048 }), deadlineAt }) };
-  }
-  if (route.name === "getAuthoringProcessPreferences") {
-    assertPrincipal(principal);
-    if ([...new URL(request.url).searchParams.keys()].length) fail("invalid_authoring_process_preferences", "As preferências pessoais não recebem filtros.");
-    return { requestId: null, data: await adapter.getAuthoringProcessPreferences({ principal, deadlineAt }) };
-  }
-  if (route.name === "saveAuthoringProcessPreferences") {
-    assertPrincipal(principal, { write: true });
-    const body = await readCourseJsonBody(request);
-    exactFields(body, new Set(["requestId", "expectedRevision", "preferences"]));
-    const command = normalizeProfileInput(() => normalizeAuthoringProcessPreferencesSave({
-      ...body, requestId: requestIdFrom(request, body)
-    }));
-    return { requestId: command.requestId, data: await adapter.saveAuthoringProcessPreferences({ principal, ...command, deadlineAt }) };
-  }
-  if (route.name === "listAuthoringProfiles") {
-    assertPrincipal(principal);
-    if ([...new URL(request.url).searchParams.keys()].length) fail("invalid_authoring_profile", "A lista de perfis não recebe filtros.");
-    return { requestId: null, data: await adapter.listAuthoringProfiles({ principal, deadlineAt }) };
-  }
-  if (new Set(["createAuthoringProfile", "updateAuthoringProfile", "deleteAuthoringProfile"]).has(route.name)) {
-    assertPrincipal(principal, { write: true });
-    const body = await readCourseJsonBody(request);
-    const create = route.name === "createAuthoringProfile";
-    const deleted = route.name === "deleteAuthoringProfile";
-    exactFields(body, new Set(["requestId", "expectedRevision",
-      ...(create ? ["profileId"] : []), ...(deleted ? [] : ["name", "preferences"])]));
-    const command = normalizeProfileInput(() => (deleted ? normalizeAuthoringProfileDelete : normalizeAuthoringProfileSave)({
-      ...body, profileId: create ? body.profileId : route.profileId, requestId: requestIdFrom(request, body)
-    }));
-    if (create !== (command.expectedRevision === 0)) fail("invalid_authoring_profile", "A revisão não corresponde à operação do perfil.");
-    return { requestId: command.requestId, data: await adapter[deleted ? "deleteAuthoringProfile" : "saveAuthoringProfile"]({
-      principal, ...command, deadlineAt
-    }) };
-  }
-  if (new Set(["previewCourseAuthoringProfile", "applyCourseAuthoringProfile"]).has(route.name)) {
-    const apply = route.name === "applyCourseAuthoringProfile";
-    assertPrincipal(principal, { write: apply });
-    const body = await readCourseJsonBody(request);
-    exactFields(body, new Set(["expectedCourseRevision", "profileId", "profileRevision",
-      ...(apply ? ["exceptionPolicy", "requestId"] : [])]));
-    const command = normalizeProfileInput(() => normalizeCourseAuthoringProfileRequest({
-      ...body, courseId: route.courseId, ...(apply ? { requestId: requestIdFrom(request, body) } : {})
-    }, { apply }));
-    return { requestId: command.requestId || null, data: await adapter[route.name]({ principal, ...command, deadlineAt }) };
   }
   if (route.name === "getPersonProfile") {
     assertPrincipal(principal);
@@ -1548,37 +1456,9 @@ export async function executeCourseRoute({ request, route, adapter, principal, d
   if (route.name === "commitCourseComposition") {
     assertPrincipal(principal, { write: true });
     const value = await validateCompositionChange(await readCourseJsonBody(request), request);
-    let bpmnIssues = [];
-    let replayOnly = false;
-    try {
-      bpmnIssues = await inspectCompositionBpmn(value, { adapter, principal, courseId: route.courseId, deadlineAt });
-    } catch (error) {
-      if (!(error instanceof AuthoringApiError) || error.status !== 409 || error.code !== "stale_course_state" ||
-          typeof adapter.getCourse !== "function") throw error;
-      const current = await adapter.getCourse({ principal, courseId: route.courseId, includeOutline: false, deadlineAt });
-      // Revisions only advance. A strictly past CAS cannot perform a new write;
-      // the unchanged SQL command may only recover its receipt or fail. A future
-      // revision could become current concurrently, so it must NOT take this path.
-      if (current?.courseId !== route.courseId || !Number.isSafeInteger(current.revision) ||
-          current.revision <= value.expectedRevision) throw error;
-      replayOnly = true;
-    }
+    inspectCompositionBpmn(value);
     const data = await adapter.commitCourseComposition({ principal, courseId: route.courseId, ...value, deadlineAt });
-    if (replayOnly) {
-      if (data?.idempotent !== true) throw new AuthoringApiError(503, "course_service_unavailable",
-        "A resposta não confirmou o recibo da composição original.");
-      // Receipt/hash validation proves that this exact content was already saved,
-      // even if the target now contains something else. Diagnose that receipt's
-      // content, without treating today's target as its preservation basis.
-      bpmnIssues = value.upserts.flatMap(row => {
-        const content = compositionBpmnContent(row);
-        return inspectBpmnAuthoring(content, content).map(issue => ({ ...issue, target: row.content.title }));
-      });
-    }
-    return {
-      requestId: value.requestId,
-      data: bpmnIssues.length ? { ...data, bpmnReview: { state: "needs_review", issues: bpmnIssues } } : data
-    };
+    return { requestId: value.requestId, data };
   }
   if (route.name === "compareCourseAuthoring") {
     assertPrincipal(principal);

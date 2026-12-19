@@ -1,28 +1,37 @@
-import { AuthoringApiError } from './errors.js';
-import { createAuthoringProcessMandate, normalizeAuthoringProcessMandate } from '../aralearn/runtime/domain/authoringProcessPreferences.js';
-const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
-const invalid=()=>{throw new AuthoringApiError(422,'invalid_authoring_process_reference','Use a referência do processo combinado para este curso e esta conta.');};
-export const AUTHORING_PROCESS_REFERENCE_SCHEMA={type:'string',minLength:1,maxLength:16384,
-  description:'Processo já combinado neste curso. Reutilize no fluxo; sem referência, a retomada adota as preferências atuais.'};
-// Estado de continuação do fluxo, sem tabela/sessão paralela. As condições do
-// curso são relidas e conciliadas; esta referência nunca concede acesso.
-export function createAuthoringProcessReference(principal,resolution) {
-  if(!UUID.test(principal?.actorId))invalid();
-  const value={actor:principal.actorId,mandate:createAuthoringProcessMandate(resolution,resolution.preferences)};
-  const encoded=btoa(Array.from(new TextEncoder().encode(JSON.stringify(value)),byte=>String.fromCharCode(byte)).join(''))
-    .replaceAll('+','-').replaceAll('/','_').replace(/=+$/u,'');
-  if(encoded.length>16384)invalid();
-  return encoded;
-}
-export function openAuthoringProcessReference(reference,principal,courseId) {
-  let value;
-  try {
-    if(typeof reference!=='string'||reference.length>16384||!/^[A-Za-z0-9_-]+$/u.test(reference))invalid();
-    value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(
-      atob(reference.replaceAll('-','+').replaceAll('_','/')),character=>character.charCodeAt(0))));
-    if(!value||Object.keys(value).sort().join(',')!=='actor,mandate'||value.actor!==principal?.actorId||!UUID.test(value.actor))invalid();
-    value=normalizeAuthoringProcessMandate(value.mandate);
-    if(value.courseId!==courseId)invalid();
-  }catch{invalid();}
-  return value;
+import { AuthoringApiError } from "./errors.js";
+import { sha256Hex } from "./security.js";
+import { canonicalAuthoringValue } from "../aralearn/runtime/domain/courseAuthoringBasis.js";
+import { normalizeCourseDesignRead } from "../aralearn/runtime/domain/courseDesignParameters.js";
+
+export const AUTHORING_PROCESS_REFERENCE_SCHEMA = {
+  type: "string", pattern: "^mandato-v2:[a-f0-9]{64}$",
+  description: "Reutilize a referência do mandato vigente neste curso. Uma mudança nas condições exige nova leitura."
+};
+
+// O identificador apenas vincula a continuação às condições relidas.
+// A autorização de acesso e a aprovação humana são verificadas separadamente.
+export async function resolveCourseMandate({ principal, courseDesign, processReference, autonomous }) {
+  const design = normalizeCourseDesignRead(courseDesign);
+  const conditions = design.parameters.flatMap(({ parameterId, effectiveAssignment }) =>
+    effectiveAssignment.sourceScope ? [{ parameterId, effectiveAssignment }] : []);
+  const conflicts = design.parameters.flatMap(({ parameterId, conflicts }) =>
+    conflicts.map(item => ({ parameterId, ...item })));
+  const reference = async (automatic) => "mandato-v2:" + await sha256Hex(canonicalAuthoringValue({
+    actor: principal.actorId, course: design.courseId, conditions, automatic
+  }));
+  let automatic = autonomous;
+  if (processReference !== null) {
+    if (autonomous || !principal.actorId) throw new AuthoringApiError(422, "invalid_authoring_process_reference",
+      "Informe apenas o mandato em vigor ou a autorização expressa para um novo mandato.");
+    automatic = processReference === await reference(true);
+    if (!automatic && processReference !== await reference(false)) {
+      throw new AuthoringApiError(409, "invalid_authoring_process_reference",
+        "O mandato não corresponde a esta conta, curso e condições. Retome a leitura do curso.");
+    }
+  }
+  return {
+    processoCorrente: { pontosDeRevisao: automatic ? [] : ["curricular_map", "explanation", "study_unit"] },
+    ...(conflicts.length ? { conflitos: conflicts } : { referenciaProcesso: await reference(automatic) }),
+    exigeConciliacao: conflicts.length > 0
+  };
 }

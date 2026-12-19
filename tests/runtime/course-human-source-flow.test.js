@@ -1,3 +1,4 @@
+import { preparedReadFixture } from "../support/preparedReadFixture.js";
 // Testes focais das responsabilidades do worker de integração:
 // H1 manter_fonte (pacote transacional único, rollback, repetição idempotente),
 // H2 clareza do resumo de retomada, H3 orientação da busca paginada vazia e
@@ -11,8 +12,6 @@ import { ARALEARN_MCP_PROTOCOL_VERSION, createAuthoringMcpHandler } from
 import { AuthoringApiError } from
   "../../supabase/functions/_shared/aralearn-authoring/errors.js";
 import { courseDesignFixture } from "../helpers/courseDesignFixture.js";
-import { defaultAuthoringProcessPreferences } from
-  "../../src/domain/authoringProcessPreferences.js";
 import { createEmptyCourseSourceBibliographicMetadata, normalizeCourseSourceBundleChange,
   normalizeCourseSourceCommand } from "../../src/domain/courseSources.js";
 
@@ -29,17 +28,15 @@ function fixture({ sources = [] } = {}) {
   const adapter = {
     publicAppUrl: "https://app.example/", commands, calls, sources, revision: 7,
     async resolvePrincipal() { return PRINCIPAL; },
+    ...preparedReadFixture(),
     async listCourses() {
       return { items: [{ courseId: COURSE_ID, title: TITLE, revision: adapter.revision }],
         hasMore: false, nextCursor: null };
     },
     async getCourse({ courseId }) { return { courseId, revision: adapter.revision, title: TITLE }; },
+    async getCourseReviewPlan(request) { return this.getCourseInstructionalPlan(request); },
     async getCourseInstructionalPlan() {
       return { courseRevision: adapter.revision, plan: { title: TITLE, parts: [] } };
-    },
-    async getAuthoringProcessPreferences() {
-      return { contract: "aralearn.authoring-process-preferences.v1", revision: 0, updatedAt: null,
-        preferences: defaultAuthoringProcessPreferences() };
     },
     async getCourseDesign({ courseId, scopeKind = "course", scopeRef }) {
       return courseDesignFixture({ courseId, moduleId: "module", lessonId: "lesson",
@@ -278,7 +275,7 @@ test("H3 busca paginada vazia orienta continuar e só conclui ao esgotar as pág
   const second = await consultarFontes(adapter, { busca: "IPA", continuacao: first.context.continuacao });
   assert.deepEqual(second.context.sources.items.map(item => item.title), ["Fonética IPA"]);
   assert.equal(second.context.temMais, false);
-  assert.doesNotMatch(second.nextDecision, /continuação|ainda não terminou/u);
+  assert.equal(second.nextDecision, null);
   const emptyFirst = await consultarFontes(adapter, { busca: "inexistente" });
   assert.deepEqual(emptyFirst.context.sources.items, []);
   assert.equal(emptyFirst.context.temMais, true);
@@ -287,6 +284,7 @@ test("H3 busca paginada vazia orienta continuar e só conclui ao esgotar as pág
     continuacao: emptyFirst.context.continuacao });
   assert.deepEqual(emptyLast.context.sources.items, []);
   assert.equal(emptyLast.context.temMais, false);
+  assert.equal(emptyLast.nextDecision, null);
   assert.match(emptyLast.result, /Nenhuma fonte corresponde à busca neste trecho\./u);
   assert.doesNotMatch(emptyLast.result, /ainda não terminou/u);
 });

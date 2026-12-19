@@ -1,3 +1,4 @@
+import { preparedReadFixture } from "../support/preparedReadFixture.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -12,7 +13,6 @@ import { projectPedagogicalAudit } from "../../src/domain/coursePedagogicalAudit
 import { COURSE_DESIGN_PARAMETER_DEFINITIONS } from "../../src/domain/courseDesignParameters.js";
 import { createContentReviewReference, openContentReviewReference } from "../../supabase/functions/_shared/aralearn-authoring/courseContentReviewReference.js";
 import { normalizeMicrosequenceExplanation } from "../../src/domain/courseExplanation.js";
-import { defaultAuthoringProcessPreferences } from "../../src/domain/authoringProcessPreferences.js";
 import { reconciledExplanationFixture } from "../helpers/reconciledExplanationFixture.js";
 import { courseDesignFixture } from "../helpers/courseDesignFixture.js";
 import { largeObservationComparison } from "../helpers/largeObservationComparisonFixture.js";
@@ -132,6 +132,7 @@ function fixture({ units = [], sources = [], totalUnits = units.length } = {}) {
     id: "module", title: "Módulo", position: 0, lessons: [{ id: "lesson", title: "Lição", position: 0, microsequences }]
   }] : [] } };
   const adapter = {
+    ...preparedReadFixture(),
     calls, revision: COURSE.revision, publicAppUrl: "https://app.example/",
     async resolvePrincipal() { return { ...PRINCIPAL, authenticationKind: "oauth" }; },
     async resolveActionPrincipal() { return { ...PRINCIPAL, authenticationKind: "action" }; },
@@ -145,12 +146,9 @@ function fixture({ units = [], sources = [], totalUnits = units.length } = {}) {
       return { courseId, revision: adapter.revision, annotationSetVersion: 1,
         title: courseId === COURSE.id ? TITLE : "Outro curso" };
     },
+    async getCourseReviewPlan(request) { return this.getCourseInstructionalPlan(request); },
     async getCourseInstructionalPlan() {
       return { courseRevision: adapter.revision, plan: structuredClone(adapter.reviewPlanForOutline) };
-    },
-    async getAuthoringProcessPreferences() {
-      return { contract: "aralearn.authoring-process-preferences.v1", revision: 0,
-        updatedAt: null, preferences: defaultAuthoringProcessPreferences() };
     },
     async getCourseDesign({ courseId, scopeKind = "course", scopeRef }) {
       return courseDesignFixture({ courseId, moduleId: "module", lessonId: "lesson",
@@ -683,11 +681,7 @@ test("revisão lê uma página de 12, conserva cada studyUnit literal e remove m
     assert.match(metadata.referenciaRevisao, /^[A-Za-z0-9_-]+$/u);
     assert.doesNotMatch(JSON.stringify(metadata), /literal-json-field|requestId|payload|steps|version/u);
   }
-  // A estrutura da página (plano e unidades) é relida em toda chamada e conferida contra
-  // o materializado; o material de auditoria por alvo é pago por PÁGINA LÓGICA, e os
-  // fragmentos seguintes confirmam novamente o carimbo pela leitura focal do Curso,
-  // sem chamar a lista de observações que pode executar limpeza física.
-  assert.equal(adapter.calls.units.length, first.calls, "cada chamada relê a mesma página de unidades");
+  assert.equal(adapter.calls.units.length, 1, "os fragmentos usam a página persistida");
   assert.ok(adapter.calls.units.every(input => input.cursorStudyUnitId === null), "não varrer as cem páginas do curso");
   assert.equal(adapter.calls.units[0].limit, 12);
   assert.equal(adapter.calls.units[0].expectedRevision, 7);
@@ -702,14 +696,11 @@ test("revisão lê uma página de 12, conserva cada studyUnit literal e remove m
   assert.deepEqual(second.context.studyUnits.map(item => item.studyUnit), units.slice(12).map(item => item.studyUnit));
   assert.ok(second.context.studyUnits.every(item => Object.keys(item.authorship).length === 0));
   assert.deepEqual(adapter.calls.units.map(input => input.cursorStudyUnitId),
-    [...Array(first.calls).fill(null), ...Array(second.calls).fill("unit-12")],
-    "cada chamada relê exatamente a página de unidades da sua página lógica");
+    [null, "unit-12"], "uma leitura por página lógica");
   assert.equal(adapter.calls.reviews.length, 24, "as duas páginas leem seus alvos uma vez");
   assert.equal(adapter.calls.annotations.length, 24,
     "os doze alvos de cada página são lidos uma vez");
-  assert.equal(adapter.calls.courses.length,
-    first.calls + second.calls + first.calls - 1 + second.calls - 1,
-    "cada continuação reutilizada faz uma leitura focal fresca além da resolução normal");
+  assert.equal(adapter.calls.courses.length, 4, "curso resolvido no carimbo e no início de cada página");
   assert.equal(adapter.calls.inspections.length, 24, "cada página lógica audita seus alvos uma vez");
 });
 
@@ -832,6 +823,7 @@ test("leitura pura compartilha o escopo de Fontes por materialização e o fragm
   // Continuação antiga com literal alterado é recusada (T08/T09), sem aceitar mistura.
   const stale = build();
   const staleFirst = await execute(stale.adapter, "preparar_revisao", { auditoria: true });
+  stale.adapter.revision++;
   stale.units[0].studyUnit.content[0].data.steps[0].text = "Texto alterado depois da leitura.";
   await assert.rejects(() => execute(stale.adapter, "preparar_revisao", { auditoria: true,
     continuacao: staleFirst.context.continuacao }), { code: "human_read_context_changed" });
@@ -1108,7 +1100,13 @@ test("revisão e retomada focal compartilham por identidade antes da projeção,
       assert.ok(pages.length > 1);
       channelPages.push(pages);
     }
-    assert.deepEqual(channelPages[0], channelPages[1]);
+    const comparable = pages => JSON.parse(JSON.stringify(pages, (key, value) => {
+      if (key !== "continuacao" || !value) return value;
+      const cursor = JSON.parse(Buffer.from(value, "base64url"));
+      if (cursor.s) { assert.match(cursor.s, /^[a-f0-9-]{36}$/u); delete cursor.s; }
+      return cursor;
+    }));
+    assert.deepEqual(comparable(channelPages[0]), comparable(channelPages[1]));
   }
 });
 
@@ -1331,7 +1329,13 @@ test("envelopes validados ficam literais na base por MCP e Actions, sem liberar 
       }
       channelPages.push(pages);
     }
-    assert.deepEqual(channelPages[0], channelPages[1]);
+    const comparable = pages => JSON.parse(JSON.stringify(pages, (key, value) => {
+      if (key !== "continuacao" || !value) return value;
+      const cursor = JSON.parse(Buffer.from(value, "base64url"));
+      if (cursor.s) { assert.match(cursor.s, /^[a-f0-9-]{36}$/u); delete cursor.s; }
+      return cursor;
+    }));
+    assert.deepEqual(comparable(channelPages[0]), comparable(channelPages[1]));
   }
 });
 
@@ -1383,13 +1387,15 @@ test("parâmetros recebem definição no foco e fallback local quando a identida
   }
 });
 
-test("MCP e Actions leem parâmetros nomináveis e histórico, gravam seis e só recuperam cinco pelo recibo", async () => {
+test("MCP e Actions leem parâmetros nomináveis e rejeitam cinco dimensões mesmo em retomada", async () => {
   for (const channel of ["mcp", "actions"]) {
     const { adapter } = focalAuditFixture({ unitCount: 2 });
     const original = adapter.getCourseContentInspection;
     const checks = ["alignment", "evidence", "representation", "feedback", "sufficiency"].map(dimension => ({
       dimension, result: "sufficient", reason: "Relação examinada.", evidence: ["Mesmo título"] }));
     const old = { summary: "Parecer histórico.", outcome: "consistent", findings: [], checks };
+    const current = { ...old, summary: "Parecer atual.", checks: [...checks, { dimension: "configuration", result: "sufficient",
+      reason: "A realização preserva a condição de pesquisa.", evidence: ["Mesmo título"] }] };
     const parameters = [{ parameterId: "practice_distribution", value: "interleaved", origin: "automatic", reason: "Contextual.", sourceScopeId: "PRIVATE_SCOPE" },
       { parameterId: "practice_position", value: "before_and_after", origin: "research_condition", reason: "Fixação preservada." },
       { parameterId: "historical_parameter", value: 3, origin: "author", reason: null }];
@@ -1405,7 +1411,7 @@ test("MCP e Actions leem parâmetros nomináveis e histórico, gravam seis e só
         unit.content.content = [{ id: "valid-paragraph", package: "aralearn.resource.paragraph", version: "1.0.0",
           data: { text: "Mesmo título: a relação é desenvolvida no conteúdo." } }];
       }
-      read.inspection = { state: "current", basisHash: read.basisHash, inspectedAt: "2026-09-28T00:00:00Z", report: old };
+      read.inspection = { state: "current", basisHash: read.basisHash, inspectedAt: "2026-09-28T00:00:00Z", report: current };
       return read;
     };
     let literal = "", continuation, context, fragments = 0;
@@ -1433,9 +1439,8 @@ test("MCP e Actions leem parâmetros nomináveis e histórico, gravam seis e só
     assert.doesNotMatch(JSON.stringify(context), /PRIVATE_SCOPE|parameterId/u);
     const target = context.studyUnits[0];
     assert.equal(target.inspecaoIA.state, "current");
-    assert.equal(target.inspecaoIA.dimensoesAtuaisCompletas, false);
-    assert.deepEqual(target.inspecaoIA.report, old);
-    assert.match(target.inspecaoIA.orientacao, /configuração ainda não foi avaliada/u);
+    assert.equal(target.inspecaoIA.dimensoesAtuaisCompletas, true);
+    assert.deepEqual(target.inspecaoIA.report, current);
     let writes = 0, receipt = null;
     adapter.getCourseContentInspectionReceipt = async () => receipt;
     adapter.recordCourseContentInspection = async input => {
@@ -1445,7 +1450,7 @@ test("MCP e Actions leem parâmetros nomináveis e histórico, gravam seis e só
         inspection: { ...before.inspection, report: input.report } };
     };
     const rejected = await channelCall(channel, adapter, "registrar_inspecao", { referencia: target.referenciaInspecao, parecer: old });
-    assert.equal(rejected.value.error.code, "pedagogical_audit_configuration_required");
+    assert.equal(rejected.value.error.code, "invalid_pedagogical_audit");
     assert.equal(writes, 0);
     const six = { ...old, checks: [...checks, { dimension: "configuration", result: "sufficient",
       reason: "A realização foi julgada no contexto do percurso, preservando a condição de pesquisa.", evidence: ["Mesmo título"] }] };
@@ -1457,9 +1462,7 @@ test("MCP e Actions leem parâmetros nomináveis e histórico, gravam seis e só
     receipt = { inspection: { state: "current", basisHash: "b".repeat(64), inspectedAt: "2026-09-28T00:00:00Z", report: old } };
     adapter.getCourseContentInspection = async () => { throw new Error("A recuperação não relê a base posterior"); };
     const replay = await channelCall(channel, adapter, "registrar_inspecao", { referencia: target.referenciaInspecao, parecer: old });
-    assert.equal(replay.status, 200);
-    assert.deepEqual(replay.value.context.inspecaoIA.report, old);
-    assert.equal(replay.value.context.inspecaoIA.dimensoesAtuaisCompletas, false);
+    assert.equal(replay.value.error.code, "invalid_pedagogical_audit");
     assert.equal(writes, 1);
   }
 });
@@ -1477,7 +1480,7 @@ test("MCP e Actions preservam as mensagens de contradição outcome/findings/che
     const five = ["alignment", "evidence", "representation", "feedback", "sufficiency"].map(dimension => ({
       dimension, result: "sufficient", reason: "Base examinada.", evidence: ["Relação"] }));
     const channelMessages = [];
-    for (const checks of [five, [...five, { ...five[0], dimension: "configuration" }]]) {
+    for (const checks of [[...five, { ...five[0], dimension: "configuration" }]]) {
       const report = { summary: "Base examinada.", outcome: "consistent", findings: [], checks };
       const candidates = [
         [{ ...report, findings: ["Dados disponíveis.", "Resposta completa.", "Feedback explicativo."] }, /findings.*pendências.*consistent.*\[\].*summary.*checks.*reason/u],
@@ -1616,7 +1619,13 @@ test("definições e valores se reconstroem por foco e página lógica nos dois 
       if (logicalPages === 2) assert.deepEqual(pages[1].studyUnits.map(target => target.studyUnit.id), ["unit-13", "unit-14"]);
       channelPages.push(pages);
     }
-    assert.deepEqual(channelPages[0], channelPages[1]);
+    const comparable = pages => JSON.parse(JSON.stringify(pages, (key, value) => {
+      if (key !== "continuacao" || !value) return value;
+      const cursor = JSON.parse(Buffer.from(value, "base64url"));
+      if (cursor.s) { assert.match(cursor.s, /^[a-f0-9-]{36}$/u); delete cursor.s; }
+      return cursor;
+    }));
+    assert.deepEqual(comparable(channelPages[0]), comparable(channelPages[1]));
   }
 });
 
@@ -1806,7 +1815,13 @@ test("a escrita recebe orientação antes da redação e o preparo revisa o cand
     const { adapter: preparation, plan } = materializationPreparationFixture(1);
     const focal = await readChannelContext(channel, preparation, "consultar_planejamento",
       { curso: TITLE, microssequencia: "Interfaces" });
-    assert.deepEqual(focal.context.criteriosDeEntrega, created.value.context.criteriosDeEntrega);
+    assert.deepEqual(focal.context.criteriosDeEntrega, courseAuthoringGuidanceForCall("materializar_parte").instructions);
+    const micro = plan.curriculum.modules[0].lessons[0].microsequences[0];
+    micro.explanation = null;
+    for (const part of plan.parts ?? []) for (const item of part.microsequences ?? []) item.explanation = null;
+    const beforeChapter = await readChannelContext(channel, preparation, "consultar_planejamento",
+      { curso: TITLE, microssequencia: "Interfaces" });
+    assert.deepEqual(beforeChapter.context.criteriosDeEntrega, courseAuthoringGuidanceForCall("salvar_explicacoes").instructions);
     plan.curriculum.modules[0].lessons[0].microsequences[0].explanation = reconciledExplanationFixture([
       { text: "Uma interface conecta um computador a uma rede.", role: "support" }
     ], { title: "Interfaces" });
@@ -2125,17 +2140,8 @@ test("alcance da auditoria é local a cada página lógica, inclusive a última 
 });
 
 test("parecer current legado exige completar dimensões e current com preferência não vira consistent", async () => {
-  const legacy = await readLogicalPage(reviewCoverageFixture({ legacy: true }), "preparar_revisao",
-    { microssequencia: "Um avanço", unidades: [4, 5], auditoria: true });
-  const summary = legacy.context.alcanceDaAuditoria;
-  assert.equal(summary.estados.current, 3);
-  assert.equal(summary.atuaisComSeisDimensoes, 0);
-  assert.equal(summary.atuaisIncompletos, 3);
-  assert.equal(summary.resultadosComSeisDimensoes.consistent, 0);
-  assert.equal(summary.aInspecionar.length, 3);
-  assert.equal(summary.comRessalvas[0].titulo, "Unidade 5", "o parecer legado também conserva sua ressalva");
-  assert.match(legacy.nextDecision, /Registre o parecer das seis dimensões/u);
-  assert.match(legacy.nextDecision, /Relate as ressalvas/u);
+  await assert.rejects(readLogicalPage(reviewCoverageFixture({ legacy: true }), "preparar_revisao",
+    { microssequencia: "Um avanço", unidades: [4, 5], auditoria: true }), { code: "invalid_pedagogical_audit" });
 
   for (const outcome of ["consistent", "human_preference_retained"]) {
     const adapter = reviewCoverageFixture();

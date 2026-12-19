@@ -49,7 +49,6 @@ const ROW_FIELDS = new Set([
   "position",
   "content",
   "contentReview",
-  "legacyMicrosequenceReview",
   "appliedExplanationBasis",
   "version",
   "createdAt",
@@ -200,14 +199,6 @@ function normalizeRow(rawRow, index) {
     }
     // Read metadata stays outside editable/importable course content.
     row.contentReview = cloneJson(review, "Revisão do conteúdo");
-  }
-  if (Object.hasOwn(rawRow, "legacyMicrosequenceReview")) {
-    const legacy = rawRow.legacyMicrosequenceReview;
-    if (entityType !== "microsequence" || !isPlainObject(legacy) ||
-        Object.keys(legacy).some(key => !["state", "approvedAt"].includes(key)) ||
-        !["current", "stale"].includes(legacy.state) || typeof legacy.approvedAt !== "string" ||
-        !Number.isFinite(Date.parse(legacy.approvedAt))) fail("invalid_course_content_review", "O registro histórico da revisão é inválido.");
-    row.legacyMicrosequenceReview = cloneJson(legacy, "Revisão histórica");
   }
   if (Object.hasOwn(rawRow, "appliedExplanationBasis")) {
     if (entityType !== "study_unit" && rawRow.appliedExplanationBasis !== null) fail("invalid_applied_explanation_basis", "A aplicação pertence à unidade de estudo.");

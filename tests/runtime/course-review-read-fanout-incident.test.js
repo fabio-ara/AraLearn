@@ -1,15 +1,15 @@
+import { preparedReadFixture } from "../support/preparedReadFixture.js";
 // Regressão do incidente de leitura (outubro de 2026): a seleção explícita de
 // unidades em preparar_revisao precisa respeitar o cap da página lógica
 // (12 alvos / 65536 bytes UTF-8) ANTES das leituras caras, conservando ordem,
-// identidades, bases correntes da Explicação e retomada por continuação.
-// Adaptador sintético em memória; nenhuma chamada hospedada.
+// identidades, bases correntes da Explicação e retomada por continuação
+// persistida (transporte em memória e prova PGlite); nenhuma chamada hospedada.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { executeHumanCourseTask } from "../../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js";
 import { AuthoringApiError, readDependencyDiagnostic, withDependencyDiagnostic }
   from "../../supabase/functions/_shared/aralearn-authoring/errors.js";
-import { defaultAuthoringProcessPreferences } from "../../src/domain/authoringProcessPreferences.js";
 import { normalizeMicrosequenceExplanation } from "../../src/domain/courseExplanation.js";
 import { preparedReadDatabase } from "../support/preparedHumanReadPglite.js";
 
@@ -117,11 +117,12 @@ function leanReviewPlan(value, courseId) {
 }
 
 function createAdapter({ unitCount = UNIT_COUNT, unitSize = 1500, multibyte = false,
-  reviewProjection = "full" } = {}) {
+  reviewProjection = "full", persistentRead = true } = {}) {
   const units = Array.from({ length: unitCount }, (_, index) => studyUnit(index + 1, unitSize, multibyte));
   const calls = { courses: [], units: [], unitBodies: [], outlines: [], reviews: [], inspections: [], annotations: [], sources: [], events: [],
-    instructionalPlans: [], reviewPlans: [] };
+    instructionalPlans: [], reviewPlans: [], preparedStamps: [], preparedSaves: [], preparedReads: [] };
   const totals = { instructionalPlans: 0, reviewPlans: 0 };
+  const persistence = persistentRead ? preparedReadFixture() : null;
   const plan = { courseRevision: COURSE.revision, plan: { id: "plan-review", version: 2,
     title: TITLE, objective: "Objetivo sintético", updatedAt: "2026-10-17T00:00:00Z",
     audience: "Turma sintética", declaredPrerequisites: [], curriculumMapStatus: "approved",
@@ -139,11 +140,28 @@ function createAdapter({ unitCount = UNIT_COUNT, unitSize = 1500, multibyte = fa
   const adapter = {
     calls, totals, plan, revision: COURSE.revision, publicAppUrl: "https://app.example/",
     // Versão independente do conjunto de observações: por contrato do banco ela não
-    // pertence à revisão do curso e precisa invalidar qualquer reuso por conta própria.
+    // pertence à revisão do curso e precisa invalidar qualquer cursor persistido.
     annotationSetVersion: 1,
+    preparedGeneration: 0,
+    selectionFingerprint: "a".repeat(64),
     annotationItems: { 1: [] },
     reset() { for (const key of Object.keys(calls)) calls[key].length = 0; },
     async resolvePrincipal() { return { ...PRINCIPAL, authenticationKind: "oauth" }; },
+    ...(persistence ? {
+      async getPreparedHumanReadStamp(input) {
+        calls.preparedStamps.push(input);
+        return persistence.getPreparedHumanReadStamp.call(adapter, input);
+      },
+      async savePreparedHumanRead(input) {
+        calls.preparedSaves.push(input);
+        return persistence.savePreparedHumanRead.call(adapter, input);
+      },
+      async readPreparedHumanRead(input) {
+        calls.preparedReads.push(input);
+        return persistence.readPreparedHumanRead.call(adapter, input);
+      },
+      discardPreparedHumanRead(readId) { return persistence.discardPreparedHumanRead(readId); }
+    } : {}),
     async listCourses() { return { items: [{ courseId: COURSE.id, title: TITLE }], hasMore: false, nextCursor: null }; },
     async getCourse(input) { calls.courses.push(input);
       return { courseId: input.courseId, revision: adapter.revision, annotationSetVersion: adapter.annotationSetVersion,
@@ -180,8 +198,6 @@ function createAdapter({ unitCount = UNIT_COUNT, unitSize = 1500, multibyte = fa
           studyUnits: units.map((item, index) => ({ id: item.studyUnit.id, title: item.studyUnit.title,
             ordinal: index + 1, curriculumPath: { moduleId: "module-1", lessonId: "lesson-1",
               didacticMicrosequenceId: MS }, authoringPartId: item.ordinal > 2 ? PART : null })) } }; },
-    async getAuthoringProcessPreferences() { return { contract: "aralearn.authoring-process-preferences.v1", revision: 0,
-      updatedAt: null, preferences: defaultAuthoringProcessPreferences() }; },
     async getCourseContentReview(input) { calls.reviews.push(input);
       return { contract: "aralearn.course-content-review.v1", courseId: input.courseId, courseRevision: adapter.revision,
         targetKind: input.targetKind, targetId: input.targetId, entityVersion: 5, basisHash: "a".repeat(64),
@@ -231,7 +247,9 @@ test("revisão formal persistida mantém bases e bytes entre adapters sem repeti
   try {
     const original = createAdapter({ unitCount: 1, unitSize: 80_000, reviewProjection: "lean" });
     const baseline = await readAll(original.adapter, { curso: TITLE, unidades: [1], auditoria: true });
-    const fixture = createAdapter({ unitCount: 1, unitSize: 80_000, reviewProjection: "lean" });
+    // O adaptador sintético fornece apenas os dados; o PGlite conserva a
+    // persistência real do recorte ao cruzar adapters.
+    const fixture = createAdapter({ unitCount: 1, unitSize: 80_000, reviewProjection: "lean", persistentRead: false });
     const firstAdapter = Object.assign(sql.adapter(), fixture.adapter);
     const args = { curso: TITLE, unidades: [1], auditoria: true };
     let response = await executeHumanCourseTask({ adapter: firstAdapter, principal: PRINCIPAL,
@@ -364,6 +382,9 @@ async function readAll(adapter, baseArgs) {
   const perCallReviewPlans = [];
   const perCallReviewPlanExplanationIds = [];
   const perCallUnitBodies = [];
+  const perCallUnitRequests = [];
+  const perCallPreparedSaves = [];
+  const perCallPreparedReads = [];
   const perPageFragments = [];
   let cursor;
   let literal = "";
@@ -379,6 +400,9 @@ async function readAll(adapter, baseArgs) {
     perCallReviewPlans.push(adapter.calls.reviewPlans.length);
     perCallReviewPlanExplanationIds.push(adapter.calls.reviewPlans[0]?.explanationIds ?? []);
     perCallUnitBodies.push(adapter.calls.unitBodies.slice());
+    perCallUnitRequests.push(adapter.calls.units.slice());
+    perCallPreparedSaves.push(adapter.calls.preparedSaves.length);
+    perCallPreparedReads.push(adapter.calls.preparedReads.length);
     const page = response.context;
     if (page.fragmento) {
       fragments += 1;
@@ -403,6 +427,7 @@ async function readAll(adapter, baseArgs) {
   }
   assert.equal(perPageFragments.length, pages.length, "cada página lógica é contabilizada uma vez");
   return { pages, perCallReviews, perCallInspections, perCallReviewPlans, perCallUnitBodies,
+    perCallUnitRequests, perCallPreparedSaves, perCallPreparedReads,
     perCallReviewPlanExplanationIds, perPageFragments, fragments };
 }
 
@@ -411,12 +436,29 @@ const pageUnitIds = pages => pages.flatMap(page => (page.studyUnits ?? []).map(e
 function reviewPlanIdsByPage(result) {
   let offset = 0;
   return result.perPageFragments.map(fragmentCount => {
+    const counts = result.perCallReviewPlans.slice(offset, offset + fragmentCount);
     const calls = result.perCallReviewPlanExplanationIds.slice(offset, offset + fragmentCount);
     offset += fragmentCount;
-    assert.ok(calls.length > 0, "cada página materializa um plano de revisão");
-    for (const ids of calls.slice(1)) assert.deepEqual(ids, calls[0], "fragmentos da mesma página mantêm o mesmo foco");
+    assert.equal(counts[0], 1, "cada página materializa um único plano de revisão");
+    assert.ok(Array.isArray(calls[0]), "o foco do plano pertence à abertura da página");
+    for (let index = 1; index < counts.length; index += 1) {
+      assert.equal(counts[index], 0, "fragmento persistido não reexecuta a projeção do plano");
+      assert.deepEqual(calls[index], [], "fragmento persistido não pede novo foco");
+    }
     return calls[0];
   });
+}
+
+// A identidade s do leitor persistido é um UUID novo por materialização; o
+// restante do cursor lógico precisa coincidir entre caminhos equivalentes.
+function comparableContext(context) {
+  const value = structuredClone(context);
+  if (typeof value.continuacao === "string") {
+    const token = JSON.parse(Buffer.from(value.continuacao, "base64url").toString("utf8"));
+    delete token.s;
+    value.continuacao = token;
+  }
+  return value;
 }
 
 const scopedMicroSpecs = [
@@ -540,8 +582,10 @@ test("ordinais de escopo permanecem locais e títulos continuam resolvidos", asy
   const local = await readAll(adapter, { parte: "Parte única", unidades: [1] });
   assert.equal(local.pages.length, 1);
   assert.ok(local.perPageFragments[0] > 1, "a resposta continua usando fragmentação literal");
-  for (const ids of local.perCallUnitBodies) {
-    assert.deepEqual(ids, ["unit-3"], "ordinal 1 da parte aponta para seu primeiro alvo em cada fragmento");
+  assert.deepEqual(local.perCallUnitBodies[0], ["unit-3"],
+    "ordinal 1 da parte aponta para seu primeiro alvo ao materializar a página");
+  for (const ids of local.perCallUnitBodies.slice(1)) {
+    assert.deepEqual(ids, [], "fragmento persistido não relê nem reposiciona o corpo da unidade");
   }
   adapter.reset();
   await execute(adapter, { unidades: ["Unidade 47"] });
@@ -643,13 +687,13 @@ test("hidratação interrompe no cap UTF-8 com um lookahead e retoma sem ler o r
     "o lookahead não avança o cursor e volta como primeiro alvo da próxima página");
 });
 
-// O custo do recorte é por PÁGINA LÓGICA, não por fragmento: consumir todos os
-// fragmentos do mesmo cursor não pode reexecutar o fanout (plano, fontes,
-// observações, alvos) uma vez por fragmento. O recorte de 12_000 caracteres é o
-// transporte; ele não define quanto trabalho de leitura a página exige.
+// O custo do recorte é por PÁGINA LÓGICA, não por fragmento: a abertura persiste
+// o literal completo uma vez e os fragmentos seguintes só retomam essa leitura
+// pelo leitor persistente, sem reexecutar plano, fontes, observações ou alvos.
 test("consumir todos os fragmentos não repete a revisão global por fragmento", async () => {
   const { adapter } = createAdapter({ unitCount: 1, unitSize: 80_000 });
-  const { pages, perCallReviews, perCallInspections, perCallReviewPlans, fragments } = await readAll(adapter, { unidades: [1] });
+  const { pages, perCallReviews, perCallInspections, perCallReviewPlans, perCallPreparedSaves,
+    perCallPreparedReads, fragments } = await readAll(adapter, { unidades: [1] });
   assert.ok(fragments > 1, `a página lógica precisa de mais de um fragmento, veio ${fragments}`);
   assert.equal(pages.length, 1);
   // Um fanout lê cada alvo da página uma vez: a unidade selecionada e a
@@ -666,8 +710,14 @@ test("consumir todos os fragmentos não repete a revisão global por fragmento",
   assert.ok(perCallInspections[0] >= 2, "a página audita a unidade e a Explicação da microssequência");
   assert.equal(adapter.totals.instructionalPlans, 0,
     "as continuações não chamam o plano integral com avaliação global de revisão");
-  assert.equal(perCallReviewPlans.reduce((total, count) => total + count, 0), fragments,
-    "cada fragmento relê somente a projeção estrutural necessária ao digest");
+  assert.equal(perCallReviewPlans.reduce((total, count) => total + count, 0), 1,
+    "a projeção estrutural é pedida uma vez ao materializar a página, não uma vez por fragmento");
+  assert.equal(perCallPreparedSaves.reduce((total, count) => total + count, 0), 1,
+    "o literal completo é persistido uma única vez na abertura da página");
+  assert.deepEqual(perCallPreparedReads, [0, ...Array(fragments - 1).fill(1)],
+    "cada fragmento seguinte consulta uma vez o leitor persistente");
+  for (const count of perCallReviews.slice(1)) assert.equal(count, 0, "o fragmento persistido não relê alvos");
+  for (const count of perCallInspections.slice(1)) assert.equal(count, 0, "o fragmento persistido não reabre inspeções");
   assert.equal(pageUnitIds(pages).join(","), "unit-1");
 });
 
@@ -683,172 +733,272 @@ test("mudança de revisão no meio da página falha a continuação sem novas le
   assert.equal(adapter.calls.reviews.length, 0, "revisão divergente não lê alvos");
 });
 
-test("a versão do conjunto de observações invalida o reuso sem alterar o recorte", async () => {
+test("a versão do conjunto de observações invalida o cursor persistido sem alterar o recorte", async () => {
   const { adapter } = createAdapter({ unitCount: 1, unitSize: 80_000 });
   const first = await execute(adapter, { unidades: [1] });
   const cursor = first.context.continuacao;
   // Mesma página, mesma revisão: o fragmento seguinte é transporte, não nova leitura.
   adapter.reset();
-  const reused = await execute(adapter, { unidades: [1], continuacao: cursor });
+  const resumed = await execute(adapter, { unidades: [1], continuacao: cursor });
   assert.equal(adapter.calls.reviews.length, 0, "o fragmento da mesma página não relê os alvos");
+  assert.equal(adapter.calls.preparedReads.length, 1, "a retomada usa o leitor persistente");
+  assert.equal(resumed.context.fragmento.inicio, first.context.fragmento.fim);
+  const baseline = await readAll(adapter, { unidades: [1] });
   // As observações têm versão própria e NÃO pertencem à revisão do curso: mudar só a
-  // versão precisa invalidar o reuso e recompor o literal do zero.
+  // versão invalida o cursor persistido, que é recusado em vez de ser recomposto.
   adapter.reset();
   adapter.annotationSetVersion += 1;
-  const recomposed = await execute(adapter, { unidades: [1], continuacao: cursor });
-  assert.ok(adapter.calls.reviews.length > 0, "a versão do conjunto de observações invalida o reuso");
-  assert.deepEqual(recomposed.context, reused.context,
-    "sem mudança de conteúdo, o recorte recomposto é exatamente o mesmo recorte");
+  await assert.rejects(() => execute(adapter, { unidades: [1], continuacao: cursor }),
+    error => error.status === 409 && error.code === "human_read_context_changed");
+  assert.equal(adapter.calls.reviews.length, 0, "a invalidação não recompõe alvos com o cursor antigo");
+  assert.equal(adapter.calls.reviewPlans.length, 0, "a invalidação não reexecuta o plano de revisão");
+  assert.equal(adapter.calls.preparedSaves.length, 0, "nada novo é persistido para o cursor inválido");
+  const fresh = await readAll(adapter, { unidades: [1] });
+  assert.deepEqual(fresh.pages, baseline.pages,
+    "sem mudança de conteúdo visível, uma consulta nova produz o mesmo recorte");
 });
 
-test("fragmento quente valida ACL e versão por getCourse sem acionar a lista de observações", async () => {
+test("fragmento persistido retoma pelo leitor sem reler curso, observações, fontes ou alvos", async () => {
   const { adapter } = createAdapter({ unitCount: 1, unitSize: 80_000 });
   const first = await execute(adapter, { unidades: [1] });
   const cursor = first.context.continuacao;
+  const token = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
   adapter.reset();
-  const reused = await execute(adapter, { unidades: [1], continuacao: cursor });
-  assert.ok(reused.context.fragmento, "o fragmento solicitado é entregue");
-  assert.equal(adapter.calls.courses.length, 2,
-    "a resolução normal e a nova confirmação de carimbo leem o Curso separadamente");
-  assert.deepEqual({ ...adapter.calls.courses[1], deadlineAt: null }, {
-    principal: PRINCIPAL, courseId: COURSE.id, includeOutline: false, deadlineAt: null
-  }, "o carimbo ocorre pela leitura focal fresca após os digests");
-  assert.ok(Number.isSafeInteger(adapter.calls.courses[1].deadlineAt), "o prazo da requisição é propagado");
+  const resumed = await execute(adapter, { unidades: [1], continuacao: cursor });
+  assert.ok(resumed.context.fragmento, "o fragmento solicitado é entregue");
+  assert.equal(resumed.context.fragmento.inicio, first.context.fragmento.fim,
+    "o fragmento retomado é contíguo ao anterior");
+  assert.equal(adapter.calls.preparedReads.length, 1, "a retomada usa uma única consulta persistida");
+  const request = adapter.calls.preparedReads[0];
+  assert.equal(request.readId, token.s, "a leitura persistida é identificada pelo cursor");
+  assert.deepEqual(request.principal, PRINCIPAL, "o ator acompanha a retomada");
+  assert.deepEqual(request.state, token, "o cursor lógico chega intacto ao leitor");
+  assert.match(request.requestHash, /^[a-f0-9]{64}$/u, "o hash da consulta é encaminhado");
+  assert.ok(Number.isSafeInteger(request.deadlineAt), "o prazo da requisição é propagado");
+  assert.equal(adapter.calls.preparedStamps.length, 0, "o fragmento não abre novo carimbo");
+  assert.equal(adapter.calls.courses.length, 0, "a retomada não relê o Curso");
   assert.equal(adapter.calls.annotations.length, 0,
-    "o fragmento quente não invoca a lista que executa cleanup_course_anchored_annotations_v1");
-  assert.equal(adapter.calls.reviews.length, 0, "a revisão já materializada é reutilizada");
-  assert.equal(adapter.calls.inspections.length, 0, "a inspeção já materializada é reutilizada");
+    "o fragmento não invoca a lista que executa cleanup_course_anchored_annotations_v1");
+  assert.equal(adapter.calls.reviewPlans.length, 0, "o fragmento não reexecuta a projeção do plano");
+  assert.equal(adapter.calls.units.length, 0, "o fragmento não relê a página de unidades");
+  assert.equal(adapter.calls.reviews.length, 0, "o fragmento não relê alvos");
+  assert.equal(adapter.calls.inspections.length, 0, "o fragmento não reabre inspeções");
+  assert.equal(adapter.calls.sources.length, 0, "o fragmento não relê fontes");
+  assert.equal(adapter.calls.preparedSaves.length, 0, "o fragmento não regrava o literal");
 });
 
-test("carimbo ausente, de curso divergente ou malformado vira cache miss", async () => {
-  for (const malformed of [
-    { courseId: "outro-curso", revision: COURSE.revision, annotationSetVersion: 1 },
-    { courseId: COURSE.id, revision: COURSE.revision + 1, annotationSetVersion: 1 },
-    { courseId: COURSE.id, revision: COURSE.revision, annotationSetVersion: -1 },
-    { courseId: COURSE.id, revision: COURSE.revision, annotationSetVersion: 1.5 },
-    { courseId: COURSE.id, revision: COURSE.revision }
-  ]) {
+test("carimbo ausente, divergente ou malformado é recusado antes do fanout", async () => {
+  const valid = { courseId: COURSE.id, revision: COURSE.revision, generation: 0,
+    selectionFingerprint: "a".repeat(64), annotationSetVersion: 1 };
+  const malformed = [
+    null,
+    undefined,
+    { ...valid, courseId: "outro-curso" },
+    { ...valid, revision: COURSE.revision + 1 },
+    { ...valid, annotationSetVersion: -1 },
+    { ...valid, annotationSetVersion: 1.5 },
+    { courseId: COURSE.id, revision: COURSE.revision },
+    { ...valid, generation: -1 },
+    { ...valid, generation: 1.5 },
+    { ...valid, selectionFingerprint: "0".repeat(63) },
+    { ...valid, selectionFingerprint: undefined }
+  ];
+  for (const stamp of malformed) {
     const { adapter } = createAdapter({ unitCount: 1, unitSize: 80_000 });
-    const first = await execute(adapter, { unidades: [1] });
-    const cursor = first.context.continuacao;
-    const original = adapter.getCourse;
-    let reads = 0;
-    adapter.getCourse = async input => {
-      reads += 1;
-      if (reads === 2) return malformed;
-      return original(input);
-    };
+    adapter.getPreparedHumanReadStamp = async () => stamp;
     adapter.reset();
-    await execute(adapter, { unidades: [1], continuacao: cursor });
-    assert.ok(adapter.calls.reviews.length > 0, "carimbo inválido recompõe a página");
-    assert.ok(adapter.calls.annotations.length > 0, "só a recomposição lê observações");
+    await assert.rejects(() => execute(adapter, { unidades: [1] }),
+      error => error.status === 409 && error.code === "human_read_context_changed");
+    assert.equal(adapter.calls.reviewPlans.length, 0, "o carimbo inválido não pede o plano de revisão");
+    assert.equal(adapter.calls.units.length, 0, "o carimbo inválido não hidrata unidades");
+    assert.equal(adapter.calls.reviews.length, 0, "o carimbo inválido não lê alvos");
+    assert.equal(adapter.calls.inspections.length, 0, "o carimbo inválido não abre inspeções");
+    assert.equal(adapter.calls.annotations.length, 0, "o carimbo inválido não lê observações");
+    assert.equal(adapter.calls.sources.length, 0, "o carimbo inválido não lê fontes");
+    assert.equal(adapter.calls.preparedSaves.length, 0, "o carimbo inválido não persiste fragmentos");
+    assert.equal(adapter.totals.instructionalPlans, 0, "não há retorno ao plano integral alternativo");
   }
 });
 
-test("indisponibilidade tipada do carimbo interrompe sem iniciar o fanout", async () => {
+const unavailableDependency = { rpc: "get_owned_course_for_actor_v1", reason: "attempt_abort",
+  attemptsStarted: 3, attemptsAllowed: 3, elapsedMs: 24_000, remainingMs: 8_000 };
+const dependencyFailure = () => withDependencyDiagnostic(new AuthoringApiError(
+  503, "service_timeout", "A dependência não respondeu dentro do orçamento."
+), unavailableDependency);
+
+test("indisponibilidade tipada do carimbo interrompe antes de iniciar o fanout", async () => {
+  const { adapter } = createAdapter({ unitCount: 1, unitSize: 80_000 });
+  const failure = dependencyFailure();
+  const original = adapter.getPreparedHumanReadStamp;
+  let stampCalls = 0;
+  adapter.getPreparedHumanReadStamp = async () => {
+    stampCalls += 1;
+    throw failure;
+  };
+  adapter.reset();
+  let thrown = null;
+  try { await execute(adapter, { unidades: [1] }); }
+  catch (error) { thrown = error; }
+  assert.equal(thrown, failure, "o erro tipado do carimbo deve propagar");
+  assert.equal(thrown.status, 503);
+  assert.equal(thrown.code, "service_timeout");
+  assert.deepEqual(readDependencyDiagnostic(thrown), unavailableDependency,
+    "o diagnóstico e o orçamento restante continuam disponíveis");
+  assert.equal(stampCalls, 1);
+  assert.equal(adapter.calls.reviewPlans.length, 0, "o carimbo indisponível não inicia o fanout");
+  assert.equal(adapter.calls.units.length, 0, "nenhuma unidade é lida");
+  assert.equal(adapter.calls.reviews.length, 0, "nenhum alvo é lido");
+  assert.equal(adapter.calls.inspections.length, 0, "nenhuma inspeção é aberta");
+  assert.equal(adapter.calls.annotations.length, 0, "nenhuma observação é lida");
+  assert.equal(adapter.calls.sources.length, 0, "nenhuma fonte é lida");
+  assert.equal(adapter.calls.preparedSaves.length, 0, "nada é persistido sem carimbo");
+
+  adapter.getPreparedHumanReadStamp = original;
+  adapter.reset();
+  const retried = await execute(adapter, { unidades: [1] });
+  assert.ok(retried.context.fragmento, "restabelecido o carimbo, a consulta começa do início");
+  assert.equal(adapter.calls.preparedSaves.length, 1, "o recorte é persistido após o carimbo válido");
+});
+
+test("indisponibilidade tipada do leitor persistido interrompe a retomada e preserva o ponto", async () => {
   const { adapter } = createAdapter({ unitCount: 1, unitSize: 80_000 });
   const first = await execute(adapter, { unidades: [1] });
   const cursor = first.context.continuacao;
   assert.ok(cursor, "a página precisa de continuação");
-  const dependency = { rpc: "get_owned_course_for_actor_v1", reason: "attempt_abort",
-    attemptsStarted: 3, attemptsAllowed: 3, elapsedMs: 24_000, remainingMs: 8_000 };
-  const failure = withDependencyDiagnostic(new AuthoringApiError(
-    503, "service_timeout", "A dependência não respondeu dentro do orçamento."
-  ), dependency);
-  const original = adapter.getCourse;
-  let stampCalls = 0;
-  adapter.getCourse = async (input) => {
-    stampCalls += 1;
-    if (stampCalls === 2) throw failure;
-    return original(input);
+  const failure = dependencyFailure();
+  const baseRead = adapter.readPreparedHumanRead.bind(adapter);
+  let readAttempts = 0;
+  adapter.readPreparedHumanRead = async input => {
+    readAttempts += 1;
+    if (readAttempts === 1) throw failure;
+    return baseRead(input);
   };
   adapter.reset();
   let thrown = null;
   try { await execute(adapter, { unidades: [1], continuacao: cursor }); }
   catch (error) { thrown = error; }
-  assert.equal(thrown, failure, `o erro tipado deve propagar sem recomposição; carimbos lidos: ${stampCalls}`);
+  assert.equal(thrown, failure, "o erro tipado do leitor persistido deve propagar sem recomposição");
   assert.equal(thrown.status, 503);
   assert.equal(thrown.code, "service_timeout");
-  assert.deepEqual(readDependencyDiagnostic(thrown), dependency,
+  assert.deepEqual(readDependencyDiagnostic(thrown), unavailableDependency,
     "o diagnóstico e o orçamento restante continuam disponíveis");
-  assert.equal(stampCalls, 2, "há uma leitura de resolução e uma única confirmação de carimbo");
-  assert.equal(adapter.calls.annotations.length, 0, "o carimbo não chama a lista que executa limpeza");
-  assert.equal(adapter.calls.reviews.length, 0, "nenhum alvo é relido");
-  assert.equal(adapter.calls.inspections.length, 0, "nenhuma inspeção é reexecutada");
-  assert.equal(adapter.calls.sources.length, 0, "nenhuma fonte é relida");
+  assert.equal(readAttempts, 1, "a retomada falha na única consulta persistida");
+  assert.equal(adapter.calls.reviewPlans.length, 0, "a falha não reexecuta o plano de revisão");
+  assert.equal(adapter.calls.units.length, 0, "a falha não relê unidades");
+  assert.equal(adapter.calls.reviews.length, 0, "a falha não relê alvos");
+  assert.equal(adapter.calls.inspections.length, 0, "a falha não reabre inspeções");
+  assert.equal(adapter.calls.sources.length, 0, "a falha não relê fontes");
+  assert.equal(adapter.calls.annotations.length, 0, "a falha não lê observações");
+  assert.equal(adapter.calls.preparedSaves.length, 0, "a falha não grava novo recorte");
 
-  // A falha não descarta o recorte: restabelecida a dependência, a mesma
-  // continuação retoma do cursor e reutiliza o material já materializado.
+  // A falha não descarta o recorte persistido: restabelecido o leitor, a mesma
+  // continuação retoma exatamente do ponto anterior.
   const offset = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")).o;
   adapter.reset();
   const retried = await execute(adapter, { unidades: [1], continuacao: cursor });
   assert.equal(retried.context.fragmento.inicio, offset, "o cursor permanece no mesmo ponto");
-  assert.equal(adapter.calls.reviews.length, 0, "a nova tentativa reutiliza o cache");
+  assert.equal(retried.context.fragmento.total, first.context.fragmento.total,
+    "o recorte retomado mantém o mesmo tamanho");
+  assert.equal(readAttempts, 2);
+  assert.equal(adapter.calls.preparedReads.length, 1, "a retomada usa o leitor persistente");
+  assert.equal(adapter.calls.reviewPlans.length, 0, "a retomada não recompõe o plano");
+  assert.equal(adapter.calls.reviews.length, 0, "a nova tentativa não relê alvos");
   assert.equal(adapter.calls.inspections.length, 0, "a nova tentativa não refaz a inspeção");
 });
 
-test("falha de autorização no carimbo não vira cache miss", async () => {
+test("falha de autorização no carimbo ou na retomada propaga sem recompor", async () => {
+  const failure = new AuthoringApiError(403, "not_authorized", "O acesso não foi autorizado.");
+  {
+    const { adapter } = createAdapter({ unitCount: 1, unitSize: 80_000 });
+    adapter.getPreparedHumanReadStamp = async () => { throw failure; };
+    adapter.reset();
+    await assert.rejects(() => execute(adapter, { unidades: [1] }), error => {
+      assert.equal(error, failure);
+      assert.equal(error.status, 403);
+      assert.equal(error.code, "not_authorized");
+      return true;
+    });
+    assert.equal(adapter.calls.reviewPlans.length, 0, "o carimbo sem autorização não inicia o fanout");
+    assert.equal(adapter.calls.units.length, 0, "nenhuma unidade é lida");
+    assert.equal(adapter.calls.reviews.length, 0, "nenhum alvo é lido");
+    assert.equal(adapter.calls.inspections.length, 0, "nenhuma inspeção é aberta");
+    assert.equal(adapter.calls.annotations.length, 0, "nenhuma observação é lida");
+    assert.equal(adapter.calls.preparedSaves.length, 0, "nada é persistido sem autorização");
+  }
+  {
+    const { adapter } = createAdapter({ unitCount: 1, unitSize: 80_000 });
+    const first = await execute(adapter, { unidades: [1] });
+    const cursor = first.context.continuacao;
+    let denied = true;
+    const baseRead = adapter.readPreparedHumanRead.bind(adapter);
+    adapter.readPreparedHumanRead = async input => {
+      if (denied) throw failure;
+      return baseRead(input);
+    };
+    adapter.reset();
+    await assert.rejects(() => execute(adapter, { unidades: [1], continuacao: cursor }), error => {
+      assert.equal(error, failure);
+      assert.equal(error.status, 403);
+      assert.equal(error.code, "not_authorized");
+      return true;
+    });
+    assert.equal(adapter.calls.reviewPlans.length, 0, "a retomada sem autorização não recompõe o plano");
+    assert.equal(adapter.calls.units.length, 0, "a retomada sem autorização não relê unidades");
+    assert.equal(adapter.calls.reviews.length, 0, "a retomada sem autorização não relê alvos");
+    assert.equal(adapter.calls.inspections.length, 0, "a retomada sem autorização não abre inspeções");
+    assert.equal(adapter.calls.annotations.length, 0, "a retomada sem autorização não lê observações");
+    denied = false;
+    adapter.reset();
+    const recovered = await execute(adapter, { unidades: [1], continuacao: cursor });
+    assert.equal(recovered.context.fragmento.inicio, first.context.fragmento.fim,
+      "restaurado o acesso, a leitura persistida retoma do ponto anterior");
+    assert.equal(adapter.calls.preparedReads.length, 1, "a retomada autorizada consulta o leitor persistido");
+    assert.equal(adapter.calls.reviews.length, 0, "a retomada autorizada não refaz o fanout");
+  }
+});
+
+test("revisão nova recusa o cursor anterior e a consulta sem cursor lê a revisão vigente", async () => {
   const { adapter } = createAdapter({ unitCount: 1, unitSize: 80_000 });
   const first = await execute(adapter, { unidades: [1] });
   const cursor = first.context.continuacao;
-  const failure = new AuthoringApiError(403, "not_authorized", "O acesso não foi autorizado.");
-  const original = adapter.getCourse;
-  let stampCalls = 0;
-  adapter.getCourse = async (input) => {
-    stampCalls += 1;
-    if (stampCalls === 2) throw failure;
-    return original(input);
+  adapter.revision = COURSE.revision + 1;
+  adapter.reset();
+  await assert.rejects(() => execute(adapter, { unidades: [1], continuacao: cursor }), error => {
+    assert.equal(error.status, 409);
+    assert.equal(error.code, "human_read_context_changed");
+    return true;
+  });
+  assert.equal(adapter.calls.reviewPlans.length, 0, "a divergência de revisão não recompõe o plano");
+  assert.equal(adapter.calls.reviews.length, 0, "a divergência de revisão não relê alvos");
+  assert.equal(adapter.calls.inspections.length, 0, "a divergência de revisão não reabre inspeções");
+  assert.equal(adapter.calls.annotations.length, 0, "a divergência de revisão não lê observações");
+  adapter.reset();
+  const current = await execute(adapter, { unidades: [1] });
+  assert.ok(current.context.fragmento, "a consulta nova materializa a revisão corrente");
+  assert.equal(adapter.calls.reviewPlans.length, 1, "a consulta nova usa um plano de revisão");
+  assert.equal(adapter.calls.reviewPlans[0].expectedRevision, adapter.revision,
+    "o plano acompanha a revisão corrente");
+});
+
+test("stale_course_state do leitor persistido vira recusa sem recompor", async () => {
+  const { adapter } = createAdapter({ unitCount: 1, unitSize: 80_000 });
+  const first = await execute(adapter, { unidades: [1] });
+  const cursor = first.context.continuacao;
+  adapter.readPreparedHumanRead = async () => {
+    throw new AuthoringApiError(409, "stale_course_state", "O Curso avançou.");
   };
   adapter.reset();
   await assert.rejects(() => execute(adapter, { unidades: [1], continuacao: cursor }), error => {
-    assert.equal(error, failure);
-    assert.equal(error.status, 403);
-    assert.equal(error.code, "not_authorized");
+    assert.equal(error.status, 409);
+    assert.equal(error.code, "human_read_context_changed");
     return true;
   });
-  assert.equal(stampCalls, 2, "há uma leitura de resolução e uma única confirmação de carimbo");
-  assert.equal(adapter.calls.annotations.length, 0, "o carimbo não chama a lista que executa limpeza");
-  assert.equal(adapter.calls.reviews.length, 0, "nenhum alvo é relido");
-  assert.equal(adapter.calls.inspections.length, 0, "nenhuma inspeção é reexecutada");
-});
-
-test("revisão divergente no carimbo ainda permite a recomposição legítima", async () => {
-  const { adapter } = createAdapter({ unitCount: 1, unitSize: 80_000 });
-  const first = await execute(adapter, { unidades: [1] });
-  const cursor = first.context.continuacao;
-  const original = adapter.getCourse;
-  let courseReads = 0;
-  adapter.getCourse = async (input) => {
-    courseReads += 1;
-    if (courseReads === 2) return { courseId: input.courseId, revision: COURSE.revision + 1,
-      annotationSetVersion: adapter.annotationSetVersion, title: TITLE };
-    return original(input);
-  };
-  adapter.reset();
-  const recomposed = await execute(adapter, { unidades: [1], continuacao: cursor });
-  assert.ok(recomposed.context.fragmento, "o fragmento continua sendo entregue");
-  assert.ok(adapter.calls.reviews.length > 0, "a divergência legítima recompõe os alvos");
-  assert.ok(adapter.calls.inspections.length > 0, "a recomposição revalida a inspeção");
-  assert.ok(adapter.calls.annotations.length > 0, "a recomposição lê observações pelo caminho normal");
-});
-
-test("stale_course_state tipado no getCourse fresco vira miss e recompõe", async () => {
-  const { adapter } = createAdapter({ unitCount: 1, unitSize: 80_000 });
-  const first = await execute(adapter, { unidades: [1] });
-  const cursor = first.context.continuacao;
-  const original = adapter.getCourse;
-  let reads = 0;
-  adapter.getCourse = async input => {
-    reads += 1;
-    if (reads === 2) throw new AuthoringApiError(409, "stale_course_state", "O Curso avançou.");
-    return original(input);
-  };
-  adapter.reset();
-  const recomposed = await execute(adapter, { unidades: [1], continuacao: cursor });
-  assert.ok(recomposed.context.fragmento, "a leitura reconstituída mantém o cursor");
-  assert.ok(adapter.calls.reviews.length > 0, "a revisão é recomposta após o stamp stale");
-  assert.ok(adapter.calls.inspections.length > 0, "a inspeção também é revalidada");
-  assert.ok(adapter.calls.annotations.length > 0, "as observações voltam a ser lidas no caminho completo");
+  assert.equal(adapter.calls.reviewPlans.length, 0, "o estado obsoleto não reexecuta o plano");
+  assert.equal(adapter.calls.units.length, 0, "o estado obsoleto não relê unidades");
+  assert.equal(adapter.calls.reviews.length, 0, "o estado obsoleto não relê alvos");
+  assert.equal(adapter.calls.inspections.length, 0, "o estado obsoleto não reabre inspeções");
+  assert.equal(adapter.calls.annotations.length, 0, "o estado obsoleto não lê observações");
+  assert.equal(adapter.calls.preparedSaves.length, 0, "o estado obsoleto não persiste novo recorte");
 });
 
 test("o recorte materializado não atravessa atores", async () => {
@@ -878,66 +1028,78 @@ test("observação nova no meio da página recusa a continuação com 409", asyn
   adapter.reset();
   await assert.rejects(() => execute(adapter, { unidades: [1], continuacao: cursor }),
     error => error.status === 409 && error.code === "human_read_context_changed");
-  assert.ok(adapter.calls.reviews.length > 0, "sem reuso, o recorte é recomposto antes de recusar");
+  assert.equal(adapter.calls.reviewPlans.length, 0, "a observação nova invalida o cursor sem reexecutar o plano");
+  assert.equal(adapter.calls.units.length, 0, "a observação nova não relê unidades");
+  assert.equal(adapter.calls.reviews.length, 0, "a observação nova não recompõe alvos antes de recusar");
+  assert.equal(adapter.calls.annotations.length, 0, "a observação nova não força nova leitura de observações");
+  assert.equal(adapter.calls.preparedSaves.length, 0, "nada novo é persistido para o cursor invalidado");
 });
 
-test("descarte da entrada recompõe a página com o mesmo literal e sem leitura duplicada", async () => {
-  const { adapter } = createAdapter({ unitCount: 8, unitSize: 80_000 });
-  const pages = [];
-  for (let index = 1; index <= 7; index += 1) {
-    const page = await execute(adapter, { unidades: [index] });
-    assert.ok(page.context.fragmento, `a página de unit-${index} precisa de fragmentos`);
-    pages.push(page.context);
-  }
-  // Sete páginas fragmentadas excedem o teto de entradas do reuso: a primeira foi despejada.
-  const cursor = pages[0].continuacao;
-  const token = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
+test("cursor cuja leitura persistida foi descartada é recusado sem recompor", async () => {
+  const { adapter } = createAdapter({ unitCount: 2, unitSize: 80_000 });
+  const first = await execute(adapter, { unidades: [1] });
+  const second = await execute(adapter, { unidades: [2] });
+  const cursor1 = first.context.continuacao;
+  const cursor2 = second.context.continuacao;
+  const token1 = JSON.parse(Buffer.from(cursor1, "base64url").toString("utf8"));
+  assert.match(token1.s ?? "", /^[a-f0-9-]{36}$/u, "o cursor carrega a identidade persistida");
+  assert.equal(adapter.discardPreparedHumanRead(token1.s), true, "a leitura persistida é removida");
   adapter.reset();
-  const evicted = await execute(adapter, { unidades: [1], continuacao: cursor });
-  assert.ok(adapter.calls.reviews.length > 0, "entrada descartada recompõe o material por alvo");
-  assert.equal(studyUnitReviews(adapter.calls), 1, "a página lê cada alvo uma vez, sem repetir I/O");
-  assert.equal(adapter.calls.units.length, 1, "a página de unidades é lida uma vez por chamada");
-  assert.equal(evicted.context.fragmento.inicio, token.o, "o fragmento continua exatamente de onde parou");
-  assert.equal(evicted.context.fragmento.total, pages[0].fragmento.total, "o recorte recomposto tem o mesmo tamanho");
-  const keptToken = JSON.parse(Buffer.from(pages[6].continuacao, "base64url").toString("utf8"));
+  await assert.rejects(() => execute(adapter, { unidades: [1], continuacao: cursor1 }),
+    error => error.status === 409 && error.code === "human_read_context_changed");
+  assert.equal(adapter.calls.preparedReads.length, 1, "a retomada consulta o leitor persistido");
+  assert.equal(adapter.calls.reviewPlans.length, 0, "o cursor removido não reexecuta o plano");
+  assert.equal(adapter.calls.units.length, 0, "o cursor removido não relê unidades");
+  assert.equal(adapter.calls.reviews.length, 0, "o cursor removido não recompõe alvos");
+  assert.equal(adapter.calls.inspections.length, 0, "o cursor removido não reabre inspeções");
+  assert.equal(adapter.calls.annotations.length, 0, "o cursor removido não lê observações");
+  assert.equal(adapter.calls.sources.length, 0, "o cursor removido não relê fontes");
+  assert.equal(adapter.calls.preparedSaves.length, 0, "o cursor removido não grava novo recorte");
+
   adapter.reset();
-  const kept = await execute(adapter, { unidades: [7], continuacao: pages[6].continuacao });
-  assert.equal(adapter.calls.reviews.length, 0, "a entrada mais recente continua aproveitada");
-  assert.equal(kept.context.fragmento.inicio, keptToken.o,
-    "a entrada aproveitada entrega o fragmento seguinte do mesmo literal");
+  const kept = await execute(adapter, { unidades: [2], continuacao: cursor2 });
+  assert.ok(kept.context.fragmento, "outra leitura persistida continua disponível");
+  assert.equal(kept.context.fragmento.inicio, second.context.fragmento.fim,
+    "a leitura não descartada retoma do seu ponto");
+  assert.equal(adapter.calls.preparedReads.length, 1, "a retomada válida usa o leitor persistido");
+  assert.equal(adapter.calls.reviews.length, 0, "a retomada válida não refaz o fanout");
+  assert.equal(adapter.calls.reviewPlans.length, 0, "a retomada válida não reexecuta o plano");
 });
 
-test("o reuso não atravessa adapters distintos", async () => {
-  const owner = createAdapter({ unitCount: 1, unitSize: 80_000 });
-  const other = createAdapter({ unitCount: 1, unitSize: 80_000 });
-  const warm = await execute(owner.adapter, { unidades: [1] });
-  const cursor = warm.context.continuacao;
-  other.adapter.reset();
-  const recomposed = await execute(other.adapter, { unidades: [1], continuacao: cursor });
-  assert.ok(other.adapter.calls.reviews.length > 0, "outro adapter materializa o próprio recorte");
-  owner.adapter.reset();
-  const reused = await execute(owner.adapter, { unidades: [1], continuacao: cursor });
-  assert.equal(owner.adapter.calls.reviews.length, 0, "o adapter dono do material segue reutilizando");
-  assert.deepEqual(recomposed.context, reused.context,
-    "sem reuso, o literal recomposto é exatamente o mesmo recorte do fragmento seguinte");
-});
-
-test("reuso não é servido quando o acesso ao curso é revogado", async () => {
+test("acesso revogado na retomada propaga e a restauração volta a usar a leitura persistida", async () => {
   const { adapter } = createAdapter({ unitCount: 1, unitSize: 80_000 });
   const warm = await execute(adapter, { unidades: [1] });
   const cursor = warm.context.continuacao;
-  adapter.listCourses = async () => ({ items: [], hasMore: false, nextCursor: null });
+  const failure = new AuthoringApiError(403, "not_authorized", "O acesso não foi autorizado.");
+  let revoked = true;
+  const baseRead = adapter.readPreparedHumanRead.bind(adapter);
+  adapter.readPreparedHumanRead = async input => {
+    if (revoked) throw failure;
+    return baseRead(input);
+  };
   adapter.reset();
-  await assert.rejects(() => execute(adapter, { unidades: [1], continuacao: cursor }),
-    error => error.status === 404 || error.status === 422);
-  assert.equal(adapter.calls.reviews.length, 0, "acesso revogado não lê alvos nem serve o material guardado");
-  adapter.listCourses = async () => ({ items: [{ courseId: COURSE.id, title: TITLE }],
-    hasMore: false, nextCursor: null });
+  await assert.rejects(() => execute(adapter, { unidades: [1], continuacao: cursor }), error => {
+    assert.equal(error, failure);
+    assert.equal(error.status, 403);
+    return true;
+  });
+  assert.equal(adapter.calls.reviewPlans.length, 0, "acesso revogado não recompõe o plano");
+  assert.equal(adapter.calls.units.length, 0, "acesso revogado não relê unidades");
+  assert.equal(adapter.calls.reviews.length, 0, "acesso revogado não lê alvos nem recompõe o recorte");
+  assert.equal(adapter.calls.inspections.length, 0, "acesso revogado não reabre inspeções");
+  assert.equal(adapter.calls.annotations.length, 0, "acesso revogado não lê observações");
+  assert.equal(adapter.calls.preparedSaves.length, 0, "acesso revogado não grava novo recorte");
+  revoked = false;
+  adapter.reset();
   const recovered = await execute(adapter, { unidades: [1], continuacao: cursor });
-  assert.ok(recovered.context.fragmento, "a leitura autorizada volta a entregar o recorte materializado");
+  assert.equal(recovered.context.fragmento.inicio, warm.context.fragmento.fim,
+    "a leitura autorizada volta a entregar o fragmento seguinte do recorte persistido");
+  assert.equal(adapter.calls.preparedReads.length, 1, "a recuperação usa o leitor persistido");
+  assert.equal(adapter.calls.reviews.length, 0, "a recuperação não refaz o fanout");
+  assert.equal(adapter.calls.reviewPlans.length, 0, "a recuperação não reexecuta o plano");
 });
 
-test("projeção estrutural entrega o mesmo contexto nos quatro seletores sem plano integral", async () => {
+test("projeção estrutural exige getCourseReviewPlan e entrega o mesmo contexto nos quatro seletores", async () => {
   const cases = [
     { name: "curso", args: {} },
     { name: "parte", args: { parte: 1 } },
@@ -947,19 +1109,37 @@ test("projeção estrutural entrega o mesmo contexto nos quatro seletores sem pl
   for (const current of cases) {
     const optimized = createAdapter({ reviewProjection: "lean" });
     const full = createAdapter();
-    delete full.adapter.getCourseReviewPlan;
     const projected = await execute(optimized.adapter, current.args);
     const complete = await execute(full.adapter, current.args);
-    assert.deepEqual(projected.context, complete.context, `${current.name}: contexto idêntico`);
+    assert.deepEqual(comparableContext(projected.context), comparableContext(complete.context),
+      `${current.name}: contexto idêntico`);
     assert.equal(optimized.adapter.totals.instructionalPlans, 0,
       `${current.name}: não chama o plano com revisão global`);
+    assert.equal(full.adapter.totals.instructionalPlans, 0,
+      `${current.name}: o controle não volta ao plano integral`);
     assert.equal(optimized.adapter.totals.reviewPlans, 1,
       `${current.name}: uma projeção estrutural por requisição`);
+    assert.equal(full.adapter.totals.reviewPlans, 1,
+      `${current.name}: o controle também usa a leitura de revisão`);
     assert.deepEqual(optimized.adapter.calls.reviewPlans[0].explanationIds, [MS],
       `${current.name}: somente IDs do foco são solicitados ao plano`);
-    assert.equal(full.adapter.totals.instructionalPlans, 1,
-      `${current.name}: o controle negativo exercita o caminho integral`);
+    assert.equal(full.adapter.calls.instructionalPlans.length, 0,
+      `${current.name}: nenhuma chamada ao plano alternativo`);
   }
+
+  const missing = createAdapter();
+  delete missing.adapter.getCourseReviewPlan;
+  missing.adapter.reset();
+  await assert.rejects(() => execute(missing.adapter, {}),
+    error => error.status === 503 && error.code === "course_service_unavailable");
+  assert.equal(missing.adapter.calls.reviewPlans.length, 0, "sem leitura de revisão não há projeção");
+  assert.equal(missing.adapter.calls.outlines.length, 0, "sem leitura de revisão não há outline");
+  assert.equal(missing.adapter.calls.units.length, 0, "sem leitura de revisão não hidrata unidades");
+  assert.equal(missing.adapter.calls.reviews.length, 0, "sem leitura de revisão não lê alvos");
+  assert.equal(missing.adapter.calls.inspections.length, 0, "sem leitura de revisão não abre inspeções");
+  assert.equal(missing.adapter.calls.annotations.length, 0, "sem leitura de revisão não lê observações");
+  assert.equal(missing.adapter.calls.sources.length, 0, "sem leitura de revisão não lê fontes");
+  assert.equal(missing.adapter.totals.instructionalPlans, 0, "não há retorno ao plano alternativo");
 });
 
 test("projeção lean e plano integral entregam o mesmo contexto final nos seletores ricos", async () => {
@@ -974,10 +1154,12 @@ test("projeção lean e plano integral entregam o mesmo contexto final nos selet
     const lean = createAdapter({ unitCount: 3, unitSize: 1_500, reviewProjection: "lean" });
     const complete = await execute(full.adapter, current.args);
     const projected = await execute(lean.adapter, current.args);
-    assert.deepEqual(projected.context, complete.context,
+    assert.deepEqual(comparableContext(projected.context), comparableContext(complete.context),
       `${current.name}: o contexto final independe dos campos descartados`);
     assert.equal(full.adapter.totals.instructionalPlans, 0, `${current.name}: nenhum plano v5`);
     assert.equal(lean.adapter.totals.instructionalPlans, 0, `${current.name}: nenhum plano v5`);
+    assert.equal(full.adapter.totals.reviewPlans, 1, `${current.name}: uma leitura de revisão no controle`);
+    assert.equal(lean.adapter.totals.reviewPlans, 1, `${current.name}: uma leitura de revisão na projeção`);
   }
 });
 
@@ -1016,8 +1198,9 @@ test("seleção por parte preserva productionPosition quando diverge da posiçã
   const projected = await readAll(lean.adapter, args);
   assert.deepEqual(projected.pages, complete.pages,
     "a projeção mantém o mesmo literal mesmo quando a terceira da parte é a primeira da segunda lição");
-  assert.equal(lean.adapter.calls.units[0].scopeKind, "didactic_microsequence");
-  assert.equal(lean.adapter.calls.units[0].scopeId, MS,
+  const unitRequest = projected.perCallUnitRequests[0][0];
+  assert.equal(unitRequest.scopeKind, "didactic_microsequence");
+  assert.equal(unitRequest.scopeId, MS,
     "a página continua vinculada à microssequência escolhida pela ordem da parte");
   assert.deepEqual(projected.pages[0].plan.parteEmFoco.microssequencias,
     [{ posicao: 3, titulo: MS_TITLE }], "a ordem de produção da parte é preservada no contexto final");
@@ -1041,12 +1224,10 @@ test("drift do conjunto de partes durante resolução é recusado sem bump de re
   assert.equal(adapter.calls.inspections.length, 0, "o drift é detectado antes de reler inspeções");
 });
 
-test("corpo, plano ou dependência da Explicação muda sem revision e invalida o reuso", async () => {
+test("corpo, plano ou dependência da Explicação muda sem revision: geração invalida o cursor e a consulta nova reflete o conteúdo", async () => {
   const mutations = [
     {
       name: "corpo",
-      dependency: false,
-      invalidates: true,
       mutate: (plan) => {
         plan.plan.curriculum.modules[0].lessons[0].microsequences[0].explanation.content[0].data.text =
           "Corpo focal materialmente alterado sem nova revisão do curso.";
@@ -1054,8 +1235,7 @@ test("corpo, plano ou dependência da Explicação muda sem revision e invalida 
     },
     {
       name: "corpo fora do foco",
-      invalidates: true,
-      cacheMissOnly: true,
+      visibleContentUnchanged: true,
       mutate: (plan) => {
         plan.plan.curriculum.modules[0].lessons[0].microsequences[1].explanation.content[0].data.text =
           "Corpo não projetado alterado sem bump da revisão.";
@@ -1064,7 +1244,6 @@ test("corpo, plano ou dependência da Explicação muda sem revision e invalida 
     {
       name: "dependência",
       dependency: true,
-      invalidates: true,
       mutate: (plan) => {
         plan.plan.curriculum.modules[0].lessons[0].microsequences[0].dependencyMicrosequenceIds = ["ms-base"];
         plan.plan.parts[0].microsequences[0].dependencyMicrosequenceIds = ["ms-base"];
@@ -1072,7 +1251,6 @@ test("corpo, plano ou dependência da Explicação muda sem revision e invalida 
     },
     {
       name: "plano de explicação",
-      invalidates: true,
       mutate: (plan) => {
         plan.plan.curriculum.modules[0].lessons[0].microsequences[0].explanationPlan.purpose =
           "Propósito apresentado materialmente alterado.";
@@ -1080,8 +1258,7 @@ test("corpo, plano ou dependência da Explicação muda sem revision e invalida 
     },
     {
       name: "campo descartado",
-      invalidates: true,
-      cacheMissOnly: true,
+      visibleContentUnchanged: true,
       mutate: (plan) => {
         plan.plan.instructionalAnalysisUnits.push({ id: "analysis-new", statement: "Não apresentado." });
         plan.plan.parts[0].progress = { state: "materialized" };
@@ -1095,18 +1272,23 @@ test("corpo, plano ou dependência da Explicação muda sem revision e invalida 
     base.title = "Base necessária";
     base.position = 1;
     adapter.plan.plan.curriculum.modules[0].lessons[0].microsequences.push(base);
+    const baseline = await readAll(adapter, { unidades: [1] });
     const first = await execute(adapter, { unidades: [1] });
     const cursor = first.context.continuacao;
+    assert.ok(cursor, "a página precisa de continuação persistida");
     adapter.reset();
-    const reused = await execute(adapter, { unidades: [1], continuacao: cursor });
-    assert.equal(adapter.calls.reviews.length, 0, "sem mudança, o material da página é reutilizado");
-    assert.equal(reused.context.fragmento.inicio, first.context.fragmento.fim);
+    const resumed = await execute(adapter, { unidades: [1], continuacao: cursor });
+    assert.equal(adapter.calls.reviews.length, 0, "sem mudança, o fragmento persistido não relê alvos");
+    assert.equal(adapter.calls.preparedReads.length, 1, "sem mudança, a retomada usa o leitor persistente");
+    assert.equal(resumed.context.fragmento.inicio, first.context.fragmento.fim);
 
     const planRequest = { courseId: COURSE.id, expectedRevision: adapter.revision, explanationIds: [MS] };
     const projectedBefore = await adapter.getCourseReviewPlan(planRequest);
     current.mutate(adapter.plan);
+    // O banco incrementa a geração a cada mutação de tabela fonte; a fixture
+    // sintética replica o contrato sem exigir revisão nova do curso.
+    adapter.preparedGeneration += 1;
     assert.equal(adapter.revision, COURSE.revision, "o discriminante não incrementa a revisão do curso");
-    adapter.reset();
     const projectedAfter = await adapter.getCourseReviewPlan(planRequest);
     assert.notEqual(projectedAfter.sourceFingerprint, projectedBefore.sourceFingerprint,
       "o carimbo interno detecta mudança de qualquer fonte, inclusive fora da projeção");
@@ -1114,22 +1296,41 @@ test("corpo, plano ou dependência da Explicação muda sem revision e invalida 
       const outside = projectedAfter.plan.curriculum.modules[0].lessons[0].microsequences[1];
       assert.equal(outside.explanation, null, "o corpo alterado fora do foco segue omitido no transporte projetado");
     }
-    if (current.cacheMissOnly) {
-      adapter.reset();
-      const recomposed = await execute(adapter, { unidades: [1], continuacao: cursor });
-      assert.ok(adapter.calls.reviews.length > 0, "fingerprint novo invalida reuso e recompõe mesmo sem mudar o literal apresentado");
-      assert.ok(recomposed.context.fragmento, "a continuação continua válida quando o conteúdo visível não mudou");
-      continue;
-    }
+    adapter.reset();
     await assert.rejects(() => execute(adapter, { unidades: [1], continuacao: cursor }),
       error => error.status === 409 && error.code === "human_read_context_changed");
-    assert.ok(adapter.calls.reviews.length > 0, "o digest invalidado força recompor o recorte");
+    assert.equal(adapter.calls.preparedReads.length, 1, "a recusa vem da consulta ao leitor persistido");
+    assert.equal(adapter.calls.reviewPlans.length, 0, "o cursor invalidado não reexecuta o plano");
+    assert.equal(adapter.calls.units.length, 0, "o cursor invalidado não relê unidades");
+    assert.equal(adapter.calls.reviews.length, 0, "o cursor invalidado não relê alvos");
+    assert.equal(adapter.calls.inspections.length, 0, "o cursor invalidado não reabre inspeções");
+    assert.equal(adapter.calls.sources.length, 0, "o cursor invalidado não relê fontes");
+    assert.equal(adapter.calls.annotations.length, 0, "o cursor invalidado não lê observações");
+    assert.equal(adapter.calls.preparedSaves.length, 0, "o cursor invalidado não grava novo recorte");
     assert.equal(adapter.totals.instructionalPlans, 0,
       "a invalidação usa a projeção estrutural, não a avaliação global");
+
+    // Nova consulta sem cursor recomeça do zero e lê o estado corrente.
+    adapter.reset();
+    const after = await readAll(adapter, { unidades: [1] });
+    if (current.visibleContentUnchanged) {
+      assert.deepEqual(after.pages, baseline.pages,
+        "sem mudança de conteúdo apresentado, a consulta nova produz o mesmo recorte");
+    } else {
+      assert.notDeepEqual(after.pages, baseline.pages,
+        "a consulta nova reflete a mudança de conteúdo ou do plano");
+    }
+    if (current.name === "corpo") {
+      assert.match(JSON.stringify(after.pages[0].explicacoes), /Corpo focal materialmente alterado/u,
+        "o corpo alterado aparece na Explicação da consulta nova");
+    }
+    if (current.name === "plano de explicação") {
+      assert.match(JSON.stringify(after.pages[0].explicacoes), /Propósito apresentado materialmente alterado/u,
+        "o plano de explicação alterado aparece na consulta nova");
+    }
     if (current.dependency) {
-      const after = await readAll(adapter, { unidades: [1] });
       assert.match(JSON.stringify(after.pages[0].plan), /Base necessária/u,
-        "a dependência alterada sem revisão aparece no plano focal recomposto");
+        "a dependência alterada sem revisão aparece no plano focal da consulta nova");
     }
   }
 });

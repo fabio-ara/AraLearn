@@ -157,7 +157,9 @@ export function applyCurricularMapSlice(map, input) {
   if (!current && (!fields.title || !fields.objective)) fail("Um novo ramo precisa de título e objetivo.");
   const item = current?.item ?? { ...(CHILDREN[kind] ? { [CHILDREN[kind]]: [] } : {
     dependencyMicrosequenceIds: [], scopeItemIds: [],
-    explanationPlan: { purpose: fields.objective, prerequisites: [], relations: [], sourceIds: [] }
+    // Ausência declarada continua ausente: o objetivo não fabrica propósito nem
+    // torna um rascunho incompleto elegível à aprovação.
+    explanationPlan: null
   }) };
   if (current && current.siblings !== siblings) {
     current.siblings.splice(current.siblings.indexOf(item), 1);

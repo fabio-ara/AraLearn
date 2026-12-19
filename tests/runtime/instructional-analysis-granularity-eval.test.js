@@ -5,6 +5,10 @@ import fs from "node:fs/promises";
 import {
   courseAuthoringGuidanceForCall
 } from "../../supabase/functions/_shared/aralearn-authoring/courseKnowledge.js";
+import {
+  COURSE_DESIGN_PARAMETER_DEFINITIONS,
+  normalizeCourseDesignParameterValue
+} from "../../src/domain/courseDesignParameters.js";
 
 const fixture = JSON.parse(await fs.readFile(new URL(
   "../fixtures/instructional-analysis-granularity.v1.json",
@@ -43,16 +47,39 @@ test("#264 entrega ao produtor a fixture semântica sintética sem criar classif
   assert.match(fixture.regressionCases[4].reason, /fundamentais.*conhecimento prévio/iu);
 
   const guidance = courseAuthoringGuidanceForCall("consultar_planejamento");
+  assert.equal(guidance.phase, "planning_design");
   const instructions = guidance.instructions.join(" ");
-  assert.match(instructions, /tópico agregado.*Decomponha/iu);
-  assert.match(instructions, /Conhecimentos já estabelecidos podem ser mobilizados livremente/iu);
-  assert.match(instructions, /não palavras, altura, dificuldade ou carga cognitiva/iu);
-  assert.match(instructions, /produtor declara.*servidor confere somente/iu);
+  assert.match(instructions, /Conte cada ideia ou relação ainda desconhecida/iu);
+  assert.match(instructions, /inclusive as que um único título reúne/iu);
+  assert.match(instructions, /Respeite o teto por unidade/iu);
+  assert.match(instructions, /duas noções novas precisam ser relacionadas.*ensinar também a relação/iu);
+  assert.match(instructions, /Confira o que o aluno já pode usar/iu);
 
   const materialization = courseAuthoringGuidanceForCall("preparar_materializacao")
     .instructions.join(" ");
-  assert.match(materialization, /prática e consolidação conforme pré-requisitos, função e posição escolhida/iu);
-  assert.match(materialization, /alternância ou blocos não certificam aprendizagem/iu);
-  assert.match(materialization, /Ensine cada dependência antes do uso/iu);
-  assert.match(materialization, /não invente requisito de evidência/iu);
+  assert.match(materialization, /confronte as passagens.*ideias introduzidas.*retomadas.*exemplos.*dependências/iu);
+  assert.match(materialization, /A prática verifica o que já foi ensinado/iu);
+  assert.match(materialization, /sondagem pode preceder o ensino se o aluno entender a tarefa/iu);
+  assert.match(materialization, /Use o que as unidades anteriores ensinaram/iu);
+  assert.match(materialization, /Se surgir outra dificuldade, desenvolva-a na próxima unidade/iu);
+  assert.match(materialization, /resposta verificável offline.*erro/iu);
+
+  const definitions = new Map(
+    COURSE_DESIGN_PARAMETER_DEFINITIONS.map((definition) => [definition.id, definition])
+  );
+  const ceiling = definitions.get("new_analysis_unit_ceiling_per_expository_study_unit");
+  assert.match(ceiling.operationalization, /não usa caracteres, linhas, altura nem tempo como proxy/iu);
+  assert.match(ceiling.limitations, /não mede carga cognitiva, dificuldade, aprendizagem ou qualidade/iu);
+  assert.equal(normalizeCourseDesignParameterValue(ceiling.id, 3), 3);
+  for (const invalid of [0, 65, 1.5, "3"]) {
+    assert.throws(
+      () => normalizeCourseDesignParameterValue(ceiling.id, invalid),
+      (error) => error.code === "invalid_course_design_parameter_value"
+    );
+  }
+  const variation = definitions.get("required_practice_variation_dimensions");
+  assert.match(variation.operationalization, /sem tratar mudança cosmética ou reordenação como variação semântica/iu);
+  assert.match(variation.limitations, /não prova transferência nem aprendizagem/iu);
+  const practice = definitions.get("minimum_distinct_practice_opportunities_per_evidence_requirement");
+  assert.match(practice.limitations, /não demonstra domínio, eficácia ou equivalência/iu);
 });

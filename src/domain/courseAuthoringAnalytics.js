@@ -698,15 +698,6 @@ export function assembleCourseAuthoringAnalyticsPage(rawValue, {
   });
   if (snapshot.deepLink !== null || publicAppUrl === null) return snapshot;
   const baseUrl = analyticsBaseUrl(publicAppUrl);
-  let query = `section=research&analyticsScopeKind=${encodeURIComponent(
-    snapshot.scope.selected.kind
-  )}`;
-  if (snapshot.scope.selected.ref !== null) {
-    query += `&analyticsScopeId=${encodeURIComponent(snapshot.scope.selected.ref)}`;
-  }
-  query += `&analyticsRevision=${snapshot.course.revision}`;
-  const deepLink = nullableDeepLink(
-    `${baseUrl}/#/authoring/courses/${encodeURIComponent(snapshot.course.id)}?${query}`
-  );
+  const deepLink = nullableDeepLink(`${baseUrl}/#/estudo/${snapshot.course.id}?revisao=${snapshot.course.revision}`);
   return { ...snapshot, deepLink };
 }

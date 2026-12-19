@@ -67,30 +67,19 @@ export function bpmnEventPresentation(node, data) {
   return { marker: incoming + outgoing > 1 ? "multiple" : "message", direction: incoming ? "catch" : "throw" };
 }
 
-function structure(data) {
-  const sorted = values => values.sort((a, b) => a.id.localeCompare(b.id, "en"));
-  return JSON.stringify({
-    participants: sorted(data.participants.map(p => ({ id: p.id, lanes: [...p.lanes.map(l => l.id)].sort() }))),
-    nodes: sorted(data.nodes.map(({ id, kind, participant, lane }) => ({ id, kind, participant, lane }))),
-    flows: sorted(data.flows.map(({ id, kind, from, to }) => ({ id, kind, from, to })))
-  });
-}
-
-// `previous` must come from the authorized saved scope, never request metadata.
-// Text-only edits retain diagnostics, but do not make old content inaccessible.
-export function inspectBpmnAuthoring(content, previous = null) {
+// Reading legacy content stays available. Any new or altered authoring content
+// uses the same semantic criterion; legacy issues are blocking when written.
+export function inspectBpmnAuthoring(content) {
   return ["content", "feedback"].flatMap(slot => (content?.[slot] ?? []).flatMap((instance, index) => {
     if (instance.package !== "aralearn.resource.bpmn_process") return [];
-    const prior = previous?.[slot]?.find(item => item.id === instance.id && item.package === instance.package && item.version === instance.version);
-    const preserved = Boolean(prior && structure(prior.data) === structure(instance.data));
     return inspectBpmnSemantics(instance.data).map(issue => ({ ...issue,
-      path: `${slot}[${index}].data.${issue.path}`, resourceId: instance.id, blocking: !preserved,
+      path: `${slot}[${index}].data.${issue.path}`, resourceId: instance.id, blocking: true,
       message: `${slot === "feedback" ? "Feedback" : "Conteúdo"}, diagrama ${index + 1}: ${issue.message}` }));
   }));
 }
 
-export function requireBpmnAuthoring(content, previous = null) {
-  const issues = inspectBpmnAuthoring(content, previous);
+export function requireBpmnAuthoring(content) {
+  const issues = inspectBpmnAuthoring(content);
   const blockers = issues.filter(issue => issue.blocking);
   if (blockers.length) {
     const error = new TypeError(blockers.map(issue => issue.message).join(" "));

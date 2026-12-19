@@ -41,7 +41,7 @@ function responseView(unit) {
 export function learnerBlockText(instance) {
   const description = registry.accessibleText(instance, "content");
   const prose = instance.package === "aralearn.resource.paragraph" && instance.data.format !== "rich"
-    ? instance.data.text?.trim().replace(/[ \t]+/gu, " ") : null;
+    ? instance.data.text?.trim().replace(/(?<=\S)[ \t]+(?=\[…\])|(?<=\[…\])[ \t]+/gu, " ") : null;
   return prose?.includes("\n") && prose.replace(/\s+/gu, " ") === description ? prose : description;
 }
 

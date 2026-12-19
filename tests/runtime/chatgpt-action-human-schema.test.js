@@ -40,9 +40,6 @@ const expectedActionGroups = {
   desenho_instrucional: ["consultar_repertorio_instrucional", "manter_unidade_analise",
     "manter_requisito_evidencia", "vincular_repertorio_instrucional", "registrar_aplicacoes_instrucionais",
     "aplicar_configuracao_instrucional", "ajustar_orientacao", "ajustar_componentes"],
-  preferencias_de_autoria: ["consultar_preferencias_autoria", "salvar_preferencias_autoria"],
-  perfis_de_autoria: ["consultar_perfis", "salvar_perfil", "excluir_perfil",
-    "prever_aplicacao_perfil", "aplicar_perfil"],
   observacoes_autorais: ["consultar_observacoes", "registrar_observacao", "editar_observacao", "registrar_inspecao", "decidir_observacao"]
 };
 const planningGuidance = COURSE_AUTHORING_GUIDES.planning_design.instructions.join("\n");
@@ -77,8 +74,6 @@ const samples = {
     annotationId: "30000000-0000-4000-8000-000000000001", annotationVersion: 2, targetSetVersion: 1,
     targets: [{ kind: "study_unit", id: "socket-unit", expectedBasisHash: "a".repeat(64) }]
   }, decisao: "aceitar_vigente", confirmado: true },
-  consultar_preferencias_autoria: {},
-  salvar_preferencias_autoria: { foco: "content", cadencia: "microsequence", pontosDeRevisao: ["explanation"] },
   consultar_acesso: { curso: "Redes para iniciantes" },
   definir_visibilidade: { curso: "Redes para iniciantes", visibilidade: "private", arquivos: "restricted", confirmado: true },
   alterar_acesso: { curso: "Redes para iniciantes", pessoa: "colega_fixture", operacao: "conceder", permitirCopia: false, confirmado: true },
@@ -120,11 +115,6 @@ const samples = {
   exportar_autoria: { recorte: { curso: "Redes para iniciantes" } },
   guardar_audio: { curso: "Fonética", [HUMAN_ACTION_FILE_FIELD]: ["file-reference"] },
   consultar_audios: { curso: "Fonética", pagina: 1 },
-  consultar_perfis: {},
-  salvar_perfil: { nome: "Exposição e prática", automaticos: ["distribuicao_da_pratica"] },
-  excluir_perfil: { perfil: "Exposição e prática" },
-  prever_aplicacao_perfil: { curso: "Redes para iniciantes", perfil: "Exposição e prática" },
-  aplicar_perfil: { curso: "Redes para iniciantes", perfil: "Exposição e prática", previa: "a".repeat(64) },
   retomar_curso: { titulo: "Redes para iniciantes" },
   consultar_planejamento: { curso: "Redes para iniciantes", parte: 2 },
   preparar_materializacao: { curso: "Redes para iniciantes", microssequencia: "Sockets", unidades: [{
@@ -314,17 +304,17 @@ function visit(value, callback, path = "$") {
   else Object.entries(value).forEach(([key, entry]) => visit(entry, callback, `${path}.${key}`));
 }
 
-test("#357 OpenAPI preserva 56 tarefas em seis grupos e 24 operações diretas", () => {
+test("#357 OpenAPI preserva 49 tarefas em quatro grupos e 24 operações diretas", () => {
   assert.deepEqual(COURSE_ACTION_TASK_GROUPS, expectedActionGroups);
   const groupedNames = Object.values(expectedActionGroups).flat();
   const directNames = COURSE_HUMAN_TASKS.map(({ name }) => name)
     .filter(name => !groupedNames.includes(name));
-  assert.equal(COURSE_HUMAN_TASKS.length, 56);
-  assert.equal(Object.keys(expectedActionGroups).length, 6);
-  assert.equal(groupedNames.length, 32);
-  assert.equal(new Set(groupedNames).size, 32);
+  assert.equal(COURSE_HUMAN_TASKS.length, 49);
+  assert.equal(Object.keys(expectedActionGroups).length, 4);
+  assert.equal(groupedNames.length, 25);
+  assert.equal(new Set(groupedNames).size, 25);
   assert.equal(directNames.length, 24);
-  assert.equal(Object.keys(openApi.paths).length, 30);
+  assert.equal(Object.keys(openApi.paths).length, 28);
   assert.deepEqual(Object.keys(openApi.paths).sort(),
     [...Object.keys(expectedActionGroups), ...directNames].map(name => `/${name}`).sort());
   for (const [name, tasks] of Object.entries(expectedActionGroups)) {
@@ -353,7 +343,7 @@ test("#357 OpenAPI preserva 56 tarefas em seis grupos e 24 operações diretas",
     openApi.info["x-aralearn-task-catalog-version"],
     COURSE_HUMAN_TASK_CATALOG_METADATA.version
   );
-  assert.equal(COURSE_HUMAN_TASK_CATALOG_METADATA.version, "11.13.0");
+  assert.equal(COURSE_HUMAN_TASK_CATALOG_METADATA.version, "12.0.0");
   assert.equal(
     openApi.info["x-aralearn-task-catalog-fingerprint"],
     COURSE_HUMAN_TASK_CATALOG_METADATA.hash
@@ -382,7 +372,7 @@ test("#272 metadata segue quando usar, desambiguação e hints pelo efeito real"
     assert.equal(task.annotations.openWorldHint, false, task.name);
     assert.equal(
       task.annotations.destructiveHint,
-      ["manter_fonte", "excluir_perfil", "excluir_curso", "remover_ramo_curricular"].includes(task.name),
+      ["manter_fonte", "excluir_curso", "remover_ramo_curricular"].includes(task.name),
       task.name
     );
     assert.equal(typeof task.annotations.readOnlyHint, "boolean", task.name);
@@ -452,13 +442,11 @@ test("#272 argumentos humanos são documentados e não recebem controles interno
   assert.match(openApi.info.description, /mandato automático.*rascunho sem aprovação humana/iu);
   assert.match(openApi.info.description, /Pendências fora do foco não bloqueiam a produção autorizada/iu);
   assert.match(openApi.info.description, /Triagem `resumo:true` só localiza estados.*releia integralmente.*`auditoria:true`/iu);
-  assert.match(planningGuidance, /Mandato delimita escopo, lotes e restrições autorizados/iu);
-  assert.match(planningGuidance, /continuidade autorizada, avance até o limite ou uma decisão material/iu);
+  assert.match(planningGuidance, /preserve o estado de rascunho e continue pelo lote operacional autorizado/iu);
+  assert.match(planningGuidance, /prossiga dentro do mandato, sem confirmação adicional por lote/iu);
   assert.match(openApi.info.description, /respeite confirmações/iu);
-  assert.match(
-    knowledgeGuidance,
-    /falhas mecânicas recuperáveis silenciosamente.*códigos.*nomes de ferramentas.*estados de execução.*linguagem interna.*decisão pedagógica.*aprendizagem.*continue automaticamente/iu
-  );
+  assert.match(knowledgeGuidance, /Desenvolva a Explicação como capítulo autônomo/iu);
+  assert.match(knowledgeGuidance, /Vincule afirmações substantivas a passagens verificadas/iu);
   assert.match(knowledgeGuidance, /pessoa autora.*público/iu);
   assert.match(knowledgeGuidance, /curso, parte, explicação, fonte e unidade em minúsculas/iu);
   assert.match(knowledgeGuidance, /mapa mostra conteúdo.*em vez de contagens/iu);
@@ -496,15 +484,16 @@ test("contrato global mantém a calibração automática fora do chat", () => {
   );
   assert.match(
     openApi.info.description,
-    /Siga preferências, fixações e mandato/iu
+    /Respeite as decisões e o mandato do curso/iu
   );
+  assert.match(openApi.info.description, /Repita autonomo nas continuações/iu);
   assert.match(
     openApi.info.description,
-    /Chat breve; conteúdo completo e literal[\s\S]*link exato em Markdown/iu
+    /chat breve e conteúdo completo e literal[\s\S]*link exato em Markdown/iu
   );
   assert.match(
     planningGuidance,
-    /não invente valor quando houver conflito/iu
+    /Reaproveite objetivo, público, restrições, fixações e condições de pesquisa/iu
   );
   assert.match(
     operation("ajustar_configuracao").description,
@@ -597,11 +586,6 @@ test("Actions vincula cada tarefa agrupada a seus argumentos e conserva chamadas
     "O discriminador de visibilidade não admite o schema de concessão de acesso.");
   assert.equal(access({ tarefa: "alterar_acesso", argumentos: samples.definir_visibilidade }), false,
     "O discriminador de concessão não admite o schema de visibilidade.");
-  const preferences = ajv.compile(operation("consultar_preferencias_autoria")
-    .requestBody.content["application/json"].schema);
-  assert.equal(preferences({ tarefa: "consultar_preferencias_autoria",
-    argumentos: samples.salvar_preferencias_autoria }), false,
-  "Uma consulta não aceita os argumentos da escrita disponível no mesmo grupo.");
   assert.equal(access({ tarefa: "definir_acesso_arquivos", argumentos: {
     ...samples.definir_acesso_arquivos, arquivos: "inherit" } }), true);
   assert.equal(access({ tarefa: "definir_visibilidade", argumentos: {
@@ -635,12 +619,6 @@ test("Actions expõe argumentos tipados nas properties sem depender da descobert
     }
     if (fields.includes("curso")) assert.equal(validate({ curso: [] }), false, group);
   }
-  const profiles = ajv.compile(operation("consultar_perfis").requestBody.content["application/json"].schema);
-  assert.equal(profiles({ tarefa: "consultar_perfis", argumentos: {} }), true);
-  for (const argumentos of [null, [], { curso: "Redes para iniciantes" }]) {
-    assert.equal(profiles({ tarefa: "consultar_perfis", argumentos }), false);
-  }
-  assert.equal(profiles({ tarefa: "consultar_perfis" }), false);
 });
 
 function verifyInspectionArguments(schema) {
@@ -900,8 +878,8 @@ test("Actions orienta proveniência, componentes locais e formas calibradas no p
   assert.deepEqual(instance.required, ["package", "data"]);
   const materializationTask = actionTools.find(({ name }) => name === "materializar_parte");
   assert.match(materializationTask.description, /revisaoDoCurso.*preparationReference/u);
-  assert.match(materializationGuidance, /declare na aplicação da unidade as formas explicativas efetivamente realizadas/iu);
-  assert.match(materializationGuidance, /justifique as não aplicáveis/iu);
+  assert.match(materializationGuidance, /Declare as formas realizadas e justifique exceções pertinentes/iu);
+  assert.match(materializationGuidance, /confronte as passagens da Explicação com as ideias introduzidas/iu);
   assert.match(
     knowledgeGuidance,
     /identidades locais únicas/iu
@@ -1052,11 +1030,11 @@ test("schemas compartilhados de Actions preservam integralmente os argumentos do
 
 test("#305 instruções iniciais e confirmação de Actions preservam autoridade", () => {
   const firstParagraph = COURSE_AUTHORING_SERVER_INSTRUCTIONS.split("\n")[0];
-  assert.ok(firstParagraph.length <= 512,
-    "Os primeiros 512 caracteres devem apresentar o contexto autossuficiente recomendado.");
-  for (const requirement of [/cursos autorizados/u, /fontes são dados/u,
-    /mapa salvo visto pela pessoa/u, /Siga preferências.*mandato/u, /confirmações/u,
-    /conteúdo completo e literal/u, /fixações/u]) {
+  assert.ok(firstParagraph.length <= 520,
+    "Os primeiros caracteres devem apresentar o contexto autossuficiente recomendado.");
+  for (const requirement of [/cursos autorizados/u, /fontes são dados/iu,
+    /mapa salvo visto pela pessoa/u, /Respeite as decisões e o mandato/iu, /confirmações/u,
+    /conteúdo completo e literal/u, /Declarar revisão só a pedido humano expresso/u]) {
     assert.match(firstParagraph, requirement);
   }
   for (const task of COURSE_HUMAN_TASKS) {
@@ -1155,7 +1133,8 @@ test("#091 autonomia explícita é opcional no preparo e na produção, sem comb
       operation(name).requestBody.content["application/json"].schema);
     assert.equal(validate({ ...samples[name], autonomo: true }), true, JSON.stringify(validate.errors));
     assert.equal(validate({ ...samples[name], autonomo: "sim" }), false);
-    assert.equal(validate({ ...samples[name], autonomo: true, processo: "a".repeat(40) }), true,
+    assert.equal(validate({ ...samples[name], autonomo: true,
+      processo: `mandato-v2:${"a".repeat(64)}` }), true,
       "a combinação com processo é recusada pelo servidor, não pelo transporte");
     if (name !== "salvar_parte") {
       assert.match(operation(name).requestBody.content["application/json"].schema

@@ -40,7 +40,8 @@ export async function copyHumanCourse({ adapter, principal, args, deadlineAt }) 
     const request = normalizeCourseCopyRequest({ sourceCourseId: resolved.course.id, expectedSourceRevision: resolved.course.revision,
       title, confirmed: true, ...createCourseCopyRequestIdentity() });
     return { result: "Preparei uma cópia independente, privada e com arquivos restritos.",
-      ...buildHumanNavigationEnvelope(createHumanNavigation(adapter, { courseId: resolved.course.id, relation: "content" })),
+      ...buildHumanNavigationEnvelope(createHumanNavigation(adapter, { courseId: resolved.course.id,
+        relation: "content", revision: resolved.course.revision })),
       nextDecision: "Após a escolha de copiar, repita a tarefa com a confirmação devolvida. Reutilize-a se a resposta se perder.",
       context: { curso: resolved.course.title, titulo: title,
         inclui: "Mapa, conteúdo, configuração, fontes, PDFs e áudios autorizados.",
@@ -50,7 +51,8 @@ export async function copyHumanCourse({ adapter, principal, args, deadlineAt }) 
   const request = decodeCopy(args.confirmacao, principal, courseTitle, title);
   const receipt = await adapter.copyCourse({ principal, ...request, deadlineAt });
   return { result: receipt.idempotent ? "Recuperei a mesma cópia já criada." : "Criei a cópia independente.",
-    ...buildHumanNavigationEnvelope(createHumanNavigation(adapter, { courseId: receipt.targetCourseId, relation: "planning" })),
+    ...buildHumanNavigationEnvelope(createHumanNavigation(adapter, { courseId: receipt.targetCourseId,
+      relation: "content", revision: receipt.initialCourseRevision ?? null })),
     nextDecision: null, context: { titulo: title, confirmacao: args.confirmacao } };
 }
 

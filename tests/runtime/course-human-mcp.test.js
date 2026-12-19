@@ -1,6 +1,6 @@
+import { preparedReadFixture } from "../support/preparedReadFixture.js";
 import { COURSE_DESIGN_PARAMETER_DEFINITIONS } from "../../src/domain/courseDesignParameters.js";
 import { createEmptyCourseSourceBibliographicMetadata } from "../../src/domain/courseSources.js";
-import { defaultAuthoringProcessPreferences } from "../../src/domain/authoringProcessPreferences.js";
 import { courseDesignFixture } from "../helpers/courseDesignFixture.js";
 import { reconciledExplanationFixture } from "../helpers/reconciledExplanationFixture.js";
 import assert from "node:assert/strict";
@@ -79,9 +79,7 @@ const EXPECTED_NAMES = Object.freeze([
   "ajustar_orientacao", "ajustar_componentes",
   "alterar_curso", "excluir_curso", "salvar_ramo_curricular", "mover_ramo_curricular",
   "duplicar_ramo_curricular", "remover_ramo_curricular", "reordenar_unidades",
-  "consultar_preferencias_autoria", "salvar_preferencias_autoria",
   "copiar_curso", "comparar_cursos", "exportar_autoria",
-  "consultar_perfis", "salvar_perfil", "excluir_perfil", "prever_aplicacao_perfil", "aplicar_perfil",
   "retomar_curso",
   "consultar_planejamento",
   "preparar_materializacao",
@@ -114,10 +112,6 @@ function adapter(principal = PRINCIPAL) {
     async resolvePrincipal() {
       return principal;
     },
-    async getAuthoringProcessPreferences() {
-      return { contract: "aralearn.authoring-process-preferences.v1", revision: 0,
-        updatedAt: null, preferences: defaultAuthoringProcessPreferences() };
-    },
     async getCourseDesign({ courseId, scopeKind = "course" }) {
       const course = await this.getCourse({ courseId });
       return courseDesignFixture({ courseId }, { scope: scopeKind, revision: course.revision });
@@ -137,6 +131,7 @@ function adapter(principal = PRINCIPAL) {
         courseRevision: course.revision, targetKind, targetId, entityVersion: 1,
         basisHash: "a".repeat(64), contentReview: { state: "unregistered" }, reviewPolicy: "saved" };
     },
+    ...preparedReadFixture(),
     async listCourses({ query }) {
       return {
         items: query && !"Redes para iniciantes".toLocaleLowerCase("pt-BR")
@@ -146,7 +141,7 @@ function adapter(principal = PRINCIPAL) {
               courseId: COURSE_ID,
               title: "Redes para iniciantes",
               revision: 7,
-              deepLink: `https://app.example/#/authoring/courses/${COURSE_ID}`
+              deepLink: `https://app.example/#/estudo/${COURSE_ID}?revisao=7`
             }],
         hasMore: false,
         nextCursor: null
@@ -157,9 +152,10 @@ function adapter(principal = PRINCIPAL) {
         courseId: COURSE_ID,
         title: "Redes para iniciantes",
         revision: 7,
-        deepLink: `https://app.example/#/authoring/courses/${COURSE_ID}`
+        deepLink: `https://app.example/#/estudo/${COURSE_ID}?revisao=7`
       };
     },
+    async getCourseReviewPlan(request) { return this.getCourseInstructionalPlan(request); },
     async getCourseInstructionalPlan() {
       return {
         courseId: COURSE_ID,
@@ -238,6 +234,7 @@ function sourceBundleCommand(record, type) {
 function globalCourseIdentity(revision = 7) {
   const currentRevision = () => typeof revision === "function" ? revision() : revision;
   return {
+    ...preparedReadFixture(),
     async listCourses({ query }) {
       const title = GLOBAL_AUTHORING_FIXTURE.course.title;
       const matches = !query || title.toLocaleLowerCase("pt-BR")
@@ -247,7 +244,7 @@ function globalCourseIdentity(revision = 7) {
           courseId: COURSE_ID,
           title,
           revision: currentRevision(),
-          deepLink: `https://app.example/#/authoring/courses/${COURSE_ID}`
+          deepLink: `https://app.example/#/estudo/${COURSE_ID}?revisao=${currentRevision()}`
         }] : [],
         hasMore: false,
         nextCursor: null
@@ -258,7 +255,7 @@ function globalCourseIdentity(revision = 7) {
         courseId: COURSE_ID,
         title: GLOBAL_AUTHORING_FIXTURE.course.title,
         revision: currentRevision(),
-        deepLink: `https://app.example/#/authoring/courses/${COURSE_ID}`
+        deepLink: `https://app.example/#/estudo/${COURSE_ID}?revisao=${currentRevision()}`
       };
     }
   };
@@ -439,14 +436,14 @@ function internalMapEntities(planRead) {
 
 test("catálogo MCP publica somente as tarefas humanas correntes", () => {
   assert.deepEqual(COURSE_HUMAN_TASKS.map(({ name }) => name), EXPECTED_NAMES);
-  assert.equal(new Set(EXPECTED_NAMES).size, 56);
+  assert.equal(new Set(EXPECTED_NAMES).size, 49);
   assert.match(COURSE_HUMAN_TASKS.find(({ name }) => name === "preparar_materializacao").description,
     /ready é estrutural/u);
   const actualHash = createHash("sha256")
     .update(JSON.stringify(COURSE_HUMAN_TASKS))
     .digest("hex");
   assert.equal(COURSE_HUMAN_TASK_CATALOG_HASH, `sha256:${actualHash}`);
-  assert.equal(COURSE_HUMAN_TASK_CATALOG_METADATA.version, "11.13.0");
+  assert.equal(COURSE_HUMAN_TASK_CATALOG_METADATA.version, "12.0.0");
   // A inspeção anuncia no próprio catálogo como recuperar uma resposta perdida:
   // a mesma referência e o mesmo parecer, sem recompor a tentativa.
   assert.match(COURSE_HUMAN_TASKS.find(({ name }) => name === "registrar_inspecao").description,
@@ -482,6 +479,7 @@ test("consultar_planejamento projeta mapa e cobertura humanos sem identidades t�
   const value = {
     ...adapter(),
     ...globalCourseIdentity(current.courseRevision),
+    async getCourseReviewPlan(request) { return this.getCourseInstructionalPlan(request); },
     async getCourseInstructionalPlan() {
       return structuredClone(current);
     }
@@ -528,6 +526,7 @@ test("mapa salvo é relido e a aprovação referencia a versão persistida", asy
   const value = {
     ...adapter(),
     ...globalCourseIdentity(() => current.courseRevision),
+    async getCourseReviewPlan(request) { return this.getCourseInstructionalPlan(request); },
     async getCourseInstructionalPlan() {
       return { ...structuredClone(current), mapApprovalReference: `persisted-map-${current.plan.version}` };
     },
@@ -535,7 +534,7 @@ test("mapa salvo é relido e a aprovação referencia a versão persistida", asy
       if (reference !== `persisted-map-${current.plan.version}`) throw new AuthoringApiError(409, "stale_course_state", "O mapa mudou.");
       approvals.push(reference);
       current.plan.curriculumMapStatus = "approved";
-      return { courseRevision: ++current.courseRevision, deepLink: `https://app.example/#/authoring/courses/${COURSE_ID}` };
+      return { courseRevision: ++current.courseRevision, deepLink: `https://app.example/#/estudo/${COURSE_ID}?revisao=${current.courseRevision}` };
     },
     async saveCourseCurricularMap(input) {
       mapWrites.push(structuredClone(input));
@@ -676,6 +675,7 @@ function incrementalCurricularMapAdapter() {
   };
   return {
     ...adapter(), ...globalCourseIdentity(() => state.courseRevision), state, writes,
+    async getCourseReviewPlan(request) { return this.getCourseInstructionalPlan(request); },
     async getCourseInstructionalPlan() {
       const read = mapPlanRead({ artifactId: null, courseRevision: state.courseRevision, planVersion: state.planVersion });
       return { ...read, mapApprovalReference: `persisted-map-${state.planVersion}`, plan: {
@@ -860,6 +860,7 @@ test("salvar_parte permanece bloqueada enquanto o mapa curricular é rascunho", 
   const value = {
     ...adapter(),
     ...globalCourseIdentity(current.courseRevision),
+    async getCourseReviewPlan(request) { return this.getCourseInstructionalPlan(request); },
     async getCourseInstructionalPlan() {
       return structuredClone(current);
     },
@@ -894,6 +895,7 @@ test("salvar_parte agrupa microssequências existentes sem recriar o mapa curric
   const value = {
     ...adapter(),
     ...globalCourseIdentity(() => current.courseRevision),
+    async getCourseReviewPlan(request) { return this.getCourseInstructionalPlan(request); },
     async getCourseInstructionalPlan() {
       return structuredClone(current);
     },
@@ -1005,6 +1007,7 @@ test("salvar_parte pode redefinir lotes sem alterar a arquitetura curricular", a
   const value = {
     ...adapter(),
     ...globalCourseIdentity(current.courseRevision),
+    async getCourseReviewPlan(request) { return this.getCourseInstructionalPlan(request); },
     async getCourseInstructionalPlan() {
       return structuredClone(current);
     },
@@ -1075,6 +1078,7 @@ test("preparo focal não transforma a parte operacional em dependência pedagóg
   };
   const value = {
     ...adapter(),
+    async getCourseReviewPlan(request) { return this.getCourseInstructionalPlan(request); },
     async getCourseInstructionalPlan() {
       return {
         courseId: COURSE_ID,
@@ -1207,7 +1211,7 @@ test("#272 schemas, descrições e annotations distinguem leitura de escrita", (
     assert.equal(task.annotations.openWorldHint, false, task.name);
     assert.equal(
       task.annotations.destructiveHint,
-      ["manter_fonte", "excluir_perfil", "excluir_curso", "remover_ramo_curricular"].includes(task.name),
+      ["manter_fonte", "excluir_curso", "remover_ramo_curricular"].includes(task.name),
       task.name
     );
     assert.equal(typeof task.annotations.readOnlyHint, "boolean", task.name);
@@ -1556,7 +1560,7 @@ test("#275 consultar_componentes faz filtros estruturados regerem a função ins
 test("#272 autorização filtra writes e recusa input mecânico antes do domínio", async () => {
   assert.equal(courseHumanTaskIsAllowed("retomar_curso", READ_PRINCIPAL), true);
   assert.equal(courseHumanTaskIsAllowed("criar_curso", READ_PRINCIPAL), false);
-  assert.equal(courseHumanTasksForPrincipal(READ_PRINCIPAL).length, 16);
+  assert.equal(courseHumanTasksForPrincipal(READ_PRINCIPAL).length, 13);
   assert.equal(courseHumanTasksForPrincipal({ actorId: PRINCIPAL.actorId, scopes: [] }).length, 0);
   await assert.rejects(
     () => executeHumanCourseTask({
@@ -1602,7 +1606,7 @@ test("#272 tools/list expõe catálogo focal sem alias e respeita o escopo OAuth
 
   const readResponse = await mcpHandler(READ_PRINCIPAL)(request("tools/list"));
   const read = await readResponse.json();
-  assert.equal(read.result.tools.length, 16);
+  assert.equal(read.result.tools.length, 13);
   assert.equal(read.result.tools.every(({ annotations }) => annotations.readOnlyHint), true);
 
   const invalidResponse = await mcpHandler()(request("tools/list", { cursor: "legacy" }));
@@ -1633,7 +1637,7 @@ test("#272 outputSchema tem raiz objeto e o envelope tools/list segue o protocol
     "a lista de ferramentas não usa paginação");
   assert.equal(response.headers.get("MCP-Protocol-Version"), ARALEARN_MCP_PROTOCOL_VERSION);
   const discoveryBytes = new TextEncoder().encode(JSON.stringify(payload)).byteLength;
-  assert.equal(payload.result.tools.length, 56, "contagem de tarefas na descoberta");
+  assert.equal(payload.result.tools.length, 49, "contagem de tarefas na descoberta");
   assert.ok(discoveryBytes < 2 * 1024 * 1024,
     `tools/list: ${discoveryBytes} bytes, abaixo do limite de 2 MiB por resposta MCP`);
   assert.doesNotMatch(JSON.stringify(payload.result.tools),
@@ -1657,6 +1661,7 @@ test("MCP não manda repetir incorporação de PDF com escrita incerta", async (
   const handler = createAuthoringMcpHandler({
     adapter: {
       ...adapter(),
+      ...preparedReadFixture(),
       async listCourses() {
         throw new AuthoringApiError(
           409,
@@ -1692,6 +1697,7 @@ test("MCP apresenta falha de calibração sem narrar a maquinaria", async () => 
   const handler = createAuthoringMcpHandler({
     adapter: {
       ...adapter(),
+      ...preparedReadFixture(),
       async listCourses() {
         throw new AuthoringApiError(
           409,
@@ -1734,6 +1740,7 @@ test("MCP preserva requisito e microssequência no blocker de prática insuficie
   const handler = createAuthoringMcpHandler({
     adapter: {
       ...adapter(),
+      ...preparedReadFixture(),
       async listCourses() {
         throw new AuthoringApiError(
           422,
@@ -1998,6 +2005,7 @@ test("MCP reduz falha transitória de leitura a impacto e retomada sem expor tra
   const handler = createAuthoringMcpHandler({
     adapter: {
       ...adapter(),
+      ...preparedReadFixture(),
       async listCourses() {
         throw new AuthoringApiError(
           503,
@@ -2049,6 +2057,7 @@ test("MCP sanitiza também a falha transitória que sai pelo transporte HTTP", a
   const handler = createAuthoringMcpHandler({
     adapter: {
       ...adapter(),
+      ...preparedReadFixture(),
       async listCourses() {
         throw new AuthoringApiError(
           429,
@@ -2093,6 +2102,7 @@ test("falha transitória do JWKS na resolução do principal vira erro de ferram
   const handler = createAuthoringMcpHandler({
     adapter: {
       ...adapter(),
+      ...preparedReadFixture(),
       async listCourses() {
         toolDispatches += 1;
         throw new Error("a ferramenta não deveria executar");
@@ -2164,6 +2174,7 @@ test("verificador real com JWKS abortado ou 5xx vira erro de ferramenta sem exec
           principalCalls += 1;
           return verifier.verify(authentication.credential, options);
         },
+        ...preparedReadFixture(),
         async listCourses() {
           toolDispatches += 1;
           throw new Error("a ferramenta não deveria executar");
@@ -2246,6 +2257,7 @@ test("recupera na chamada seguinte com JWKS e JWT válidos sem reutilizar chave 
         return { actorId: claims.sub, authenticationKind: "oauth",
           scopes: ["authoring:read", "authoring:write"] };
       },
+      ...preparedReadFixture(),
       async listCourses(args) {
         toolDispatches += 1;
         return originalListCourses(args);
@@ -2469,6 +2481,7 @@ test("log interno aceita somente valores do vocabulário fechado", async () => {
     const handler = createAuthoringMcpHandler({
       adapter: {
         ...adapter(),
+        ...preparedReadFixture(),
         async listCourses() {
           throw new AuthoringApiError(503, "SEGREDO-CODIGO-999", "Falha sintética.");
         }
@@ -2517,6 +2530,7 @@ test("falha interna inesperada não vira indisponibilidade temporária", async (
   const handler = createAuthoringMcpHandler({
     adapter: {
       ...adapter(),
+      ...preparedReadFixture(),
       async listCourses() {
         throw new Error("defeito sintético interno");
       }
@@ -2664,11 +2678,15 @@ test("MCP declara a recuperação da inspeção pela mesma referência e parecer
   const read = { contract: "aralearn.course-ai-inspection.v1", courseId: COURSE_ID, courseRevision: 7,
     targetKind: "microsequence_explanation", targetId: "micro", basisHash: "a".repeat(64),
     pedagogicalBasis: { targetKind: "microsequence_explanation", targetId: "micro",
-      microsequence: { title: "Relações", goal: "Explicar relações" }, planItems: [], studyUnits: [], dependencies: [] },
+      microsequence: { title: "Relações", goal: "Explicar relações", explanation: {
+        title: "Relações", content: [{ id: "body", package: "aralearn.resource.paragraph", version: "1.0.0",
+          data: { text: "A explicação desenvolve a relação solicitada." } }], feedback: [] } },
+      planItems: [], studyUnits: [], dependencies: [] },
     inspection: { state: "unregistered", basisHash: "a".repeat(64) } };
   const parecer = { summary: "Base e relações examinadas.", outcome: "consistent", findings: [],
     checks: ["alignment", "evidence", "representation", "feedback", "sufficiency", "configuration"].map(dimension => ({
-      dimension, result: "sufficient", reason: "A explicação desenvolve a relação solicitada.", evidence: ["Relações"] })) };
+      dimension, result: "sufficient", reason: "A explicação desenvolve a relação solicitada.",
+      evidence: ["A explicação desenvolve a relação solicitada."] })) };
   const reference = await createContentReviewReference({ principal: PRINCIPAL, read });
   let writes = 0;
   const handler = createAuthoringMcpHandler({
@@ -2706,10 +2724,8 @@ test("chamada MCP entrega o deep link como link Markdown sem expor estado técni
   assert.equal(Object.hasOwn(payload.result.structuredContent, "ok"), false);
   assert.equal(Object.hasOwn(payload.result.structuredContent, "requestId"), false);
   assert.equal(Object.hasOwn(payload.result.structuredContent, "data"), false);
-  assert.match(payload.result.structuredContent.deepLink, new RegExp(
-    `^https://app\\.example/#/authoring/courses/${COURSE_ID}\\?section=planning`,
-    "u"
-  ));
+  assert.equal(payload.result.structuredContent.deepLink,
+    `https://app.example/#/estudo/${COURSE_ID}?revisao=7`);
   assert.ok(
     payload.result.content[0].text.includes(
       `[Abrir no AraLearn](${payload.result.structuredContent.deepLink})`
@@ -2717,8 +2733,8 @@ test("chamada MCP entrega o deep link como link Markdown sem expor estado técni
   );
   const serializedContext = JSON.stringify(payload.result.structuredContent.context);
   assert.doesNotMatch(serializedContext, /courseId|requestId|revision|version|hash|path|resultFacts/iu);
-  assert.equal(payload.result.structuredContent.context.preferenciasPessoais.foco, "full_cycle");
-  assert.equal(payload.result.structuredContent.context.processoCorrente.cadencia, "part");
+  assert.deepEqual(payload.result.structuredContent.context.processoCorrente.pontosDeRevisao,
+    ["curricular_map", "explanation", "study_unit"]);
   assert.equal(typeof payload.result.structuredContent.context.referenciaProcesso, "string");
   assert.equal(Object.hasOwn(payload.result.structuredContent.context, "observations"), false);
 
@@ -2910,6 +2926,7 @@ test("manter_fonte expõe e executa retirada humana de PDFs e da Fonte", async (
   const resumedDeletes = [];
   const sourceAdapter = {
     ...adapter(),
+    ...preparedReadFixture(),
     async listCourses() {
       return {
         items: [{ courseId: COURSE_ID, title: "Redes para iniciantes", revision: courseRevision }],
@@ -3010,6 +3027,7 @@ test("nova retirada retoma delete físico pendente antes de declarar sucesso", a
   let resumed = 0;
   const sourceAdapter = {
     ...adapter(),
+    ...preparedReadFixture(),
     async listCourses() {
       return {
         items: [{ courseId: COURSE_ID, title: "Redes para iniciantes", revision: courseRevision }],
@@ -3567,6 +3585,7 @@ test("ajuste usa um único lote e recupera a mesma tentativa sem reaplicar", asy
     async getCourse() {
       return { courseId: COURSE_ID, title: "Redes para iniciantes", revision: 8 };
     },
+    async getCourseReviewPlan(request) { return this.getCourseInstructionalPlan(request); },
     async getCourseInstructionalPlan() {
       return { courseId: COURSE_ID, courseRevision: 8,
         plan: { id: "40000000-0000-4000-8000-000000000004", version: 3,
@@ -3833,6 +3852,7 @@ test("fixação explícita configura o foco, condição de pesquisa prevalece e 
   const observationBatches = [];
   const writeAdapter = {
     ...adapter(),
+    async getCourseReviewPlan(request) { return this.getCourseInstructionalPlan(request); },
     async getCourseInstructionalPlan() {
       return {
         courseId: COURSE_ID,
@@ -4019,7 +4039,8 @@ test("fixação explícita configura o foco, condição de pesquisa prevalece e 
     fixedForResearch.context.configuracao.parametros[0].escopoDeOrigem,
     "unidade de estudo"
   );
-  assert.match(fixedForResearch.deepLink, /section=parameters/u);
+  assert.equal(fixedForResearch.deepLink,
+    `https://app.example/#/estudo/${COURSE_ID}?alvo=study_unit&id=unit-one&revisao=8`);
   assert.match(fixedForResearch.nextDecision, /futuras produções/iu);
   assert.match(fixedForResearch.nextDecision, /conteúdo existente.*alteração autoral própria/iu);
 
@@ -4044,7 +4065,9 @@ test("fixação explícita configura o foco, condição de pesquisa prevalece e 
     "condição de pesquisa"
   );
   for (const result of [configured, calibratedMicrosequence]) {
-    assert.match(result.deepLink, /section=parameters/u);
+    assert.equal(result.deepLink, result === configured
+      ? `https://app.example/#/estudo/${COURSE_ID}?revisao=11`
+      : `https://app.example/#/estudo/${COURSE_ID}?alvo=didactic_microsequence&id=micro-sockets&revisao=8`);
     assert.match(result.nextDecision, /futuras produções/iu);
     assert.match(result.nextDecision, /conteúdo existente.*alteração autoral própria/iu);
     assert.ok(result.context.configuracao);
@@ -4273,6 +4296,7 @@ function configurationWriter({ protectedParameterOrigin = null } = {}) {
   return {
     commands,
     ...adapter(),
+    async getCourseReviewPlan(request) { return this.getCourseInstructionalPlan(request); },
     async getCourseInstructionalPlan() {
       return {
         courseId: COURSE_ID,
@@ -5102,7 +5126,10 @@ async function inspectPaginatedScreen(channel, role) {
   const first = await prepare(false);
   const fields = COURSE_HUMAN_TASKS.find(task => task.name === "registrar_inspecao").inputSchema.properties;
   const input = fields.leitura.properties;
-  for (const field of ["referencia", "leitura", ...Object.keys(input), ...input.origem.enum,
+  const visibleOrigins = isReference ? input.origem.enum.filter(origin => !["percurso", "sondagem"].includes(origin))
+    : input.origem.enum;
+  for (const field of ["referencia", "leitura", ...Object.keys(input).filter(name => name !== "posicao" || !isReference),
+    ...visibleOrigins,
     input.trecho.maxLength, input.interpretacao.maxLength]) assert.ok(first.nextDecision.includes(field), String(field));
   assert.doesNotMatch(first.nextDecision, /outcome|checks/u);
   const leitura = { trecho: "O socket", interpretacao: "A interface conecta o processo à rede.",

@@ -20,7 +20,7 @@ const CURRENT_APP_AUTHORING_ROUTES = new Set([
   "getCourseDesign", "getCourseCurricularMap", "getCourseSources", "getCourseAnchoredAnnotations",
   "getCourseObservationComparison", "saveCourseAuthoringPart", "saveCourseCurricularMapSlice",
   "approveCourseCurricularMap", "applyCourseDesignCommand", "executeCourseSourceCommand",
-  "executeCourseAnchoredAnnotationCommand", "commitCourseComposition", "applyCourseAuthoringProfile"
+  "executeCourseAnchoredAnnotationCommand", "commitCourseComposition"
 ]);
 const ACCOUNT_DELETION_ACTION = "excluirMinhaConta";
 const PDF_INGESTION_ACTION = "ingerirPdfDaFonte";
@@ -352,7 +352,7 @@ export function createCourseApiHandler({ adapter, allowedOrigins = new Set() } =
           ? { actorId: null, authenticationKind: "public", scopes: [] }
           : await adapter.resolveApplicationPrincipal(authentication.credential, { deadlineAt });
         if (CURRENT_APP_AUTHORING_ROUTES.has(route?.name) && principal?.actorId &&
-            request.headers.get("X-AraLearn-App-Contract") !== "authoring-v3") {
+            request.headers.get("X-AraLearn-App-Contract") !== "study-v4") {
           throw new AuthoringApiError(426, "app_update_required",
             "Atualize o AraLearn para continuar a autoria. Seus dados e progresso estão preservados.");
         }

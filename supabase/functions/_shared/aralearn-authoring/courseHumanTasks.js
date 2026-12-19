@@ -59,12 +59,9 @@ import { materializeHumanCoursePart, HUMAN_SOURCE_ROLES, resolveHumanSourceRoles
 import { completeFocalMaterialization } from "./courseFocalMaterialization.js";
 import { applyHumanCourseCorrections, resumeHumanCourseObservationCorrection } from "./courseHumanCorrections.js";
 import { sha256Hex } from "./security.js";
-import { normalizeAuthoringProfilePreferences } from "../aralearn/runtime/domain/authoringProfiles.js";
-import { AUTHORING_PROCESS_FOCUS, AUTHORING_PROCESS_CADENCE, AUTHORING_PROCESS_REVIEW_POINTS,
-  AUTHORING_PROCESS_PARAMETER_DEFINITIONS, normalizeAuthoringProcessPreferences,
-  resolveAuthoringProcessPreferences, createAuthoringProcessMandate } from "../aralearn/runtime/domain/authoringProcessPreferences.js";
+import { resolveCourseMandate, AUTHORING_PROCESS_REFERENCE_SCHEMA } from "./courseAuthoringProcessReference.js";
 import { openHumanReadContinuation, paginateHumanReadContext } from './courseHumanReadContext.js';
-import { reusedReviewPage, rememberReviewPage, forgetReviewPage, readReviewPageStateStamp } from './courseReviewPageReuse.js';
+
 import { shareHumanAuditContext, projectHumanAppliedParameters, humanParameterLabel } from './courseHumanAuditContext.js';
 import { copyHumanCourse, compareHumanCourses, exportHumanCourse } from "./courseHumanCourseOperations.js";
 import { normalizeCourseAuthoringComparison, normalizeCourseAuthoringExport } from "../aralearn/runtime/domain/courseAuthoringComparison.js";
@@ -81,7 +78,6 @@ import { COURSE_HUMAN_ACCESS_TASK_DEFINITIONS, COURSE_HUMAN_ACCESS_TASK_HANDLERS
 import { COURSE_HUMAN_DESIGN_TASK_DEFINITIONS, COURSE_HUMAN_DESIGN_TASK_HANDLERS,
   humanUnitApplication } from "./courseHumanDesignTasks.js";
 import { COURSE_HUMAN_STRUCTURE_TASK_DEFINITIONS, COURSE_HUMAN_STRUCTURE_TASK_HANDLERS } from "./courseHumanStructureTasks.js";
-import { AUTHORING_PROCESS_REFERENCE_SCHEMA, createAuthoringProcessReference, openAuthoringProcessReference } from "./courseAuthoringProcessReference.js";
 import { createHumanNavigation, buildHumanNavigationEnvelope, normalizeHumanNavigationEnvelope } from "./courseHumanNavigation.js";
 
 const encoder = new TextEncoder();
@@ -779,17 +775,6 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
   ...COURSE_HUMAN_ACCESS_TASK_DEFINITIONS.map(({ name, title, description, inputSchema: schema, options }) => task(name, title, description, schema, options)),
   ...COURSE_HUMAN_DESIGN_TASK_DEFINITIONS.map(({ name, title, description, inputSchema: schema, options }) => task(name, title, description, schema, options)),
   ...COURSE_HUMAN_STRUCTURE_TASK_DEFINITIONS.map(({ name, title, description, inputSchema: schema, options }) => task(name, title, description, schema, options)),
-  task("consultar_preferencias_autoria", "Consultar preferências de autoria", "Lê foco, cadência, revisão e diálogo da conta; com curso, explicita também suas condições.",
-    inputSchema({ curso: COURSE_SCHEMA }), { readOnly: true }),
-  task("salvar_preferencias_autoria", "Salvar preferências pessoais de autoria", "Altera os padrões da conta para novos fluxos. Campos omitidos conservam seu valor.",
-    inputSchema({ foco: { type: "string", enum: AUTHORING_PROCESS_FOCUS },
-      cadencia: { type: "string", enum: AUTHORING_PROCESS_CADENCE },
-      pontosDeRevisao: { type: "array", maxItems: AUTHORING_PROCESS_REVIEW_POINTS.length, uniqueItems: true,
-        items: { type: "string", enum: AUTHORING_PROCESS_REVIEW_POINTS } },
-      parametros: parametersSchema({ definitions: AUTHORING_PROCESS_PARAMETER_DEFINITIONS }), automaticos: { type: "array", uniqueItems: true,
-        maxItems: AUTHORING_PROCESS_PARAMETER_DEFINITIONS.length,
-        items: { type: "string", enum: AUTHORING_PROCESS_PARAMETER_DEFINITIONS.map(item => item.humanField) } }
-    }), { readOnly: false }),
   task("copiar_curso", "Copiar um curso", "Prepara cópia privada autorizada; confirme e retome com o mesmo valor devolvido.",
     inputSchema({ curso: COURSE_SCHEMA, titulo: COURSE_SCHEMA,
       confirmacao: { type: "string", maxLength: 4096, description: "Valor opaco da preparação; não editar." } }, ["curso", "titulo"]), { readOnly: false }),
@@ -798,26 +783,6 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
       ["esquerda", "direita"]), { readOnly: true }),
   task("exportar_autoria", "Exportar artefato e leitura autoral", "Exporta conteúdo literal e análise; leia todos os trechos.",
     inputSchema({ recorte: humanCourseSelectionSchema(), continuacao: READ_CONTINUATION_SCHEMA }, ["recorte"]), { readOnly: true }),
-  task("consultar_perfis", "Consultar perfis de autoria", "Lista preferências desta conta.",
-    inputSchema({}), { readOnly: true }),
-  task("salvar_perfil", "Salvar um perfil de autoria", "Salva um perfil; não muda cursos existentes.",
-    inputSchema({ nome: { type: "string", minLength: 1, maxLength: 120 },
-      perfil: { type: "string", minLength: 1, maxLength: 120 }, parametros: parametersSchema(),
-      automaticos: { type: "array", maxItems: PARAMETER_FIELDS.length, uniqueItems: true,
-        items: { type: "string", enum: PARAMETER_FIELDS } }
-    }, ["nome"]), { readOnly: false }),
-  task("excluir_perfil", "Excluir um perfil de autoria", "Exclui perfil; preserva preferências já copiadas aos cursos.",
-    inputSchema({ perfil: { type: "string", minLength: 1, maxLength: 120 } }, ["perfil"]),
-    { readOnly: false, destructive: true }),
-  task("prever_aplicacao_perfil", "Examinar a aplicação de um perfil", "Mostra alcance e exceções antes da cópia.",
-    inputSchema({ curso: COURSE_SCHEMA, perfil: { type: "string", minLength: 1, maxLength: 120 } },
-      ["curso", "perfil"]), { readOnly: true }),
-  task("aplicar_perfil", "Aplicar um perfil ao curso", "Aplica a prévia; mantém exceções salvo escolha explícita e preserva conteúdo.",
-    inputSchema({ curso: COURSE_SCHEMA, perfil: { type: "string", minLength: 1, maxLength: 120 },
-      previa: { type: "string", pattern: "^[a-f0-9]{64}$", description: "Confirmação devolvida pela prévia examinada." },
-      excecoesRemover: { type: "array", maxItems: 128, uniqueItems: true,
-        items: { type: "integer", minimum: 1, maximum: 128 } }
-    }, ["curso", "perfil", "previa"]), { readOnly: false }),
   task(
     "retomar_curso",
     "Retomar um curso",
@@ -1336,9 +1301,9 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
 ]);
 
 export const COURSE_HUMAN_TASK_CATALOG_ID = "aralearn.human-authoring-tasks";
-export const COURSE_HUMAN_TASK_CATALOG_VERSION = "11.13.0";
+export const COURSE_HUMAN_TASK_CATALOG_VERSION = "12.0.0";
 export const COURSE_HUMAN_TASK_CATALOG_HASH =
-  "sha256:b5069443703c0c4c097029b2f29e714bcdf2d43f7a698d398538763f33fa7043";
+  "sha256:a0ade8ead6461d91090d229b1142a91e0250d859b6901c38ef87bd37033ca8bb";
 export const COURSE_HUMAN_TASK_CATALOG_METADATA = Object.freeze({
   id: COURSE_HUMAN_TASK_CATALOG_ID,
   version: COURSE_HUMAN_TASK_CATALOG_VERSION,
@@ -1679,7 +1644,7 @@ function withoutTechnicalState(value) {
 function result(message, {
   deepLink = null,
   links = [],
-  nextDecision = null,
+  nextDecision,
   context = undefined
 } = {}) {
   const navigation = typeof deepLink === "object" && deepLink !== null
@@ -1767,37 +1732,6 @@ HUMAN_TASK_HANDLERS.copiar_curso = copyHumanCourse;
 HUMAN_TASK_HANDLERS.comparar_cursos = compareHumanCourses;
 HUMAN_TASK_HANDLERS.exportar_autoria = exportHumanCourse;
 
-function processPreferencesContext(value) {
-  return { foco: value.focus, cadencia: value.cadence, pontosDeRevisao: value.reviewPoints,
-    parametros: profileContext({ name: "Processo de autoria", preferences: value.parameters }).preferencias };
-}
-
-function compactProcessPreferencesContext(value) {
-  return { foco: value.foco, cadencia: value.cadencia, pontosDeRevisao: value.pontosDeRevisao };
-}
-
-function compactAuthoringProcessContext(value) {
-  return {
-    preferenciasPessoais: compactProcessPreferencesContext(value.preferenciasPessoais),
-    processoCorrente: compactProcessPreferencesContext(value.processoCorrente),
-    ...(value.condicoesDoRecorte.direcaoEditorial.efetiva.length
-      ? { direcaoEditorial: value.condicoesDoRecorte.direcaoEditorial.efetiva } : {}),
-    ...(value.referenciaProcesso ? { referenciaProcesso: value.referenciaProcesso } : {}),
-    conflitos: value.conflitos,
-    exigeConciliacao: value.exigeConciliacao,
-    preferenciasMudaram: value.preferenciasMudaram
-  };
-}
-
-function autonomousCourseResolution(resolution) {
-  const preferences = normalizeAuthoringProcessPreferences({
-    ...resolution.currentPreferences,
-    reviewPoints: []
-  });
-  const mandate = createAuthoringProcessMandate(resolution, preferences);
-  return { ...resolution, preferences: mandate.preferences };
-}
-
 // A autonomia é uma decisão humana explícita para aquele curso e nunca convive
 // com a referência de um acordo anterior na mesma chamada.
 function humanAutonomyArgument(args) {
@@ -1815,198 +1749,20 @@ async function currentAuthoringProcessContext({
   adapter, principal, resolved, deadlineAt, processReference = null, autonomous = false
 }) {
   const scope = designScope(resolved);
-  const [account, courseDesign] = await Promise.all([
-    adapter.getAuthoringProcessPreferences({ principal, deadlineAt }),
-    adapter.getCourseDesign({ principal, courseId: resolved.course.id, scopeKind: scope.kind, scopeRef: scope.ref, deadlineAt })
-  ]);
-  if (autonomous && processReference !== null) {
-    fail("invalid_human_task_argument",
-      "Informe autonomia explícita numa nova produção ou reutilize a referência do processo; não envie as duas no mesmo pedido.");
+  const courseDesign = await adapter.getCourseDesign({
+    principal, courseId: resolved.course.id, scopeKind: scope.kind, scopeRef: scope.ref, deadlineAt
+  });
+  if (courseDesign.courseId !== resolved.course.id || courseDesign.courseRevision !== resolved.course.revision) {
+    fail("course_revision_conflict", "O curso mudou. Releia antes de continuar.", null, 409);
   }
-  const mandate = processReference === null ? null : openAuthoringProcessReference(processReference, principal, resolved.course.id);
-  const resolution = resolveAuthoringProcessPreferences({ account, courseDesign, mandate });
-  // A autonomia dispensa a referência no caso comum, mas não concilia
-  // condições incompatíveis: um conflito do recorte continua bloqueando.
-  const effectiveResolution = autonomous && resolution.conflicts.length === 0
-    ? autonomousCourseResolution(resolution)
-    : resolution;
-  if (effectiveResolution.courseRevision !== resolved.course.revision) fail("course_revision_conflict", "As condições do recorte mudaram; releia antes de continuar.", null, 409);
-  return { preferenciasPessoais: processPreferencesContext(account.preferences),
-    processoCorrente: processPreferencesContext(effectiveResolution.preferences),
-    preferenciasMudaram: effectiveResolution.personalPreferencesChanged,
-    ...(!effectiveResolution.requiresReconciliation ? {
-      referenciaProcesso: processReference ?? createAuthoringProcessReference(principal, effectiveResolution)
-    } : {}),
-    condicoesDoRecorte: projectConfiguration(courseDesign), conflitos: effectiveResolution.conflicts,
-    exigeConciliacao: effectiveResolution.requiresReconciliation };
+  const mandate = await resolveCourseMandate({ principal, courseDesign, processReference, autonomous });
+  const configuration = projectConfiguration(courseDesign);
+  const editorial = configuration.direcaoEditorial.efetiva;
+  const conditions = configuration.parametros.filter(item => item.escopoDeOrigem !== null)
+    .map(({ campo, modo, valorEfetivo, motivo }) => ({ campo, modo, valor: valorEfetivo, motivo }));
+  if (conditions.length) mandate.processoCorrente.parametros = conditions;
+  return { ...mandate, ...(editorial.length ? { direcaoEditorial: editorial } : {}) };
 }
-
-HUMAN_TASK_HANDLERS.consultar_preferencias_autoria = async ({ adapter, principal, args, deadlineAt }) => {
-  const account = await adapter.getAuthoringProcessPreferences({ principal, deadlineAt });
-  let resolution = null;
-  if (args.curso !== undefined) {
-    const state = await resolveHumanCourseContext({ adapter, principal, course: args.curso, deadlineAt });
-    const courseDesign = await adapter.getCourseDesign({ principal, courseId: state.course.id,
-      scopeKind: "course", scopeRef: state.course.id, deadlineAt });
-    resolution = resolveAuthoringProcessPreferences({ account, courseDesign });
-  }
-  return result("Li as preferências pessoais de autoria.", { context: {
-    preferenciasPessoais: processPreferencesContext(account.preferences),
-    ...(resolution ? { processoCorrente: processPreferencesContext(resolution.currentPreferences),
-      condicoesDoCurso: resolution.courseConditions, conflitos: resolution.conflicts,
-      exigeConciliacao: resolution.requiresReconciliation } : {})
-  } });
-};
-
-HUMAN_TASK_HANDLERS.salvar_preferencias_autoria = async ({ adapter, principal, args, deadlineAt }) => {
-  if (!Object.keys(args).length) fail("invalid_human_task_argument", "Indique qual preferência pessoal deseja mudar.");
-  const fields = new Map(AUTHORING_PROCESS_PARAMETER_DEFINITIONS.map(item => [item.humanField, item.id]));
-  const parameters = args.parametros ?? {};
-  if (Object.keys(parameters).some(key => !fields.has(key))) {
-    fail("invalid_human_task_argument", "A preferência pessoal aceita somente parâmetros de processo e diálogo.");
-  }
-  const automatic = args.automaticos ?? [];
-  if (automatic.some(key => Object.hasOwn(parameters, key))) fail("invalid_human_task_argument", "Escolha valor fixo ou automático para cada preferência.");
-  const saved = await executeTrustedCourseWrite({
-    maxCasRetries: 0,
-    load: () => adapter.getAuthoringProcessPreferences({ principal, deadlineAt }),
-    build: current => ({ expectedRevision: current.revision,
-      preferences: normalizeAuthoringProcessPreferences({
-        focus: args.foco ?? current.preferences.focus,
-        cadence: args.cadencia ?? current.preferences.cadence,
-        reviewPoints: args.pontosDeRevisao ?? current.preferences.reviewPoints,
-        parameters: current.preferences.parameters.map(value => {
-          const field = AUTHORING_PROCESS_PARAMETER_DEFINITIONS.find(item => item.id === value.parameterId).humanField;
-          return Object.hasOwn(parameters, field) ? { ...value, mode: "fixed", value: parameters[field] }
-            : automatic.includes(field) ? { ...value, mode: "automatic", value: null } : value;
-        })
-      }) }),
-    commit: request => adapter.saveAuthoringProcessPreferences({ principal, ...request, deadlineAt })
-  });
-  return result("Salvei os padrões pessoais para novos fluxos de autoria.", {
-    context: { preferenciasPessoais: processPreferencesContext(saved.preferences) }
-  });
-};
-
-async function readHumanProfiles(adapter, principal, deadlineAt) {
-  const result = await adapter.listAuthoringProfiles({ principal, deadlineAt });
-  if (!Array.isArray(result?.profiles)) fail("course_service_unavailable", "Os perfis não puderam ser lidos.", null, 503);
-  return result.profiles;
-}
-
-function namedProfile(profiles, name) {
-  const normalized = text(name, "perfil", 120).normalize("NFC").toLocaleLowerCase("pt-BR");
-  const matches = profiles.filter((profile) => profile.name.normalize("NFC").toLocaleLowerCase("pt-BR") === normalized);
-  if (matches.length !== 1) fail(matches.length ? "ambiguous_human_reference" : "human_reference_not_found",
-    matches.length ? "Mais de um perfil possui esse nome." : "O perfil não foi encontrado.", null, matches.length ? 409 : 404);
-  return matches[0];
-}
-
-function profileContext(profile) {
-  return { nome: profile.name, preferencias: profile.preferences.map((preference) => {
-    const definition = COURSE_DESIGN_PARAMETER_DEFINITIONS.find(({ id }) => id === preference.parameterId);
-    return { campo: definition.humanField, nome: definition.label, grupo: definition.groupLabel,
-      unidade: definition.unitLabel, modo: preference.mode, valor: preference.value };
-  }) };
-}
-
-HUMAN_TASK_HANDLERS.consultar_perfis = async ({ adapter, principal, deadlineAt }) => {
-  const profiles = await readHumanProfiles(adapter, principal, deadlineAt);
-  return result("Li os perfis de autoria desta conta.", { context: { perfis: profiles.map(profileContext) } });
-};
-
-HUMAN_TASK_HANDLERS.salvar_perfil = async ({ adapter, principal, args, deadlineAt }) => {
-  const saved = await executeTrustedCourseWrite({
-    maxCasRetries: 0,
-    load: async () => args.perfil === undefined ? null :
-      namedProfile(await readHumanProfiles(adapter, principal, deadlineAt), args.perfil),
-    build: async (current, { newId }) => {
-      let preferences = current?.preferences ?? [];
-      if (args.parametros !== undefined || args.automaticos !== undefined) {
-        const parameters = args.parametros === undefined ? {} : plainObject(args.parametros, "parametros");
-        exactFields(parameters, new Set(PARAMETER_FIELDS));
-        const automatic = args.automaticos ?? [];
-        if (!Array.isArray(automatic) || automatic.some((field) => !PARAMETER_FIELDS.includes(field))) {
-          fail("invalid_human_task_argument", "A delegação do perfil é inválida.");
-        }
-        preferences = normalizeAuthoringProfilePreferences([
-          ...Object.entries(parameters).map(([field, value]) => ({
-            parameterId: PARAMETER_FIELD_TO_ID[field], mode: "fixed", value
-          })),
-          ...automatic.map((field) => ({ parameterId: PARAMETER_FIELD_TO_ID[field], mode: "automatic", value: null }))
-        ]);
-      }
-      return { principal, profileId: current?.profileId ?? await newId("authoring-profile"),
-        expectedRevision: current?.revision ?? 0, name: text(args.nome, "nome", 120),
-        preferences, deadlineAt };
-    },
-    commit: (request) => adapter.saveAuthoringProfile(request)
-  });
-  return result("Perfil salvo. Cursos existentes conservaram suas preferências.", {
-    context: { perfil: profileContext(saved.profile) }
-  });
-};
-
-HUMAN_TASK_HANDLERS.excluir_perfil = async ({ adapter, principal, args, deadlineAt }) => {
-  await executeTrustedCourseWrite({ maxCasRetries: 0,
-    load: async () => namedProfile(await readHumanProfiles(adapter, principal, deadlineAt), args.perfil),
-    build: (profile) => ({ principal, profileId: profile.profileId, expectedRevision: profile.revision, deadlineAt }),
-    commit: (request) => adapter.deleteAuthoringProfile(request)
-  });
-  return result("Perfil excluído. Cursos existentes conservaram suas preferências.");
-};
-
-async function readProfilePreview({ adapter, principal, args, deadlineAt }) {
-  const resolved = await resolveHumanCourseContext({ adapter, principal, course: humanCourseTitle(args), deadlineAt });
-  const profile = namedProfile(await readHumanProfiles(adapter, principal, deadlineAt), args.perfil);
-  return adapter.previewCourseAuthoringProfile({ principal, courseId: resolved.course.id,
-    expectedCourseRevision: resolved.course.revision, profileId: profile.profileId,
-    profileRevision: profile.revision, deadlineAt });
-}
-
-const profilePreviewConfirmation = (preview) => sha256Hex(JSON.stringify(preview));
-
-HUMAN_TASK_HANDLERS.prever_aplicacao_perfil = async (values) => {
-  const preview = await readProfilePreview(values);
-  return result("Examine as preferências e as exceções antes de aplicar ao curso.", { context: {
-    previa: await profilePreviewConfirmation(preview), perfil: profileContext(preview.profile),
-    excecoes: preview.exceptions.map((exception, index) => ({ numero: index + 1,
-      parametro: COURSE_DESIGN_PARAMETER_DEFINITIONS.find(({ id }) => id === exception.parameterId).label,
-      escopo: humanDesignScope(exception.scope.kind), alvo: exception.scopeLabel,
-      modo: exception.assignment.mode, valor: exception.assignment.value,
-      condicaoDePesquisa: exception.assignment.origin === "research_condition" })),
-    conflitos: preview.conflicts,
-    alcance: "Preferências correntes do curso; o conteúdo existente não será reescrito."
-  } });
-};
-
-HUMAN_TASK_HANDLERS.aplicar_perfil = async (values) => {
-  const { adapter, principal, args, deadlineAt } = values;
-  const receipt = await executeTrustedCourseWrite({ maxCasRetries: 0,
-    load: () => readProfilePreview(values),
-    build: async (preview) => {
-      if (await profilePreviewConfirmation(preview) !== args.previa) {
-        fail("authoring_profile_preview_changed", "O curso ou perfil mudou. Examine a nova prévia antes de aplicar.", null, 409);
-      }
-      const indexes = args.excecoesRemover ?? [];
-      if (!Array.isArray(indexes) || new Set(indexes).size !== indexes.length ||
-          indexes.some((index) => !Number.isSafeInteger(index) || index < 1 || index > preview.exceptions.length)) {
-        fail("invalid_human_task_argument", "A seleção de exceções não pertence à prévia.");
-      }
-      const exceptions = indexes.map((index) => preview.exceptions[index - 1]);
-      if (exceptions.some((entry) => entry.assignment.origin === "research_condition")) {
-        fail("course_design_research_condition_protected", "Uma condição de pesquisa não pode ser removida pela aplicação de perfil.", null, 409);
-      }
-      return { principal, courseId: preview.courseId, expectedCourseRevision: preview.courseRevision,
-        profileId: preview.profile.profileId, profileRevision: preview.profile.revision,
-        exceptionPolicy: { mode: indexes.length ? "remove_selected" : "preserve",
-          exceptions: exceptions.map(({ parameterId, scope }) => ({ parameterId, scope })) }, deadlineAt };
-    },
-    commit: (request) => adapter.applyCourseAuthoringProfile(request)
-  });
-  return result(receipt.changed ? "Preferências copiadas para o curso. O conteúdo foi preservado." :
-    "O curso já usa essas preferências; nenhuma alteração foi necessária.");
-};
 
 function humanCourseTitle(args) {
   return text(args.curso, "curso", 300);
@@ -2016,13 +1772,12 @@ function optionalReference(value, field) {
   return value === undefined ? undefined : humanReference(value, field);
 }
 
-function courseDeepLink(adapter, course, section, entries = []) {
+function courseDeepLink(adapter, course, _section, entries = []) {
   if (!course?.id) return null;
   const kinds = { studyUnitId: "study_unit", explanationId: "microsequence_explanation",
-    didacticMicrosequenceId: "didactic_microsequence", authoringPartId: "authoring_part", moduleId: "module",
-    lessonId: "lesson", topicId: "topic", sourceId: "course_source", annotationId: "anchored_annotation" };
+    didacticMicrosequenceId: "didactic_microsequence", moduleId: "module", lessonId: "lesson" };
   const selected = entries.find(([key, value]) => kinds[key] && value);
-  return createHumanNavigation(adapter, { courseId: course.id, relation: section === "review" ? "observations" : section,
+  return createHumanNavigation(adapter, { courseId: course.id, relation: "content", revision: course.revision ?? null,
     target: selected ? { kind: kinds[selected[0]], id: selected[1] } : null });
 }
 
@@ -2860,7 +2615,7 @@ function projectObservations(items) {
 }
 
 async function readObservations({ adapter, principal, resolved, args, deadlineAt,
-  scopeUnits = null, scopeMicrosequences = null, stateStamp = null }) {
+  scopeUnits = null, scopeMicrosequences = null }) {
   const selected = resolved.studyUnits ?? [];
   const micros = scopeMicrosequences ?? focalMicrosequences(resolved, scopeUnits ?? selected);
   const partUnitIds = !selected.length && !resolved.microsequence && resolved.part
@@ -2892,10 +2647,6 @@ async function readObservations({ adapter, principal, resolved, args, deadlineAt
         fail("course_service_unavailable", "A fila mudou ou sua leitura está incompleta; releia o recorte.", null, 503);
       }
       annotationSetVersion = page.annotationSetVersion ?? null;
-      // A própria leitura de observações já resolve as duas versões independentes
-      // (revisão do curso e conjunto de observações); quem pedir o carimbo recebe o
-      // valor que este recorte realmente reflete, sem leitura adicional.
-      if (stateStamp) stateStamp.annotationSetVersion = annotationSetVersion;
       items.push(...page.items);
       if (page.nextCursor == null && !page.hasMore) break;
       if (typeof page.nextCursor !== "string" || !page.nextCursor || seen.has(page.nextCursor) || pageIndex === MAX_CONTEXT_PAGES - 1) {
@@ -2999,6 +2750,14 @@ const COURSE_RESUME_SCOPE = Object.freeze({
   comoLerConteudo: "retomar_curso com parte ou microssequência mostra a explicação planejada ou salva. Se o próximo passo depender de ensino anterior, leia as unidades pertinentes em preparar_revisao. O mapa só indica o que foi previsto."
 });
 
+// A retomada focal precisa funcionar também no início de uma conversa.
+function writingGuidance(focused, explanations) {
+  if (!focused) return { criteriosDeEntrega: COURSE_AUTHORING_DELIVERY_CORE };
+  const task = explanations.length && explanations.every(item => item.conteudo?.content?.length)
+    ? "materializar_parte" : "salvar_explicacoes";
+  return { criteriosDeEntrega: courseAuthoringGuidanceForCall(task).instructions };
+}
+
 HUMAN_TASK_HANDLERS.retomar_curso = async ({ adapter, principal, args, deadlineAt }) => {
   if (args.titulo === undefined) {
     exactFields(args, new Set(["titulo", "continuacao"]));
@@ -3056,9 +2815,7 @@ HUMAN_TASK_HANDLERS.retomar_curso = async ({ adapter, principal, args, deadlineA
   const map = curricularMapFromPlan(plan);
   const confirmation = planConfirmationContext(plan);
   const resume = await learnerResume({ adapter, principal, resolved, deadlineAt });
-  const nextDecision = process.processoCorrente.foco === "content"
-    ? "Continue a explicação e as fontes da microssequência no foco e na cadência vigentes."
-    : process.processoCorrente.pontosDeRevisao.includes("curricular_map")
+  const nextDecision = process.processoCorrente.pontosDeRevisao.includes("curricular_map")
       ? focusedRequest && map && map.approval !== "approved"
         ? "Inspecione o mapa salvo e suas pendências antes da aprovação."
         : "Confira o planejamento antes de continuar."
@@ -3067,9 +2824,9 @@ HUMAN_TASK_HANDLERS.retomar_curso = async ({ adapter, principal, args, deadlineA
         : "Escolha uma parte ou microssequência para continuar a produção autorizada.";
   const context = {
     revisaoDoCurso: resolved.course.revision,
-    criteriosDeEntrega: COURSE_AUTHORING_DELIVERY_CORE,
+    ...writingGuidance(focusedRequest, explanations),
     ...(resume ? { revisaoPedagogica: resume.status } : {}),
-    ...compactAuthoringProcessContext(process),
+    ...process,
     ...(focusedRequest
       ? focusedReviewPlan(plan, part, [], focalMicrosequences(focal))
       : { titulo: confirmation.titulo, objetivo: plan.plan?.objective || resolved.course.goal || null,
@@ -3078,8 +2835,8 @@ HUMAN_TASK_HANDLERS.retomar_curso = async ({ adapter, principal, args, deadlineA
     ...(focusedRequest ? { observations, explicacoes: explanations } : {})
   };
   return result(`Retomei o curso “${resolved.course.title}”.`, {
-    deepLink: courseDeepLink(adapter, resolved.course, "planning",
-      part?.id ? [["authoringPartId", part.id]] : []),
+    deepLink: courseDeepLink(adapter, resolved.course, "content",
+      resolved.microsequence ? [["didacticMicrosequenceId", resolved.microsequence.id]] : []),
     nextDecision: resume?.nextDecision ?? nextDecision,
     context: await paginateHumanReadContext(withoutTechnicalState(shareHumanAuditContext(context, resolved.course)), { state: continuation })
   });
@@ -3098,17 +2855,17 @@ HUMAN_TASK_HANDLERS.consultar_planejamento = async ({
   const focused = args.parte !== undefined || args.microssequencia !== undefined;
   const context = args.resumo === true ? planConfirmationContext(plan) : {
     revisaoDoCurso: resolved.course.revision,
-    criteriosDeEntrega: COURSE_AUTHORING_DELIVERY_CORE,
+    ...writingGuidance(focused, focused ? focalMicrosequences({ ...resolved, plan, part }).map(item => ({ conteudo: item.explanation })) : []),
     ...(focused ? focusedReviewPlan(plan, part, [], focalMicrosequences({ ...resolved, plan, part }))
       : projectedPlanContext(plan, part))
   };
   return result(args.resumo === true ? `Consultei a situação do mapa curricular; ele está ${mapStatus}.`
     : focused ? `Li o planejamento no foco solicitado; o mapa está ${mapStatus}.`
       : `Li o mapa curricular global; ele está ${mapStatus}.`, {
-    deepLink: courseDeepLink(adapter, resolved.course, "planning",
-      part?.id ? [["authoringPartId", part.id]] : []),
+    deepLink: courseDeepLink(adapter, resolved.course, "content",
+      resolved.microsequence ? [["didacticMicrosequenceId", resolved.microsequence.id]] : []),
     nextDecision: map && map.approval !== "approved"
-      ? "Inspecione o mapa completo no AraLearn ou por continuação antes de aprovar ou mudar cobertura, ordem ou ênfase." : null,
+      ? "Leia todas as páginas do mapa salvo antes de decidir sobre a cobertura ou a ordem." : null,
     context: await paginateHumanReadContext(withoutTechnicalState(context), { state: continuation })
   });
 };
@@ -3388,7 +3145,7 @@ HUMAN_TASK_HANDLERS.consultar_observacoes = async ({
   const observations = await readObservations({ adapter, principal, resolved, args, deadlineAt });
   const count = Array.isArray(observations?.items) ? observations.items.length : 0;
   return result(`${count} ${count === 1 ? "observação encontrada" : "observações encontradas"}.`, {
-    deepLink: courseDeepLink(adapter, resolved.course, "review"),
+    deepLink: null,
     nextDecision: count ? "Quer preparar uma revisão coerente dessas observações?" : null,
     context: { observations }
   });
@@ -3500,18 +3257,6 @@ function paginateSelectedStudyUnits(selected, cursorStudyUnitId) {
     nextCursor: hasMore ? { studyUnitId: items.at(-1).studyUnit.id } : null };
 }
 
-// Identidade de uma página lógica reutilizável: o ator e o curso isolam o acesso, a
-// revisão e a consulta isolam o recorte pedido e a página isola o cursor. A versão do
-// conjunto de observações, que por contrato não pertence à revisão do curso, é
-// confirmada na hora do uso.
-function reviewPageIdentity({ principal, courseId, revision, continuation }) {
-  return { actorId: principal?.actorId, courseId, revision, queryHash: continuation.q,
-    page: continuation.p };
-}
-
-// Objeto de contexto da página lógica. O caminho completo e o reuso o reconstroem com
-// as mesmas funções puras a partir das mesmas leituras, e é este objeto que o paginador
-// serializa: ordem, literal, escapes Unicode, cap e hash permanecem os do contrato.
 function reviewPageContext({ args, selected, resolved, continuation, unitPage, observations,
   explanations, studyUnits, reviewMicrosequences }) {
   const coverage = args.auditoria === true ? reviewAuditCoverage({ resolved, selected,
@@ -3528,15 +3273,11 @@ function reviewPageContext({ args, selected, resolved, continuation, unitPage, o
   return { contextObject, coverage };
 }
 
-// A inspeção usa a projeção estrutural do mesmo plano, sem avaliar a base de
-// revisão de todo o curso. Adaptadores antigos mantêm o leitor completo como
-// compatibilidade de teste; o adapter de produção oferece a leitura focal.
 function reviewPlanReader(adapter) {
-  if (typeof adapter?.getCourseReviewPlan === "function") {
-    return adapter.getCourseReviewPlan.bind(adapter);
+  if (typeof adapter?.getCourseReviewPlan !== "function") {
+    fail("course_service_unavailable", "A leitura específica de revisão está indisponível.", null, 503);
   }
-  return typeof adapter?.getCourseInstructionalPlan === "function"
-    ? adapter.getCourseInstructionalPlan.bind(adapter) : null;
+  return adapter.getCourseReviewPlan.bind(adapter);
 }
 
 async function prepareInspectionTriage({ adapter, principal, args, deadlineAt }) {
@@ -3591,8 +3332,8 @@ async function prepareInspectionTriage({ adapter, principal, args, deadlineAt })
     estadosNestaPagina: pageCounts, alvos: entries,
     nota: "Esta triagem não é leitura formal, não fornece referência de inspeção e não pode fundamentar registrar_inspecao. Para emitir novo parecer, releia integralmente o recorte com auditoria:true." };
   return result("Consultei o estado atual da inspeção sem materializar o conteúdo da revisão.", {
-    deepLink: entries[0]?.link ?? courseDeepLink(adapter, resolved.course, "review"),
-    links: [courseDeepLink(adapter, resolved.course, "review"), ...entries.slice(1).map(item => item.link)].filter(Boolean),
+    deepLink: entries[0]?.link ?? courseDeepLink(adapter, resolved.course, "content"),
+    links: entries.slice(1).map(item => item.link),
     nextDecision: page.hasMore
       ? "Continue a triagem com a continuação recebida; a contagem de estados acima vale somente para esta página."
       : "Para formar ou atualizar parecer, faça a leitura integral do recorte com auditoria:true; a triagem não permite registrá-lo.",
@@ -3604,7 +3345,6 @@ async function prepareInspectionTriage({ adapter, principal, args, deadlineAt })
 // corpos de explicação só entram para os IDs que explicaçãoReadContext efetivamente usa.
 async function ensureReviewPlan({ adapter, principal, resolved, outline, explanationIds, deadlineAt }) {
   const readPlan = reviewPlanReader(adapter);
-  if (!readPlan) fail("course_service_unavailable", "O leitor do planejamento está indisponível.", null, 503);
   const projected = await readPlan({ principal, courseId: resolved.course.id,
     expectedRevision: resolved.course.revision, explanationIds, recentLimit: 1, deadlineAt });
   if (projected?.courseId !== undefined && projected.courseId !== resolved.course.id ||
@@ -3759,37 +3499,6 @@ async function readReviewPageUnitPage({ adapter, principal, resolved, continuati
   return unitPage;
 }
 
-// Só o fragmento de continuação da MESMA página lógica pode servir o material de auditoria
-// por alvo já lido, e só depois de três confirmações independentes:
-//   1. o resumo guardado é exatamente o literal que o cliente está continuando (digest);
-//   2. a estrutura da página — plano e unidades — foi RELIDA nesta requisição e os dois
-//      resumos coincidem, então mudança de conteúdo continua sendo detectada mesmo quando
-//      nada incrementa a revisão do curso;
-//   3. a revisão corrente e a versão corrente do conjunto de observações são as do
-//      materializado, o que cobre observações e o material de auditoria por alvo.
-// O primeiro fragmento de uma página não tem cadeia para confirmar (o = 0): ele sempre
-// recompõe. Qualquer divergência devolve null e a materialização desta mesma requisição
-// segue com as leituras de estrutura já feitas.
-async function reusedPreparedReviewPage({ adapter, principal, args, identity, continuation, resolved,
-  unitPage, reviewMicrosequences, units, deadlineAt }) {
-  if (continuation.o === 0) return null;
-  const claimed = await reusedReviewPage(adapter, identity, async (entry) => {
-    if (entry.digest !== continuation.h) return null;
-    if (await sha256Hex(JSON.stringify(resolved.plan)) !== entry.planDigest) return null;
-    if (await sha256Hex(JSON.stringify(unitPage)) !== entry.unitPageDigest) return null;
-    return { annotationSetVersion: await readReviewPageStateStamp({ adapter, principal,
-      courseId: continuation.c, revision: continuation.r, deadlineAt }), entry };
-  });
-  if (!claimed) return null;
-  const { observations, explanations, studyUnits } = claimed.entry.record;
-  const { contextObject, coverage } = reviewPageContext({ args, selected: units.length > 0, resolved,
-    continuation, unitPage, observations, explanations, studyUnits, reviewMicrosequences });
-  return await presentPreparedReviewPage({ adapter, auditoria: args.auditoria === true, resolved,
-    continuation, unitPage, reviewMicrosequences, contextObject, coverage });
-}
-
-// Um único caminho de apresentação: o recorte reutilizado e o recorte recém-lido
-// entregam o mesmo objeto de contexto ao mesmo paginador.
 async function presentPreparedReviewPage({ adapter, principal, preparedRead = null, deadlineAt, auditoria, resolved, continuation, unitPage,
   reviewMicrosequences, contextObject, coverage }) {
   const context = await paginateHumanReadContext(contextObject, { state: continuation,
@@ -3798,7 +3507,7 @@ async function presentPreparedReviewPage({ adapter, principal, preparedRead = nu
     deepLink: courseDeepLink(adapter, resolved.course, "content", unitPage.items.length
       ? [["studyUnitId", unitPage.items[0].studyUnit.id]] : reviewMicrosequences.length
         ? [["explanationId", reviewMicrosequences[0].id]] : []),
-    links: [courseDeepLink(adapter, resolved.course, "review")].filter(Boolean),
+    links: [],
     // Enquanto houver continuação, a única ação segura é terminar de ler: escrever
     // entre trechos pode invalidar a continuação vinculada à revisão do curso.
     nextDecision: context.temMais
@@ -3859,7 +3568,7 @@ HUMAN_TASK_HANDLERS.preparar_revisao = async ({
     return result("Comparei a base anterior com o conteúdo vigente deste alvo.", {
       deepLink: courseDeepLink(adapter, resolved.course, "content", [[
         reference.targetKind === "study_unit" ? "studyUnitId" : "explanationId", reference.targetId]]),
-      links: [courseDeepLink(adapter, resolved.course, "review")].filter(Boolean),
+      links: [],
       context: await paginateHumanReadContext({ comparacaoDeObservacao: comparison }, { state: continuation })
     });
   }
@@ -3885,17 +3594,6 @@ HUMAN_TASK_HANDLERS.preparar_revisao = async ({
       JSON.stringify(outlineMicrosequences.map(item => item.id))) {
     fail("course_revision_conflict", "A seleção curricular mudou durante a leitura do plano.", null, 409);
   }
-  const identity = reviewPageIdentity({ principal, courseId: resolved.course.id,
-    revision: resolved.course.revision, continuation });
-  // Reuso e materialização compartilham a resolução acima. O fragmento confirma a
-  // projeção estrutural e a página por digest, sem reavaliar a revisão global de cada
-  // microssequência; o material de observações, inspeção e Fontes fica por página.
-  const reused = preparedRead ? null : await reusedPreparedReviewPage({ adapter, principal, args, identity, continuation,
-    resolved, unitPage, reviewMicrosequences, units, deadlineAt });
-  if (reused) return reused;
-  // O recorte é guardado com a versão do conjunto de observações que ele mesmo leu: o
-  // carimbo é exato, não uma leitura extra nem uma estimativa.
-  const stateStamp = { annotationSetVersion: null };
   const observations = await readObservations({
     adapter,
     principal,
@@ -3903,13 +3601,11 @@ HUMAN_TASK_HANDLERS.preparar_revisao = async ({
     args: { ...args, somenteAbertas: true },
     deadlineAt,
     scopeUnits: unitPage.items,
-    scopeMicrosequences: reviewMicrosequences,
-    stateStamp
+    scopeMicrosequences: reviewMicrosequences
   });
   const auditoria = args.auditoria === true;
   // Uma única leitura de Fontes por materialização: o mesmo escopo atende as fontes
-  // previstas e os vínculos da Explicação. O fragmento da mesma página reaproveita o
-  // material já lido; uma nova materialização abre um escopo novo.
+  // previstas e os vínculos da Explicação. A continuação usa a leitura persistida.
   const sourceScope = new Map();
   const explanations = await explanationReadContext({ adapter, principal, resolved, microsequences: reviewMicrosequences,
     deadlineAt, auditoria, focal: units.length > 0, sourceScope });
@@ -3919,23 +3615,8 @@ HUMAN_TASK_HANDLERS.preparar_revisao = async ({
   })));
   const { contextObject, coverage } = reviewPageContext({ args, selected: units.length > 0, resolved,
     continuation, unitPage, observations, explanations, studyUnits, reviewMicrosequences });
-  const page = await presentPreparedReviewPage({ adapter, principal, preparedRead, deadlineAt, auditoria, resolved, continuation, unitPage,
+  return await presentPreparedReviewPage({ adapter, principal, preparedRead, deadlineAt, auditoria, resolved, continuation, unitPage,
     reviewMicrosequences, contextObject, coverage });
-  // Só a página que precisou de fragmento se beneficia do reuso, e o que fica guardado é o
-  // material de auditoria por alvo. Plano e página de unidades ficam como resumo e são
-  // conferidos contra a releitura de cada requisição.
-  const pageRecord = { observations, explanations, studyUnits };
-  if (stateStamp.annotationSetVersion === null || (page.context?.fragmento?.total ?? 0) <= 0) {
-    forgetReviewPage(adapter, identity);
-  } else {
-    rememberReviewPage(adapter, identity, { annotationSetVersion: stateStamp.annotationSetVersion,
-      characters: JSON.stringify(pageRecord).length,
-      digest: await sha256Hex(JSON.stringify(contextObject)),
-      planDigest: await sha256Hex(JSON.stringify(resolved.plan)),
-      unitPageDigest: await sha256Hex(JSON.stringify(unitPage)),
-      record: pageRecord });
-  }
-  return page;
 };
 
 async function resolveHumanSourceContentTarget({ adapter, principal, resolved, deadlineAt, requireExplanation = false }) {
@@ -4274,10 +3955,12 @@ HUMAN_TASK_HANDLERS.criar_curso = async ({ adapter, principal, args, deadlineAt 
   const course = {
     id: receipt.courseId ?? receipt.course?.courseId,
     title: receipt.title ?? receipt.course?.title ?? title,
+    revision: receipt.revision ?? receipt.courseRevision ??
+      receipt.course?.revision ?? receipt.course?.courseRevision ?? null,
     deepLink: receipt.deepLink ?? null
   };
   return result(`Criei o curso privado “${course.title}”.`, {
-    deepLink: courseDeepLink(adapter, course, "planning"),
+    deepLink: courseDeepLink(adapter, course, "content"),
     nextDecision: "Ao planejar, preserve a dúvida que motivou o pedido, se houver. Pergunte só se faltar uma decisão que mude o curso.",
     context: { curso: { titulo: course.title, objetivo: objective }, criteriosDeEntrega: COURSE_AUTHORING_DELIVERY_CORE }
   });
@@ -4286,7 +3969,8 @@ HUMAN_TASK_HANDLERS.criar_curso = async ({ adapter, principal, args, deadlineAt 
 HUMAN_TASK_HANDLERS.aprovar_mapa_curricular = async ({ adapter, principal, args, deadlineAt }) => {
   const receipt = await adapter.approveCourseCurricularMap({ principal, reference: args.referencia, deadlineAt });
   return result(receipt.idempotent ? "Recuperei a aprovação da mesma base inspecionada." : "Aprovei o mapa inspecionado.", {
-    deepLink: courseDeepLink(adapter, { id: receipt.courseId }, "planning"), nextDecision: "Continue no foco e na cadência acordados.",
+    deepLink: courseDeepLink(adapter, { id: receipt.courseId, revision: receipt.courseRevision ?? null }, "content"),
+    nextDecision: "Continue no foco e na cadência acordados.",
     context: { revisaoDoCurso: receipt.courseRevision, mapa: "aprovado", referencia: args.referencia }
   });
 };
@@ -4339,10 +4023,11 @@ HUMAN_TASK_HANDLERS.salvar_mapa_curricular = async ({
   });
   const persisted = await loadPlan(adapter, principal, savedCourse, deadlineAt);
   const startingMap = input.modules.length === 0;
+  const savedRevision = Number(persisted?.courseRevision ?? savedCourse.revision) || savedCourse.revision;
   return result(startingMap
     ? "Salvei o público, os pré-requisitos e o escopo. O rascunho ainda precisa dos ramos curriculares."
     : "Salvei o mapa curricular como rascunho para inspeção.", {
-    deepLink: courseDeepLink(adapter, savedCourse, "planning"),
+    deepLink: courseDeepLink(adapter, { ...savedCourse, revision: savedRevision }, "content"),
     nextDecision: startingMap
       ? "Continue com salvar_ramo_curricular: módulos, lições e microssequências em ordem de dependência, preservando detalhes e cobertura. Ao concluir, consulte o planejamento completo para inspeção."
       : "Inspecione a cobertura, a ordem e a ênfase; a aprovação usa a referência desta versão salva.",
@@ -4365,7 +4050,6 @@ HUMAN_TASK_HANDLERS.salvar_parte = async ({ adapter, principal, args, deadlineAt
     maximum: 64,
     itemMaximum: 1000
   });
-  let savedPartId = null;
   let savedCourse = null;
   let process = null;
   let allowDraftMap = false;
@@ -4415,7 +4099,6 @@ HUMAN_TASK_HANDLERS.salvar_parte = async ({ adapter, principal, args, deadlineAt
         state, titles, progression, title, intent, position: args.posicao == null ? null : args.posicao - 1, newId,
         allowDraftMap
       });
-      savedPartId = built.part.partId;
       return built;
     },
     commit: async ({ requestId, ...value }) => await adapter.saveCourseAuthoringPart({
@@ -4425,7 +4108,7 @@ HUMAN_TASK_HANDLERS.salvar_parte = async ({ adapter, principal, args, deadlineAt
   return result(partReference === undefined
     ? `Preparei a parte de produção: ${title}.`
     : `Atualizei a parte de produção: ${title}.`, {
-    deepLink: courseDeepLink(adapter, savedCourse, "planning", [["authoringPartId", savedPartId]]),
+    deepLink: courseDeepLink(adapter, { ...savedCourse, revision: receipt.courseRevision ?? savedCourse.revision }, "content"),
     nextDecision: "A parte está pronta para leitura focal e produção.",
     context: {
       revisaoDoCurso: receipt.courseRevision,
@@ -4573,8 +4256,6 @@ HUMAN_TASK_HANDLERS.materializar_parte = async ({
   return { ...output, context: { ...output.context, ...process },
     nextDecision: output.nextDecision + " " + (process.processoCorrente.pontosDeRevisao.includes("study_unit")
       ? "Respeite as pausas solicitadas. A revisão por IA não confere aprovação humana. Confira as decisões vigentes antes de prosseguir."
-      : process.processoCorrente.foco === "content"
-      ? "Continue as explicações e fontes no recorte autorizado, seguindo a cadência vigente."
       : "Continue o ciclo autorizado na cadência vigente, respeitando os pontos de revisão e as condições do recorte.") };
 };
 
@@ -4634,7 +4315,7 @@ HUMAN_TASK_HANDLERS.declarar_revisao = async ({ adapter, principal, args, deadli
     saved = current;
   }
   return result(reviewed ? "Registrei a declaração expressa de revisão desta base salva." : "Retirei a declaração de revisão deste objeto.", {
-    deepLink: courseDeepLink(adapter, { id: courseId }, "content", targetKind === "study_unit"
+    deepLink: courseDeepLink(adapter, { id: courseId, revision: saved.courseRevision ?? null }, "content", targetKind === "study_unit"
       ? [["studyUnitId", targetId]] : [["explanationId", targetId]]),
     context: { revisao: saved.contentReview.state, referencia: args.referencia }
   });
@@ -4651,7 +4332,8 @@ HUMAN_TASK_HANDLERS.registrar_inspecao = async ({ adapter, principal, args, dead
     expectedBasisHash: basisHash, report, requestId, deadlineAt });
   const recovered = await recover();
   const response = (saved, message) => result(message, {
-    deepLink: createHumanNavigation(adapter, { courseId, relation: "content", target: { kind: targetKind, id: targetId } }),
+    deepLink: createHumanNavigation(adapter, { courseId, relation: "content", target: { kind: targetKind, id: targetId },
+      revision: saved.courseRevision ?? null }),
     context: { inspecaoIA: saved.inspection, referenciaInspecao: args.referencia }
   });
   if (recovered) return response(recovered, "Recuperei o parecer da mesma tentativa; ele não reavalia a base atual.");
@@ -5048,7 +4730,6 @@ HUMAN_TASK_HANDLERS.registrar_observacao = async ({
       field: "categoria"
     });
   }
-  let savedCourse = null;
   await executeTrustedCourseWrite({
     load: async () => {
       const resolved = await resolveHumanCourseContext({
@@ -5061,7 +4742,6 @@ HUMAN_TASK_HANDLERS.registrar_observacao = async ({
           "O curso mudou durante a seleção dos alvos; releia o recorte.", null, 409);
         resolved.studyUnits = selected.studyUnits;
       }
-      savedCourse = resolved.course;
       return resolved;
     },
     build: async (resolved, { newId }) => ({
@@ -5088,7 +4768,7 @@ HUMAN_TASK_HANDLERS.registrar_observacao = async ({
   return result(
     "Registrei uma observação com todos os alvos selecionados.",
     {
-      deepLink: courseDeepLink(adapter, savedCourse, "review"),
+      deepLink: null,
       nextDecision: "Quer registrar outra observação ou preparar a revisão das abertas?",
       context: { observationCount: 1, targetCount: units.length + (args.microssequencia !== undefined ? 1 : 0) }
     }
