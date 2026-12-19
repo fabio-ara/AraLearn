@@ -11,6 +11,8 @@ for (const width of [360, 1280]) test(`Estudo vazio abre Perfil sem rede, sem ca
   await page.goto("/");
   const opener = page.getByRole("button", { name: "Perfil", exact: true });
   await expect(opener).toBeVisible();
+  const mark = page.locator(".brand-mark:visible");
+  await expect.poll(() => mark.evaluate(svg => svg.getBBox().width)).toBeGreaterThan(0);
   const calls = [];
   page.on("request", request => {
     if (["fetch", "xhr"].includes(request.resourceType())) calls.push(new URL(request.url()).pathname);
@@ -22,7 +24,9 @@ for (const width of [360, 1280]) test(`Estudo vazio abre Perfil sem rede, sem ca
   await expect(panel).toContainText("Você pode estudar sem preencher um perfil");
   await expect(panel.locator("input, textarea, form, select, [contenteditable], a")).toHaveCount(0);
   await page.screenshot({ path: info.outputPath("perfil-" + width + ".png"), scale: "css" });
+  await expect.poll(() => mark.evaluate(svg => svg.getBBox().width)).toBeGreaterThan(0);
   await panel.getByRole("button", { name: "Estudo" }).click();
+  await expect.poll(() => mark.evaluate(svg => svg.getBBox().width)).toBeGreaterThan(0);
   await expect(opener).toBeFocused();
   await opener.click();
   await page.keyboard.press("Escape");

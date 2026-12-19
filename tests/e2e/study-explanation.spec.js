@@ -666,6 +666,10 @@ test("somente o titular edita a Explicação, preserva o texto diante de conflit
   const edit = dialog.getByRole("button", { name: "Editar explicação", exact: true });
   await edit.click();
   const title = dialog.getByRole("textbox", { name: "Título da explicação", exact: true });
+  await expect(dialog.locator("[data-close-explanation]")).toHaveCount(0);
+  await expect(dialog.locator("[data-explanation-status]")).toContainText("todas as unidades desta microssequência");
+  await expect(dialog.locator("[data-explanation-cancel]")).toBeInViewport({ ratio: 1 });
+  await expect(dialog.locator("[data-explanation-save]")).toBeInViewport({ ratio: 1 });
   await title.fill("Rascunho descartado");
   await page.keyboard.press("Escape");
   await expect(title).toHaveText("Rascunho descartado");

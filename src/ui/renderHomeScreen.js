@@ -359,7 +359,8 @@ export function renderHomeTopbar(runtimeStatus) {
     '<header class="topbar home-topbar">' +
     '<div class="topbar-space"></div>' +
     '<h1 class="topbar-title"><span class="brand-title">' +
-    '<img class="brand-mark" src="assets/brand/aralearn-mark-monochrome.svg" alt="" aria-hidden="true">' +
+    // Mesmo desenho do favicon. A atualização da barra pode ocorrer sem rede.
+    '<svg class="brand-mark" viewBox="0 0 108 108" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M24 28H84"/><path d="M40 22V34M66 22V34"/><path d="M24 42H84"/><path d="M54 36V48"/><path d="M30 56H78"/><path d="M40 56C40 72 34 82 24 88"/><path d="M52 56V88"/><path d="M66 56V78C66 85 70 88 76 88H82V78"/></g></svg>' +
     '<span class="brand-text">AraLearn</span></span></h1>' +
     '<div class="lesson-top-actions">' + (runtimeStatus ? renderRuntimeStatusControl(runtimeStatus) : "") +
     '<button class="icon-ghost" type="button" data-action="open-settings"' +

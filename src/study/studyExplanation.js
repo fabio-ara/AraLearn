@@ -297,7 +297,7 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
     } else if (explanationEditable()) {
       actions.push(`<button class="icon-ghost" type="button" data-explanation-edit aria-label="Editar explicação" title="Editar explicação">${renderUiIcon("edit", "home-tab-icon")}</button>`);
     }
-    actions.push(`<button class="icon-ghost" type="button" data-close-explanation aria-label="${overlayCloseLabel}" title="${overlayCloseLabel}">${renderUiIcon("remove-state", "home-tab-icon")}</button>`);
+    if (!editing) actions.push(`<button class="icon-ghost" type="button" data-close-explanation aria-label="${overlayCloseLabel}" title="${overlayCloseLabel}">${renderUiIcon("remove-state", "home-tab-icon")}</button>`);
     return `<header class="editor-head"><h2 id="study-explanation-title">${escape(overlayTitle)}</h2><div class="study-explanation-head-actions">${actions.join("")}</div></header>`;
   }
 
@@ -397,7 +397,7 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
     updateToolButtons();
     renderHeader();
     renderExplanationContent({ focus: true });
-    setExplanationStatus("");
+    setExplanationStatus("A alteração vale para todas as unidades desta microssequência.");
     return true;
   }
 

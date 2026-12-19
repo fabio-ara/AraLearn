@@ -158,7 +158,9 @@ test("marca kanji é preta e transparente, inverte no tema escuro e preserva fav
     /<link rel="apple-touch-icon" href="assets\/brand\/aralearn-mark\.png">/u
   );
   assert.doesNotMatch(index, /brand-assets\.js/u);
-  for (const source of [main, authGate, oauthConsent, homeScreen]) {
+  const paths = source => [...source.matchAll(/<path d="([^"]+)"/gu)].map(item => item[1]);
+  assert.deepEqual(paths(homeScreen.match(/<svg class="brand-mark".*?<\/svg>/u)[0]), paths(brand));
+  for (const source of [main, authGate, oauthConsent]) {
     assert.match(source, /aralearn-mark-monochrome\.svg/u);
     assert.doesNotMatch(source, /aralearn-mark\.png/u);
   }
