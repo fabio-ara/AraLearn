@@ -135,6 +135,12 @@ async function expand(page) {
   await page.locator('[data-curriculum-expansion="lesson:lesson-context"] > summary').click();
 }
 
+async function componentDraft(panel) {
+  await panel.getByLabel("Escolher o que consultar").selectOption("resources");
+  await panel.getByLabel("Ajustar componentes neste escopo", { exact: true }).click();
+  return panel.getByRole("textbox", { name: "Justificativa", exact: true });
+}
+
 for (const entry of ["direct", "context"]) test(`retry de Parâmetros após escrita externa preserva escopo e foco: ${entry}`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width: entry === "direct" ? 390 : 1280, height: 844 });
   const errors = await mount(page, { revision: 67 });
@@ -158,33 +164,35 @@ for (const entry of ["direct", "context"]) test(`retry de Parâmetros após escr
   } else {
     await microAction(page, "parameters").click();
   }
-  const panel = page.getByRole("dialog", { name: "Parâmetros", exact: true });
-  await expect(panel.getByRole("heading", { name: "Parâmetros indisponíveis", exact: true })).toBeVisible();
+  const panel = page.getByRole("dialog", { name: "Controle do curso", exact: true });
+  await expect(panel.getByRole("heading", { name: "Decisões do curso indisponíveis", exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath(`parameters-retry-${entry}-before.png`), fullPage: true });
   const routeBefore = new URL(page.url()).hash;
   await panel.getByRole("button", { name: "Tentar novamente", exact: true }).click();
-  const category = panel.getByLabel("Escolher grupo de ajustes");
+  const category = panel.getByLabel("Escolher o que consultar");
   await expect(category).toBeVisible();
   await expect(category).toBeFocused();
   await category.selectOption("practice");
-  const position = panel.locator('article[data-parameter-id="practice_position"]');
+  const position = panel.locator('details[data-parameter-id="practice_position"]');
   await expect(position).toContainText("Antes e depois");
-  await panel.getByRole("button", { name: "Ajustar Posição das práticas", exact: true }).click();
-  await expect(panel.getByLabel("Origem")).toHaveValue("research_condition");
+  await position.locator("summary").click();
+  await expect(position.locator("summary")).toContainText("Condição de pesquisa");
+  await expect(position).toContainText("Condição B: conferir tentativas antes e depois do ensino.");
+  await expect(position.getByRole("button", { name: /Desfazer atribuição local/ })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath(`parameters-retry-${entry}-after.png`), fullPage: true });
   expect(new URL(page.url()).hash).toBe(routeBefore);
   expect(await page.evaluate(() => window.planningHarness.reads.slice(-4))).toEqual([
     "course:71", "plan:71", "map:71", "design:71:didactic_microsequence"
   ]);
   const readCount = await page.evaluate(() => window.planningHarness.reads.length);
-  const reason = panel.getByRole("textbox", { name: "Justificativa", exact: true });
+  const reason = await componentDraft(panel);
   await reason.fill("Rascunho local que precisa permanecer durante uma atualização.");
   expect(await page.evaluate(() => window.planningHarness.surface.refresh())).toBe("deferred");
   await expect(reason).toHaveValue("Rascunho local que precisa permanecer durante uma atualização.");
   expect(await page.evaluate(() => window.planningHarness.reads.length)).toBe(readCount);
   await panel.getByRole("button", { name: "Descartar alterações", exact: true }).click();
   if (entry === "context") {
-    await panel.getByRole("button", { name: "Fechar parâmetros", exact: true }).click();
+    await panel.getByRole("button", { name: "Fechar controle do curso", exact: true }).click();
     await expect(microAction(page, "parameters")).toBeFocused();
   }
   expect(errors).toEqual([]);
@@ -236,10 +244,10 @@ for (const width of [390, 430, 1280]) test(`hierarquia e ações do planejamento
   await page.evaluate(() => { document.querySelector('main').scrollTop = 0; });
   await page.screenshot({ path: testInfo.outputPath(`planning-objectives-${width}.png`) });
   await microAction(page, 'parameters').click();
-  await page.locator('[data-course-design-context-dialog]').getByRole('button', { name: 'Fechar parâmetros', exact: true }).click();
+  await page.locator('[data-course-design-context-dialog]').getByRole('button', { name: 'Fechar controle do curso', exact: true }).click();
   await expect(microAction(page, 'parameters')).toBeFocused();
   await microAction(page, 'guidance').click();
-  await page.locator('[data-course-design-context-dialog]').getByRole('button', { name: 'Fechar parâmetros', exact: true }).click();
+  await page.locator('[data-course-design-context-dialog]').getByRole('button', { name: 'Fechar controle do curso', exact: true }).click();
   await expect(microAction(page, 'guidance')).toBeFocused();
   const approval = page.getByRole('region', { name: 'Aprovação do mapa', exact: true });
   await expect(approval).not.toContainText(/Mapa salvo|revisão do curso|ramos recolhidos|resultados fora da busca/u);
@@ -304,21 +312,27 @@ for (const width of [390, 430, 1280]) test(`overlays com hierarquia e alinhament
   await expect(panel.getByText('Disponível para leitura', { exact: true })).toBeHidden();
   await page.screenshot({ path: info.outputPath(`parameters-${width}.png`) });
   await panel.getByText('O que a explicação deve abordar', { exact: true }).click();
-  await panel.getByLabel('Escolher grupo de ajustes').selectOption('editorial');
+  await panel.getByLabel('Escolher o que consultar').selectOption('editorial');
   await expect(panel.locator('.course-design-instructional-context')).toHaveCount(0);
-  await expect(panel.locator('[data-course-authoring-action="edit-design-parameter"]').first()).toBeVisible();
-  const parameter = panel.locator('.course-design-parameter').first();
-  expect(await parameter.locator('header > strong').evaluate(node => getComputedStyle(node).fontWeight)).toBe('400');
-  const parameterLeft = await parameter.locator('h3').evaluate(node => node.getBoundingClientRect().left);
-  const scopeLeft = await panel.locator('.course-design-scope > summary strong').evaluate(node => node.getBoundingClientRect().left);
+  const parameter = panel.locator(".course-design-parameter").first();
+  const summary = parameter.locator("summary");
+  await expect(summary).toBeVisible();
+  expect(await summary.locator("strong").evaluate(node => getComputedStyle(node).fontWeight)).toBe("400");
+  const rows = await summary.evaluate(node => ["span", "strong", "small"].map(selector => {
+    const rect = node.querySelector(selector).getBoundingClientRect();
+    return { top: rect.top, bottom: rect.bottom };
+  }));
+  expect(rows[1].top).toBeGreaterThanOrEqual(rows[0].bottom);
+  expect(rows[2].top).toBeGreaterThanOrEqual(rows[1].bottom);
+  const parameterLeft = await summary.evaluate(node => node.getBoundingClientRect().left);
+  const scopeLeft = await panel.locator(".course-design-scope > summary strong").evaluate(node => node.getBoundingClientRect().left);
   expect(Math.abs(parameterLeft - scopeLeft)).toBeLessThanOrEqual(2);
-
-  const editRight = await parameter.locator('button').evaluate(node => node.getBoundingClientRect().right);
-  const addRight = await panel.locator('.course-design-local-editor > summary').evaluate(node => node.getBoundingClientRect().right);
-  expect(Math.abs(editRight - addRight)).toBeLessThanOrEqual(1);
+  await summary.click();
+  await expect(parameter.locator(".course-design-explanation")).toBeVisible();
+  await expect(parameter.getByRole("textbox")).toHaveCount(0);
   await page.screenshot({ path: info.outputPath(`parameters-options-${width}.png`) });
 
-  await panel.getByRole('button', { name: 'Fechar parâmetros', exact: true }).click();
+  await panel.getByRole('button', { name: 'Fechar controle do curso', exact: true }).click();
   await microAction(page, 'explanation').click();
   const review = page.locator('dialog.course-microsequence-review');
   await expect(review.locator('[data-review-title]')).toBeVisible();
@@ -389,15 +403,16 @@ test("mapa rascunho encontra pendência, mantém expansões e abre ajustes sem e
   await expect(panel.getByText("Sem uso registrado", { exact: true })).toBeVisible();
   expect(new URL(page.url()).hash).toContain("section=planning");
   await page.screenshot({ path: testInfo.outputPath("planning-base-context-393.png") });
-  await panel.getByRole("button", { name: "Fechar parâmetros", exact: true }).click();
+  await panel.getByRole("button", { name: "Fechar controle do curso", exact: true }).click();
   await expect(microAction(page, "instruction")).toBeFocused();
   await microAction(page, "guidance").click();
-  await panel.locator('.course-design-local-editor > summary').click();
-  await panel.getByRole("textbox", { name: "Direção editorial", exact: true }).fill("Rascunho contextual preservado.");
-  await panel.getByRole("button", { name: "Fechar parâmetros", exact: true }).click();
+  const draft = await componentDraft(panel);
+  await draft.fill("Rascunho contextual preservado.");
+  await panel.getByRole("button", { name: "Fechar controle do curso", exact: true }).click();
   await microAction(page, "guidance").click();
-  await expect(panel.locator('.course-design-local-editor')).toHaveAttribute("open", "");
-  await expect(panel.getByRole("textbox", { name: "Direção editorial", exact: true })).toHaveValue("Rascunho contextual preservado.");
+  await panel.getByLabel("Escolher o que consultar").selectOption("resources");
+  await expect(draft).toBeVisible();
+  await expect(draft).toHaveValue("Rascunho contextual preservado.");
   expect(errors).toEqual([]);
 });
 
@@ -412,14 +427,13 @@ test("aprovação usa referência inspecionada e resposta tardia conserva painel
   expect(await page.evaluate(() => window.planningHarness.requests[0].reference)).toBe("inspected_map_1_1");
   await microAction(page, "guidance").click();
   const panel = page.locator('[data-course-design-context-dialog]');
-  const draft = panel.getByRole("textbox", { name: "Direção editorial", exact: true });
-  await panel.locator('.course-design-local-editor > summary').click();
+  const draft = await componentDraft(panel);
   await draft.fill("Edição posterior ao envio da aprovação.");
   await page.evaluate(() => window.planningHarness.requests[0].resolve());
   await expect(panel).toBeVisible();
   await expect(draft).toHaveValue("Edição posterior ao envio da aprovação.");
   await expect(draft).toBeFocused();
-  await panel.getByRole("button", { name: "Fechar parâmetros", exact: true }).click();
+  await panel.getByRole("button", { name: "Fechar controle do curso", exact: true }).click();
   await expect(page.getByText("Mapa inspecionado aprovado.", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => [window.planningHarness.data.read.planVersion, window.planningHarness.data.read.courseRevision])).toEqual([2, 2]);
   await expect(microAction(page, "guidance")).toBeFocused();
@@ -451,13 +465,12 @@ test("leitura tardia de fontes não substitui outro contexto e ações mantêm �
   await microAction(page, "sources").click();
   await microAction(page, "guidance").click();
   const panel = page.locator('[data-course-design-context-dialog]');
-  const draft = panel.getByRole("textbox", { name: "Direção editorial", exact: true });
-  await panel.locator('.course-design-local-editor > summary').click();
+  const draft = await componentDraft(panel);
   await draft.fill("Outro contexto permanece ativo.");
   await page.evaluate(() => window.planningHarness.resolveEntity());
   await expect(draft).toHaveValue("Outro contexto permanece ativo.");
   await expect(draft).toBeFocused();
-  await panel.getByRole("button", { name: "Fechar parâmetros", exact: true }).click();
+  await panel.getByRole("button", { name: "Fechar controle do curso", exact: true }).click();
   for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     const geometry = await page.evaluate(() => ({
@@ -508,10 +521,9 @@ test("cobertura ausente identifica a microssequência e a releitura do mapa libe
   await page.locator('[data-curriculum-context="guidance"][data-target-id="module-context"]').click();
   const panel = page.locator('[data-course-design-context-dialog]');
   await expect(panel).toBeVisible();
-  await panel.locator('.course-design-local-editor > summary').click();
-  const draft = panel.getByRole("textbox", { name: "Direção editorial", exact: true });
+  const draft = await componentDraft(panel);
   await draft.fill("Consulta a outro objetivo com a pendência de cobertura ativa.");
-  await panel.getByRole("button", { name: "Fechar parâmetros", exact: true }).click();
+  await panel.getByRole("button", { name: "Fechar controle do curso", exact: true }).click();
   await expect(page.locator('[data-curriculum-context="guidance"][data-target-id="module-context"]')).toBeFocused();
   await expect(pendingList.locator("summary")).toHaveText("Pendências do mapa · 1");
   expect(await page.evaluate(() => window.planningHarness.requests.length)).toBe(0);

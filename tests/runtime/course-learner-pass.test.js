@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { choiceResponsePackage } from "../../src/resources/packages/choice-response/index.js";
 import { projectPedagogicalAudit, PEDAGOGICAL_AUDIT_DIMENSIONS } from "../../src/domain/coursePedagogicalAudit.js";
 import { projectLearnerView } from "../../src/domain/courseLearnerView.js";
-import { learnerPassState, validateLearnerReading, validateLearnerReport } from "../../src/domain/courseLearnerPass.js";
+import { learnerPassState, prepareLearnerReport, validateLearnerReading, validateLearnerReport } from "../../src/domain/courseLearnerPass.js";
 import { courseAuthoringGuidanceForCall, COURSE_AUTHORING_DELIVERY_CORE } from
   "../../supabase/functions/_shared/aralearn-authoring/courseKnowledge.js";
 
@@ -158,6 +158,90 @@ test("o núcleo e os guias pedem criação com revisão sem engessar o público"
     assert.match(guide.instructions.join(" "), /preparar_revisao.*percurso:true/u);
   }
   for (const task of ["materializar_parte", "preparar_revisao", "registrar_inspecao", "aplicar_correcoes"]) {
-    assert.match(courseAuthoringGuidanceForCall(task).instructions.join(" "), /sem novo pedido.*antes de avançar.*todos os retornos.*mesmo contexto/u);
+    assert.match(courseAuthoringGuidanceForCall(task).instructions.join(" "), /antes de ver a resposta.*auditoria:true.*cada retorno.*revisão humana/u);
   }
+});
+
+function compactReportFixture() {
+  const paragraph = text => ({ id: "secret-para", package: "aralearn.resource.paragraph",
+    version: "1.0.0", data: { text } });
+  const targetContent = { title: "Uma fila de impressão",
+    content: [paragraph("O arquivo azul chegou antes do verde.")],
+    feedback: [paragraph("Retorno confidencial.")], response: null };
+  return {
+    basis: {
+      targetKind: "study_unit", targetId: "secret-unit",
+      studyUnits: [{ id: "secret-unit", content: targetContent, application: { practiceApplications: [] } }],
+      microsequence: { title: "Impressão na escola", goal: "Objetivo interno",
+        explanation: { title: "Consulta", content: [paragraph("Material facultativo.")] } },
+      planItems: [], dependencies: [], citations: []
+    },
+    reading: {
+      trecho: "arquivo azul",
+      interpretacao: "O arquivo verde chegou em segundo lugar.",
+      premissa: "A palavra antes situa a chegada do azul em relação à do verde.",
+      origem: "tela"
+    },
+    comparison: "O arquivo azul precede o verde na fila de impressão."
+  };
+}
+
+const invalidCompactReport = { code: "invalid_course_learner_pass" };
+
+test("o parecer enxuto rejeita silêncio e só aceita consistência positiva explícita", () => {
+  const { basis, reading, comparison } = compactReportFixture();
+
+  assert.throws(() => prepareLearnerReport(
+    { outcome: "consistent" }, comparison, reading, basis), invalidCompactReport);
+  assert.throws(() => prepareLearnerReport(
+    { outcome: "consistent", verified: false }, comparison, reading, basis), invalidCompactReport);
+  assert.throws(() => prepareLearnerReport(
+    { outcome: "confirmed", verified: true }, comparison, reading, basis), invalidCompactReport);
+
+  const positive = prepareLearnerReport(
+    { outcome: "consistent", verified: true }, comparison, reading, basis);
+  assert.equal(positive.outcome, "consistent");
+  assert.equal(positive.summary, comparison);
+  assert.equal(positive.checks.length, PEDAGOGICAL_AUDIT_DIMENSIONS.length);
+  assert.ok(positive.checks.every(({ result }) =>
+    result === "sufficient" || result === "not_applicable"));
+
+  const confirmed = prepareLearnerReport(
+    { outcome: "consistent", verified: true, evidence: ["arquivo azul"] },
+    comparison, reading, basis);
+  assert.equal(confirmed.outcome, "consistent");
+});
+
+test("o parecer enxuto aceita achados negativos, rejeita hipótese errada e confere evidências", () => {
+  const { basis, reading, comparison } = compactReportFixture();
+  const dimension = PEDAGOGICAL_AUDIT_DIMENSIONS.find(item =>
+    item !== "evidence" && item !== "feedback") ?? PEDAGOGICAL_AUDIT_DIMENSIONS[0];
+  const finding = { dimension, reason: "A relação de ordem ainda não foi explicitada.",
+    evidence: ["arquivo azul"] };
+
+  const negative = prepareLearnerReport(
+    { outcome: "needs_attention", findings: [finding] }, comparison, reading, basis);
+  assert.equal(negative.outcome, "needs_attention");
+  assert.match(negative.findings[0], /relação de ordem/u);
+  assert.equal(negative.checks.find(check => check.dimension === dimension).result,
+    "insufficient");
+
+  assert.throws(() => prepareLearnerReport(
+    { outcome: "needs_attention", findings: [{ ...finding, evidence: ["promessa inexistente"] }] },
+    comparison, reading, basis), invalidCompactReport);
+  assert.throws(() => prepareLearnerReport(
+    { outcome: "needs_attention", findings: [{ ...finding, evidence: [] }] },
+    comparison, reading, basis), invalidCompactReport);
+  assert.throws(() => prepareLearnerReport(
+    { outcome: "needs_attention", findings: [finding], verified: true },
+    comparison, reading, basis), invalidCompactReport);
+  assert.throws(() => prepareLearnerReport(
+    { outcome: "consistent", verified: true, findings: [finding] },
+    comparison, reading, basis), invalidCompactReport);
+  assert.throws(() => prepareLearnerReport(
+    { outcome: "consistent", verified: true, evidence: [] },
+    comparison, reading, basis), invalidCompactReport);
+  assert.throws(() => prepareLearnerReport(
+    { outcome: "consistent", verified: true }, comparison,
+    { ...reading, origem: "lacuna" }, basis), invalidCompactReport);
 });

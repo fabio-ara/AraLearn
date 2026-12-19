@@ -207,11 +207,11 @@ test('O039: salvar e recarregar preferências distinguem ícone, agrupamento e e
   await expect(page.locator('.authoring-process-actions')).toHaveAttribute('role', 'group');
   await expect(page.locator('.authoring-process-actions')).toHaveAttribute('aria-label', 'Ações das preferências de autoria');
   await expect(save).toBeDisabled();
-  await page.locator('[data-process-cadence]').selectOption('batch');
+  await page.locator('[data-process-pause]').selectOption('each_batch');
   await expect(save).toBeEnabled();
   await reload.click();
   await expect(page.locator('[data-process-status]')).toContainText('Rascunho mantido');
-  await expect(page.locator('[data-process-cadence]')).toHaveValue('batch');
+  await expect(page.locator('[data-process-pause]')).toHaveValue('each_batch');
   await page.screenshot({ path: info.outputPath('configuracoes-preferencias.png'), fullPage: true });
 });
 

@@ -46,7 +46,7 @@ test("#328 fixture válida: dois lotes, mapa completo, paginação e parâmetros
   await card(page).getByRole("button", { name: "Mostrar somente esta unidade", exact: true }).click();
   await expect(page.locator("[data-inspection-study-unit]")).toHaveCount(1);
   await card(page).locator("[data-inspection-open-parameters]").click();
-  await expect(page.getByRole("dialog", { name: "Parâmetros", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Controle do curso", exact: true })).toBeVisible();
   const design = await page.evaluate(async () => globalThis.uxUi328.controller.loadCourseDesign(globalThis.uxUi328.course.courseId, { scope: { kind: "study_unit", ref: "ux328-unit-01" } }));
   expect(design.parameters.some(item => item.effectiveAssignment.mode === "automatic")).toBe(true);
   expect(design.parameters.some(item => item.effectiveAssignment.mode === "fixed" && item.effectiveAssignment.inherited)).toBe(true);
@@ -135,7 +135,7 @@ test("#328 R11: trocar alcance e fechar conserva unidade, origem e foco", async 
   await page.locator(".course-design-scope > summary").click();
   await page.getByRole("navigation", { name: "Caminho do escopo" }).locator("a").first().click();
   await expect(page.locator(".course-design-scope > summary")).toContainText("Curso");
-  await page.getByRole("button", { name: "Fechar parâmetros", exact: true }).click();
+  await page.getByRole("button", { name: "Fechar controle do curso", exact: true }).click();
   await expect(origin).toBeFocused(); expect(page.url()).toBe(before);
   await expect(card(page)).toBeVisible();
 });
@@ -447,7 +447,7 @@ test("#331 alcance percorre curso e descendentes sem mudar tarefa nem dados", as
     expect(page.url()).toBe(route);
   }
   await expect(page.locator(".course-design-scope > summary")).toContainText(/unidade de estudo/iu);
-  await page.getByRole("button", { name: "Fechar parâmetros", exact: true }).click();
+  await page.getByRole("button", { name: "Fechar controle do curso", exact: true }).click();
   await expect(origin).toBeFocused();
   expect(await page.evaluate(() => JSON.stringify(globalThis.uxUi328.units))).toBe(original);
 });
@@ -457,7 +457,7 @@ test("#331 parâmetros por link direto conservam escopo e fecham no conteúdo", 
   await page.goto(`${fixturePath}?theme=dark${courseRoute}?section=parameters&studyUnitId=ux328-unit-01`);
   await expect(page.locator("html")).toHaveAttribute("data-fixture-ready", "true");
   await expect(page.locator(".course-design-scope > summary")).toContainText(/unidade de estudo/iu);
-  await page.getByRole("button", { name: "Fechar parâmetros", exact: true }).click();
+  await page.getByRole("button", { name: "Fechar controle do curso", exact: true }).click();
   await expect(card(page)).toBeVisible();
   expect(page.url()).toContain("section=content");
 });
@@ -465,8 +465,10 @@ test("#331 parâmetros por link direto conservam escopo e fecham no conteúdo", 
 test("#331 alcance preserva rascunho modificado até descarte explícito", async ({ page }) => {
   await open(page);
   await card(page).locator("[data-inspection-open-parameters]").click();
-  await page.locator('[data-course-authoring-action="edit-design-parameter"]').first().click();
-  const form = page.locator("[data-course-design-parameter]");
+  const group = page.getByLabel("Escolher o que consultar");
+  await group.selectOption("resources");
+  await page.getByLabel("Ajustar componentes neste escopo", { exact: true }).click();
+  const form = page.locator("[data-course-design-policy]");
   await form.locator('[name="reason"]').fill("Justificativa sintética ainda não salva.");
   await page.locator(".course-design-scope > summary").click();
   await page.getByRole("navigation", { name: "Caminho do escopo" }).locator("a").first().click();
@@ -479,6 +481,8 @@ test("#331 alcance preserva rascunho modificado até descarte explícito", async
     await selector.locator("select").selectOption({ index: 1 });
     await selector.getByRole("button", { name: "Abrir escopo", exact: true }).click();
   }
+  await group.selectOption("resources");
+  await expect(form.locator('[name="reason"]')).toBeVisible();
   await expect(form.locator('[name="reason"]')).toHaveValue("Justificativa sintética ainda não salva.");
   await expect(page.locator(".course-design-scope > summary")).toContainText(/unidade de estudo/iu);
   await form.getByRole("button", { name: "Descartar alterações", exact: true }).click();
@@ -486,7 +490,7 @@ test("#331 alcance preserva rascunho modificado até descarte explícito", async
   if (!(await scope.getAttribute("open"))) await scope.locator(":scope > summary").click();
   await page.getByRole("navigation", { name: "Caminho do escopo" }).locator("a").first().click();
   await expect(page.locator(".course-design-scope > summary")).toContainText("Curso");
-  await page.getByRole("button", { name: "Fechar parâmetros", exact: true }).click();
+  await page.getByRole("button", { name: "Fechar controle do curso", exact: true }).click();
   await expect(card(page).locator("[data-inspection-open-parameters]")).toBeFocused();
 });
 
@@ -503,8 +507,8 @@ test("#331 detalhes e Parâmetros mantêm reflow e hierarquia com ampliação", 
   const geometry = await page.locator(".course-design-context-body").evaluate(node => ({
     overflow: node.scrollWidth - node.clientWidth,
     groupWeight: getComputedStyle(node.querySelector(".course-design-category-menu")).fontWeight,
-    itemWeight: getComputedStyle(node.querySelector(".course-design-parameter h3")).fontWeight,
-    valueWeight: getComputedStyle(node.querySelector(".course-design-parameter > header > strong")).fontWeight,
+    itemWeight: getComputedStyle(node.querySelector(".course-design-parameter > summary > span")).fontWeight,
+    valueWeight: getComputedStyle(node.querySelector(".course-design-parameter > summary > strong")).fontWeight,
     emptyFeedback: node.querySelector(".course-design-feedback").getBoundingClientRect().height
   }));
   expect(geometry.overflow).toBeLessThanOrEqual(1);

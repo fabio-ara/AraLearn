@@ -16,21 +16,17 @@ Em **Conectar assistente**, você encontra dois canais. O **Model Context Protoc
 
 ## Preferências pessoais
 
-As preferências pessoais orientam o início de um trabalho com o assistente. Você escolhe o tipo de trabalho, o agrupamento das etapas e os momentos em que deseja conferir o resultado. A autorização dada na conversa define o que o assistente pode fazer naquele pedido.
+Você pode pedir um curso sem preencher nada. Se quiser combinar pausas para conferir o trabalho, escolha a frequência em **Preferências de autoria**. A autorização dada na conversa continua definindo o que o assistente pode fazer.
 
-O **foco** distingue duas formas de conduzir a autoria. **Conteúdo** trabalha a explicação e suas fontes. **Ciclo completo** coordena também o desenho e a produção das unidades no recorte autorizado. Assim, você pode desenvolver primeiro a base de um assunto ou conduzir no mesmo trabalho sua passagem para a sequência de estudo.
+Se já tiver escolhido um foco, uma cadência, pontos de revisão ou ajustes de diálogo, confira essas escolhas no mesmo painel. Você pode desfazer cada uma separadamente. Mudar a frequência preserva as outras escolhas e o trabalho que já está em andamento.
 
-A **cadência** define a escala acompanhada, da microssequência — um percurso de estudo com objetivo delimitado — ao lote que reúne várias partes de produção. Esses recortes organizam o trabalho conduzido em conjunto; o [planejamento de autoria](planejamento-contextual.md) explica sua relação com o curso. O tamanho de uma parte e a frequência das pausas têm escolhas próprias.
-
-Os **pontos de revisão** indicam se você pretende inspecionar o mapa, a explicação ou as unidades durante o processo. Depois de examinar o material salvo, você pode registrar sua declaração de revisão por uma ação própria. Os parâmetros de **diálogo** ajustam a forma da conversa, como a extensão da resposta e a preferência por concisão, debate ou explicação desenvolvida. A extensão do conteúdo de estudo depende de suas necessidades didáticas.
-
-O painel identifica se o valor veio do padrão inicial ou de uma preferência que você salvou. Uma escolha feita para determinado curso vale naquele contexto; uma condição de pesquisa fixa o que precisa permanecer constante numa comparação. Um trabalho já iniciado conserva o que foi combinado até uma mudança expressa. [Parâmetros de autoria](parametros-de-autoria.md) explica como esses alcances se relacionam.
+Para orientar um curso específico, abra **Controle do curso** em Autoria. Escreva, por exemplo, “Mostre o resultado antes de me pedir que faça a conta”. As demais opções permitem consultar as decisões, sua origem e seu alcance ou desfazer uma atribuição local. As [preferências de autoria](parametros-de-autoria.md) também estão disponíveis ao assistente conectado.
 
 As preferências salvas orientam os trabalhos seguintes. O material já produzido conserva suas escolhas até que você solicite e inspecione uma alteração nele.
 
 ## Guardar e retomar uma edição
 
-O painel conserva o rascunho quando você muda de grupo, fecha e reabre. Se os dados da conta foram alterados em outro acesso, ele apresenta os valores salvos para comparação. Você pode carregar esses valores ou conservar seu rascunho para concluir a decisão.
+O painel conserva o rascunho quando você fecha e reabre. Se os dados da conta mudarem em outro acesso, compare os valores salvos. Você pode carregá-los ou manter suas alterações sobre a versão mais recente.
 
 Se uma gravação ficar sem confirmação, use a recuperação indicada no painel. Ela verifica primeiro se o servidor recebeu a alteração anterior, evitando que outro envio substitua ou duplique o trabalho. As edições feitas depois do envio permanecem no rascunho. [Solução de problemas](solucao-de-problemas.md#o-formulário-reapareceu-depois-de-salvar) explica esse caso.
 

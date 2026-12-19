@@ -163,7 +163,9 @@ async function waitForPostgres(container) {
     const ready = command("docker", [
       "exec", container, "psql", "-U", "supabase_admin", "-d", "postgres",
       "-X", "-At", "-c",
-      "select not pg_is_in_recovery() and current_setting('transaction_read_only')='off'"
+      // O servidor temporário do entrypoint aceita SQL via socket enquanto ainda
+      // prepara o banco. Só a instância definitiva escuta também em TCP.
+      "select current_setting('listen_addresses') <> '' and not pg_is_in_recovery() and current_setting('transaction_read_only')='off'"
     ], { allowFailure: true, timeout: 5000 });
     stableReads = ready.status === 0 && ready.stdout.trim() === "t" ? stableReads + 1 : 0;
     if (stableReads >= 3) return;

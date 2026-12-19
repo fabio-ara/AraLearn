@@ -861,9 +861,9 @@ export async function preflightHumanCourseMaterialization({ adapter, principal, 
     const scopedDesign = existing ? await adapter.getCourseDesign({ principal, courseId: context.course.id,
       scopeKind: "study_unit", scopeRef: existing.studyUnit.id, childLimit: 1, childCursor: null, deadlineAt }) : designs.get(micro.id);
     scopedDesigns.set(existing?.studyUnit.id ?? `new:${index}`, scopedDesign);
-    capture(() => validateUnitConfiguration(planned.configuracao), details);
     const design = capture(() => applyUnitContextualCalibration(scopedDesign, planned.configuracao,
-      { existing, studyUnit: planned.conteudo?.title ?? existing?.studyUnit?.title ?? null }), details);
+      { noveltyIds, explanations: parsedExplanations, existing,
+        studyUnit: planned.conteudo?.title ?? existing?.studyUnit?.title ?? null }), details);
     if (!design) continue;
     capture(() => designSnapshot(design, micro.id), details);
     for (const id of curriculumScopeItemIds) {
@@ -1094,12 +1094,14 @@ function validateUnitConfiguration(configuration) {
   if (configuration === undefined) return;
   if (!plainObject(configuration) || Object.keys(configuration).some((field) =>
     !["parametros", "motivo", "direcaoEditorial"].includes(field)) ||
-    !plainObject(configuration.parametros) || !Object.keys(configuration.parametros).length ||
-    Object.keys(configuration.parametros).some((field) => !Object.hasOwn(UNIT_PARAMETER_FIELD_TO_ID, field))) {
+    configuration.parametros !== undefined && (!plainObject(configuration.parametros) ||
+      Object.keys(configuration.parametros).some((field) => !Object.hasOwn(UNIT_PARAMETER_FIELD_TO_ID, field)))) {
     fail("invalid_human_materialization", "A calibração da unidade de estudo é inválida.");
   }
-  boundedText(configuration.motivo, "O motivo da escolha contextual", 1000);
-  for (const [field, value] of Object.entries(configuration.parametros)) {
+  if (configuration.motivo !== undefined) {
+    boundedText(configuration.motivo, "O motivo da escolha contextual", 1000);
+  }
+  for (const [field, value] of Object.entries(configuration.parametros ?? {})) {
     try { normalizeCourseDesignParameterValue(UNIT_PARAMETER_FIELD_TO_ID[field], value); }
     catch { fail("invalid_human_materialization", "A escolha contextual diverge do catálogo."); }
   }
@@ -1343,7 +1345,50 @@ function existingConfigurationConflict(details = {}) {
   );
 }
 
-function applyUnitContextualCalibration(design, configuration, { existing = null, studyUnit = null } = {}) {
+function mechanicalUnitParameter(definition, noveltyIds, explanations) {
+  const introduced = new Set(noveltyIds);
+  switch (definition.id) {
+    case PARAMETER_IDS.ceiling:
+      if (introduced.size > definition.valueSchema.maximum) return null;
+      return { value: Math.max(definition.valueSchema.minimum, introduced.size),
+        reason: "Teto local calculado pelas ideias distintas declaradas como novas, respeitado o mínimo do catálogo." };
+    case PARAMETER_IDS.explanationForms: {
+      if (!introduced.size) return { value: definition.defaultValue.slice(0, 1),
+        reason: "Referência mínima do catálogo para unidade sem introdução de ideias." };
+      const formsByIdea = new Map(explanations.map(entry =>
+        [entry.instructionalAnalysisUnitId, entry.developedForms]));
+      const value = definition.valueSchema.allowedValues.filter(form =>
+        [...introduced].every(id => formsByIdea.get(id)?.includes(form)));
+      return value.length ? { value,
+        reason: "Formas declaradas como desenvolvidas para todas as ideias introduzidas na unidade." } : null;
+    }
+    case PARAMETER_IDS.practiceMinimum:
+      return { value: definition.valueSchema.minimum,
+        reason: "Mínimo estrutural do catálogo para cada requisito com prática declarada." };
+    case PARAMETER_IDS.variationDimensions:
+      return { value: [],
+        reason: "Nenhuma exigência adicional de variação foi estabelecida para a unidade." };
+    default:
+      return { value: definition.defaultValue,
+        reason: "Referência operacional do catálogo na ausência de opção efetiva ou explícita para a unidade." };
+  }
+}
+
+function automaticUnitAssignment(design, definition, value, reason) {
+  return {
+    mode: "automatic",
+    value: structuredClone(value),
+    inherited: false,
+    origin: "automatic",
+    reason,
+    sourceScope: definition.supportedScopes.includes("study_unit")
+      ? { kind: "study_unit", ref: "pending-study-unit" }
+      : { kind: "course", ref: design.courseId }
+  };
+}
+
+function applyUnitContextualCalibration(design, configuration, { noveltyIds, explanations, existing = null, studyUnit = null }) {
+  validateUnitConfiguration(configuration);
   if (design?.parameters?.some((parameter) => parameter.conflicts?.length)) {
     fail("human_materialization_configuration_conflict", "Resolva a condição fixa e sua exceção antes de produzir.", 409);
   }
@@ -1384,25 +1429,16 @@ function applyUnitContextualCalibration(design, configuration, { existing = null
       }
     }
   }
-  const requestedParameters = configuration === undefined ? [] : Object.entries(configuration.parametros);
+  const requestedParameters = Object.entries(configuration?.parametros ?? {});
   const fixedOrigins = new Set(["author", "research_condition"]);
   for (const [field, requestedValue] of requestedParameters) {
-    if (requestedValue === null) continue;
     const parameterId = UNIT_PARAMETER_FIELD_TO_ID[field];
     const parameter = calibrated.parameters?.find((entry) =>
       entry.parameterId === parameterId);
     if (!parameter?.effectiveAssignment) {
       fail("course_service_unavailable", "A configuração da unidade divergiu do catálogo.", 503);
     }
-    let value;
-    try {
-      value = normalizeCourseDesignParameterValue(parameterId, requestedValue);
-    } catch (error) {
-      fail(
-        "invalid_human_materialization",
-        error instanceof Error ? error.message : "Um parâmetro da unidade é inválido."
-      );
-    }
+    const value = normalizeCourseDesignParameterValue(parameterId, requestedValue);
     if (existing) {
       const current = parameter.effectiveAssignment.value;
       if (current === null || current === undefined ||
@@ -1413,8 +1449,8 @@ function applyUnitContextualCalibration(design, configuration, { existing = null
       }
       continue;
     }
-    if (parameter.effectiveAssignment.mode === "fixed" && fixedOrigins.has(parameter.effectiveAssignment.origin)) {
-      if (!sameJson(parameter.effectiveAssignment.value, value)) {
+    if (parameter.effectiveAssignment.mode === "fixed") {
+      if (!sameJson(normalizeCourseDesignParameterValue(parameterId, parameter.effectiveAssignment.value), value)) {
         fail(
           "human_materialization_fixed_configuration_conflict",
           "A calibração automática da unidade não pode substituir uma condição fixada."
@@ -1423,16 +1459,19 @@ function applyUnitContextualCalibration(design, configuration, { existing = null
       continue;
     }
     const definition = COURSE_DESIGN_PARAMETER_DEFINITIONS.find(({ id }) => id === parameterId);
-    parameter.effectiveAssignment = {
-      mode: "automatic",
-      value: structuredClone(value),
-      inherited: false,
-      origin: "automatic",
-      reason: configuration.motivo.trim(),
-      sourceScope: definition.supportedScopes.includes("study_unit")
-        ? { kind: "study_unit", ref: "pending-study-unit" }
-        : { kind: "course", ref: design.courseId }
-    };
+    parameter.effectiveAssignment = automaticUnitAssignment(design, definition, value,
+      configuration.motivo?.trim() ?? "Valor informado na configuração candidata.");
+  }
+  // A revisão reaplica o desenho vigente e a calibração válida da própria
+  // unidade. As referências abaixo completam somente uma produção nova.
+  if (!existing) for (const parameter of calibrated.parameters ?? []) {
+    const effective = parameter.effectiveAssignment;
+    if (effective?.mode !== "automatic" || effective.value != null ||
+        !["system_default", "author", "automatic"].includes(effective.origin)) continue;
+    const definition = COURSE_DESIGN_PARAMETER_DEFINITIONS.find(({ id }) => id === parameter.parameterId);
+    if (!definition) continue;
+    const choice = mechanicalUnitParameter(definition, noveltyIds, explanations);
+    if (choice) parameter.effectiveAssignment = automaticUnitAssignment(design, definition, choice.value, choice.reason);
   }
   if (configuration?.direcaoEditorial !== undefined) {
     const guidance = boundedText(
@@ -1473,8 +1512,6 @@ function applyUnitContextualCalibration(design, configuration, { existing = null
       effectiveAssignments: effective
     };
   }
-  // Unresolved automatic choices belong to the producing agent's contextual
-  // judgement. A product default is not a persisted authorial decision.
   return calibrated;
 }
 
@@ -2132,7 +2169,7 @@ export async function materializeHumanCoursePart({
       if (expectedPreparationCourseRevision !== null &&
           context.course.revision !== expectedPreparationCourseRevision) {
         throw new AuthoringApiError(409, "human_materialization_preflight_stale",
-          "A base mudou depois da criação da Parte técnica; prepare novamente antes de gravar.");
+          "A versão mudou. Confira o conteúdo salvo antes de gravar.");
       }
       producedPartPosition = Number(context.part.position) + 1;
       const preflight = await preflightHumanCourseMaterialization({ adapter, principal, context,
@@ -2147,9 +2184,9 @@ export async function materializeHumanCoursePart({
         throw new AuthoringApiError(422, "human_materialization_preflight_blocked",
           "Resolva os bloqueios agregados de preparar_materializacao antes de materializar.", { preflight });
       }
-      if (units.length > 0 && !preparationReference) {
+      if (units.length > 0 && !preparationReference && expectedPreparationCourseRevision === null) {
         throw new AuthoringApiError(422, "human_materialization_preparation_required",
-          "Execute preparar_materializacao e envie a referência exata antes de gravar unidades candidatas.");
+          "Informe revisaoDoCurso da retomada ou a referência de preparar_materializacao.");
       }
       bpmnReview = preflight.bpmnReview ?? null;
       const prepared = await prepareUnits({
@@ -2174,7 +2211,9 @@ export async function materializeHumanCoursePart({
         const design = existing ? await adapter.getCourseDesign({ principal, courseId: context.course.id,
           scopeKind: "study_unit", scopeRef: existing.studyUnitId, childLimit: 1, childCursor: null, deadlineAt })
           : targetDesigns.get(group.microsequenceId);
-        unit.design = applyUnitContextualCalibration(design, unit.source.configuracao, { existing: existing?.item });
+        unit.design = applyUnitContextualCalibration(design, unit.source.configuracao, {
+          noveltyIds: unit.noveltyIds, explanations: unit.explanations, existing: existing?.item
+        });
       }
       // Repertoire and memberships are prerequisites, never invented by a write.
       const targetPlanItems = [...targetDesigns].map(([didacticMicrosequenceId, design]) => ({ didacticMicrosequenceId,
@@ -2248,7 +2287,7 @@ export async function materializeHumanCoursePart({
       ...(bpmnReview ? { bpmnReview } : {}),
       qualidadePedagogica: completesSavedContent
         ? "not_reevaluated_existing_inspections_preserved" : "pending_independent_inspection",
-      cursoRevision: receipt.courseRevision }
+      revisaoDoCurso: receipt.courseRevision }
   };
 }
 
@@ -2450,7 +2489,7 @@ export function humanMaterializationRecovery(preflight) {
       : units.length > 1 ? ` nas ${summary(units)}` : " nas unidades indicadas";
     const pending = parameters.length
       ? ` para os parâmetros pendentes (${summary(parameters)})` : "";
-    return `No próprio candidato novo${target}, informe em configuracao.parametros${pending} as escolhas automáticas delegadas conforme público, objetivo e conteúdo e justifique-as em configuracao.motivo; preserve fixações do autor e da pesquisa e repita preparar_materializacao.`;
+    return `No próprio candidato novo${target}, informe em configuracao.parametros${pending} somente as escolhas pendentes que exigem julgamento conforme público, objetivo e conteúdo; preserve fixações do autor e da pesquisa e repita preparar_materializacao.`;
   }
   const inventory = blockers.find(blocker =>
     blocker.code === "human_materialization_incomplete_analysis_inventory" && blocker.idea);

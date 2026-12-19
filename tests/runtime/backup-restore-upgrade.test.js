@@ -45,6 +45,8 @@ test("sondagem do Postgres não depende de docker inspect e classifica timeout d
   const wait = script.slice(script.indexOf("async function waitForPostgres("), script.indexOf("async function startDisposableContainer("));
   assert.match(command, /allowFailure[\s\S]+timedOut: result\.error\.code === "ETIMEDOUT"/u);
   assert.match(wait, /"exec", container, "psql"/u);
+  assert.ok(wait.includes("current_setting('listen_addresses') <> ''"),
+    "uma sessão local no servidor transitório não basta para iniciar a restauração");
   assert.doesNotMatch(wait, /"inspect"/u);
   assert.match(wait, /maxConsecutiveTimeouts = 8/u);
   assert.match(script, /Docker Desktop expirou ao verificar o contêiner Supabase de origem/u);

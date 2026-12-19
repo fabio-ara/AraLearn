@@ -57,7 +57,7 @@ informações; uma operação de escrita pode modificar o estado salvo.
 | --- | --- | --- |
 | planejar | `consultar_planejamento` | `salvar_mapa_curricular`, `salvar_ramo_curricular`, `aprovar_mapa_curricular` |
 | desenvolver a explicação | `consultar_planejamento`, `preparar_revisao` | `salvar_explicacoes` |
-| produzir unidades | `preparar_materializacao` (leitura editorial obrigatória antes da escrita) | `salvar_parte`, `materializar_parte` |
+| produzir unidades | `preparar_materializacao` (projeção opcional) | `salvar_parte`, `materializar_parte` |
 | ajustar escolhas | `consultar_configuracao` | `ajustar_configuracao` |
 | corrigir material | `consultar_observacoes`, `preparar_revisao` | `aplicar_correcoes`, `retomar_correcao` |
 | conferir fontes | `consultar_fontes` | `manter_fonte`, `incorporar_pdf_como_fonte` |
@@ -191,9 +191,7 @@ misturas parciais são recusadas. Quando há unidades candidatas e o preparo
 retorna `ready`, a estrutura foi verificada. Antes de gravar, releia a sequência
 do ponto de vista de quem estuda. Nesse momento, `criteriosDeEntrega` orienta
 a revisão do texto e inclui a verificação da atividade se houver uma resposta
-a avaliar. `materializar_parte` exige a `preparationReference`
-da leitura exata; candidato ou base alterados tornam a referência obsoleta e
-nada é gravado. Conclusão sem unidades e recuperação somente leitura não exigem
+a avaliar. Para gravar sem essa consulta, envie `revisaoDoCurso` com as unidades em `materializar_parte`. Se consultou a projeção, use a `preparationReference` exata com o mesmo candidato. A escrita confere a base nos dois caminhos. Conclusão sem unidades e recuperação somente leitura não exigem
 preparação.
 
 O contrato de autoria corrente é o catálogo **11.12.0**. `materializar_parte`
@@ -396,7 +394,7 @@ a base e a referência para enviar com o parecer a `registrar_inspecao`.
 Essa inspeção preserva o conteúdo e a revisão humana e não supre uma etapa
 ausente do percurso.
 
-Novos pareceres examinam seis dimensões. Cada uma recebe um julgamento, uma
+O percurso aceita um [parecer compacto](autoria-mcp.md) após o confronto. O formato completo, exigido na inspeção avulsa, cobre as mesmas seis dimensões. Cada uma recebe um julgamento, uma
 justificativa e trechos copiados da base, no campo `evidence`.
 
 | Dimensão | Pergunta que orienta a leitura |

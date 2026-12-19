@@ -1811,8 +1811,11 @@ test("a escrita recebe orientação antes da redação e o preparo revisa o cand
       { text: "Uma interface conecta um computador a uma rede.", role: "support" }
     ], { title: "Interfaces" });
     preparation.getCourseSources = async () => ({ items: [{ sourceLinks: [] }], nextCursor: null });
-    const blocked = await channelCall(channel, preparation, "preparar_materializacao",
+    const automatic = await channelCall(channel, preparation, "preparar_materializacao",
       { curso: TITLE, unidades: [focalCandidate()] });
+    assert.equal(automatic.value.context.preflight.state, "ready");
+    const blocked = await channelCall(channel, preparation, "preparar_materializacao",
+      { curso: TITLE, unidades: [{ ...focalCandidate(), configuracao: { parametros: { inexistente: 1 } } }] });
     assert.equal(blocked.value.context.preflight.state, "blocked");
     assert.equal(Object.hasOwn(blocked.value.context, "criteriosDeEntrega"), false);
     const candidate = focalCandidate();

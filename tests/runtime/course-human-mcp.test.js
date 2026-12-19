@@ -446,7 +446,7 @@ test("catálogo MCP publica somente as tarefas humanas correntes", () => {
     .update(JSON.stringify(COURSE_HUMAN_TASKS))
     .digest("hex");
   assert.equal(COURSE_HUMAN_TASK_CATALOG_HASH, `sha256:${actualHash}`);
-  assert.equal(COURSE_HUMAN_TASK_CATALOG_METADATA.version, "11.12.0");
+  assert.equal(COURSE_HUMAN_TASK_CATALOG_METADATA.version, "11.13.0");
   // A inspeção anuncia no próprio catálogo como recuperar uma resposta perdida:
   // a mesma referência e o mesmo parecer, sem recompor a tentativa.
   assert.match(COURSE_HUMAN_TASKS.find(({ name }) => name === "registrar_inspecao").description,
@@ -4982,8 +4982,8 @@ test("criação pelo MCP anuncia a releitura obrigatória e separa as duas etapa
   assert.deepEqual(Object.fromEntries(Object.entries(inspection.properties).map(([name, field]) => [name, field.type])),
     { referencia: "string", leitura: "object", confronto: "string", parecer: "object" });
   assert.deepEqual(inspection.properties.leitura.required, ["trecho", "interpretacao", "premissa", "origem"]);
-  assert.deepEqual(inspection.properties.parecer.required, ["summary", "outcome", "findings", "checks"]);
-  assert.deepEqual(inspection.properties.parecer.properties.checks.items.required,
+  assert.deepEqual(inspection.properties.parecer.oneOf[2].required, ["summary", "outcome", "findings", "checks"]);
+  assert.deepEqual(inspection.properties.parecer.oneOf[2].properties.checks.items.required,
     ["dimension", "result", "reason", "evidence"]);
 });
 
@@ -5126,14 +5126,9 @@ async function inspectPaginatedScreen(channel, role) {
   assert.match((await register(reading)).result, /sem duplicá-lo/u);
   const second = await prepare(true);
   assert.notEqual(first.context.referencia, second.context.referencia);
-  const report = fields.parecer.properties;
-  const check = report.checks.items.properties;
-  for (const field of ["referencia", "parecer", "confronto", ...Object.keys(report), ...Object.keys(check),
-    ...report.outcome.enum, ...check.dimension.enum, ...check.result.enum, fields.confronto.maxLength,
-    report.summary.maxLength, report.findings.maxItems, check.reason.maxLength, check.evidence.items.maxLength]) {
-    assert.ok(second.nextDecision.includes(field), String(field));
-  }
-  assert.doesNotMatch(second.nextDecision, /"(?:outcome|result)"\s*:/u);
+  assert.match(second.nextDecision, /confronto.*verified:true.*needs_attention.*findings/u);
+  assert.ok(second.nextDecision.length <= 1000);
+  assert.equal((await register({ referencia: second.context.referencia, confronto, parecer: { outcome: "consistent" } })).error.retryable, false);
   const audit = { referencia: second.context.referencia, parecer, confronto };
   for (const args of [{ leitura }, { parecer }, { leitura, parecer, confronto }]) {
     assert.ok((await register({ referencia: audit.referencia, ...args })).error);

@@ -1,6 +1,6 @@
 import { renderUiIcon } from "./renderUiIcons.js";
 import { buildCourseAuthoringRoute } from "./courseAuthoringRoute.js";
-import { formatDesignValue, renderDesignValueInput } from "./courseDesignControls.js";
+import { escapeDesignHtml as escapeHtml, formatDesignValue } from "./courseDesignControls.js";
 import { renderCourseAuthoringProfiles } from "./CourseAuthoringProfiles.js";
 
 const ORIGIN_LABELS = Object.freeze({
@@ -18,15 +18,6 @@ const SCOPE_LABELS = Object.freeze({
   didactic_microsequence: "Microssequência didática",
   study_unit: "Unidade de estudo"
 });
-
-function escapeHtml(value) {
-  return String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&apos;");
-}
 
 function scopeRoute(courseId, scope) {
   const options = { section: "parameters" };
@@ -50,13 +41,10 @@ function originLabel(origin) {
   return ORIGIN_LABELS[origin] || origin;
 }
 
-function formOriginOptions(selected = "author", { allowAutomatic = true } = {}) {
-  const origins = allowAutomatic
-    ? ["author", "automatic", "research_condition"]
-    : ["author", "research_condition"];
-  return origins.map((origin) =>
+function formOriginOptions(selected = "author") {
+  return ["author", "automatic", "research_condition"].map((origin) =>
     `<option value="${origin}"${origin === selected ? " selected" : ""}>` +
-      `${escapeHtml(originLabel(origin))}</option>`).join("");
+    `${escapeHtml(originLabel(origin))}</option>`).join("");
 }
 
 function renderScopeContext(design) {
@@ -93,15 +81,14 @@ function renderScopeContext(design) {
       ' data-course-authoring-action="load-more-design-scopes" aria-label="Carregar mais escopos"' +
       ' title="Carregar mais escopos">' + renderUiIcon("arrow-down", "course-authoring-button-icon") + "</button>"
     : "";
-  return '<details class="course-design-scope"><summary title="Trocar objeto dos parâmetros">' +
-    renderUiIcon("intent", "course-authoring-button-icon") +
+  return '<details class="course-design-scope"><summary title="Consultar outro escopo">' +
     `<span><strong>${escapeHtml(context.current.label)}</strong>` +
     `<small>${escapeHtml(SCOPE_LABELS[context.current.kind])}</small></span>` +
     renderUiIcon("arrow-down", "course-authoring-button-icon") + '</summary>' +
-    '<div class="course-design-scope-target"><p id="course-design-scope-title">Aplicar em</p>' +
+    '<div class="course-design-scope-target"><p id="course-design-scope-title">Escopo consultado</p>' +
     `<strong>${escapeHtml(SCOPE_LABELS[context.current.kind])}: ` +
     `${escapeHtml(context.current.label)}</strong>` +
-    '<span class="course-design-context-note">Orienta a próxima produção. Exceções locais são preservadas.</span></div>' +
+    '<span class="course-design-context-note">As decisões são consultadas no escopo onde se aplicam.</span></div>' +
     `<nav aria-label="Caminho do escopo"><ol>${breadcrumbs}</ol></nav>${selector}${more}</details>`;
 }
 
@@ -112,16 +99,16 @@ function renderParameterInspection(design, definition, resolution, {
   const currentScope = design.scopeContext.current;
   const source = sourceScopeLabel(design, effective.sourceScope);
   const automatic = effective.mode === "automatic";
-  const mode = automatic
-    ? "Automático: escolher e justificar conforme o contexto da próxima produção."
-    : `Fixo: ${formatDesignValue(definition, effective.value)}.`;
+  const mode = automatic && effective.value == null
+    ? "Automático pelo contexto."
+    : `${automatic ? "Automático" : "Fixo"}: ${formatDesignValue(definition, effective.value)}.`;
   const origin = effective.inherited
     ? `Herdado de ${source} · ${originLabel(effective.origin)}.`
     : `${originLabel(effective.origin)}${effective.sourceScope ? ` · ${source}` : ""}.`;
   const scope = `${SCOPE_LABELS[currentScope.kind]}: ${currentScope.label}.`;
   let applied;
   if (currentScope.kind !== "study_unit") {
-    applied = '<p>O registro de produção é inspecionado em cada Unidade de estudo. Neste alcance, os ajustes orientam os escopos abaixo, preservando suas exceções.</p>';
+    applied = '<p>O registro da produção pode ser consultado na unidade de estudo.</p>';
   } else if (appliedFailure) {
     applied = `<p role="status">Não foi possível consultar o registro desta produção. ${escapeHtml(appliedFailure)}</p>`;
   } else if (appliedParameters === undefined) {
@@ -143,124 +130,73 @@ function renderParameterInspection(design, definition, resolution, {
         `<p>${relation}</p>`;
     }
   }
-  return '<details class="course-design-explanation"><summary>Definição e origem</summary>' +
+  return '<div class="course-design-explanation">' +
     `<p><strong>O que regula:</strong> ${escapeHtml(definition.operationalization)}</p>` +
     `<p><strong>Onde se aplica:</strong> ${escapeHtml(scope)}</p>` +
     `<p><strong>Configuração atual:</strong> ${escapeHtml(mode)}</p><p>${escapeHtml(origin)}</p>` +
     `<p><strong>Por que esta configuração:</strong> ${escapeHtml(effective.reason || "Não há justificativa registrada.")}</p>` +
-    applied + `<p><strong>O que muda ao salvar:</strong> a orientação para a próxima produção ou revisão solicitada. O conteúdo existente só muda quando uma alteração de conteúdo é aplicada explicitamente.</p>` +
-    `<p><strong>Limites:</strong> ${escapeHtml(definition.limitations)}</p></details>`;
+    applied +
+    `<p><strong>Limites:</strong> ${escapeHtml(definition.limitations)}</p></div>`;
 }
 
-function renderParameterCard(design, definition, resolution, busy, { editing = false,
-  appliedParameters, appliedFailure = "" } = {}) {
-  const local = resolution.localAssignment;
-  const effective = resolution.effectiveAssignment;
-  const supported = definition.supportedScopes.includes(design.scopeContext.current.kind);
-  const draftValue = local ? local.value : effective.value;
-  const automatic = (local || effective).mode === "automatic";
-  const source = sourceScopeLabel(design, effective.sourceScope);
-  const displayedOrigin = effective.mode === "automatic" && effective.value !== null
-    ? "Configuração · decisão automática"
-    : effective.inherited ? `Herdado de ${source}`
-      : local ? "Definido neste escopo" : "";
-  const editor = supported
-    ? '<form class="course-design-parameter-form" data-course-design-parameter data-design-value-owner>' +
-      `<input type="hidden" name="parameterId" value="${escapeHtml(definition.id)}">` +
-      `<label for="course-design-mode-${definition.id}">Decisão neste escopo</label>` +
-      `<select id="course-design-mode-${definition.id}" name="mode" data-design-mode>` +
-      `<option value="fixed"${automatic ? "" : " selected"}>Fixar valor</option>` +
-      `<option value="automatic"${automatic ? " selected" : ""}>Automático pelo contexto</option></select>` +
-      '<p class="course-design-reason">Automático: a IA escolhe e justifica antes de produzir.</p>' +
-      `<div class="course-design-fixed-values" data-design-values${automatic ? " hidden" : ""}>` +
-      renderDesignValueInput(definition, draftValue, { disabled: automatic }) +
-      `<label for="course-design-origin-${escapeHtml(definition.id)}">Origem</label>` +
-      `<select id="course-design-origin-${escapeHtml(definition.id)}" name="origin" required>` +
-      formOriginOptions(local?.origin === "research_condition" ? local.origin : "author", {
-        allowAutomatic: false
-      }) + "</select></div>" +
-      `<label for="course-design-reason-${escapeHtml(definition.id)}">Justificativa</label>` +
-      `<textarea id="course-design-reason-${escapeHtml(definition.id)}" name="reason" maxlength="1000"` +
-      ` rows="3" required>${escapeHtml(local?.reason || "")}</textarea>` +
-      '<div class="course-design-form-actions" role="group" aria-label="Ações do parâmetro">' +
-      '<button type="button" class="is-secondary" data-course-authoring-action="clear-design-parameter"' +
-      ` data-parameter-id="${escapeHtml(definition.id)}" data-action-effect="restores-inherited-value" aria-label="Restaurar herança" title="Restaurar herança"${busy || !local ? " disabled" : ""}>` +
-      `${renderUiIcon("rotate", "course-authoring-button-icon")}</button>` +
-      '<button type="reset" class="is-secondary" data-action-effect="discards-form-draft" aria-label="Descartar alterações" title="Descartar alterações">' +
-      `${renderUiIcon("remove-state", "course-authoring-button-icon")}</button>` +
-      '<button type="submit" aria-label="Salvar neste escopo" title="Salvar neste escopo"' +
-      ` data-action-effect="updates-next-production"${busy ? " disabled" : ""}>${renderUiIcon("save", "course-authoring-button-icon")}</button></div></form>`
-    : '<div class="course-design-disabled-editor" aria-disabled="true"><p>' +
-      `Ajuste disponível em: ${escapeHtml(definition.supportedScopes.map((kind) => SCOPE_LABELS[kind]).join(", "))}. ` +
-      "A configuração e o registro de produção continuam inspecionáveis neste escopo.</p></div>";
-  if (editing) return `<section class="course-design-parameter-editor" data-parameter-id="${escapeHtml(definition.id)}">` +
-    `<h3>${escapeHtml(definition.label)}</h3><p>${escapeHtml(definition.construct)}</p>` +
-    renderParameterInspection(design, definition, resolution, { appliedParameters, appliedFailure }) +
-    '<p class="course-design-context-note">Salvar ajusta a orientação; não reescreve as unidades nem a explicação já produzidas.</p>' +
-    editor + '</section>';
-  return `<article class="course-design-parameter" data-parameter-id="${escapeHtml(definition.id)}">` +
-    '<header tabindex="0"><div>' +
-    `<h3>${escapeHtml(definition.label)}</h3><p class="course-authoring-visually-hidden">Configuração atual</p></div>` +
-    `<strong>${escapeHtml(effective.value === null ? "Automático" : formatDesignValue(definition, effective.value))}</strong>` +
-    (displayedOrigin ? `<small class="course-design-value-origin">${escapeHtml(displayedOrigin)}</small>` : "") + '</header>' +
-    `<button type="button" data-course-authoring-action="edit-design-parameter" data-parameter-id="${escapeHtml(definition.id)}" class="course-authoring-icon-action" aria-label="Ajustar ${escapeHtml(
-      definition.label
-    )}" title="Ajustar ${escapeHtml(definition.label)}">` +
-    renderUiIcon("edit", "course-authoring-button-icon") + "</button></article>";
+function renderParameterCard(design, definition, resolution, state, busy) {
+  const { localAssignment: local, effectiveAssignment: effective } = resolution;
+  const value = effective.value == null ? "Automático" : formatDesignValue(definition, effective.value);
+  const provenance = [
+    effective.mode === "automatic" && "Decisão automática",
+    effective.inherited && `Herdado de ${sourceScopeLabel(design, effective.sourceScope)}`,
+    effective.origin === "system_default" && originLabel(effective.origin),
+    effective.origin === "research_condition" && originLabel(effective.origin),
+    effective.origin === "migration" && originLabel(effective.origin),
+    local && "Atribuição local"
+  ].filter(Boolean).join(" · ");
+  const label = `Desfazer atribuição local de ${definition.label}`;
+  const { kind, ref } = design.scopeContext.current;
+  return `<details class="course-design-parameter" data-parameter-id="${escapeHtml(definition.id)}"` +
+    ` id="course-design-${escapeHtml(kind)}-${escapeHtml(ref)}-${escapeHtml(definition.id)}">` +
+    `<summary><span>${escapeHtml(definition.label)}</span><strong>${escapeHtml(value)}</strong>` +
+    (provenance ? `<small class="course-design-value-origin">${escapeHtml(provenance)}</small>` : "") + "</summary>" +
+    renderParameterInspection(design, definition, resolution, {
+      appliedParameters: state.designAppliedParameters, appliedFailure: state.designAppliedFailure
+    }) +
+    (local ? '<div class="course-design-form-actions"><button type="button"' +
+      ' data-course-authoring-action="clear-design-parameter"' +
+      ` data-parameter-id="${escapeHtml(definition.id)}" aria-label="${escapeHtml(label)}"${busy ? " disabled" : ""}>` +
+      "Desfazer atribuição local</button></div>" : "") + "</details>";
 }
 
-function renderParameterGroup(design, busy, {
-  group,
-  titleId,
-  title,
-  description
-}) {
-  const cards = design.definitions.flatMap((definition) =>
-    definition.group === group
-      ? [renderParameterCard(design, definition, design.parameters.find((item) => item.parameterId === definition.id), busy)]
-      : []
-  ).join("");
-  return `<section class="course-design-parameters" aria-labelledby="${titleId}">` +
-    `<header class="course-design-subheading"><div><h3 id="${titleId}">${title}</h3>` +
-    (description ? `<p>${description}</p>` : "") + `</div></header>${cards}</section>`;
-}
-
-function renderGuidanceAssignmentCopy(assignment) {
-  return `<blockquote>${escapeHtml(assignment.guidance)}</blockquote>` +
-    `<p class="course-design-reason">${escapeHtml(assignment.reason)}</p>`;
+function renderParameterGroup(design, state, selected, busy) {
+  const definitions = design.definitions.filter((definition) => definition.group === selected.id);
+  return '<section class="course-design-parameters" aria-label="' + escapeHtml(selected.label) + '">' +
+    definitions.map((definition) => renderParameterCard(design, definition,
+      design.parameters.find((item) => item.parameterId === definition.id), state, busy)).join("") + "</section>";
 }
 
 function renderGuidance(design, busy) {
-  const guidance = design.guidance;
-  const stack = guidance.effectiveAssignments.length
-    ? '<ol class="course-design-guidance-stack">' + guidance.effectiveAssignments.map((assignment) =>
+  const { localAssignment: local, effectiveAssignments } = design.guidance;
+  const isCourse = design.scopeContext.current.kind === "course";
+  const canEdit = isCourse && local?.origin !== "research_condition";
+  const stack = effectiveAssignments.length
+    ? '<ol class="course-design-guidance-stack">' + effectiveAssignments.map((assignment) =>
       '<li><article><header><span>' +
-      `${escapeHtml(sourceScopeLabel(design, assignment.sourceScope))}</span>` +
+      `${assignment.sourceScope.kind !== design.scopeContext.current.kind ? "Herdada de " : ""}${escapeHtml(sourceScopeLabel(design, assignment.sourceScope))}</span>` +
       `<small>${escapeHtml(originLabel(assignment.origin))}</small></header>` +
-      renderGuidanceAssignmentCopy(assignment) + "</article></li>").join("") + "</ol>"
-    : '<p class="course-design-empty-copy">Sem orientações de estilo.</p>';
-  const local = guidance.localAssignment;
-  return '<section class="course-design-guidance" aria-labelledby="course-design-guidance-title">' +
-    '<header class="course-design-subheading"><div><h3 id="course-design-guidance-title">Direção editorial</h3>' +
-    '</div></header>' + stack +
-    '<details class="course-design-local-editor"><summary class="course-authoring-icon-action"' +
-    ` aria-label="${local ? "Editar" : "Adicionar"} direção editorial neste escopo"` +
-    ` title="${local ? "Editar" : "Adicionar"} direção editorial neste escopo">` +
-    renderUiIcon(local ? "edit" : "add", "course-authoring-button-icon") + "</summary>" +
-    '<form data-course-design-guidance>' +
-    '<label>Direção editorial<textarea name="guidance" maxlength="8192" rows="5" required>' +
-    `${escapeHtml(local?.guidance || "")}</textarea></label>` +
-    '<label>Origem da decisão<select name="origin" required>' +
-    formOriginOptions(local && local.origin !== "migration" ? local.origin : "author") + "</select></label>" +
-    '<label>Justificativa<textarea name="reason" maxlength="1000" rows="3" required>' +
-    `${escapeHtml(local?.reason || "")}</textarea></label>` +
-    '<div class="course-design-form-actions" role="group" aria-label="Ações da direção editorial"><button type="submit" aria-label="Salvar direção editorial" title="Salvar direção editorial"' +
-    ` data-action-effect="updates-next-production-guidance"${busy ? " disabled" : ""}>${renderUiIcon("save", "course-authoring-button-icon")}</button>` +
-      (local
-        ? `<button type="button" class="is-secondary" data-course-authoring-action="clear-design-guidance"` +
-        ` data-action-effect="restores-inherited-guidance" aria-label="Restaurar herança" title="Restaurar herança"${busy ? " disabled" : ""}>` +
-        `${renderUiIcon("rotate", "course-authoring-button-icon")}</button>`
-      : "") + "</div></form></details></section>";
+      (canEdit ? "" : `<blockquote>${escapeHtml(assignment.guidance)}</blockquote>`) +
+      `<p class="course-design-reason">${escapeHtml(assignment.reason)}</p></article></li>`).join("") + "</ol>"
+    : isCourse ? "" : '<p>Sem orientação editorial aplicável.</p>';
+  const editor = canEdit ?
+    '<form class="course-design-guidance-form" data-course-design-guidance>' +
+    '<label for="course-design-guidance">Orientação do curso (opcional)</label>' +
+    '<p id="course-design-guidance-hint">O que o assistente deve levar em conta nas próximas aulas?</p>' +
+    '<textarea id="course-design-guidance" name="guidance" maxlength="8192" rows="5"' +
+    ` aria-describedby="course-design-guidance-hint">${escapeHtml(local?.guidance || "")}</textarea>` +
+    '<div class="course-design-form-actions">' +
+    '<button type="reset" class="is-secondary" aria-label="Descartar alterações">Descartar</button>' +
+    `<button type="submit" aria-label="Salvar orientação do curso"${busy ? " disabled" : ""}>Salvar</button></div></form>` : "";
+  const clear = local ? '<div class="course-design-form-actions">' +
+    '<button type="button" class="is-secondary" data-course-authoring-action="clear-design-guidance"' +
+    `${busy ? " disabled" : ""}>${isCourse ? "Remover orientação do curso" : "Remover orientação local"}</button></div>` : "";
+  return '<section class="course-design-guidance" aria-label="Direção editorial">' + editor + stack + clear + "</section>";
 }
 
 function renderComponentPolicy(design, busy) {
@@ -305,8 +241,10 @@ function renderComponentPolicy(design, busy) {
     formOriginOptions(local?.origin || "author") + "</select></label>" +
     '<label>Justificativa<textarea name="reason" maxlength="1000" rows="3" required>' +
     `${escapeHtml(local?.reason || "")}</textarea></label>` +
-    '<div class="course-design-form-actions" role="group" aria-label="Ações dos componentes"><button type="submit" aria-label="Salvar componentes" title="Salvar componentes"' +
-    ` data-action-effect="updates-next-production-components"${busy ? " disabled" : ""}>${renderUiIcon("save", "course-authoring-button-icon")}</button>` +
+    '<div class="course-design-form-actions" role="group" aria-label="Ações dos componentes">' +
+    '<button type="reset" class="is-secondary" aria-label="Descartar alterações">Descartar</button>' +
+    '<button type="submit" aria-label="Salvar componentes" title="Salvar componentes"' +
+    ` data-action-effect="updates-next-production-components"${busy ? " disabled" : ""}>Salvar</button>` +
       (local
         ? `<button type="button" class="is-secondary" data-course-authoring-action="clear-design-policy"` +
         ` data-action-effect="restores-inherited-components" aria-label="Restaurar herança" title="Restaurar herança"${busy ? " disabled" : ""}>` +
@@ -375,14 +313,14 @@ export function renderCourseDesignPanel(state) {
   if ((state.designLoading || state.loading) && !state.courseDesign) {
     return renderDesignStatus({
       kind: "status",
-      title: "Carregando parâmetros",
+      title: "Carregando decisões do curso",
       message: ""
     });
   }
   if (!state.courseDesign) {
     return renderDesignStatus({
       kind: "error",
-      title: "Parâmetros indisponíveis",
+      title: "Decisões do curso indisponíveis",
       message: state.designFailure || "Não foi possível carregar este escopo.",
       retry: true
     });
@@ -391,30 +329,29 @@ export function renderCourseDesignPanel(state) {
   const conflicts = design.parameters.flatMap((parameter) => parameter.conflicts.map((conflict) => ({
     ...conflict, parameterId: parameter.parameterId
   })));
-  const groups = [...new Map(design.definitions.map(definition => [definition.group, definition.groupLabel]))]
-    .map(([id, label]) => ({ id, label }));
+  const isCourse = design.scopeContext.current.kind === "course";
+  const groups = [{ id: "guidance", label: isCourse ? "Orientação do curso" : "Direção editorial aplicável" },
+    ...[...new Map(design.definitions.map(definition => [definition.group, definition.groupLabel]))]
+      .map(([id, label]) => ({ id, label }))];
   if (design.scopeContext.current.kind === "didactic_microsequence") groups.push({ id: "instruction", label: "Explicação e aprendizagem" });
   groups.push({ id: "resources", label: "Recursos" }, { id: "profiles", label: "Perfis" });
-  const selected = groups.find(group => group.id === state.designCategory) || groups[0];
-  const edited = design.definitions.find(definition => definition.id === state.designParameterId);
-  const categoryMenu = '<select class="course-design-category-menu" data-course-design-category aria-label="Escolher grupo de ajustes"' +
-    `${state.designBusy || state.profileBusy ? " disabled" : ""}>` + groups.map(group =>
+  const selected = groups.find(group => group.id === state.designCategory) ||
+    (isCourse ? groups[0] : groups.find(group => group.id === "content")) || groups[0];
+  const busy = state.designBusy || state.profileBusy || state.designLoading ||
+    state.pendingProfileMutation || state.pendingDesignCommands?.size;
+  const categoryMenu = '<select class="course-design-category-menu" data-course-design-category aria-label="Escolher o que consultar"' +
+    `${busy ? " disabled" : ""}>` + groups.map(group =>
       `<option value="${escapeHtml(group.id)}"${group.id === selected.id ? " selected" : ""}>${escapeHtml(group.label)}</option>`).join("") + '</select>';
-  const content = edited ? renderParameterCard(design, edited,
-    design.parameters.find(parameter => parameter.parameterId === edited.id), state.designBusy, { editing: true, appliedParameters: state.designAppliedParameters, appliedFailure: state.designAppliedFailure }) :
+  const content = selected.id === "guidance" ? renderGuidance(design, busy) :
     selected.id === "instruction" ? renderInstructionalContext(state) :
-    selected.id === "resources" ? renderComponentPolicy(design, state.designBusy) :
+    selected.id === "resources" ? renderComponentPolicy(design, busy) :
     selected.id === "profiles" ? renderCourseAuthoringProfiles({ ...state, profilesOpen: true }) :
-    renderParameterGroup(design, state.designBusy, { group: selected.id,
-      titleId: `course-design-${selected.id}-parameters-title`, title: escapeHtml(selected.label) }) +
-      (selected.id === "editorial" ? renderGuidance(design, state.designBusy) : "");
+    renderParameterGroup(design, state, selected, busy);
   return '<section class="course-authoring-section course-design"' +
     ' aria-labelledby="course-authoring-section-title">' +
-    '<h2 class="course-authoring-visually-hidden" id="course-authoring-section-title">Parâmetros, direção editorial e componentes</h2>' +
+    '<h2 class="course-authoring-visually-hidden" id="course-authoring-section-title">Orientação e decisões do curso</h2>' +
     '<div class="course-design-settings-nav">' + renderScopeContext(design) +
-    '<div class="course-design-group-heading">' +
-    (edited ? '<button class="course-authoring-icon-action" type="button" data-course-authoring-action="design-group-back" aria-label="Voltar aos ajustes" title="Voltar aos ajustes">' +
-      renderUiIcon("arrow-left", "course-authoring-button-icon") + '</button><span>' + escapeHtml(selected.label) + '</span>' : categoryMenu) +
+    '<div class="course-design-group-heading">' + categoryMenu +
     '</div></div><div class="course-design-feedback course-operation-feedback" aria-live="polite"><div class="course-operation-feedback-copy">' +
     (state.designMessage
       ? `<p class="course-authoring-notice" role="status">${escapeHtml(state.designMessage)}</p>`

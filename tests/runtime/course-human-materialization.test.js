@@ -964,7 +964,7 @@ test("erro de elemento repetido orienta a retomada sem expor sua identificação
   });
 });
 
-test("parâmetro automático pendente exige escolha contextual justificada do agente", async (t) => {
+test("parâmetro automático ausente é resolvido e uma escolha explícita compatível prevalece", async (t) => {
   for (const definition of COURSE_DESIGN_PARAMETER_DEFINITIONS) await t.test(definition.id, async () => {
     const value = adapterFixture();
     const inheritedDesign = value.getCourseDesign;
@@ -982,14 +982,8 @@ test("parâmetro automático pendente exige escolha contextual justificada do ag
     const candidate = unit();
     delete candidate.configuracao;
 
-    const blocked = await prepareMaterialization(value, [candidate]);
-    assert.equal(blocked.state, "blocked");
-    const calibration = blocked.blockers.find(({ code }) =>
-      code === "human_materialization_contextual_calibration_required");
-    assert.ok(calibration);
-    assert.equal(calibration.unit, 1);
-    assert.equal(calibration.parameter, definition.humanField);
-    assert.match(humanMaterializationRecovery(blocked), new RegExp(definition.humanField, "u"));
+    const derived = await prepareMaterialization(value, [candidate]);
+    assert.equal(derived.state, "ready", JSON.stringify(derived.blockers));
     assert.deepEqual(value.calls, []);
 
     candidate.configuracao = {
@@ -1044,61 +1038,24 @@ test("calibração nova pelos handlers públicos não cria 503 secundário", asy
   ];
   for (const channel of ["actions", "mcp"]) for (const pendingValue of [null, undefined])
     for (const pendingId of centralIds) {
-      const definition = COURSE_DESIGN_PARAMETER_DEFINITIONS.find(({ id }) => id === pendingId);
       const { adapter } = publicCalibrationAdapter({ pendingIds: [pendingId], pendingValue });
       const response = await materializationChannel(channel, adapter, "preparar_materializacao", {
         curso: "Curso de Redes", unidades: [unit()]
       });
       assert.equal(response.status, 200, `${channel}:${pendingId}:${pendingValue} ${response.envelope}`);
-      assert.equal(response.value.context.preflight.state, "blocked", `${channel}:${pendingId}:${pendingValue}`);
-      const blockers = response.value.context.preflight.blockers;
-      assert.ok(blockers.some(({ code, parameter }) =>
-        code === "human_materialization_contextual_calibration_required" &&
-        parameter?.includes(definition.humanField)), `${channel}:${pendingId}:${pendingValue}`);
-      assert.equal(blockers.some(({ code }) => code === "course_service_unavailable"), false,
-        `${channel}:${pendingId}:${pendingValue}: ausência não pode gerar 503 secundário`);
+      assert.equal(response.value.context.preflight.state, "ready", JSON.stringify(response.value.context.preflight.blockers));
       assert.equal(adapter.calls.length, 0, `${channel}:${pendingId}:${pendingValue}: sem escrita`);
     }
 
   const allIds = COURSE_DESIGN_PARAMETER_DEFINITIONS.map(({ id }) => id);
   for (const channel of ["actions", "mcp"]) {
     const { adapter, readDesign } = publicCalibrationAdapter({ pendingIds: allIds });
-    const blocked = await materializationChannel(channel, adapter, "preparar_materializacao", {
+    const derived = await materializationChannel(channel, adapter, "preparar_materializacao", {
       curso: "Curso de Redes", unidades: [unit()]
     });
-    assert.equal(blocked.status, 200, `${channel}:todos nulos ${blocked.envelope}`);
-    assert.equal(blocked.value.context.preflight.state, "blocked", `${channel}:todos nulos`);
-    const blockers = blocked.value.context.preflight.blockers;
-    assert.ok(blockers.some(({ code }) => code === "human_materialization_contextual_calibration_required"),
-      `${channel}:todos nulos: calibração preservada`);
-    assert.equal(blockers.some(({ code }) => code === "course_service_unavailable"), false,
-      `${channel}:todos nulos: nenhum 503 derivado`);
-    const diagnostic = JSON.stringify(blockers);
-    const humanFields = COURSE_DESIGN_PARAMETER_DEFINITIONS.map(({ humanField }) => humanField);
-    assert.equal(humanFields.join(", ").length, 319,
-      "a concatenação de referência dos 12 campos permanece mensurável sob o limite individual");
-    assert.ok(blocked.value.nextDecision.length <= 1000,
-      `${channel}:todos nulos: nextDecision respeita o limite do resultado`);
-    for (const definition of COURSE_DESIGN_PARAMETER_DEFINITIONS) {
-      assert.match(diagnostic, new RegExp(definition.humanField, "u"),
-        `${channel}:todos nulos: ${definition.humanField}`);
-    }
-    const rejected = await materializationChannel(channel, adapter, "materializar_parte", {
-      curso: "Curso de Redes", unidades: [unit()]
-    });
-    const error = channel === "actions" ? rejected.payload.error : rejected.value.error;
-    assert.ok(error, `${channel}:ERROR público preservado`);
-    assert.equal(error.code, "human_materialization_preflight_blocked", `${channel}:código do ERROR`);
-    const projected = error.details?.preflight;
-    assert.equal(projected?.state, "blocked", `${channel}:preflight projetado`);
-    assert.match(String(projected?.orientacao), /configuracao\.parametros/u, `${channel}:orientação projetada`);
-    const projectedDiagnostic = JSON.stringify(projected.blockers);
-    for (const definition of COURSE_DESIGN_PARAMETER_DEFINITIONS) {
-      assert.match(projectedDiagnostic, new RegExp(definition.humanField, "u"),
-        `${channel}:ERROR não perde ${definition.humanField}`);
-    }
-    assert.equal(projected.blockers.some(({ code }) => code === "course_service_unavailable"), false,
-      `${channel}:calibração não cria 503 secundário no ERROR`);
+    assert.equal(derived.status, 200);
+    assert.equal(derived.value.context.preflight.state, "ready", JSON.stringify(derived.value.context.preflight.blockers));
+    assert.ok(derived.value.nextDecision.length <= 1000);
     const partial = unit();
     const partialDefinition = COURSE_DESIGN_PARAMETER_DEFINITIONS[0];
     const original = await readDesign({ scopeKind: "didactic_microsequence" });
@@ -1110,7 +1067,7 @@ test("calibração nova pelos handlers públicos não cria 503 secundário", asy
     const partialResponse = await materializationChannel(channel, adapter, "preparar_materializacao", {
       curso: "Curso de Redes", unidades: [partial]
     });
-    assert.equal(partialResponse.value.context.preflight.state, "blocked", `${channel}:parcial`);
+    assert.equal(partialResponse.value.context.preflight.state, "ready", `${channel}:parcial`);
     assert.equal(partialResponse.value.context.preflight.blockers.some(({ code }) =>
       code === "course_service_unavailable"), false, `${channel}:parcial: nenhum 503 derivado`);
 
@@ -3105,6 +3062,16 @@ test("referência ready inclui aprovação do mapa e não autoriza a escrita ap�
     course: "Curso de Redes", part: 1, units, complete: false, preparationReference: ready.referencia }),
   { status: 409, code: "human_materialization_preflight_stale" });
   assert.deepEqual(adapter.calls, []);
+});
+
+test("gravação direta verifica a revisão de novo na escrita e dispensa o reenvio das unidades", async () => {
+  const adapter = adapterFixture();
+  const request = { adapter, principal: PRINCIPAL, course: "Curso de Redes", part: 1, units: [unit()] };
+  await assert.rejects(() => materializeCompletePart({ ...request, expectedPreparationCourseRevision: 7 }),
+    { status: 409, code: "human_materialization_preflight_stale" });
+  assert.deepEqual(adapter.calls, []);
+  await materializeCompletePart({ ...request, expectedPreparationCourseRevision: 8 });
+  assert.equal(adapter.calls.length, 1);
 });
 
 test("preparo projeta leitura editorial e a escrita exige a mesma referência sem gravar em caso stale", async () => {

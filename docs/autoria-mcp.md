@@ -48,7 +48,7 @@ ou reconstruir seu conteúdo.
 | `comparar_cursos` | confrontar inventário, configuração e dimensões declaradas de dois recortes próprios |
 | `exportar_autoria` | obter o artefato literal e a leitura autoral de um recorte próprio |
 | `consultar_planejamento` | ler o mapa completo por continuação, o foco em uma parte ou microssequência, ou recuperar situação e referência vigente com `resumo: true` |
-| `preparar_materializacao` | conferir estrutura e devolver a projeção focal do conteúdo candidato para leitura editorial antes da primeira gravação |
+| `preparar_materializacao` | consultar, se necessário, a estrutura e a projeção do candidato antes de gravar |
 | `consultar_configuracao` | ler parâmetros pedagógicos, alvos editoriais e direção editorial efetivos |
 | `consultar_repertorio_instrucional` | ler unidades de análise, requisitos de evidência, vínculos e aplicações salvas |
 | `consultar_observacoes` | ler as entradas versionadas da fila pertinente à explicação ou às unidades |
@@ -76,7 +76,7 @@ ou reconstruir seu conteúdo.
 | `remover_ramo_curricular` | remover explicitamente ramo e descendentes, protegendo referências sobreviventes e fontes compartilhadas |
 | `salvar_parte` | agrupar microssequências já previstas para produção e registrar sua progressão local |
 | `salvar_explicacoes` | produzir ou corrigir bases explicativas e fontes antes ou depois das unidades, preservando as unidades existentes |
-| `materializar_parte` | gravar uma microssequência após leitura editorial do candidato, enviando `preparationReference` exata; com `recuperacao`, apenas consultar o recibo da tentativa interrompida |
+| `materializar_parte` | gravar com a revisão lida ou a referência do preparo opcional. Com `recuperacao`, apenas consultar o recibo da tentativa interrompida |
 | `reordenar_unidades` | salvar a ordem completa das unidades de uma microssequência, preservando identificadores, conteúdo e configuração aplicada |
 | `ajustar_configuracao` | fixar valores de autoria ou pesquisa, delegar parâmetros automáticos ou restaurar herança no escopo em um lote atômico; consultar a recuperação exata sem reaplicar |
 | `ajustar_orientacao` | alterar a orientação do objeto corrente para trabalho futuro |
@@ -210,7 +210,9 @@ prática. Também verifica as escolhas de apresentação, as fontes e a cobertur
 prevista. A explicação permanece a base consultável da microssequência; as
 unidades desenvolvem o ensino, os exemplos e as práticas previstas para o percurso.
 
-Para unidades candidatas, o preparo é obrigatório: releia `context.preflight.leituraEditorial`, que projeta abertura, sequência de ensino, prática, alternativas e feedback observáveis, e envie `preparationReference` exatamente como devolvida. `ready` significa apenas prontidão estrutural, não parecer de inteligibilidade ou qualidade; a decisão semântica continua editorial. `blocked` reúne as causas estruturais a corrigir. Se a projeção paginar, a forma mínima seguinte é `{curso, continuacao}` e reutiliza a leitura editorial persistida correspondente, inclusive quando bloqueada; ela não recupera o JSON candidato para gravação. A forma completa continua aceita, e a gravação recusa referência ausente ou divergente da base e do candidato. A conclusão vazia de conteúdo já salvo e a recuperação somente-leitura mantêm seus fluxos próprios.
+Redija o encadeamento da explicação antes de dividi-la em telas. Releia o que o aluno verá. Envie as unidades uma vez, com a `revisaoDoCurso` que recebeu do planejamento ou da retomada. As verificações estruturais ocorrem também nessa escrita. Uma revisão desatualizada exige nova leitura.
+
+Se precisar ver a projeção antes de salvar, use `preparar_materializacao` e confira `context.preflight.leituraEditorial`. O estado `ready` indica prontidão estrutural. Em `blocked`, corrija as causas indicadas. Nesse caminho, repita o candidato com a `preparationReference` recebida. A referência identifica o conteúdo conferido, sem armazenar um rascunho. A conclusão sem unidades e a recuperação de uma tentativa anterior têm fluxos próprios.
 
 `materializar_parte` recebe o foco de uma única microssequência e as unidades
 novas ou explicitamente alteradas desse foco. A parte é resolvida no servidor.
@@ -344,9 +346,9 @@ as escolhas e registre a aplicação atual por
 permanecem protegidas. Uma alteração somente do título ou dos vínculos de
 fontes preserva a aplicação registrada; a inspeção considera a base atualizada.
 
-`registrar_inspecao` usa a referência da base focal efetivamente lida. O
-parecer novo deve trazer seis dimensões — `alignment`, `evidence`,
-`representation`, `feedback`, `sufficiency` e `configuration` — e trechos da
+No percurso, registre primeiro a sua leitura. Depois, cite um trecho dela em `confronto` e explique como os dados, a solução e os retornos confirmam ou mudam sua interpretação. Se verificou as seis dimensões e tudo confere, use `parecer: {outcome: "consistent", verified: true}`. Havendo problemas, use `outcome: "needs_attention"` com um elemento por problema em `findings`. Indique `dimension`, `reason` e, se preciso, `evidence`. O sistema aproveita o trecho lido quando a evidência coincide. A ausência de parecer deixa a revisão pendente.
+
+A inspeção avulsa com `registrar_inspecao` usa a referência da base focal e o formato completo. Ele também continua disponível no percurso. Informe as seis dimensões `alignment`, `evidence`, `representation`, `feedback`, `sufficiency` e `configuration`, com justificativas e trechos da
 base no campo `evidence`. Os [critérios comuns](fluxos-prompts-e-contratos.md#auditoria-pedagógica-focal)
 explicam o que cada dimensão examina. O servidor vincula o parecer à versão e
 ao `basisHash`, uma impressão digital calculada dos dados examinados. Ele
@@ -413,13 +415,7 @@ recupera o restante do mesmo recorte antes de avaliar seu conteúdo. A
 [continuação e reconstrução](aralearn-contract.md#continuação-e-reconstrução-do-conteúdo)
 especifica os fragmentos literais e seus limites.
 
-Se `preparar_materializacao` paginar `context`, a continuação persistida pode
-ser retomada com `{curso, continuacao}`. A forma anterior, repetindo curso,
-foco, processo, unidades e demais argumentos sem alteração, também permanece
-válida; não misture partes do pedido nem edite o token. Reúna todos os
-fragmentos JSON em ordem antes da leitura editorial; extraia
-`preparationReference` do preflight reconstruído e envie-a junto ao mesmo
-candidato em `materializar_parte`.
+Se o preparo opcional paginar `context`, retome com `{curso, continuacao}`. Também se aceita o pedido anterior completo com a continuação. Reúna os fragmentos em ordem para ler a projeção e obter a referência exata. Mudar o candidato ou a base invalida a referência.
 
 Erros devolvem `code`, mensagem, diagnóstico limitado e `recovery`, que informa
 como retomar a operação e preservar a tentativa. Os dados técnicos necessários

@@ -114,15 +114,12 @@ A gravação coordenada das unidades e de seus registros de autoria é chamada
 de **materialização**. `preparar_materializacao` recebe em `unidades` as mesmas
 propostas usadas na escrita e confere estrutura, base reconciliada, repertório,
 requisitos, apresentação, fontes, prática e cobertura. Devolve também
-`context.preflight.leituraEditorial`, uma projeção focal da abertura, ordem,
-ensino, prática, alternativas e feedback que a pessoa produtora deve ler antes
-da primeira gravação. `ready` descreve apenas prontidão estrutural: não julga
-inteligibilidade ou qualidade semântica. Para candidatos, `materializar_parte`
-exige `preparationReference` exatamente igual à referência devolvida pelo
-preparo; referência ausente ou base/candidato divergente são recusados antes
-da escrita. Se a resposta trouxer fragmentos, repita os mesmos argumentos,
-acrescente somente `continuacao` e reconstitua o JSON inteiro antes da leitura
-editorial; extraia a referência do preflight reconstruído. Concluir com
+`context.preflight.leituraEditorial`. Para gravar diretamente, use
+`materializar_parte` com `revisaoDoCurso` e as unidades. Se preferir conferir
+a projeção, o preparo opcional mostra a abertura, o ensino e a prática.
+Reúna as páginas antes de ler. O estado `ready` indica prontidão estrutural.
+Repita o candidato com a `preparationReference` exata nesse caminho.
+Uma versão obsoleta impede a gravação em ambos os casos. Concluir com
 `unidades: []` e recuperar uma tentativa continuam sendo fluxos próprios.
 
 A reconciliação declara a função do componente inteiro, sem indicar trecho,
@@ -205,8 +202,8 @@ condições fixadas. Parecer `consistent` exige aplicação instrucional nas
 unidades pertinentes da base focal; `needs_attention` permite registrar essa
 insuficiência enquanto ela existir.
 
-`registrar_inspecao` recebe a referência da base focal e exige seis dimensões
-em novos pareceres: `alignment`, `evidence`, `representation`, `feedback`,
+No percurso, use o [parecer após o confronto](autoria-mcp.md) para indicar cada problema uma vez ou confirmar expressamente o que verificou.
+A inspeção avulsa por `registrar_inspecao` mantém o formato completo com `alignment`, `evidence`, `representation`, `feedback`,
 `sufficiency` e `configuration`. Cada uma recebe justificativa e trechos da
 base no campo `evidence`, conforme os [critérios comuns](fluxos-prompts-e-contratos.md#auditoria-pedagógica-focal).
 O servidor confere versão e `basisHash` e identifica a necessidade de nova

@@ -531,15 +531,14 @@ test("as instruções primárias preservam mandato, leitura literal e segurança
     COURSE_AUTHORING_SERVER_INSTRUCTIONS,
     /StudyUnit|AnalysisUnit|analysisUnits|evidenceRequirements|requestId|preflight|referenciaPreparo/iu
   );
-  assert.match(COURSE_AUTHORING_SERVER_INSTRUCTIONS, /Ensine dependências antes do uso/iu);
-  assert.match(COURSE_AUTHORING_SERVER_INSTRUCTIONS, /resolva autonomamente escolhas deriváveis/iu);
-  assert.match(COURSE_AUTHORING_SERVER_INSTRUCTIONS, /Só interrompa por decisão de aprendizagem/iu);
-  assert.match(COURSE_AUTHORING_SERVER_INSTRUCTIONS, /Pendências fora do alvo não bloqueiam produção focal/iu);
+  assert.match(COURSE_AUTHORING_SERVER_INSTRUCTIONS, /Pendências fora do foco não bloqueiam/u);
+  assert.match(COURSE_AUTHORING_SERVER_INSTRUCTIONS, /Prática exige avaliação e retorno offline/u);
   const planning = courseAuthoringGuidanceForCall("aprovar_mapa_curricular").instructions.join(" ");
   assert.match(planning, /curso, parte, explicação, fonte e unidade em minúsculas/iu);
   assert.match(planning, /conteúdo e relações, em vez de contagens/iu);
   assert.match(planning, /sem confirmação adicional por lote/iu);
-  assert.match(planning, /Em automático, escolha valores e motivos conforme assunto e planejamento/iu);
+  assert.match(planning, /Ensine antes de cobrar/u);
+  assert.match(planning, /Respeite fixações.*exceções automáticas/u);
   const materialization = courseAuthoringGuidanceForCall("materializar_parte").instructions.join(" ");
   assert.match(materialization, /falhas mecânicas recuperáveis silenciosamente/iu);
   assert.match(materialization, /Códigos, nomes de ferramentas, estados de execução.*linguagem interna/iu);

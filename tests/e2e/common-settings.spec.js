@@ -293,22 +293,25 @@ test("perfil descarta leituras antigas e conserva edição posterior ao salvar e
 
 test("preferências têm dimensões independentes, com rascunho preservado após resposta tardia e conflito", async ({ page }, testInfo) => {
   await mount(page);
+  await page.evaluate(() => {
+    const p = window.settingsHarness.read.preferences;
+    p.focus = "content";
+    p.cadence = "batch";
+    p.reviewPoints = ["curricular_map", "study_unit"];
+    Object.assign(p.parameters.find(item => item.parameterId === "authoring_chat_interaction"), { mode: "fixed", value: "debate" });
+  });
   await page.getByRole("button", { name: "Preferências de autoria", exact: true }).click();
   await expect(page.locator("[data-process-fields]")).toBeEnabled();
-  await page.locator("[data-process-focus]").selectOption("content");
-  await page.locator("[data-process-cadence]").selectOption("batch");
-  await page.locator("[data-process-review='explanation']").uncheck();
-  await page.locator("[data-process-mode='authoring_chat_interaction']").selectOption("fixed");
-  const option = await page.locator("[data-process-value='authoring_chat_interaction'] option").last().getAttribute("value");
-  await page.locator("[data-process-value='authoring_chat_interaction']").selectOption(option);
+  await expect(page.locator("[data-process-fields] select")).toHaveCount(1);
+  await page.locator("[data-process-pause]").selectOption("each_batch");
   await page.evaluate(() => { window.settingsHarness.deferredPreferenceWrites = true; });
   await page.locator("[data-process-save]").click();
   const command = await page.evaluate(() => window.settingsHarness.preferenceWrites[0].command);
   expect(command.preferences.focus).toBe("content");
   expect(command.preferences.cadence).toBe("batch");
   expect(command.preferences.reviewPoints).toEqual(["curricular_map", "study_unit"]);
-  expect(command.preferences.parameters.find(p => p.parameterId === "authoring_chat_interaction")).toEqual({ parameterId: "authoring_chat_interaction", mode: "fixed", value: option });
-  await page.locator("[data-process-focus]").selectOption("full_cycle");
+  expect(command.preferences.parameters.find(p => p.parameterId === "authoring_chat_interaction")).toEqual({ parameterId: "authoring_chat_interaction", mode: "fixed", value: "debate" });
+  await page.locator("[data-process-pause]").selectOption("each_part");
   await page.getByRole("button", { name: "Voltar", exact: true }).click();
   await page.getByRole("button", { name: "Conta", exact: true }).click();
   await page.locator("[data-profile-handle]").focus();
@@ -318,22 +321,31 @@ test("preferências têm dimensões independentes, com rascunho preservado após
   await expect(page.locator("[data-profile-handle]")).toBeFocused();
   await page.getByRole("button", { name: "Voltar", exact: true }).click();
   await page.getByRole("button", { name: "Preferências de autoria", exact: true }).click();
-  await expect(page.locator("[data-process-focus]")).toHaveValue("full_cycle");
+  await expect(page.locator("[data-process-pause]")).toHaveValue("each_part");
   await page.evaluate(() => { window.settingsHarness.read.revision += 1; window.settingsHarness.read.preferences.cadence = "microsequence"; });
   await page.locator("[data-process-reload]").click();
   await expect(page.locator("[data-process-conflict]")).toBeVisible();
-  await expect(page.locator("[data-process-focus]")).toHaveValue("full_cycle");
+  await expect(page.locator("[data-process-pause]")).toHaveValue("each_part");
   await expect(page.locator("[data-process-save]")).toBeDisabled();
   await page.locator("[data-process-keep-draft]").click();
-  await expect(page.locator("[data-process-cadence]")).toHaveValue("batch");
-  await expect(page.locator("[data-process-save]")).toBeEnabled();
+  await expect(page.locator("[data-process-pause]")).toHaveValue("each_part");
+  await page.locator("[data-process-previous] summary").click();
+  await page.locator("[data-process-reset='authoring_chat_interaction']").check();
+  await page.locator("[data-process-save]").click();
+  const rebased = await page.evaluate(() => window.settingsHarness.preferenceWrites[1].command.preferences);
+  expect(rebased.cadence).toBe("microsequence");
+  expect(rebased.focus).toBe("content");
+  expect(rebased.parameters.find(p => p.parameterId === "authoring_chat_interaction")).toMatchObject({ mode: "automatic", value: null });
+  await page.evaluate(() => window.settingsHarness.preferenceWrites[1].resolve());
+  await expect(page.locator("[data-process-save]")).toBeDisabled();
+  await expect(page.locator("[data-process-reset=authoring_chat_interaction]")).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("authoring-preferences.png") });
 });
 
 test("preferências com resposta perdida confirmam por releitura sem repetir a gravação", async ({ page }) => {
   await mount(page);
   await page.getByRole("button", { name: "Preferências de autoria", exact: true }).click();
-  await page.locator("[data-process-focus]").selectOption("content");
+  await page.locator("[data-process-pause]").selectOption("on_request");
   await page.evaluate(() => { window.settingsHarness.losePreferenceResponse = true; });
   await page.locator("[data-process-save]").click();
   await expect(page.locator("[data-process-status]")).toContainText("confirmadas pela releitura");
@@ -413,14 +425,12 @@ for (const width of [390, 430, 1280]) test(`Aparência centraliza opções em ${
 for (const width of [390, 430]) test(`Preferências vinculam ajuda ao campo em ${width}px`, async ({ page }, info) => {
   await page.setViewportSize({ width, height: 850 }); await mount(page);
   await page.getByRole("button", { name: "Preferências de autoria", exact: true }).click();
-  const field = page.locator(".authoring-process-parameter").last();
-  await field.scrollIntoViewIfNeeded();
-  const help = field.locator("summary"); await help.click();
-  await expect(help).toHaveText(""); await expect(field.locator("details p")).toBeVisible();
-  const group = await field.locator("..").boundingBox(); const box = await field.boundingBox();
-  expect(box.x - group.x).toBeGreaterThanOrEqual(16);
-  expect(await field.locator("legend").evaluate(n => getComputedStyle(n).fontWeight)).toBe("500");
-  expect(await field.locator("details p").evaluate(n => getComputedStyle(n).fontWeight)).toBe("400");
+  const field = page.getByRole("combobox", { name: /Quando o assistente deve parar/ });
+  await expect(field).toBeVisible();
+  await expect(page.getByText("As confirmações obrigatórias continuam valendo.")).toBeVisible();
+  await expect(page.locator("[data-process-previous]")).toBeHidden();
+  const bounds = await field.boundingBox();
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
   const save = await page.locator("[data-process-save]").boundingBox();
   const reload = await page.locator("[data-process-reload]").boundingBox();
   expect(save.x).toBeLessThan(reload.x);

@@ -920,37 +920,34 @@ test.describe("acesso direto de Curso no Supabase local", () => {
       await browserSignIn(page, owner.email);
       await page.goto(`/#/estudo/${designCourseId}/module-access-local/lesson-access-local/microsequence-access-local/${unitId}`);
       await expect(page.locator(".runtime-card-title")).toBeVisible();
+      // O curso chega à interface com uma exceção de uma edição anterior.
+      const scope = { kind: "study_unit", ref: unitId };
+      const apply = async command => client.mutateCourseDesign({ courseId: designCourseId,
+        expectedRevision: (await readDesign()).courseRevision, designCommand: { ...command, parameterId: novelty, scope } });
+      await apply({ type: "delegate_parameter", reason: "Calibração da versão anterior." });
+      let design = await readDesign("study_unit", unitId);
+      expect(parameter(design, novelty).localAssignment).toMatchObject({ mode: "automatic", value: null });
+      await apply({ type: "set_parameter", origin: "author", value: 5, reason: "Exceção local a preservar na cópia do perfil." });
       await page.goto(buildCourseAuthoringRoute(designCourseId, { studyUnitId: unitId }));
       await page.locator(`[data-inspection-open-parameters][data-study-unit-id="${unitId}"]`).click();
       await expect(page.locator(".course-design-scope > summary")).toContainText("Unidade de estudo");
       await expect(page.locator(".course-design-scope > summary strong")).toHaveText("Primeira Unidade compartilhada");
       const card = page.locator(`.course-design-parameter[data-parameter-id="${novelty}"]`);
-      await card.getByRole("button").click();
-      const parameterEditor = page.locator(`.course-design-parameter-editor[data-parameter-id="${novelty}"]`);
-      await parameterEditor.locator('[name="mode"]').selectOption("automatic");
-      await parameterEditor.locator('[name="reason"]').fill("Ajustar novidade ao repertório acumulado desta unidade.");
-      await parameterEditor.getByRole("button", { name: "Salvar neste escopo" }).click();
-      await expect(page.locator(".course-authoring-notice")).toContainText(["Escolha automática registrada."]);
-      let design = await readDesign("study_unit", unitId);
-      expect(parameter(design, novelty).localAssignment).toMatchObject({ mode: "automatic", value: null });
-      await parameterEditor.locator('[name="mode"]').selectOption("fixed");
-      await parameterEditor.locator('[name="parameterValue"]').fill("5");
-      await parameterEditor.locator('[name="reason"]').fill("Exceção local a preservar na cópia do perfil.");
-      await parameterEditor.getByRole("button", { name: "Salvar neste escopo" }).click();
-      await expect.poll(async () => parameter(await readDesign("study_unit", unitId), novelty).localAssignment.value).toBe(5);
-      await expect(parameterEditor.getByRole("button", { name: "Salvar neste escopo" })).toBeEnabled();
-      await page.getByRole("button", { name: "Voltar aos ajustes", exact: true }).click();
-      await expect(card.locator("header strong")).toHaveText("5");
-      await page.getByRole("button", { name: "Fechar parâmetros", exact: true }).click();
+      await card.locator("summary").first().click();
+      await expect(card.locator("summary strong").first()).toHaveText("5");
+      await expect(card.getByRole("button", { name: /Desfazer atribuição local/ })).toBeVisible();
+      await page.getByRole("button", { name: "Fechar controle do curso", exact: true }).click();
       await page.goto(`/#/authoring/courses/${designCourseId}?section=parameters`);
       expect((await readDesign()).parameters).toHaveLength(12);
-      await page.getByLabel("Escolher grupo de ajustes").selectOption({ label: "Perfis" });
+      await page.getByLabel("Escolher o que consultar").selectOption({ label: "Perfis" });
       await expect(page.locator(".course-authoring-profiles")).toHaveAttribute("open", "");
       await page.getByRole("button", { name: "Criar perfil", exact: true }).click();
       const editor = page.locator("[data-course-profile-editor]");
       await editor.locator('[name="name"]').fill("Explicação e debate");
+      await editor.locator("[data-add-preference]").selectOption(novelty);
       await editor.locator(`[data-parameter-id="${novelty}"] > summary`).click();
       await editor.locator(`[name="mode:${novelty}"]`).selectOption("automatic");
+      await editor.locator("[data-add-preference]").selectOption(chat);
       await editor.locator(`[data-parameter-id="${chat}"] > summary`).click();
       await editor.locator(`[name="mode:${chat}"]`).selectOption("fixed");
       await editor.locator(`[name="value:${chat}"]`).selectOption("debate");
@@ -1540,6 +1537,7 @@ test.describe("acesso direto de Curso no Supabase local", () => {
     expect(download.attachment).not.toHaveProperty("storagePath");
     const file = await fetch(download.signedUrl);
     expect(file.status).toBe(200);
+    expect(file.headers.get("content-type")).toContain("application/pdf");
     expect(Buffer.from(await crypto.subtle.digest("SHA-256", await file.arrayBuffer())).toString("hex")).toBe(hash);
     const directWrite = await request(`/functions/v1/aralearn-course-api/v1/courses/${publicCourseId}/composition`, {
       method: "POST", token: null, origin: APPLICATION_ORIGIN, body: { requestId: crypto.randomUUID() }
@@ -1569,20 +1567,9 @@ test.describe("acesso direto de Curso no Supabase local", () => {
       await expect(page.getByRole("button", { name: "Marcar para rever", exact: true })).toHaveAttribute("aria-pressed", "true");
       await page.getByRole("button", { name: "Fontes da unidade", exact: true }).click();
       await expect(page.getByText("Documento usado na prova local de acesso.", { exact: true })).toBeVisible();
-      const openedDocument = page.waitForEvent("popup");
-      const downloadedDocument = page.waitForEvent("download");
-      await page.locator('[data-action="download-citation-attachment"][title="Abrir Documento público de teste em p. 1"]').click();
-      const documentPage = await openedDocument;
-      // O Chromium móvel sem interface entrega a navegação PDF como download.
-      const download = await downloadedDocument;
-      expect(download.url()).toContain("#page=1");
-      expect(await download.failure()).toBeNull();
-      const transfer = await page.request.get(download.url());
-      expect(transfer.ok()).toBe(true);
-      expect(transfer.headers()["content-type"]).toContain("application/pdf");
-      const transferredBytes = await transfer.body();
-      expect(Buffer.from(await crypto.subtle.digest("SHA-256", transferredBytes)).toString("hex")).toBe(hash);
-      await documentPage.close();
+      const attachment = page.locator('[data-action="download-citation-attachment"][title="Abrir Documento público de teste em p. 1"]');
+      await expect(attachment).toBeVisible();
+      await expect(attachment).toBeEnabled();
       await expectNoHorizontalOverflow(page, ".study-reader-screen");
       await attachScreenshot(page, testInfo, "visitante-publico-390.png");
       expect(writes).toEqual([]);

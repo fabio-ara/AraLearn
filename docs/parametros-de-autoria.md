@@ -29,7 +29,7 @@ várias práticas. A concisão da conversa organiza a coordenação com o
 assistente; a extensão das unidades depende do que o estudante precisa
 compreender. A aplicação dessas escolhas é registrada separadamente.
 
-As preferências ficam em **Configurações → Preferências de autoria**. Na
+Em **Configurações → Preferências de autoria**, escolha quando fazer pausas ou consulte e desfaça escolhas anteriores. A tabela abaixo descreve as opções que o serviço conserva. No curso, **Controle do curso** abre uma orientação opcional. As decisões automáticas respeitam os valores fixados e as condições de pesquisa. Na
 conversa conectada, as tarefas `consultar_preferencias_autoria` e
 `salvar_preferencias_autoria` consultam e alteram as mesmas escolhas da conta,
 pelos canais que ligam um assistente externo às tarefas do AraLearn:
@@ -249,7 +249,7 @@ declaração ou calibrar a escolha automática. `not_applicable` corresponde à
 ausência de parâmetro pedagógico observável aplicável àquele alvo. Conversa e
 cadência são examinadas em seu próprio âmbito de processo.
 
-Novos pareceres registram seis dimensões, conforme o
+O percurso aceita uma confirmação expressa ou um achado por problema no confronto. A inspeção avulsa usa o formato completo. Ambos registram seis dimensões, conforme o
 [ciclo de inspeção por IA](auditoria-de-conformidade-instrucional.md#inspeção-por-ia-sobre-o-conteúdo-salvo).
 Pareceres históricos com cinco dimensões ou sem esse detalhamento conservam a
 base e o julgamento originais; a realização da configuração aparece como ainda

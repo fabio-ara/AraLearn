@@ -172,7 +172,7 @@ e dispositivo são exclusivas da interface.
 | Fontes e vínculos | Proprietário; catálogo, âncoras, atribuições e versões. | **Fontes**, referências do objeto, `consultar_fontes` e `manter_fonte`. Conferência bibliográfica exige declaração humana própria; cadastrar não declara leitura. |
 | PDFs e áudio | Proprietário; anexos, mídia e ciclos de incorporação e remoção. | **Fontes → Arquivos**, **Áudio** e tarefas de incorporar, consultar ou retirar arquivos. Guardar não atribui automaticamente uso intelectual ao conteúdo. |
 | Unidade salva | Proprietário; conteúdo, composição e versão da unidade. | **Editar** no conteúdo; `materializar_parte` e `aplicar_correcoes`. Registra a alteração sem declarar revisão humana. |
-| Desenho aplicado | Produção da unidade; configuração e declarações do que foi realizado. | Inspeção e **Parâmetros**; consultas e comandos de desenho. Conserva ideias, formas explicativas, práticas e cobertura declaradas, separadamente da intenção atual. |
+| Desenho aplicado | Produção da unidade; configuração e declarações do que foi realizado. | Inspeção e **Controle do curso**; consultas e comandos de desenho. Conserva ideias, formas explicativas, práticas e cobertura declaradas, separadamente da intenção atual. |
 | Observação | Autor da entrada; uma intenção ligada a um ou mais alvos, versões e bases de comparação. | **Observações**; registro, leitura, edição e `decidir_observacao`. Corrigir e confirmar a persistência conservam a pendência até a decisão expressa sobre os alvos apresentados. |
 | Inspeção por IA | Incluída na criação autorizada. Também pode ser pedida separadamente. | `preparar_revisao` e `registrar_inspecao`. Mudanças materiais exigem nova leitura. O parecer preserva o conteúdo e a revisão humana. |
 | Revisão autoral | Proprietário; metadado protegido de cada explicação ou unidade. | Revisão do objeto; `declarar_revisao`. Registra ou retira uma declaração expressa de inspeção, independente de salvar ou corrigir. |
@@ -199,9 +199,7 @@ O foco **Ciclo completo** desenvolve o planejamento, a explicação e o desenho;
 **Pontos de revisão** indicam o que inspecionar ao longo do trabalho: mapa,
 base ou unidades. A frequência de pausa tem um parâmetro próprio. Escolher esses pontos organiza a inspeção; a declaração de revisão depende da decisão posterior sobre cada objeto, e o acesso conserva sua política própria. **Diálogo** define concisão, debate ou explicação e um alvo flexível de extensão da conversa. Conversa curta preserva as decisões substantivas e a suficiência do conteúdo didático.
 
-Os padrões pessoais são acessíveis em **Configurações → Preferências de
-autoria** e nos canais conectados. As escolhas de foco, cadência, revisão e
-diálogo permanecem independentes.
+Em **Configurações → Preferências de autoria**, altere a frequência de pausa ou desfaça escolhas anteriores. Os canais conectados continuam aceitando foco, cadência, revisão e diálogo. O painel aplica a diferença à versão carregada e valida a coleção inteira antes de gravar.
 
 O acordo de um trabalho em andamento conserva uma cópia dessas escolhas. Seu
 mandato delimita o que a pessoa autorizou produzir, com o escopo e as restrições

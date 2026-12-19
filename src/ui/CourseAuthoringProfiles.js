@@ -17,7 +17,13 @@ export function formatProfilePreference(definition, preference) {
 function renderEditor(state) {
   const draft = state.profileEditor;
   if (!draft) return "";
-  const fields = state.courseDesign.definitions.map((definition) => {
+  const included = new Set(draft.preferences.map(item => item.parameterId));
+  const available = state.courseDesign.definitions.filter(definition => !included.has(definition.id));
+  const addPreference = available.length ? '<label>Acrescentar preferência<select data-add-preference>' +
+    '<option value="">Escolha se quiser acrescentar uma decisão</option>' +
+    available.map(definition => `<option value="${escapeHtml(definition.id)}">${escapeHtml(definition.label)}</option>`).join("") +
+    "</select></label>" : "";
+  const fields = state.courseDesign.definitions.filter(definition => included.has(definition.id)).map((definition) => {
     const preference = draft.preferences.find((item) => item.parameterId === definition.id);
     const mode = preference?.mode || "omit";
     return `<details class="course-profile-preference" data-design-value-owner data-parameter-id="${definition.id}">` +
@@ -33,7 +39,7 @@ function renderEditor(state) {
   }).join("");
   return '<form class="course-profile-editor" data-course-profile-editor>' +
     `<label>Nome do perfil<input name="name" maxlength="100" required value="${escapeHtml(draft.name)}"></label>` +
-    fields + '<div class="course-design-form-actions">' +
+    fields + addPreference + '<div class="course-design-form-actions">' +
     `<button type="submit" aria-label="Salvar perfil" title="Salvar perfil"${state.profileBusy ? " disabled" : ""}>` +
     renderUiIcon("save", "course-authoring-button-icon") + "</button>" +
     button("cancel-profile-editor", "Descartar edição do perfil", { icon: "remove-state", disabled: state.profileBusy }) +

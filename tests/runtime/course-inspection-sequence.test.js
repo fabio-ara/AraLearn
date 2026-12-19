@@ -551,7 +551,7 @@ test("Unidade oferece parâmetros, fontes e observações imediatas e revisão n
   assert.match(root.innerHTML, /class="course-inspection-mode-actions" role="group" aria-label="Ações da unidade de estudo"/u);
   assert.match(
     root.innerHTML,
-    /<button type="button" data-inspection-open-parameters data-study-unit-id="unit-01" data-inspection-control-key="design:unit-01" aria-label="Parâmetros aplicáveis a Unidade 1" title="Parâmetros da unidade de estudo"><svg[\s\S]*?<\/svg><\/button>/u
+    /<button type="button" data-inspection-open-parameters data-study-unit-id="unit-01" data-inspection-control-key="design:unit-01" aria-label="Consultar parâmetros aplicáveis a Unidade 1" title="Consultar parâmetros da unidade de estudo"><svg[\s\S]*?<\/svg><\/button>/u
   );
   assert.match(root.innerHTML, /aria-label="Observações autorais do curso, contagem ainda não disponível" title="Observações autorais pendentes"><svg/u);
   assert.match(root.innerHTML, /aria-label="Editar referências de Unidade 1" title="Editar referências"><svg/u);
