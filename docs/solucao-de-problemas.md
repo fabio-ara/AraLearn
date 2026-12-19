@@ -20,9 +20,9 @@ A preparação indica as etapas de dispositivo, conta e cursos. Use **Tentar nov
 
 ### Um curso não aparece
 
-Em **Estudo**, aparecem cursos próprios, compartilhados e públicos. Em **Autoria**, aparecem somente os próprios. Confira a conta e o espaço selecionado e atualize a lista com conexão.
+Em **Estudo**, aparecem cursos próprios, compartilhados e públicos. Não há mais uma área separada de Autoria; o seletor **Perfil** é um espaço reservado, sem coleta de dados. Confira a conta e atualize a lista com conexão.
 
-Se o curso foi compartilhado, peça ao proprietário que confira **Pessoas e acesso** e seu `@identificador` atual. Um curso público pode ser aberto por visitantes; um privado depende de acesso concedido à conta correta.
+Se o curso foi compartilhado, peça ao proprietário que confira **Ações deste curso**, opção **Compartilhar curso** e seu `@identificador` atual. Um curso público pode ser aberto por visitantes; um privado depende de acesso concedido à conta correta.
 
 ### Um curso aparece, mas não abre
 
@@ -82,7 +82,7 @@ Se o conteúdo ou as fontes mudaram desde a preparação, a proposta pode estar 
 
 ### O apoio factual parece insuficiente
 
-Siga a citação da afirmação ou abra **Fontes da unidade**. Se a afirmação estiver no conteúdo explicativo, abra **Explicação** e consulte suas referências. Na Autoria, use os controles de fontes para examinar a obra e o trecho indicado. A localização na fonte é chamada âncora; o [guia de fontes](fontes-e-citacoes.md) explica como conferi-la.
+Siga a citação da afirmação ou abra **Fontes da unidade**. Se a afirmação estiver no conteúdo explicativo, abra **Explicação** e consulte suas referências. O proprietário pode abrir **Ações deste curso**, opção **Fontes e arquivos** para examinar a obra e o trecho indicado. A localização na fonte é chamada âncora; o [guia de fontes](fontes-e-citacoes.md) explica como conferi-la.
 
 Verifique se o material sustenta a afirmação. **Sustenta** indica esse uso; **Citado de** identifica a origem das palavras reproduzidas. A conferência factual precisa examinar também o conteúdo dessas palavras e seu contexto. Se o apoio for insuficiente, registre o problema e reveja a fonte, a interpretação ou o vínculo antes da nova revisão.
 
@@ -98,7 +98,7 @@ As atividades de escolhas, lacunas e ordenação conferem a tentativa com o gaba
 
 ### Uma edição de autoria entrou em conflito
 
-Outra aba, outro aparelho ou uma conversa conectada pode ter alterado o curso depois de você abrir a edição. Compare seu rascunho com o conteúdo atual e preserve somente as mudanças que ainda fazem sentido. Resolva a diferença apresentada antes de salvar. O [guia de assistência](assistencia-por-ia.md#aplicação-ao-rascunho-e-concorrência) explica a preservação de propostas.
+Outra aba, outro aparelho ou uma conversa conectada pode ter alterado o curso depois de você abrir a edição direta no Estudo. Compare seu rascunho com o conteúdo atual e preserve somente as mudanças que ainda fazem sentido. Resolva a diferença apresentada antes de salvar. O [guia de assistência](assistencia-por-ia.md#aplicação-ao-rascunho-e-concorrência) explica a preservação de propostas.
 
 ### Há um rascunho antigo de cópia guardado
 
@@ -138,7 +138,7 @@ Para abrir um documento já guardado, volte à referência e solicite a abertura
 
 Siga a citação sobrescrita ou abra **Fontes da unidade** para consultar suas referências específicas. As referências do conteúdo explicativo ficam ao final de **Explicação**. Cada consulta mostra as fontes do conteúdo ao qual pertence. **Mostrar citação** exibe a identificação e a localização; **Mostrar citação e link** também permite apresentar o endereço externo.
 
-A autoria pode manter uma fonte oculta no estudo. O link de um arquivo também depende de sua autorização. Sem rede, uma referência ainda não consultada pode não estar guardada, mesmo que exista no curso. [Fontes](fontes-e-citacoes.md#referências-no-estudo) distingue essas situações.
+O proprietário pode restringir uma fonte no estudo em **Fontes e arquivos**. O link de um arquivo também depende de sua autorização. Sem rede, uma referência ainda não consultada pode não estar guardada, mesmo que exista no curso. [Fontes](fontes-e-citacoes.md#referências-no-estudo) distingue essas situações.
 
 ## Conversas conectadas e dados de autoria
 
@@ -162,21 +162,21 @@ Se houver um formulário em edição, conclua ou descarte o rascunho indicado e 
 
 ### Duas condições autorais não mostram a diferença esperada
 
-Confira se os cursos comparados cobrem os mesmos conceitos e objetivos e se os parâmetros que deveriam distingui-los foram fixados antes da produção. Examine a **configuração aplicada**, que registra as escolhas usadas no conteúdo; a preferência atual orienta os trabalhos seguintes.
+Confira se os cursos comparados cobrem os mesmos conceitos e objetivos e se os parâmetros que deveriam distingui-los foram fixados antes da produção. Examine a **configuração aplicada**, que registra as escolhas usadas no conteúdo; a intenção atual orienta os trabalhos seguintes.
 
 Uma meta de extensão é flexível: o texto pode precisar de outra distribuição para preservar uma relação. O [modelo didático](modelo-didatico.md) explica como extensão, novidade e prática cumprem funções diferentes; o [guia de pesquisa](guia-pesquisador.md) trata das condições de comparação.
 
 ### Um número da análise de autoria parece incorreto
 
-Em **Dados de autoria**, confira o aspecto que está examinando, chamado de dimensão, e o trecho do curso selecionado, que define o escopo. Use **Abrir dados e definições** para conferir a origem da medida. Uma informação que não pode ser atribuída ao recorte aparece como indisponível, distinta de uma contagem igual a zero.
+Pelo assistente conectado, confira na tarefa `exportar_autoria` a dimensão examinada e o trecho do curso selecionado, que define o escopo. A leitura traz dados e definições para conferir a origem da medida. Uma informação que não pode ser atribuída ao recorte aparece como indisponível, distinta de uma contagem igual a zero.
 
-Use **Exportar curso e análise** para comparar os registros do estado salvo com os números apresentados. Esses indicadores descrevem o processo de autoria; aprendizagem e um percentual geral de autoria humana exigem definições e instrumentos próprios. A [análise de autoria](analytics-instrucionais.md) explica de onde vem cada campo e que pergunta ele pode responder.
+Use `exportar_autoria` ou `comparar_cursos` para confrontar os registros do estado salvo com os números apresentados. Esses indicadores descrevem o processo de autoria; aprendizagem e um percentual geral de autoria humana exigem definições e instrumentos próprios. A [análise de autoria](analytics-instrucionais.md) explica de onde vem cada campo e que pergunta ele pode responder.
 
 ## Acesso e conta
 
 ### Não consigo conceder acesso
 
-Somente o proprietário pode gerir **Pessoas e acesso**. A pessoa destinatária precisa ter escolhido seu identificador no perfil. Digite ao menos dois caracteres, selecione o resultado e confira o identificador e a foto antes de confirmar.
+Somente o proprietário pode gerir **Ações deste curso**, opção **Compartilhar curso**. A pessoa destinatária precisa ter escolhido seu identificador público. Digite ao menos dois caracteres, selecione o resultado e confira o identificador e a foto antes de confirmar.
 
 Se o identificador mudou durante a escolha, pesquise novamente. Há limites de buscas e concessões; aguarde quando a interface indicar isso. O acesso concedido permite estudar e observar, enquanto edição e cópia têm regras próprias. [Uso do aplicativo](uso-do-app.md#conceder-e-revogar-acesso) desenvolve essas diferenças.
 

@@ -209,7 +209,7 @@ preserva o número de ocorrências de cada valor, ignorando identidades locais.
 das diferenças. A equivalência de significado entre os materiais exige leitura;
 o cálculo identifica correspondências e diferenças nos dados registrados.
 
-**Exportar curso e análise** produz `aralearn.course-authoring-export.v2`, com
+A tarefa `exportar_autoria` devolve `aralearn.course-authoring-export.v2`, com
 `course`, `scope`, `analytics` e `artifact`. O conteúdo integral do curso fica em
 `artifact.document`, inclusive as explicações salvas; a leitura quantitativa
 mantém o escopo escolhido. Os demais campos de `artifact` preservam metadados

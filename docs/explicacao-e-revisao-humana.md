@@ -26,11 +26,11 @@ Cada unidade precisa oferecer ensino ou uma tarefa inteligível. Encaminhar à e
 
 Quem já conhece o assunto pode seguir o percurso diretamente. Quem precisa retomar um pressuposto deve encontrar na base o desenvolvimento necessário e sua relação com a tarefa. A leitura conjunta verifica tanto a inteligibilidade das unidades quanto a suficiência da explicação para essa consulta.
 
-O texto apresentado ao estudante ensina o assunto ou propõe a atividade. As citações pertinentes conservam sua sustentação consultável. A explicação também pode apresentar o papel de uma obra, da ementa ou de uma escolha do percurso quando isso orientar o estudo. Instruções de produção e controles autorais permanecem nos espaços destinados à autoria.
+O texto apresentado ao estudante ensina o assunto ou propõe a atividade. As citações pertinentes conservam sua sustentação consultável. A explicação também pode apresentar o papel de uma obra, da ementa ou de uma escolha do percurso quando isso orientar o estudo. Instruções de produção e controles autorais permanecem fora do texto didático.
 
 ### Parâmetros e declarações de aplicação
 
-Os [parâmetros de desenho](desenho-instrucional-parametrizado.md) orientam decisões como quantas ideias novas apresentar juntas e quais formas de explicação desenvolver. A **intenção corrente** registra as escolhas para o próximo trabalho. A **configuração aplicada** conserva as usadas na produção de uma unidade. Uma mudança de preferência orienta trabalhos posteriores; alterar o conteúdo existente exige uma operação própria.
+Os [parâmetros de desenho](desenho-instrucional-parametrizado.md) orientam decisões como quantas ideias novas apresentar juntas e quais formas de explicação desenvolver. A **intenção corrente** registra as escolhas para o próximo trabalho. A **configuração aplicada** conserva as usadas na produção de uma unidade. Uma mudança de intenção orienta trabalhos posteriores; alterar o conteúdo existente exige uma operação própria.
 
 A explicação compartilhada é um objeto do curso. Uma **forma de explicação** descreve o trabalho realizado num trecho: definir uma ideia, mostrar um exemplo ou contrastar casos, por exemplo. Assim, quando a aplicação de uma unidade declara o desenvolvimento de um exemplo, esse exemplo precisa estar naquela unidade. Sua presença na base compartilhada atende à função de consulta da explicação.
 
@@ -52,7 +52,7 @@ A pessoa autora confronta a afirmação com o material consultado e avalia o pap
 
 O mapa pode guardar uma proposta da explicação antes de existir o texto desenvolvido. Essa proposta indica a finalidade e as relações a desenvolver, com os pressupostos e as fontes previstas. Produzir a explicação transforma a proposta em conteúdo salvo, que pode ser inspecionado e ajustado antes de organizar as unidades.
 
-No foco **Conteúdo**, a autoria trabalha explicações e fontes. **Ciclo completo** inclui também o desenho e a produção das unidades. A [configuração do processo de autoria](configuracoes.md#preferências-pessoais) permite escolher como agrupar esse trabalho e em quais pontos inspecioná-lo.
+O proprietário pode editar diretamente o título e os campos textuais da explicação no Estudo. A produção mais ampla e as correções também podem ser conduzidas por um assistente conectado, com o processo e o mandato da tarefa corrente. Não há perfis nem parâmetros manuais pessoais de autoria a configurar.
 
 Salvar conserva o material. Declarar revisão registra a decisão da pessoa que o inspecionou. As permissões determinam quem pode estudar o curso, e a política de disponibilização define se o estudo exige revisão atual. O [contrato de conteúdo](aralearn-contract.md) documenta como esses registros são representados no sistema.
 
@@ -60,9 +60,9 @@ Salvar conserva o material. Declarar revisão registra a decisão da pessoa que 
 
 Cada explicação e cada unidade possui sua própria marca de revisão. A pessoa autora pode revisar a explicação antes de haver unidades. Pode também revisar uma unidade enquanto a base ainda precisa de inspeção. Cada marca corresponde ao objeto sobre o qual a decisão foi declarada.
 
-Depois de inspecionar o texto salvo, as fontes e as atividades pertinentes, use **Marcar como revisado** no objeto correspondente. **Retirar marca de revisão** desfaz essa declaração e conserva o conteúdo. Se houver uma edição aberta, salve ou descarte o rascunho antes de marcar: a declaração se refere ao conteúdo salvo que foi examinado.
+Depois de inspecionar o texto salvo, as fontes e as atividades pertinentes, declare a revisão do objeto correspondente pela tarefa \`declarar_revisao\` no canal conectado. A mesma tarefa pode retirar a declaração e conserva o conteúdo. Se houver uma edição aberta, salve ou descarte o rascunho antes de declarar: a revisão se refere ao conteúdo salvo que foi examinado.
 
-A marca registrada no aplicativo aparece na leitura seguinte do assistente. Uma aprovação expressa na conversa também permite registrar a revisão dos objetos e versões identificados. A produção segue o processo acordado: pode parar nos pontos de inspeção escolhidos ou prosseguir dentro do escopo autorizado. Conteúdo salvo sem marca permanece pendente de revisão e continua estudável sob a política padrão. A pessoa pode interromper a produção e pedir uma inspeção a qualquer momento.
+A declaração registrada aparece na leitura seguinte do assistente, vinculada aos objetos e versões identificados. A produção segue o mandato da tarefa e pode prosseguir dentro do escopo autorizado. Conteúdo salvo sem declaração permanece pendente de revisão e continua estudável sob a política padrão. A pessoa pode interromper a produção e pedir uma inspeção a qualquer momento.
 
 Os estados aparecem por ícones distintos, com nomes acessíveis e ajuda: pendente, revisado e alterado após a revisão. A edição conserva o novo conteúdo; a marca registra a declaração humana. Retirar a marca mantém disponíveis texto, fontes e observações.
 
@@ -74,7 +74,7 @@ A marca **Rever** pertence ao estudante e tem outra finalidade: selecionar unida
 
 O sistema precisa relacionar a declaração ao conteúdo examinado. Para isso, calcula uma impressão digital dos dados, chamada **hash**, e a compara com a base atual. Quando o conteúdo relevante muda, uma decisão preparada sobre a versão anterior exige nova conferência antes de ser registrada para a versão atual.
 
-Uma resposta de rede pode se perder depois de uma gravação. Nessa situação, a interface conserva a tentativa e oferece **Confirmar resultado**. A recuperação procura o resultado da decisão original antes de iniciar outra. O [contrato técnico](aralearn-contract.md) descreve os campos, as operações e a recuperação; o [guia autoral](guia-professor-autor.md#revisar-como-estudante) apresenta a inspeção pelo aplicativo.
+Uma resposta de rede pode se perder depois de uma gravação. Nessa situação, o canal conserva a referência da tentativa e permite confirmar o resultado. A recuperação procura o resultado da decisão original antes de iniciar outra. O [contrato técnico](aralearn-contract.md) descreve os campos, as operações e a recuperação; o [guia autoral](guia-professor-autor.md#revisar-como-estudante) apresenta a inspeção no aplicativo.
 
 ### Mudança material e concorrência
 
@@ -108,9 +108,9 @@ O painel conserva a unidade de origem. Você pode ler, seguir uma referência e 
 
 Depois de carregar o curso, o texto da explicação acompanha sua cópia local. Referências já consultadas podem ser lidas na versão guardada; documentos e páginas externas podem continuar exigindo conexão. Falta de rede, falta de acesso e ausência de conteúdo são situações distintas, como explica o [guia do estudante](guia-estudante.md#preparar-o-dispositivo-para-estudar-sem-conexão).
 
-### Editar a explicação na autoria
+### Editar a explicação no Estudo
 
-Na autoria, a explicação conserva a largura da coluna de celular também no computador. Os controles por ícone ficam junto do conteúdo. A edição permite alterar o título e os campos textuais no próprio formato de leitura; salvar e cancelar conservam o contexto. O percurso, a proposta, as configurações e a declaração de revisão ficam em painéis autorais separados do texto didático.
+A explicação conserva a largura da coluna de celular também no computador. O proprietário encontra **Editar explicação** no cabeçalho do painel. A edição altera o título e os campos textuais permitidos no próprio formato de leitura; **Salvar explicação** valida e grava, e **Cancelar edição** restaura a leitura. As ferramentas de consulta ficam indisponíveis enquanto a edição está aberta. A edição preserva as unidades e as fontes existentes e não declara revisão humana.
 
 ### Limites de carga e verificação
 

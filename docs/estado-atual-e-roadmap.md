@@ -1,232 +1,86 @@
 # Capacidades e limites atuais
 
-O AraLearn permite criar cursos com assistência de inteligência artificial (IA)
-e estudar o conteúdo resultante pelo celular. Durante a autoria, a pessoa pode
-inspecionar o material junto de suas fontes, orientar alterações e declarar a
-revisão do que examinou. Depois do primeiro carregamento, o conteúdo guardado
-permite continuar o estudo sem conexão.
+O AraLearn reúne estudo e criação de cursos em uma única interface pública. Em **Estudo**, a pessoa escolhe um curso, percorre explicações e unidades, responde às práticas, retoma o ponto interrompido e, quando é proprietária, edita textos diretamente. A criação mais ampla pode ser conduzida por um assistente conectado. O seletor **Perfil** está reservado e não coleta dados.
 
-Referência de implementação: **0.0.100**, conferida em **2026-10-05**. A seção de
-[verificação técnica](#verificação-técnica) indica onde consultar as condições
-em que o funcionamento foi examinado.
+Referência de implementação: **0.0.140**, conferida em **2026-12-19**. A seção de [verificação técnica](#verificação-técnica) encaminha às evidências e aos testes correspondentes.
 
 ## Quadro de capacidades
 
-As funções disponíveis têm condições diferentes de acesso e conexão. A revisão
-humana do conteúdo e a autorização para estudá-lo também são decisões distintas.
-
-Um **visitante** abre cursos públicos sem entrar numa conta. Uma **pessoa com
-acesso** entra numa conta e pode estudar os cursos permitidos a ela. O
-**proprietário** criou ou copiou o curso e responde por sua autoria e acesso. O
-papel de **administrador** é reservado à manutenção do serviço.
-
-Um assistente externo usa uma conexão autorizada para trabalhar sobre o curso.
-O [Model Context Protocol (MCP)](autoria-mcp.md) permite que uma aplicação
-compatível descubra as tarefas do AraLearn; a [OpenAPI](autoria-actions.md)
-descreve as operações web oferecidas a outras aplicações compatíveis.
+Um **visitante** abre cursos públicos sem entrar numa conta. Uma **pessoa com acesso** estuda os cursos permitidos à sua conta e, autenticada, pode registrar observações. O **proprietário** criou ou copiou o curso e responde por sua edição, revisão e acesso. O papel de **administrador** fica restrito à manutenção do serviço.
 
 | Capacidade | Quem pode usar | Conexão e condições | Limites e aprofundamento |
 | --- | --- | --- | --- |
-| Estudar, responder e rever | visitante em curso público ou pessoa com acesso | internet no primeiro carregamento e na sincronização; depois, o conteúdo guardado permite continuar sem conexão | [guia do estudante](guia-estudante.md) |
-| Consultar a explicação | visitante em curso público ou pessoa com acesso | conteúdo já guardado dispensa internet; arquivos têm regras próprias | a base explicativa pode ser salva antes ou depois das unidades; [explicação e revisão humana](explicacao-e-revisao-humana.md) |
-| Editar e declarar revisão autoral | proprietário, na interface ou por canal autorizado | internet para gravar e conferir a versão atual | editar o material e registrar sua revisão são ações separadas; [guia da pessoa autora](guia-professor-autor.md) |
-| Registrar observação | pessoa autenticada com acesso | internet para enviar; uma observação pendente de envio pode aguardar no dispositivo | a contribuição segue para o proprietário; [observações](observacoes-pedagogicas.md) |
-| Compartilhar e tornar público | proprietário define o acesso; destinatário ou visitante estuda | internet para alterar o acesso e abrir o curso pela primeira vez | o conteúdo e seus arquivos seguem regras de acesso próprias; [acesso](uso-do-app.md#conceder-e-revogar-acesso) |
-| Planejar e produzir cursos | proprietário | internet para consultar e gravar a autoria | mapa, explicação e unidades têm estados próprios de produção e revisão; [autoria contextual](autoria-contextual.md) |
-| Editar um curso com assistência por IA na tela de estudo | proprietário | internet e acesso a um dos serviços de IA oferecidos | prévia, aplicação ao rascunho e salvamento são etapas separadas; [assistência](assistencia-por-ia.md) |
-| Usar um assistente externo por MCP | proprietário; copiar outro curso exige permissão específica | internet e aplicação compatível configurada | [MCP e limitações conhecidas](autoria-mcp.md) |
-| Usar um assistente externo por Actions/OpenAPI | proprietário; copiar outro curso exige permissão específica | internet e configuração do canal no serviço externo | [OpenAPI e Actions](autoria-actions.md) explica a aplicação de conversa atualmente verificada e as condições do canal |
-| Consultar e comparar dados de autoria | proprietário dos cursos consultados | internet para consultar os dados salvos | descreve escolhas e material produzido; [dados de autoria](analytics-instrucionais.md) |
-| Excluir curso próprio ou sair de compartilhado | proprietário exclui; pessoa convidada pode sair | internet e confirmação da ação | sair preserva o original; [ciclo de vida](#dados-acesso-e-ciclo-de-vida) |
-| Executar manutenção dos dados | administrador autorizado | internet; cada remoção é novamente verificada no servidor | operações administrativas delimitadas; [privacidade](privacidade.md) |
+| Estudar, responder, marcar para rever e retomar | visitante em curso público ou pessoa com acesso | internet no primeiro carregamento e na sincronização; depois, o conteúdo guardado permite continuar sem conexão | [guia do estudante](guia-estudante.md) |
+| Consultar a explicação e as fontes | visitante em curso público ou pessoa com acesso | conteúdo guardado dispensa internet; documentos e áudios têm regras próprias | a explicação pode existir antes ou depois das unidades; [explicação e revisão humana](explicacao-e-revisao-humana.md) |
+| Editar diretamente textos da unidade e da explicação | proprietário | internet para gravar e conferir a versão atual | edição com desfazer, refazer, salvar e cancelar; preserva vínculos e validações; [uso do aplicativo](uso-do-app.md#editar-uma-unidade-no-próprio-conteúdo) |
+| Ajustar título, objetivo e ordem em níveis do curso | proprietário | internet para gravar e conferir a versão atual | a edição estrutural permanece no próprio Estudo; [guia da pessoa autora](guia-professor-autor.md#inspecionar-e-ajustar-no-aplicativo) |
+| Usar Assistência por IA na unidade ou no nível | proprietário | internet e uma chave de serviço escolhido pelo próprio usuário | prévia, aplicação ao rascunho e salvamento são etapas separadas; [assistência por IA](assistencia-por-ia.md) |
+| Criar um curso privado | pessoa autenticada | internet | título e objetivo; o curso começa privado e pode continuar pelo assistente; [uso do aplicativo](uso-do-app.md#criar-um-curso-privado) |
+| Usar Ações deste curso | proprietário ou pessoa com acesso, conforme a ação | conexão para compartilhar, consultar fontes e áudio, copiar ou alterar o ciclo de vida; ações locais aparecem mesmo sem rede | menu reúne compartilhamento, fontes e arquivos, áudio, cópia, reinício de progresso e saída ou exclusão; [uso do aplicativo](uso-do-app.md#ações-deste-curso) |
+| Registrar observações | pessoa autenticada com acesso | internet para enviar; uma observação pendente pode aguardar no dispositivo | a contribuição chega ao proprietário para triagem e correção; [observações](observacoes-pedagogicas.md) |
+| Conceder, revogar ou tornar público | proprietário | internet para alterar o acesso e abrir o curso pela primeira vez | conteúdo, arquivos e permissão de cópia seguem regras próprias; [acesso](uso-do-app.md#conceder-e-revogar-acesso) |
+| Conduzir a criação por MCP | proprietário | internet e um cliente compatível com MCP remoto e OAuth | 49 ferramentas; cada tarefa usa o processo e o mandato correntes do curso; [autoria por MCP](autoria-mcp.md) |
+| Conduzir a criação por Actions/OpenAPI | proprietário | internet e configuração do canal no cliente externo | 28 operações derivadas das mesmas 49 tarefas; [autoria por Actions](autoria-actions.md) |
+| Consultar, comparar e exportar registros de autoria | proprietário dos cursos consultados | internet e uma tarefa autorizada do assistente | os dados descrevem o estado salvo; [dados de autoria](analytics-instrucionais.md) |
+| Inspecionar e declarar revisão humana | proprietário, por tarefa autorizada no canal conectado | internet para ler a base e gravar a decisão | a declaração é separada da edição, da correção e da aprovação de observação; [explicação e revisão humana](explicacao-e-revisao-humana.md) |
+| Sincronizar automaticamente ou de forma manual | pessoa com conta ou visitante no dispositivo | a preferência pertence ao dispositivo; o modo manual aguarda a ação explícita da nuvem | progresso, marcas e observações têm filas próprias; [sincronização](uso-do-app.md#trabalhar-sem-conexão) |
+| Usar o aplicativo Android | pessoa com conta ou visitante | mesma interface web empacotada; conteúdo carregado pode ser estudado sem rede | botão Voltar segue a ordem da interface; [Android](../android/README.md) |
+| Executar manutenção dos dados | administrador autorizado | internet; cada operação é verificada novamente no servidor | [privacidade](privacidade.md) |
 
-O aplicativo oferece conteúdo e registros para investigar a experiência de
-autoria e estudo. Para medir um efeito sobre a aprendizagem, a
-[avaliação](#avaliação-e-desenvolvimento) precisa formular uma pergunta e
-escolher participantes e método compatíveis com ela.
+Não há perfis nem parâmetros manuais pessoais de autoria persistidos na conta. As escolhas de configuração de um curso pertencem ao próprio curso e podem ser consultadas ou ajustadas por tarefas autorizadas. Para integrar um cliente, veja os [fluxos, instruções e contratos](fluxos-prompts-e-contratos.md).
 
 ## Estudo
 
-O seletor reúne os cursos disponíveis para a pessoa, sejam próprios,
-compartilhados ou públicos. A prévia apresenta o objetivo, o progresso e a
-disponibilidade para abertura. Dentro do curso, o conteúdo é dividido em vários
-níveis, do percurso completo às unidades que aparecem na tela. As
-**microssequências didáticas** reúnem unidades relacionadas para desenvolver um
-objetivo delimitado. O [modelo didático](modelo-didatico.md) desenvolve essa
-organização.
+A tela inicial reúne o seletor de área — **Estudo** e **Perfil** —, o seletor de curso, uma prévia com objetivo, progresso e disponibilidade local, o botão para criar curso privado e a fila **Rever**. O seletor de curso apresenta cursos próprios, compartilhados e públicos, com a relação de acesso indicada.
 
-Nas unidades, a pessoa lê, responde a escolhas, lacunas ou ordenações e pode
-marcar conteúdo para **Rever**. **Explicação** abre a base da microssequência
-com suas referências; **Fontes da unidade** permite consultar as referências
-ligadas especificamente à unidade. Fechar um apoio devolve o
-ponto de leitura e preserva uma resposta ainda não enviada. **Voltar** retorna
-à origem da navegação; **Home** abre a tela inicial.
+O seletor **Perfil** abre uma página reservada. Ela informa que a pessoa pode estudar sem preencher um perfil e que a personalização dos cursos ainda não está disponível. Nenhum dado é solicitado nessa página. O identificador público e a foto opcional usados para compartilhamento continuam em **Configurações → Conta**.
 
-O [estado pessoal](estado-de-estudo-nao-punitivo.md) guarda posição, conclusões
-e marcas que orientam a retomada do percurso. Visitantes mantêm o estado no
-dispositivo; com conta, ele pode ser sincronizado. Observações exigem conta e
-ficam separadas do progresso.
+Em **Ações deste curso**, o menu da prévia permite ao proprietário compartilhar o curso, abrir **Fontes e arquivos**, abrir **Áudio do curso**, copiar quando houver permissão e zerar o progresso. Também reúne a exclusão de um curso próprio ou a saída de um curso compartilhado e a remoção de um curso público da cópia local. Algumas ações dependem de conexão.
 
-Editar o conteúdo durante o estudo é permitido somente ao proprietário.
-Quem recebeu acesso pode estudar e enviar observações. Criar uma cópia
-independente exige uma permissão específica.
+O curso organiza o conteúdo em módulos, lições, microssequências didáticas e unidades de estudo. Dentro da unidade, a pessoa lê, responde a escolhas, lacunas ou ordenações e recebe retorno. **Explicação** abre a base compartilhada pela microssequência; **Fontes da unidade** apresenta as referências específicas da unidade. **Voltar** retorna à origem real da navegação e **Home** abre a tela inicial.
 
-## Autoria
+O proprietário encontra **Visualizar**, **Editar** e **Assistência por IA** no contexto da unidade. A edição direta atua nos campos textuais permitidos pelo componente, conserva título, fontes e estrutura e oferece desfazer, refazer, salvar e cancelar. Uma edição estrutural altera título, objetivo e ordem dos níveis. Na explicação, **Editar explicação** permite alterar o título e os campos textuais disponíveis; **Salvar explicação** grava a versão validada.
 
-A autoria apresenta os cursos que pertencem à pessoa e que ela pode alterar. O
-mapa curricular define o percurso; a explicação desenvolve o assunto e suas
-fontes; as unidades levam esse conteúdo à sequência de estudo. O mapa pode ser
-salvo por ramos e aprovado depois da inspeção de sua versão completa. Uma
-explicação pode ser produzida antes das unidades, mesmo com o mapa em rascunho,
-ou revista depois delas. As **partes** agrupam microssequências para produção
-e inspeção; um **lote** pode reunir várias partes. Esses agrupamentos coordenam
-o trabalho e preservam a estrutura curricular que organiza o estudo.
+### Rotas de estudo e links diretos
 
-O [guia da pessoa autora](guia-professor-autor.md) descreve o ciclo de autoria,
-da proposta à releitura. A
-[declaração de revisão](explicacao-e-revisao-humana.md#revisão-independente-por-objeto)
-nasce quando a pessoa registra expressamente sua decisão sobre uma explicação
-ou unidade salva. Produção e correção conservam registros próprios. Uma mudança
-relevante pode deixar a marca de revisão anterior desatualizada.
+As rotas públicas de estudo usam a forma `#/estudo/<curso>[/<módulo>/<lição>/<microssequência>/<unidade>]`. Parâmetros opcionais `alvo`, `id` e `revisao` identificam um objeto específico, como uma unidade ou a explicação de uma microssequência, e a versão do curso. Links devolvidos por MCP e Actions usam esse formato para abrir o objeto autorizado no Estudo.
 
-A inspeção por IA também se vincula à base examinada. Ela confronta o objetivo
-com o conteúdo, a prática, as fontes e a configuração aplicada. O parecer
-registra seu resultado e as evidências usadas. Reordenar unidades pode exigir
-nova inspeção porque altera a sequência em que um conhecimento é ensinado e
-mobilizado. A decisão humana de revisão permanece em registro próprio.
+Um endereço inválido, indisponível ou sem autorização exibe uma mensagem e oferece retorno ao início de Estudo. O aplicativo não troca silenciosamente o curso solicitado por outro. Ao abrir um link que exige conta, a entrada preserva o destino e retorna a ele depois da autenticação; o cancelamento só mantém um curso público confirmado.
 
-Os [parâmetros de desenho](desenho-instrucional-parametrizado.md) registram como
-apresentar o conteúdo e distribuir a prática. A intenção atual orienta o próximo
-trabalho; a configuração aplicada conserva as escolhas usadas na produção. A
-pessoa também pode guardar preferências para reutilizá-las, enquanto uma
-condição de pesquisa fixa as escolhas necessárias à comparação. Os diferentes
-alcances estão descritos em [Parâmetros de autoria](parametros-de-autoria.md).
+## Criação, edição e revisão
 
-As [fontes](fontes-e-citacoes.md) podem ser vinculadas à explicação ou a uma
-unidade específica, com localização no material e relação com o texto.
-A [fila de observações](observacoes-pedagogicas.md) conserva os apontamentos
-sobre cada objeto. Quando uma contribuição é editada, sua nova versão volta a
-representar o pedido atual. Uma observação autoral pode alcançar várias
-explicações ou unidades. Depois da correção, a pessoa aprova os alvos que
-conferiu ou encerra explicitamente um alvo sem alteração; os demais permanecem
-pendentes.
+A criação de um curso pode começar pelo botão **Criar curso privado** ou por um assistente conectado. O diálogo inicial pede título e objetivo e informa que o trabalho pode continuar pelo assistente. O servidor mantém o mapa curricular, as explicações, as unidades, as fontes e os registros de revisão.
 
-**Dados de autoria** permite examinar as escolhas usadas na produção, ver em
-quais unidades elas aparecem e comparar cursos próprios. **Exportar curso e
-análise** reúne o conteúdo integral salvo e seus registros de autoria. O arquivo
-omite o conteúdo dos anexos, o perfil e as identidades da conta, o estado
-pessoal de estudo, as credenciais e as conversas. Textos e metadados do curso
-podem conter informações pessoais e precisam ser conferidos antes do
-compartilhamento. O [capítulo de dados de autoria](analytics-instrucionais.md)
-detalha seu alcance.
+O catálogo conversacional compartilhado por MCP e Actions está na versão **12.0.0** no código local e contém **49 tarefas**. O ambiente publicado mantém a versão efetivamente implantada até a promoção da candidata. O **MCP** publica as 49 ferramentas diretamente. **Actions/OpenAPI** agrupa cinco tarefas de acesso, sete de estrutura, oito de desenho e cinco de observações em quatro operações contextuais, mantendo outras 24 operações diretas, num total de **28 operações**.
 
-## Assistência por IA
+O processo de uma tarefa usa a referência de mandato derivada da conta, do curso e das condições correntes, ou uma autonomia expressa para aquele curso. O mandato não cria preferências pessoais persistentes. A configuração de desenho continua pertencendo ao curso e aos seus objetos: tarefas autorizadas podem consultar ou fixar escolhas, e cada unidade conserva a configuração aplicada na produção. A [referência de processo por tarefa](parametros-de-autoria.md) desenvolve essa distinção.
 
-No estudo de um curso próprio, **Assistência por IA** abre uma conversa sobre
-uma lição, microssequência ou unidade. A pessoa pode discutir a proposta e
-pedir uma prévia antes de decidir. **Aplicar ao rascunho** confirma a escolha
-para edição; **Salvar proposta** grava o resultado no curso.
-
-A interface oferece atualmente três serviços: OpenAI, Gemini e DeepSeek. A
-chave de acesso fica somente durante a sessão, e a disponibilidade depende do
-serviço e das credenciais utilizados. Os testes locais verificam a integração
-do aplicativo; cada serviço também precisa estar disponível no momento do uso.
-Veja o contexto enviado e as condições em
-[Assistência por IA](assistencia-por-ia.md).
-
-## Autoria conversacional
-
-A conexão entre a conversa e o curso permite que um assistente consulte o
-estado salvo e execute as operações autorizadas. O [MCP](autoria-mcp.md) permite
-às aplicações compatíveis descobrir e chamar essas ferramentas. A descrição
-[OpenAPI](autoria-actions.md) apresenta as operações para aplicações que usam
-chamadas web autorizadas. O capítulo técnico explica sua utilização pelo
-recurso Actions de uma aplicação externa e as condições de cada canal.
-
-Nos dois canais, a pessoa inspeciona o curso, discute propostas e determina as
-mudanças. O assistente consulta as preferências e o contexto pertinentes. Ao
-aprovar uma proposta, a referência salva identifica o conteúdo e a versão que
-foram examinados. Se a resposta de uma alteração se perder, a tentativa
-original deve ser conferida antes de qualquer repetição. A
-[confirmação de exclusão por MCP](autoria-mcp.md#confirmação-de-exclusão-por-mcp)
-tem uma limitação específica documentada no guia do canal.
-
-Consultas e exportações extensas podem ser divididas em páginas, chamadas de
-**continuações**. Para obter o conteúdo integral, o assistente percorre todas
-elas sem reescrever o texto retornado. Os
-[fluxos e contratos](fluxos-prompts-e-contratos.md) explicam essa relação entre
-linguagem natural, contexto e gravação. O gerenciamento da identidade da conta,
-sua exclusão e a manutenção administrativa permanecem no aplicativo.
+A revisão humana é declarada por uma tarefa autorizada sobre o conteúdo salvo identificado. Ela permanece distinta da edição direta, da correção e do parecer de inspeção por IA. Uma mudança material pode desatualizar a declaração e exigir nova inspeção. Observações de estudantes e observações autorais seguem regras próprias de alvo e decisão, conforme [Observações pedagógicas](observacoes-pedagogicas.md).
 
 ## Dados, acesso e ciclo de vida
 
-Conteúdo completo salvo pode ser estudado por quem tem acesso. O proprietário
-pode ativar a política de disponibilizar somente conteúdo com revisão atual.
-Essa escolha é independente de tornar o curso público e das permissões de
-arquivos: um documento anexado pode continuar restrito num curso público.
+Todo curso nasce privado. O proprietário decide a visibilidade pública, as concessões individuais, a permissão de cópia e o acesso aos arquivos. A política de estudo pode oferecer todo o conteúdo salvo ou restringir a leitura ao conteúdo com revisão atual. Essas decisões são independentes.
 
-Os controles atuam sobre objetos diferentes. **Sair** encerra a sessão;
-**Remover dados deste dispositivo** apaga a cópia local da conta ativa;
-**Excluir conta** remove a conta, seus cursos próprios e os dados vinculados,
-conforme o [ciclo de exclusão](uso-do-app.md#excluir-a-conta). Na tela inicial,
-**Ações deste curso** permite ao proprietário excluir um curso próprio e à
-pessoa convidada sair de um curso compartilhado, preservando o original.
+Os controles de conta, dispositivo e curso têm efeitos distintos. **Sair** encerra a sessão e pode manter a cópia local. **Sair e remover dados deste dispositivo** encerra a sessão e remove os dados locais da conta ativa. **Excluir conta** remove de forma irreversível a conta, os cursos próprios e os arquivos associados. Os dados de outras contas no mesmo dispositivo são preservados. O [Uso do aplicativo](uso-do-app.md#sair) descreve cada efeito.
 
-**Manutenção** aparece somente para o papel administrativo autorizado.
-A área trata de retenção e de arquivos ou registros remanescentes que o sistema
-consegue identificar. Cada remoção é novamente verificada no servidor.
-A [política de privacidade](privacidade.md) descreve acesso, retenção e exclusão.
-
-### Limites de armazenamento
-
-O AraLearn é mantido compatível com o plano Supabase Free, cujas franquias são
-finitas: 500 MB de banco de dados por projeto e 1 GB de Storage por organização.
-Tráfego de saída (egress) tem medição e franquia próprias, separadas do espaço
-armazenado. Os valores efetivos e o uso do projeto devem ser conferidos no painel
-Supabase; compatibilidade com o plano não significa uso ilimitado. A manutenção
-de arquivos remove somente resíduos classificados e confirmados, preservando
-objetos ainda referenciados. Consulte os [limites de banco de dados](https://supabase.com/docs/guides/platform/database-size),
-[cobrança e franquias](https://supabase.com/docs/guides/platform/billing-on-supabase)
-e [egress e bandwidth](https://supabase.com/docs/guides/storage/serving/bandwidth).
+A **Manutenção** administrativa é verificada novamente no servidor antes de remover resíduos classificados. A [política de privacidade](privacidade.md) descreve finalidades, retenção e direitos.
 
 ## Aplicação web e Android
 
-O AraLearn pode ser usado no navegador, instalado a partir dele ou aberto no
-aplicativo Android. O curso previamente carregado fica disponível para estudo
-sem conexão. Sincronização automática e manual determinam quando o dispositivo
-envia progresso e consulta atualizações; arquivos de áudio, documentos e
-serviços externos têm requisitos próprios de acesso e conexão.
+O AraLearn funciona no navegador, pode ser instalado a partir dele e também é distribuído como aplicativo Android. A mesma aplicação web executa no navegador e na `WebView` Android, com a cópia de estudo no IndexedDB. Documentos e arquivos de áudio obedecem a regras próprias de acesso e transferência.
 
-A [arquitetura](arquitetura.md) explica a relação entre aplicativo e servidor.
-A [persistência](persistencia-relacional.md) detalha quais dados permanecem no
-dispositivo, e [Uso do aplicativo](uso-do-app.md#trabalhar-sem-conexão) orienta
-sua preparação e retomada.
+No Android, o botão Voltar fecha primeiro o diálogo ou painel sobreposto, depois sai do Perfil reservado, depois retorna no percurso de Estudo e, quando não há mais histórico, encerra o aplicativo após confirmar o envio das operações locais. O [guia do Android](../android/README.md) descreve a composição, a segurança e a verificação do pacote.
+
+A sincronização do estudo pode ser automática ou manual, e a escolha pertence ao dispositivo. O modo manual não impede verificações de acesso nem gravações explicitamente solicitadas. A [persistência](persistencia-relacional.md) detalha réplica, filas e conflitos.
 
 ## Verificação técnica
 
-A [matriz técnica](matriz-conformidade-tecnica.md) relaciona as propriedades
-do produto à implementação e às verificações correspondentes. Esses testes
-examinam, por exemplo, se o conteúdo é salvo, se as permissões são respeitadas
-e se a navegação preserva o contexto. Os resultados se referem às versões,
-aos ambientes e às operações efetivamente exercitados.
+A [matriz de conformidade técnica](matriz-conformidade-tecnica.md) relaciona capacidades, código e verificações. O [guia do desenvolvedor](guia-desenvolvedor.md) reúne os comandos e os testes por área, incluindo as rotas `#/estudo/...`, as telas de Perfil e de ações, a edição direta e o aplicativo Android.
 
-O [procedimento de verificação dos canais de autoria](prova-local-canais-autoria.md)
-permite reproduzir chamadas de MCP e OpenAPI e conferir seus efeitos no banco.
-O [catálogo conversacional](autoria-mcp.md#tarefas-disponíveis), na versão
-11.8.0, reúne 56 tarefas. Os testes locais do protocolo verificam a comunicação
-com o AraLearn; o funcionamento numa aplicação externa depende também da
-conexão, da autorização e das capacidades dessa aplicação. As verificações dos
-serviços de IA possuem igualmente o alcance registrado na
-[documentação da assistência](assistencia-por-ia.md).
+A [verificação local dos canais](prova-local-canais-autoria.md) permite exercitar MCP e Actions contra o serviço local. O catálogo de 49 tarefas e a projeção em 28 operações são conferidos pelos testes do servidor de Actions e de MCP. O funcionamento em um cliente externo depende ainda de conexão, autorização e compatibilidade desse cliente.
 
 ## Avaliação e desenvolvimento
 
-Compreensão, aprendizagem e transferência para novas situações exigem
-investigação com pessoas, tarefas e instrumentos adequados. O
-[protocolo de avaliação](protocolo-avaliacao-artefato.md) relaciona perguntas,
-métodos e evidências para examinar esses efeitos.
+Compreensão, aprendizagem e transferência para novas situações exigem investigação com pessoas, tarefas e instrumentos adequados. O [protocolo de avaliação](protocolo-avaliacao-artefato.md) relaciona perguntas, métodos e evidências para examinar esses efeitos.
 
-O [benchmark editorial](benchmark-footprint-editorial.md), por exemplo, reúne
-medidas experimentais de ocupação visual e hipóteses para investigações
-posteriores. O quadro de capacidades registra as propriedades que já foram
-implementadas e verificadas para a finalidade correspondente.
+O [benchmark editorial](benchmark-footprint-editorial.md) reúne medidas experimentais de ocupação visual e hipóteses para investigações posteriores. O quadro de capacidades registra o que está implementado e verificado para cada finalidade; resultados de testes técnicos não substituem evidência de aprendizagem.

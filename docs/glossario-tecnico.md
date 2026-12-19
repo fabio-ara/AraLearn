@@ -12,7 +12,7 @@ A história de mudanças permanece no repositório e permite recuperar versões
 anteriores.
 
 **Interface cliente (`frontend`).** Código executado no navegador ou no aplicativo
-Android para apresentar Estudo e Autoria. Coordena os componentes didáticos com o
+Android para apresentar Estudo e o Perfil reservado. Coordena os componentes didáticos com o
 estado mantido no dispositivo. A [arquitetura](arquitetura.md) distingue suas
 responsabilidades das operações realizadas no servidor.
 
@@ -263,7 +263,7 @@ posição curricular dos objetos.
 **Deep link.** Endereço que abre curso, área e objeto reconhecível. O endereço pode
 conter identificadores técnicos, mas a interface apresenta o nome do objeto.
 
-**Posição local de Conteúdo.** Registro por dispositivo usado para retomar a unidade,
+**Posição local de Estudo.** Registro por dispositivo usado para retomar a unidade,
 o deslocamento na tela e a revisão que estavam abertos.
 
 ## Concorrência e repetição segura
@@ -474,7 +474,7 @@ somente pela API do Storage. O nome da pasta, isoladamente, não permite classif
 ## Analytics e pesquisa
 
 **Análise de autoria (`analytics`).** Leitura quantitativa do desenho corrente e das
-intervenções registradas. O painel **Dados de autoria** apresenta dimensões, como
+intervenções registradas. As tarefas `exportar_autoria` e `comparar_cursos` apresentam dimensões, como
 novidade declarada e prática, dentro do recorte escolhido. Consulte
 [Dados de autoria](analytics-instrucionais.md).
 
@@ -491,7 +491,7 @@ A classificação identifica a origem registrada; proporção de texto ou esfor�
 cada participante exigem medidas próprias.
 
 **Snapshot de análise.** Registro estruturado dos dados e das contagens de um recorte
-numa revisão do curso. A ação **Exportar curso e análise** inclui esse registro e
+numa revisão do curso. A tarefa `exportar_autoria` inclui esse registro e
 também o documento integral do curso, acompanhado dos vínculos com fontes e bases
 explicativas, das escolhas aplicadas e da revisão humana. Os bytes dos anexos ficam
 fora do arquivo.

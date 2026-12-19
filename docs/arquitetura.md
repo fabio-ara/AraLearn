@@ -11,7 +11,7 @@ sistema de banco de dados relacional, guarda o conteúdo e as relações entre o
 O [Storage do Supabase](https://supabase.com/docs/guides/storage), serviço de armazenamento
 de arquivos, conserva os documentos e as gravações de áudio em áreas privadas. O banco
 registra a que curso pertencem e quem pode abri-los. No dispositivo, o navegador
-apresenta **Estudo** e **Autoria** e mantém os dados locais.
+apresenta **Estudo** e um **Perfil** reservado, sem coleta, e mantém os dados locais.
 
 Aplicações externas de IA chegam ao mesmo servidor por dois canais. O
 [Model Context Protocol (MCP)](autoria-mcp.md) permite descobrir e chamar ferramentas;
@@ -75,8 +75,8 @@ coerente do curso.
 Cada explicação e unidade tem seu próprio `contentReview`, separado do conteúdo
 editável. A declaração de revisão compara uma impressão digital do conteúdo e das
 fontes inspecionados com o estado corrente. Uma mudança material torna a marca
-anterior desatualizada. O proprietário pode registrar ou retirar sua declaração na
-interface; MCP e Actions executam essa decisão após sua manifestação expressa.
+anterior desatualizada. O proprietário registra ou retira sua declaração pela tarefa
+`declarar_revisao` nos canais MCP e Actions, após manifestação expressa.
 A declaração é uma operação própria, distinta de gerar, corrigir ou importar o
 conteúdo. Se o resultado da gravação ficar incerto, o pedido conserva sua identidade
 para [recuperação e conferência](persistencia-relacional.md#escritas-concorrentes).
@@ -110,58 +110,62 @@ humana](explicacao-e-revisao-humana.md).
 
 ## Áreas do produto
 
-**Estudo** apresenta os cursos acessíveis e permite percorrer o conteúdo e responder
-às práticas. O progresso pessoal e as marcas para rever organizam a retomada;
-as observações registram dúvidas ou problemas junto do conteúdo. Um curso
-compartilhado pode ser estudado sem conceder autoria no original.
+**Estudo** é a interface principal. Ela apresenta os cursos acessíveis, a prévia
+do curso selecionado, o progresso pessoal, as marcas para rever e o botão de criar
+curso privado. O seletor superior alterna entre **Estudo** e **Perfil**. **Perfil** é
+uma página reservada, sem campos nem coleta de dados; o identificador público e a
+foto opcional continuam em **Configurações → Conta**.
 
-Somente o proprietário edita, inclusive quando está em Estudo. Estudantes podem enviar
-suas próprias observações; visitantes estudam cursos públicos e conservam progresso e
-marcas no dispositivo. O catálogo compacto inclui cursos públicos e consulta os
-mesmos registros que determinam o conteúdo e o acesso.
+O interior do curso organiza módulos, lições, microssequências, explicações e
+unidades. O proprietário encontra **Visualizar**, **Editar** e **Assistência por IA**
+no próprio estudo. A edição direta atua nos campos textuais permitidos pelo
+componente, valida a unidade e conserva fontes, vínculos e estrutura. **Editar
+explicação** altera o título e os campos textuais disponíveis no painel de leitura.
+A edição estrutural de título, objetivo e ordem fica nos níveis do curso.
+
+O menu **Ações deste curso**, na prévia, reúne compartilhamento, fontes e arquivos,
+áudio do curso, cópia quando permitida, reinício de progresso e o ciclo de vida do
+curso. Cada diálogo preserva foco, dimensões e recuperação de operações incertas.
 
 Uma ação explícita pode copiar um curso próprio ou um curso cujo proprietário concedeu
 permissão de cópia. O resultado tem nova identidade, pertence à pessoa solicitante e
 começa privado, com arquivos restritos. A cópia preserva estrutura, inventário,
 conteúdo, configuração, fontes e arquivos; acessos de outras pessoas e estado de estudo
-permanecem na origem. Leitura pública não concede permissão de cópia.
+permanecem na origem. Leitura pública não concede permissão de cópia. A
+[persistência das cópias](persistencia-relacional.md#cópia-independente) também
+preserva os cursos criados por versões anteriores.
 
-A [persistência das cópias](persistencia-relacional.md#cópia-independente) também
-preserva os cursos criados por versões anteriores e permite recuperar tentativas
-cujo resultado ainda não foi confirmado.
+O curso pode ser criado pelo diálogo **Criar curso privado**, com título e objetivo, e
+continuar por um assistente conectado. Não há uma área separada de Autoria no
+aplicativo. O assistente externo consulta e altera o mesmo curso por MCP e Actions,
+enquanto o proprietário pode editar diretamente no Estudo. A declaração de revisão e
+as decisões sobre observações são tarefas próprias do catálogo.
 
-**Autoria** apresenta apenas cursos próprios. O curso abre diretamente em **Conteúdo**;
-**Conteúdo** e **Planejamento** permanecem no cabeçalho. O menu reúne **Parâmetros**,
-**Fontes**, **Áudio**, **Revisão**, **Dados de autoria** e **Pessoas e acesso**.
-A composição prioriza o celular, mantém a coluna estreita e usa uma única área
-principal de rolagem vertical.
+## Rotas de estudo
 
-A visão múltipla permite comparar unidades; a seleção escolhe os alvos de uma
-observação em lote. São estados independentes. O comando de uma unidade pode
-concentrar a leitura nela, em vez de retornar a uma unidade de referência fixa.
-A edição em Conteúdo é manual; a conversa e a prévia de **Assistência por IA**
-pertencem a Estudo. Os painéis de consulta preservam o ponto de leitura, o rascunho e
-o trecho em trabalho. Abrir um painel conserva o estado do formulário, sem registrar
-uma alteração apenas pela consulta.
-
-A autoria por conversa complementa esses espaços. O assistente pode planejar e
-produzir o material, consultar suas fontes e tratar observações. A interface permite
-localizar, ler e revisar o resultado no contexto.
+As rotas públicas usam `#/estudo/<curso>[/<módulo>/<lição>/<microssequência>/<unidade>]`.
+Os parâmetros opcionais `alvo`, `id` e `revisao` selecionam um objeto, como uma
+unidade ou a explicação de uma microssequência, e a versão do curso. Links devolvidos
+por MCP e Actions usam esse formato. Um destino inválido, indisponível ou sem
+autorização mostra erro e oferece voltar ao início de Estudo sem selecionar outro
+curso. O aplicativo Android executa a mesma rota na `WebView` e usa o botão nativo
+Voltar para fechar sobreposições, sair do Perfil, retornar no Estudo e encerrar o app
+depois de confirmar o envio local.
 
 <a id="um-catálogo-humano-para-mcp-e-actions"></a>
 
 ## Um catálogo de tarefas para MCP e Actions
 
-MCP e Actions são formas distintas de comunicar pedidos ao mesmo catálogo de tarefas
-de autoria. O arquivo `courseHumanTasks.js` define, para cada tarefa, seu nome, seus
+MCP e Actions são formas distintas de comunicar pedidos ao mesmo catálogo de 49
+tarefas de autoria; Actions as projeta em 28 operações. O arquivo `courseHumanTasks.js` define, para cada tarefa, seu nome, seus
 argumentos e o efeito esperado. O MCP publica essa definição diretamente. Para
 Actions, um gerador a converte em OpenAPI, formato que descreve operações HTTP,
 usadas na comunicação entre o cliente e o serviço. Os dois canais derivam, assim,
 da mesma definição.
 
-O catálogo acompanha o percurso inteiro de autoria. Retomar um curso, gravar as
-unidades de uma parte e tratar uma observação são exemplos de tarefas que chegam aos
-mesmos casos de uso da aplicação. Ele também cobre preferências reutilizáveis e
+O catálogo acompanha o percurso inteiro de criação. Retomar um curso, planejar e
+gravar as unidades de uma parte e tratar uma observação são exemplos de tarefas que
+chegam aos mesmos casos de uso da aplicação e a MCP ou Actions. Ele cobre tarefas de acesso, estrutura, desenho, observações, fontes, áudio e
 operações sobre o curso completo, como copiar, comparar e exportar, sempre com a
 autorização própria da operação.
 
@@ -276,12 +280,10 @@ e pesquisa prevalecem sobre o ajuste automático, e escolhas incompatíveis com 
 condição de pesquisa exigem resolução antes da aplicação. Os alvos de palavras
 orientam a distribuição do texto, preservado o desenvolvimento necessário.
 
-Perfis de autoria guardam preferências da conta em campos com tipos definidos.
-Aplicar um perfil copia essas preferências para o curso numa transação que confere
-as revisões de ambos. As exceções existentes são preservadas ou retiradas por
-seleção explícita, com proteção das condições de pesquisa. Cada curso conserva uma
-cópia independente: editar ou excluir o perfil mantém as cópias já aplicadas. A
-aplicação orienta trabalhos posteriores e preserva o conteúdo e os snapshots existentes.
+A conta não conserva perfis nem parâmetros manuais pessoais de autoria. O campo
+`processo` identifica o mandato corrente calculado a partir da conta, do curso e das
+condições atuais; `autonomo: true` permite, por pedido expresso, produzir com o mapa
+em rascunho. A configuração pedagógica pertence ao curso e mantém escopos e herança.
 
 O mapa global antecede os lotes, e cada aprovação se refere ao material que a pessoa
 pôde inspecionar. A distribuição do conteúdo, as formas explicativas e a prática
@@ -377,18 +379,15 @@ observação.
 
 ## Dados de autoria
 
-O painel **Dados de autoria** apresenta contagens derivadas do estado salvo, chamadas
-de *analytics* no código. A pessoa escolhe uma dimensão e um recorte do curso. Uma
-dimensão pode mostrar, por exemplo, como os conhecimentos se distribuem pelas unidades
-ou como as práticas usam os componentes. Outro grupo descreve intervenções de autoria,
-como observações e a origem registrada da última revisão.
+As tarefas `exportar_autoria` e `comparar_cursos`, disponíveis em MCP e
+Actions, produzem contagens derivadas do estado salvo, chamadas de *analytics* no
+código. A exportação reúne a análise, o documento literal do curso e os metadados de
+suas fontes; estado pessoal, contas e bytes de arquivos ficam nos serviços
+responsáveis por eles. Não há painel de análise na interface principal.
 
-A exportação em JSON, formato de dados estruturados, reúne a análise, o documento
-literal do curso e os metadados de suas fontes. Estado pessoal, contas e bytes de
-arquivos ficam nos serviços responsáveis por eles. A comparação confronta os
-inventários completos e os recortes selecionados, distingue parâmetros solicitados
-e aplicados e informa ausências. Para avaliar equivalência pedagógica, é preciso
-examinar também o significado do conteúdo e das atividades.
+A comparação confronta inventários completos e recortes selecionados, distingue
+configuração solicitada e aplicada e informa ausências. Para avaliar equivalência
+pedagógica, é preciso examinar também o significado do conteúdo e das atividades.
 
 ## Réplica local e funcionamento sem rede
 
@@ -486,7 +485,7 @@ a gravação, a leitura e a remoção dos bytes pela API do Storage.
 | domínio do navegador | `src/domain/` |
 | controlador e cliente Supabase | `src/supabase/` |
 | Estudo e réplica local | `src/study/` e `src/persistence/` |
-| interface de Autoria | `src/ui/CourseAuthoringSurface.js` e painéis focais |
+| interface de Estudo, diálogos e edição direta | `src/study/CourseStudyApplication.js`, `src/study/studyExplanation.js`, `src/ui/manualStudyUnitEdit.js` e diálogos de curso |
 | catálogo MCP/Actions | `supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js` |
 | resolução confiável | `courseHumanTaskExecutor.js` e casos de uso focais |
 | bordas HTTP | `courseApiServer.js`, `mcpServer.js` e `courseActionServer.js` |

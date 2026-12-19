@@ -159,12 +159,12 @@ sua declaração expressa.
 
 A preparação consulta os parâmetros e as orientações efetivos do recorte.
 Escolhas automáticas precisam de valores e motivos adequados ao conteúdo;
-fixações da autoria e condições de pesquisa permanecem protegidas. A
+valores fixados no curso e condições de pesquisa permanecem protegidos. A
 [configuração corrente](desenho-instrucional-parametrizado.md) orienta o próximo
 trabalho, enquanto a configuração aplicada registra as escolhas que produziram
 o material existente.
 
-Uma correção focal alcança somente o recorte solicitado. Mudar uma preferência
+Uma correção focal alcança somente o recorte solicitado. Mudar uma intenção
 não reescreve automaticamente unidades anteriores. Alvos de palavras
 orientam a extensão, sem justificar a retirada de uma explicação, exemplo ou
 prática necessários. Se a unidade estiver densa demais, reveja sua organização
@@ -213,11 +213,7 @@ arquivo permanente de todas as versões.
 
 ## Na interface e na conversa
 
-Na área **Conteúdo**, os controles da explicação e da unidade dão acesso às
-observações e às fontes. A pessoa pode voltar a uma unidade anterior, selecionar
-várias unidades e conferir o contexto. **Dados de autoria** apresenta medidas do desenho
-e das intervenções registradas; seus [indicadores](analytics-instrucionais.md)
-não substituem a inspeção.
+No **Estudo**, a explicação e a unidade dão acesso às observações, às fontes e à edição direta dos campos permitidos. O proprietário pode voltar a uma unidade anterior, corrigir textos no próprio contexto e conferir o resultado salvo. As tarefas `exportar_autoria` e `comparar_cursos` apresentam medidas do desenho e das intervenções registradas; seus [indicadores](analytics-instrucionais.md) não substituem a inspeção.
 
 Os canais [MCP](autoria-mcp.md) e [Actions/OpenAPI](autoria-actions.md) ligam
 um assistente externo às tarefas de autoria. Para revisão e correção, oferecem:

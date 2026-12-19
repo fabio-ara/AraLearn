@@ -22,101 +22,26 @@ reúne unidades de estudo que desenvolvem um objetivo delimitado. Essa organiza�
 descrita no [modelo didático](modelo-didatico.md), orienta os percursos de estudo e
 de autoria examinados a seguir.
 
-Em **Estudo**:
+A verificação usa dados sintéticos e percorre a interface atual:
 
-1. abra a entrada de estudo e escolha o curso;
-2. percorra módulo, lição e microssequência;
-3. abra uma unidade e retorne pelos mesmos níveis.
+1. Em **Estudo**, confira o seletor **Estudo / Perfil**, o seletor de curso, a prévia com objetivo, progresso e disponibilidade local. Abra **Perfil** e confirme que a página é reservada, não pede nem coleta dados e retorna ao mesmo estado de Estudo com **Voltar** ou Escape.
+2. Abra **Ações deste curso**. Confira os itens conforme propriedade e conexão: **Compartilhar curso**, **Fontes e arquivos**, **Áudio do curso**, **Copiar curso**, **Zerar progresso** e a ação de exclusão, saída ou remoção local. Verifique confirmações, foco, Esc e retorno ao acionador.
+3. Teste **Criar curso privado** com título e objetivo e confirme o estado privado e a orientação para continuar pelo assistente.
+4. Percorra módulo, lição, microssequência e unidade. **Voltar** restaura a origem real, a rolagem e o foco, e **Home** abre a tela inicial. Links `#/estudo/...` abrem o objeto e a revisão indicados; endereços inválidos ou sem autorização exibem erro e retornam ao início sem escolher outro curso.
+5. Na unidade, **Explicação**, **Fontes da unidade**, **Observações** e **Marcar para rever** conservam a posição e a resposta pendente. **Visualizar**, **Editar** e **Assistência por IA** atuam sobre o mesmo conteúdo. Confira edição direta com desfazer, refazer, salvar, cancelar e recuperação de resposta incerta.
+6. Em **Explicação**, o proprietário usa **Editar explicação**, altera título e campos permitidos, salva ou cancela. As ferramentas de consulta ficam indisponíveis durante a edição.
+7. Na lista de níveis, os cartões preservam título e rodapé enquanto apenas a descrição rola. Confira altura útil, toque encadeado e ausência de foco em descrição vazia.
+8. Em **Configurações**, confira **Conta**, **Aparência**, **Sincronização e dados deste dispositivo** e **Conectar assistente**. Teste os modos automático e manual, o estado da nuvem, os conflitos e a incorporação de **Progresso sem conta**.
+9. Abra um link devolvido por MCP ou Actions com as 49 ferramentas do MCP e as 28 operações de Actions. Cada tarefa recebe seu processo e mandato; não há perfis nem parâmetros manuais pessoais a conferir na interface.
+10. No Android, confirme a ordem de **Voltar**: fecha diálogo ou painel, sai do Perfil, retorna no Estudo e encerra o aplicativo depois de confirmar o envio local.
 
-Confirme que **Voltar** restaura a origem real, a rolagem e o foco, e que o controle
-**Home** oferece a saída global preservando o histórico. Examine também as ações
-contextuais de acesso ao nível acima. Na unidade, **Visualizar**, **Editar** e
-**Assistência por IA** atuam sobre o mesmo conteúdo. A troca entre esses modos deve
-preservar a posição dos elementos cuja função permanece igual. Verifique a atividade,
-do preenchimento ao retorno, e as ações de consulta às fontes, registro de
-observações, marcação para rever, zeragem de progresso e retomada.
-
-Em **Autoria**, abra o curso diretamente em **Conteúdo**. Confirme que o leitor
-apresenta uma unidade de estudo por vez e que índice, pesquisa, endereços diretos,
-anterior e próxima permitem chegar também a unidades antigas sem apresentar todo o
-curso simultaneamente.
-
-Abra a visão múltipla sem selecionar nenhum alvo. Selecione unidades separadamente
-para uma observação em lote e limpe a seleção sem recolher a leitura. Abra e edite
-uma unidade de página posterior por seus próprios comandos. Verifique a preservação
-do rascunho e a retomada de um envio parcial.
-
-**Materializar** é transformar um desenho autorizado em unidades de estudo salvas.
-A produção pode ser organizada em partes e lotes, conjuntos de trabalho que
-preservam a estrutura curricular. A [autoria contextual](autoria-contextual.md)
-explica como delimitar e acompanhar esses conjuntos.
-
-Em **Planejamento**, comece com um curso descartável ainda sem conteúdo e confirme,
-nesta ordem:
-
-1. o mapa curricular completo apresenta módulos, lições e microssequências;
-2. a cobertura relaciona todo item obrigatório aos pontos previstos do mapa;
-3. no fluxo padrão, a produção aguarda a aprovação do mapa;
-4. a aprovação se refere exatamente ao mapa que estava disponível para inspeção;
-5. lotes de produção aparecem depois e separados da hierarquia curricular;
-6. mudar os limites de um lote preserva a organização curricular;
-7. após a produção, a cobertura mostra também as unidades em que o item foi
-   desenvolvido.
-
-Exercite também a autorização expressa de produção autônoma: o mapa precisa existir,
-e a produção pode prosseguir mantendo-o em rascunho. Confira separadamente o estado do
-mapa e as declarações de revisão do conteúdo. O teste deve permitir reconhecer quem
-tomou cada decisão.
-
-Materialize ao menos duas partes. Percorra o conteúdo real na ordem e abra os detalhes
-de desenho. Quando existirem, confira os rótulos **Ideias introduzidas aqui**,
-**Ideias já estabelecidas usadas aqui** e **Ideias retomadas**. A apresentação usual
-deve empregar os nomes destinados à pessoa autora, conservando identificadores e
-nomes de campos nas referências técnicas. As contagens descrevem o conteúdo
-registrado; sua adequação pedagógica exige inspecionar o percurso.
-
-No mapa, teste a seta isoladamente, abra objetivos longos e siga vínculos da
-cobertura, retornando ao mesmo ramo, posição e foco. Em **Parâmetros**, percorra os
-recortes da hierarquia, do curso à unidade de estudo, incluindo um rascunho ainda
-não salvo e valores automáticos, fixos ou herdados. Nos painéis de observações,
-confira leitura sem edição, alteração do texto, fechamento e retomada. Campo,
-controle de envio e foco devem permanecer visíveis quando um aviso aparece.
-
-Registre uma observação numa unidade e outra em várias unidades, peça revisão, aplique
-uma proposta aprovada e inspecione novamente o conjunto afetado. Abra **Dados de
-autoria**, escolha dimensões e recortes diferentes e confira que os números coincidem
-com a análise incluída em **Exportar curso e análise**. Esse arquivo também contém o
-documento integral do curso. Inclua criação, edição e exclusão segura do curso
-descartável.
-
-A conversa deve acompanhar as decisões da pessoa autora: a inspeção do mapa prepara
-a produção do lote, e a leitura do resultado orienta os ajustes seguintes. Sua
-extensão respeita a preferência de diálogo e o que for necessário para decidir.
-A explicação didática recebe o desenvolvimento exigido pelo objetivo do curso,
-independentemente da concisão solicitada para a conversa.
-
-A **Assistência por IA** permite conversar antes de preparar uma mudança. Exercite a
-conversa em vários turnos, solicite **Preparar prévia** e confira a proposta concreta
-na apresentação dos componentes. Verifique a descoberta de componentes quando
-necessária e o aceite explícito. **Aplicar ao rascunho** leva a proposta à edição;
-**Salvar proposta** confirma a gravação. Recusar a proposta preserva o conteúdo corrente.
+A [autoria contextual](autoria-contextual.md) explica como referências, escopos e estados orientam as tarefas. O [sistema visual](sistema-visual.md) especifica a composição e suas adaptações.
 
 ## Pareceres de IA e decisão humana
 
-Abra a revisão da explicação e de uma unidade que tenha prática. Confira se o parecer
-apresenta sua atualidade, o resultado, os critérios e as pendências correspondentes.
-Atualidade informa se a base examinada corresponde ao conteúdo de hoje. Assim, um
-parecer `current` pode ter resultado `needs_attention`: a base está atual, mas o
-julgamento aponta problemas que precisam continuar visíveis. A marca de revisão
-humana conserva seus próprios comandos de declaração e retirada. O
-[processo de revisão](auditoria-de-conformidade-instrucional.md) desenvolve essas
-distinções.
+Pelo assistente conectado, use `preparar_revisao` e `registrar_inspecao` para confrontar a base examinada com o parecer. Confira se o parecer apresenta atualidade, resultado, critérios e pendências. Atualidade informa se a base corresponde ao conteúdo de hoje; um parecer `current` pode ter resultado `needs_attention`. A declaração de revisão humana é registrada separadamente por `declarar_revisao`, conforme o [processo de revisão](auditoria-de-conformidade-instrucional.md).
 
-Num curso descartável, altere a ordem ou o conteúdo de uma unidade e releia a
-microssequência inteira. Confira quais bases e pareceres mudaram e se a interface
-preserva os demais. Se uma resposta de gravação se perder, retome o mesmo pedido e
-compare o resultado recuperado com a situação atual. A declaração humana exige que
-a pessoa possa inspecionar a base a que sua decisão será vinculada.
+Num curso descartável, altere a ordem ou o conteúdo de uma unidade no Estudo ou por tarefa e releia a microssequência inteira. Confira quais bases e pareceres mudaram e como o Estudo apresenta o conteúdo atual. Se uma resposta de gravação se perder, retome o mesmo pedido e compare o resultado recuperado com a situação atual. A declaração humana exige que a pessoa possa inspecionar a base a que sua decisão será vinculada.
 
 ## Revisão do percurso materializado
 

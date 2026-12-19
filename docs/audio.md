@@ -21,7 +21,7 @@ o formato e a integridade do arquivo.
 
 ## Voz do dispositivo
 
-Na Autoria, **Áudio → Configuração** permite escolher idioma, velocidade e voz preferida. A lista vem do dispositivo e pode variar entre navegadores. Se a voz escolhida não estiver disponível ou não corresponder ao idioma, o aplicativo pede que a escolha seja revista. Quando não há uma voz definida, procura uma opção local compatível.
+Em **Ações deste curso**, opção **Áudio do curso**, na aba **Configuração**, o proprietário escolhe idioma, velocidade e voz preferida. A lista vem do dispositivo e pode variar entre navegadores. Se a voz escolhida não estiver disponível ou não corresponder ao idioma, o aplicativo pede que a escolha seja revista. Quando não há uma voz definida, procura uma opção local compatível.
 
 Uma voz local realiza a síntese no dispositivo. Uma voz remota envia o texto a um serviço e depende de conexão. Para usá-la, o curso precisa permitir essa opção e a ferramenta pede autorização de quem escuta, identificando a voz. Depois de autorizar, use **Reproduzir** para iniciar a fala. Essa autorização termina ao fechar a ferramenta.
 
@@ -37,7 +37,7 @@ entrega.
 
 ## Arquivos e alternativas
 
-Em **Áudio → Arquivos**, escolha o arquivo, confira a prévia e use **Guardar áudio**. Depois, escolha a faixa ao compor a unidade ou a explicação. Uma ferramenta pode reunir várias faixas com nomes e idiomas diferentes.
+Em **Ações deste curso**, opção **Áudio do curso → Enviar áudio**, escolha o arquivo, confira a prévia e use **Guardar áudio**. Depois, a faixa fica disponível para compor a unidade ou a explicação. Uma ferramenta pode reunir várias faixas com nomes e idiomas diferentes.
 
 O exemplo técnico do catálogo corresponde a uma [gravação incluída nos testes](../tests/fixtures/audio/README.md).
 Para experimentá-lo em um curso, guarde esse arquivo primeiro e use a referência
@@ -76,7 +76,7 @@ Revogar acesso impede novas autorizações; os dados já recebidos permanecem no
 
 ## Gerar e guardar com Gemini
 
-Na Autoria, **Gerar voz** utiliza o serviço Gemini configurado no aplicativo. Informe o texto, escolha uma voz, forneça a credencial temporária e autorize o envio e o consumo da sua cota. A credencial permanece somente na sessão. A geração é uma ação própria: abrir uma unidade ou reproduzir uma faixa existente utiliza o conteúdo já preparado.
+Na aba **Gerar voz** de **Áudio do curso**, o proprietário utiliza o serviço Gemini configurado no aplicativo. Informe o texto, escolha uma voz, forneça a credencial temporária e autorize o envio e o consumo da sua cota. A credencial permanece somente na sessão. A geração é uma ação própria: abrir uma unidade ou reproduzir uma faixa existente utiliza o conteúdo já preparado.
 
 Ouça o resultado antes de guardar. Pronúncia, sotaque e ritmo podem precisar de
 ajuste, sobretudo em conteúdo especializado. Confira as condições do idioma e
@@ -90,7 +90,7 @@ Se a resposta da geração se perder, outro pedido pode produzir outra cobrança
 ## Custo, privacidade e disponibilidade
 
 A geração de fala a partir de texto, chamada de *text-to-speech* (TTS), usa a
-cota da conta informada na autoria. Antes de gerar, confira a disponibilidade
+cota da conta informada na geração. Antes de gerar, confira a disponibilidade
 do modelo `gemini-2.5-flash-preview-tts`, os
 [preços](https://ai.google.dev/gemini-api/docs/pricing) e os
 [limites do projeto](https://ai.google.dev/gemini-api/docs/rate-limits).

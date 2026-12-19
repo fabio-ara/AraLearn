@@ -124,7 +124,7 @@ usados sem conexão, conforme a [arquitetura](arquitetura.md).
 | `src/persistence/` | réplica local, estado pessoal e observações |
 | `src/study/` | navegação, repositório e tela de Estudo |
 | `src/supabase/` | cliente e coordenação remota no navegador |
-| `src/ui/` | interface de Autoria e painéis de leitura do conteúdo selecionado |
+| `src/ui/` | interface de Estudo, diálogos de compartilhamento, fontes e áudio, e componentes de apresentação |
 | `src/resources/` e `src/render/` | catálogo de componentes, dados aceitos e apresentação do conteúdo |
 | `supabase/migrations/` | estrutura e funções do banco, privilégios e regras de segurança em nível de linha (RLS), que limitam quais registros cada pessoa pode consultar ou alterar |
 | `supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js` | catálogo humano e execução compartilhada por MCP e Actions |
@@ -202,10 +202,10 @@ outra tabela ou serviço depende do que precisa ser guardado ou executado.
 ## MCP e Actions
 
 Os dois canais precisam oferecer as mesmas tarefas sem manter duas implementações.
-`COURSE_HUMAN_TASKS` é a lista canônica das 56 tarefas humanas. O MCP publica cada
+`COURSE_HUMAN_TASKS` é a lista canônica das 49 tarefas humanas. O MCP publica cada
 tarefa com metadados próprios. Actions usa o mapeamento de tarefas para operações,
-chamado *binding*, em `courseActionBindings.js` para oferecê-las em 30 operações HTTP,
-isto é, pedidos enviados pelo protocolo da Web. Seis grupos recebem `tarefa` e
+chamado *binding*, em `courseActionBindings.js` para oferecê-las em 28 operações HTTP,
+isto é, pedidos enviados pelo protocolo da Web. Quatro grupos recebem `tarefa` e
 `argumentos`, e 24 operações diretas recebem os argumentos na raiz. O binding encaminha cada tarefa à mesma validação e ao mesmo caso de uso do MCP. As
 referências de arquivo geridas pelo ChatGPT permanecem na raiz das operações diretas
 de ingestão, conforme o [contrato de Actions](autoria-actions.md#operações).
@@ -291,18 +291,19 @@ permanece uma verificação separada.
 
 ## Interface
 
-Estudo é a referência visual da Autoria: coluna estreita, uma rolagem principal e uma
-unidade de estudo focal. Teste 360, 390 e 430 px e uma largura de computador,
-incluindo temas, teclado, foco, `Esc`, clique externo e voltar/avançar. Confira também
-os links diretos a pontos internos do curso, chamados *deep links*.
-Ações representadas somente por ícones precisam de nome acessível e estado
-compreensível.
+Estudo é a interface principal: coluna estreita, uma rolagem principal e uma
+unidade de estudo focal. O seletor superior apresenta **Estudo** e **Perfil**, sendo
+Perfil uma página reservada sem coleta. Teste 360, 390 e 430 px e uma largura de
+computador, incluindo temas, teclado, foco, `Esc`, clique externo, voltar/avançar e a
+ordem do botão nativo no Android. Confira os links `#/estudo/...`, inclusive
+`alvo`, `id` e `revisao`, a edição direta de unidade e explicação, o menu
+**Ações deste curso** e a ausência de foco em descrição vazia. Ações representadas
+somente por ícones precisam de nome acessível e estado compreensível.
 
-Em **Dados de autoria**, a pessoa escolhe uma dimensão e o recorte do curso. O painel
-também permite comparar cursos e localizar as unidades de uma distribuição. A ação
-**Exportar curso e análise** inclui o documento integral do curso e a análise do
-recorte selecionado, com fontes, bases explicativas, parâmetros e marcas de revisão.
-Os números precisam corresponder aos dados exibidos na mesma revisão; o formato está
+As tarefas `exportar_autoria` e `comparar_cursos` incluem o documento integral do
+curso e a análise do recorte selecionado, com fontes, bases explicativas,
+configuração e marcas de revisão. Não há painel de análise na interface principal.
+Os números precisam corresponder aos dados do estado salvo; o formato está
 descrito em [análise de autoria](analytics-instrucionais.md).
 
 <a id="fontes-pdfs-e-storage"></a>
@@ -567,14 +568,13 @@ confirma aquela decisão; uma nova leitura verifica se ela ainda corresponde ao
 conteúdo atual. Edição e declaração de revisão são operações distintas, ambas
 sujeitas à propriedade e à autorização correntes.
 
-A implementação está em
-[CourseMicrosequenceReview.js](../src/ui/CourseMicrosequenceReview.js). Os testes
-de [estado](../tests/runtime/course-microsequence-review.test.js) e de
-[interface](../tests/e2e/course-microsequence-review.spec.js) exercitam mudanças
-da base, decisões explícitas, recuperação, fontes, foco e larguras de tela.
-A [galeria local](../tests/gallery/course-microsequence-review.html) permite
-inspeção visual com dados sintéticos; a autenticação e os arquivos remotos são
-verificados nas jornadas de integração.
+A declaração é executada pela tarefa `declarar_revisao`, disponível em MCP e
+Actions, e validada pelo servidor contra a base salva. Os [testes do servidor de
+Actions](../tests/runtime/course-action-server.test.js) e os [testes de execução
+de tarefas](../tests/runtime/course-human-task-executor.test.js) exercitam
+referências, decisões explícitas, recuperação e autorização. A edição direta no
+Estudo é verificada pelos testes de estudo; a autenticação e os arquivos remotos
+são exercitados nas jornadas de integração.
 
 ## Documentação
 

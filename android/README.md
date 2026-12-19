@@ -4,15 +4,15 @@ Site e Android compartilham uma única aplicação web. No Android, ela é empac
 
 ## Como o aplicativo é composto
 
-O APK, arquivo usado para instalar o aplicativo no Android, reúne duas camadas. A camada nativa abre a `WebView`, recebe o retorno da autenticação, restringe a navegação e hospeda os arquivos locais. Também abre o seletor de documentos do sistema para salvar exportações.
+O APK, arquivo usado para instalar o aplicativo no Android, reúne duas camadas. A camada nativa abre a `WebView`, recebe o retorno da autenticação, restringe a navegação e hospeda os arquivos locais. Também abre o seletor de documentos do sistema para salvar exportações e encaminha o botão Voltar à interface web.
 
 A aplicação web executa a interface e acessa o [Supabase](../docs/supabase.md), serviço que fornece banco de dados, autenticação e funções remotas. A cópia de estudo fica no IndexedDB, armazenamento estruturado oferecido pela `WebView`. Progresso, marcas para rever e observações pendentes possuem filas próprias para sincronização.
 
 Os arquivos são servidos por [`WebViewAssetLoader`](https://developer.android.com/reference/androidx/webkit/WebViewAssetLoader) na origem interna `https://appassets.androidplatform.net`. Uma origem HTTPS estável permite que a sessão e o IndexedDB sobrevivam ao fechamento do aplicativo, mantendo restrito o acesso a arquivos do aparelho.
 
-O APK contém a aplicação, e o serviço remoto fornece o catálogo e o conteúdo dos cursos. Depois que um curso é carregado, sua cópia local e o estado de estudo podem ser usados sem conexão. No modo automático, as filas voltam a ser enviadas quando o serviço fica disponível; no manual, aguardam a ação de sincronizar. Essa preferência pertence ao dispositivo.
+O APK contém a aplicação, e o serviço remoto fornece o catálogo e o conteúdo dos cursos. Depois que um curso é carregado, sua cópia local e o estado de estudo podem ser usados sem conexão. No modo automático, as filas voltam a ser enviadas quando o serviço fica disponível; no manual, aguardam a ação de sincronizar. Essa preferência pertence ao dispositivo. A interface principal é **Estudo**, com o seletor **Estudo / Perfil**; **Perfil** é uma página reservada, sem coleta. O menu **Ações deste curso** abre compartilhamento, fontes e arquivos, áudio, cópia, progresso e ciclo de vida, e o proprietário pode editar diretamente textos de unidades e da explicação.
 
-Documentos e arquivos de áudio são autorizados a cada abertura e ficam fora da cópia persistente do curso. As alterações de autoria também exigem conexão. Visitantes podem abrir cursos públicos e conservar seu progresso local. Uma conta permite sincronizar o estado pessoal e receber acesso a cursos compartilhados.
+Documentos e arquivos de áudio são autorizados a cada abertura e ficam fora da cópia persistente do curso. A edição direta de unidades e da explicação e as tarefas de criação conduzidas por MCP ou Actions exigem conexão. Visitantes podem abrir cursos públicos e conservar seu progresso local. Uma conta permite sincronizar o estado pessoal e receber acesso a cursos compartilhados.
 
 ## Limites de segurança
 
@@ -27,7 +27,7 @@ O aplicativo solicita somente a permissão Android `INTERNET`. A camada nativa:
 
 A [configuração de segurança de rede do Android](https://developer.android.com/privacy-and-security/security-config) permite HTTP sem criptografia apenas para `10.0.2.2`, `127.0.0.1` e `localhost`. Esse arquivo XML é compartilhado pelos dois tipos de compilação. Na publicação, a `WebView` bloqueia [conteúdo misto](https://developer.android.com/reference/android/webkit/WebSettings#MIXED_CONTENT_NEVER_ALLOW), isto é, conteúdo sem criptografia dentro da aplicação servida por HTTPS. O empacotamento também exige uma URL Supabase HTTPS. Na depuração, a `WebView` permite a conexão com o serviço local.
 
-A interface de exportação entre as camadas web e nativa aceita somente texto CSV ou JSON, com nome de arquivo restrito e até 32 MiB em UTF-8, o mesmo limite do artefato de curso exportado pelo serviço e pelo navegador. CSV representa dados tabulares em texto; JSON representa dados estruturados. Um MiB equivale a 1.048.576 bytes. O destino é escolhido no seletor de documentos do Android, mantendo restrito o acesso ao armazenamento.
+A interface de exportação entre as camadas web e nativa aceita somente texto CSV ou JSON, com nome de arquivo restrito e até 32 MiB em UTF-8. O nativo também envia à aplicação o evento de Voltar: primeiro fecha diálogos e painéis, depois sai do Perfil reservado, em seguida retorna no percurso de Estudo e, quando não há mais histórico, confirma o envio das operações locais antes de encerrar o app. CSV representa dados tabulares em texto; JSON representa dados estruturados. Um MiB equivale a 1.048.576 bytes. O destino é escolhido no seletor de documentos do Android, mantendo restrito o acesso ao armazenamento.
 
 Enquanto o seletor está aberto, o texto permanece em arquivo temporário privado e pode ser retomado se o sistema recriar o processo. O arquivo temporário é apagado ao cancelar ou concluir a gravação. Mudanças usuais de orientação preservam também um seletor de documento em formato PDF ou de foto de perfil que já esteja aberto.
 
@@ -192,8 +192,8 @@ As jornadas abaixo conferem operações conectadas e continuidade de estudo. Use
 5. Feche e reabra o aplicativo ainda sem conexão; confirme curso e estado local.
 6. Restaure a rede e confirme o envio automático ou a preservação das operações até sincronizar manualmente, conforme a preferência deste dispositivo.
 7. Solicite recuperação de senha e confirme o retorno pelo link direto móvel.
-8. Na análise de autoria, exporte o curso e sua análise em JSON pelo seletor do Android; em **Fontes**, salve uma exportação de proveniência JSON.
-9. Abra **Configurações → Conta** e **Configurações → Aparência**; confira perfil, saída e persistência do tema escolhido.
+8. Abra **Ações deste curso**: em **Fontes e arquivos**, salve uma exportação de proveniência JSON; em **Áudio do curso**, confira a biblioteca; em **Compartilhar curso**, verifique as opções de acesso.
+9. Abra **Perfil** e confirme que é uma página reservada sem campos nem coleta; confira **Configurações → Conta**, **Aparência**, **Sincronização e dados deste dispositivo** e o retorno pelo botão Voltar.
 
 Cursos próprios e compartilhados chegam pelo mesmo serviço relacional usado no site; o menu **Compartilhar** do Android fica fora desse percurso.
 

@@ -195,16 +195,16 @@ assistidas passam pela mesma validação e apresentação antes de serem salvas.
 Somente o proprietário edita o original. Criar uma cópia é uma ação própria, com
 as permissões descritas em [Cópia independente](#cópia-independente).
 
-Na autoria, o armazenamento local conserva a continuidade do trabalho. Ele guarda a
+No Estudo, o armazenamento local conserva a continuidade do trabalho. Ele guarda a
 lista e o cabeçalho do curso, seu planejamento e sua hierarquia, além das páginas
-recentes de Conteúdo e da posição de retomada. Sem confirmação remota, esses dados
+recentes e da posição de retomada. Sem confirmação remota, esses dados
 aparecem como uma cópia possivelmente desatualizada e servem à consulta. Quando muda
 a revisão do servidor, o aplicativo invalida o que foi derivado da anterior antes
 de fazer nova leitura.
 
 Depois da confirmação de uma edição manual ou assistida, o aplicativo guarda uma
 cópia fiel da unidade salva e recompõe o curso antes de substituir a leitura local.
-Progresso, observações e posição são preservados. Estudo e Conteúdo podem apresentar
+Progresso, observações e posição são preservados. O Estudo pode apresentar
 essa revisão sem rede como confirmada, ainda com sincronização pendente. Uma consulta
 que encontra a mesma revisão encerra a pendência; uma revisão posterior substitui a
 cópia. Sair da conta, limpar o curso ou perder acesso remove esse estado de
@@ -306,7 +306,8 @@ permissões do curso.
 
 ## Análise de autoria corrente
 
-O painel **Dados de autoria** é derivado sob demanda do estado salvo. Sua fonte reúne a
+As leituras de dados de autoria, solicitadas pelas tarefas `exportar_autoria` e
+`comparar_cursos`, são derivadas sob demanda do estado salvo. Sua fonte reúne a
 estrutura, o desenho aplicado, as fontes, as observações, os parâmetros definidos e a
 origem corrente da criação ou da última revisão das unidades. Os dados de interação
 têm outra finalidade e permanecem separados dessa análise de autoria.

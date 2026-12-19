@@ -46,7 +46,7 @@ de uma dimensão; o melhor valor para cada situação continua sendo uma hipóte
 a avaliar. Uma definição fixada pelo pesquisador prevalece no escopo pertinente.
 
 Os limites de transporte e de tamanho dos dados protegem a operação do
-aplicativo. Já a quantidade de partes organiza a produção. As preferências de
+aplicativo. Já a quantidade de partes organiza a produção. As escolhas de
 parte, lote e pausa são definidas para o curso inteiro; cada unidade conserva
 as escolhas aplicadas no contexto em que foi produzida.
 
@@ -86,9 +86,10 @@ didáticas inteiras, mesmo quando isso leva a ultrapassar o alvo.
 Distribuição e posição descrevem a intenção da sequência, sem certificar sua
 adequação pela contagem. Cadência organiza o trabalho de autoria. Preferência
 de conversa orienta a resposta do assistente e não reduz o material didático.
-Perfis pertencem à conta e copiam essas preferências para um curso; editar ou
-excluir o perfil não modifica as cópias já aplicadas. Exceções locais permanecem,
-salvo remoção explícita, e condições de pesquisa impedem substituição silenciosa.
+Não há perfis nem parâmetros manuais pessoais salvos na conta. A configuração
+pertence ao curso e aos seus escopos; o processo de uma tarefa usa o mandato
+corrente ou a autonomia expressa para aquele curso. Condições de pesquisa impedem
+substituição silenciosa.
 
 O [protocolo de unidade de análise](#protocolo-de-unidade-de-análise) define
 como recortar o conhecimento necessário à tarefa e justificar as contagens.
@@ -540,73 +541,34 @@ ausência de escolha enquanto ela não for definida nesses escopos. Uma atribui�
 vigente, inclusive uma nova fixação humana, prevalece na resolução; a aplicação
 anterior continua inspecionável separadamente e não é reescrita por essa leitura.
 
-## Interface, MCP e Actions
+## Configuração do curso, MCP e Actions
 
-Na inspeção do curso, o menu de tarefas abre **Parâmetros** e **Fontes** diretamente.
-O ícone da unidade abre os ajustes daquele escopo sem perder a posição da
-inspeção. O painel mantém dimensões e ações estáveis, apresenta um grupo por vez
-e revela a definição, origem e limites ao abrir uma decisão.
+Não há uma tela de **Parâmetros** na interface principal. A configuração do curso
+é consultada e ajustada pelas tarefas do catálogo compartilhado. Em MCP e Actions,
+`consultar_configuracao` lê valores efetivos e escopos, enquanto
+`ajustar_configuracao`, `ajustar_orientacao` e `ajustar_componentes` registram
+fixações, delegações automáticas ou restauração de herança em um lote atômico. A
+pessoa indica o curso e o escopo; o servidor verifica a versão atual antes de gravar
+e conserva a identidade da tentativa.
 
-**Explicações** e **Prática** reúnem decisões pedagógicas; **Leitura e estilo**
-contém a extensão do material e a direção editorial. **Produção** organiza
-partes, lotes e pausas; **Conversa** regula as respostas do assistente.
-**Recursos** delimita componentes permitidos, e **Perfis** reutiliza preferências. Essa organização não
-altera o significado dos parâmetros nem converte escolhas operacionais em
-medidas de aprendizagem.
+O resultado apresenta, conforme o escopo:
 
-O controle de alcance identifica curso, lição, microssequência ou unidade e
-permite navegar entre os escopos. Rascunhos permanecem ao trocar de grupo;
-fechar ou navegar com alterações pendentes exige salvá-las ou descartá-las.
-Preferências do aplicativo, como aparência e sincronização deste dispositivo,
-continuam na tela inicial, em Conta e aparência.
-
-A subvisão **Parâmetros** abre no curso, no módulo, na lição, na microssequência
-ou na unidade de estudo e mostra:
-
-- valor efetivo e escopo que o definiu;
-- definição local e ação para restaurar a herança;
-- as definições do catálogo canônico aplicáveis ao escopo, organizadas por
-  explicações, prática, leitura e estilo, produção e conversa;
-- direção editorial separada;
-- política de componentes com nomes legíveis;
+- valor efetivo e nível que o definiu;
+- definição do catálogo e indicação de herança;
+- grupo de explicações, prática, leitura e estilo, produção ou conversa;
+- direção editorial e política de componentes;
 - unidades de análise e requisitos atribuídos à microssequência;
-- aplicação corrente nas unidades de estudo.
+- configuração aplicada nas unidades produzidas.
 
-Ao abrir **Ajustar**, a pessoa autora encontra o significado do parâmetro e o
-aviso de que salvar muda a orientação, sem reescrever unidades ou a explicação.
-O detalhe **Definição e origem**, antes do formulário, reúne a operação regulada,
-o alcance, a configuração atual e sua justificativa. **Fixo** indica o valor
-vigente; **Automático** delega a escolha contextual da próxima produção. A
-indicação de herança identifica o nível de origem e não cria uma definição
-local ao consultar.
-
-Na unidade de estudo, o mesmo detalhe distingue **Aplicado nesta produção** da
-configuração atual. Esse registro vem da leitura autoral já existente, com o
-valor, origem e motivo realmente preservados. Uma fixação nova pode divergir do
-valor aplicado; salvar não atualiza esse histórico. Valores iguais também não
-atestam que o conteúdo realiza adequadamente a intenção. Ausência de registro,
-consulta pendente e falha de leitura são estados diferentes; a configuração
-atual não preenche uma lacuna histórica nem inventa uma justificativa.
-
-Nos níveis acima da unidade, o painel orienta inspecionar cada produção, sem
-promover o registro de uma unidade a regra para o curso inteiro. Ajustes
-restritos ao curso continuam legíveis na unidade, mas não ganham editor em um
-nível não permitido. Definições, opções e limites seguem no mesmo catálogo;
-comparar esses estados não acrescenta parâmetros ou provoca materialização.
+Na unidade, a leitura distingue **Aplicado nesta produção** da configuração atual.
+O registro aplicado vem da produção salva, com valor, origem e motivo preservados.
+Uma fixação nova pode divergir do valor aplicado; salvar não atualiza esse histórico.
+Valores iguais também não atestam que o conteúdo realiza adequadamente a intenção.
 
 `consultar_configuracao` lê valores efetivos e `ajustar_configuracao` define ou
-restaura herança. Interface, MCP e Actions chegam ao mesmo domínio. A pessoa
-indica o curso e o escopo a consultar ou ajustar; o servidor verifica a versão
-atual antes de gravar e conserva a identidade de uma tentativa repetida.
-
-Ao ajustar uma configuração pelo MCP ou por Actions, o campo opcional `motivo`
-preserva a justificativa da escolha no registro existente. Ele pode identificar
-uma condição de pesquisa em linguagem humana, por exemplo “Condição A: comparar
-casos com variação apenas dos dados”. A justificativa acompanha os parâmetros,
-a direção editorial ou a delegação indicados na chamada; sua presença não altera
-origem, precedência ou proteção de uma condição fixa. Se for omitida, permanece
-a descrição padrão da operação. Não é preciso criar uma entidade de experimento
-para conservar essa informação junto da escolha aplicada.
+restaura herança. MCP e Actions chegam ao mesmo domínio de proprietários autorizados.
+O campo opcional `motivo` preserva a justificativa da escolha e pode identificar uma
+condição de pesquisa em linguagem humana.
 
 ## Identificadores para integração
 

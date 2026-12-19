@@ -2,7 +2,7 @@
 
 O AraLearn é uma plataforma para estudo autodidata e criação de cursos com apoio de inteligência artificial (IA) generativa. A partir de um tema, de uma ementa ou de materiais já reunidos, uma pessoa pode construir um percurso que desenvolve o assunto e propõe oportunidades de prática.
 
-O problema central está no trabalho entre reunir informação e dispor de um percurso de estudo. Alguém precisa decidir o que vem primeiro, tornar as relações compreensíveis e conferir se o material produzido atende ao objetivo. No AraLearn, essas decisões acompanham o curso e podem ser examinadas durante a autoria. Além de servir ao estudo, o aplicativo constitui um artefato para investigar o desenho do material e a colaboração entre a pessoa autora e a IA.
+O problema central está no trabalho entre reunir informação e dispor de um percurso de estudo. Alguém precisa decidir o que vem primeiro, tornar as relações compreensíveis e conferir se o material produzido atende ao objetivo. No AraLearn, essas decisões acompanham o curso e podem ser examinadas no próprio estudo e nas tarefas de criação conduzidas com um assistente. Além de servir ao estudo, o aplicativo constitui um artefato para investigar o desenho do material e a colaboração entre a pessoa autora e a IA.
 
 ## Problema educacional e problema de interação
 
@@ -20,7 +20,7 @@ O conteúdo é dividido em vários níveis, do curso completo às unidades de es
 
 Nesse conjunto, a **microssequência didática** reúne unidades que desenvolvem um objetivo delimitado e compartilham o mesmo contexto. Cada unidade contribui para esse avanço e precisa ser compreensível em sua posição no percurso. A relação entre os níveis e os critérios de progressão está no [modelo didático](modelo-didatico.md).
 
-A **explicação** desenvolve o assunto da microssequência e o vincula às fontes que fundamentam o conjunto. Produzida durante a autoria, pode combinar texto, representações visuais e áudio. Pode ser elaborada antes ou depois da produção das unidades; cada unidade conserva as escolhas feitas em sua produção e a referência à base utilizada.
+A **explicação** desenvolve o assunto da microssequência e o vincula às fontes que fundamentam o conjunto. Preparada na criação ou revista depois, pode combinar texto, representações visuais e áudio. Pode ser elaborada antes ou depois da produção das unidades; cada unidade conserva as escolhas feitas em sua produção e a referência à base utilizada.
 
 Durante o estudo, a explicação permanece acessível a partir das unidades, inclusive das práticas. Abri-la conserva o ponto do percurso e permite consultar conteúdo já salvo. A explicação oferece desenvolvimento contínuo para consulta; as unidades organizam o ensino e a prática em etapas. Sua autoria, composição, fontes e revisão são tratadas em [Explicação e revisão humana](explicacao-e-revisao-humana.md).
 
@@ -30,7 +30,7 @@ O conteúdo deve partir do repertório previsto para o público. Quando um conce
 
 Exemplos resolvidos tornam visíveis decisões intermediárias que um resultado final pode ocultar ([Sweller e Cooper (1985)](referencias.md#ref-sweller1985workedexamples)). O apoio pode ser retirado gradualmente conforme a tarefa passa a exigir mais trabalho do estudante ([Renkl et al. (2004)](referencias.md#ref-renkl2004fading)). Analogias ajudam na aproximação inicial quando suas correspondências e limites estão claros.
 
-Os [parâmetros de autoria](parametros-de-autoria.md) permitem expressar escolhas sobre o desenvolvimento das ideias, a prática e a apresentação. Ao preparar um assunto novo, por exemplo, a pessoa pode pedir explicações desenvolvidas e exemplos resolvidos. Essa orientação expressa sua **intenção** para a produção. Cada unidade conserva a **configuração aplicada**, isto é, as escolhas efetivamente usadas para produzi-la. Uma nova intenção orienta os trabalhos seguintes; as unidades salvas conservam a configuração de sua produção até que sejam alteradas.
+As escolhas de [desenho e processo](parametros-de-autoria.md) pertencem ao curso e às tarefas que o produzem. Ao preparar um assunto novo, por exemplo, a pessoa pode pedir explicações desenvolvidas e exemplos resolvidos. Essa orientação expressa sua **intenção** para a produção. Cada unidade conserva a **configuração aplicada**, isto é, as escolhas efetivamente usadas para produzi-la. Uma nova intenção orienta os trabalhos seguintes; as unidades salvas conservam a configuração de sua produção até que sejam alteradas. A conta não guarda perfis nem parâmetros manuais pessoais de autoria: o processo é resolvido na tarefa corrente.
 
 A pessoa pode fixar uma decisão ou deixar que ela seja ajustada ao público, ao conteúdo e à tarefa; esse ajuste é chamado de **calibração contextual**. Uma investigação também pode estabelecer escolhas que devem permanecer fixas para comparar materiais produzidos em condições diferentes. O [desenho instrucional parametrizado](desenho-instrucional-parametrizado.md) explica a relação entre intenção, escolhas aplicadas e condições de pesquisa.
 
@@ -69,7 +69,7 @@ As diretrizes de interação humano–IA de [Amershi et al. (2019)](referencias.
 
 ## Fontes que acompanham o conteúdo
 
-Um curso pode partir de materiais distintos. Uma ementa costuma delimitar o que deve ser ensinado; um livro pode fundamentar uma explicação; uma apresentação pode fornecer um caso ou uma forma de organizar o assunto. Durante a autoria, esse papel precisa ficar explícito para que cada material seja usado de acordo com o que oferece.
+Um curso pode partir de materiais distintos. Uma ementa costuma delimitar o que deve ser ensinado; um livro pode fundamentar uma explicação; uma apresentação pode fornecer um caso ou uma forma de organizar o assunto. Na criação ou na revisão, esse papel precisa ficar explícito para que cada material seja usado de acordo com o que oferece.
 
 Para que a pessoa possa voltar ao material que sustenta o conteúdo, o AraLearn registra a obra como uma **fonte**. Quando há uma localização pertinente, pode indicar nela uma **âncora**, como uma página ou seção. O vínculo da fonte — e, quando houver, dessa localização — com uma explicação ou unidade documenta a origem do conteúdo. Essa relação é a sua **proveniência**. O capítulo [Fontes, citações e referências](fontes-e-citacoes.md) desenvolve o registro, a atribuição e a consulta desses vínculos.
 
@@ -79,23 +79,23 @@ A pessoa autora confronta o texto didático com a obra, avalia se ela sustenta a
 
 Para que um assistente consulte um curso ou grave uma alteração autorizada, a aplicação em que ocorre a conversa precisa solicitar essas operações ao AraLearn. O [Model Context Protocol (MCP)](https://modelcontextprotocol.io/docs/getting-started/intro) conecta aplicações de IA a ferramentas e dados externos. A [OpenAPI](https://spec.openapis.org/oas/latest.html) descreve de forma padronizada as operações oferecidas por um serviço.
 
-Nos dois casos, as operações pertencem ao AraLearn, e a aplicação de conversa atua como interface autorizada. O curso permanece no aplicativo, com estrutura e fontes próprias, e pode ser retomado em outra sessão ou por outra aplicação compatível. Essa separação permite trabalhar com modelos e fornecedores diferentes, conforme a compatibilidade efetivamente verificada. A documentação de [MCP](autoria-mcp.md) e de [OpenAPI e Actions](autoria-actions.md) apresenta a configuração e as condições atuais de cada canal.
+Nos dois casos, as operações pertencem ao AraLearn, e a aplicação de conversa atua como interface autorizada. O MCP publica 49 ferramentas, e a descrição OpenAPI reúne as mesmas 49 tarefas em 28 operações para Actions. O curso permanece no aplicativo, com estrutura e fontes próprias, e pode ser retomado em outra sessão ou por outra aplicação compatível. Cada tarefa recebe seu processo e seu mandato no próprio pedido, sem perfis ou parâmetros manuais pessoais persistidos. Essa separação permite trabalhar com modelos e fornecedores diferentes, conforme a compatibilidade efetivamente verificada. A documentação de [MCP](autoria-mcp.md) e de [OpenAPI e Actions](autoria-actions.md) apresenta a configuração e as condições atuais de cada canal.
 
-O aplicativo também oferece edição manual e [assistência por IA](assistencia-por-ia.md) junto do conteúdo. Nesse percurso, a pessoa discute uma proposta, examina a prévia e decide se a leva ao rascunho. A validação automática confere o formato que o AraLearn consegue guardar e apresentar; a revisão humana examina a correção factual e a adequação didática.
+O aplicativo também oferece edição direta de unidades e da explicação no Estudo, além de [assistência por IA](assistencia-por-ia.md) junto do conteúdo. Na edição direta, o proprietário altera os campos permitidos pelo componente com desfazer, refazer, salvar e cancelar. Na assistência, a pessoa discute uma proposta, examina a prévia e decide se a leva ao rascunho. A validação automática confere o formato que o AraLearn consegue guardar e apresentar; a revisão humana examina a correção factual e a adequação didática.
 
 ## Interação que preserva orientação e contexto
 
-A pessoa precisa reconhecer onde está, o que está lendo ou alterando e como voltar. O AraLearn usa a estrutura do curso como referência entre estudo e autoria, mantém o contexto junto das ações e procura preservar foco e posição após uma interrupção.
+A pessoa precisa reconhecer onde está, o que está lendo ou alterando e como voltar. A interface principal é **Estudo**: o curso, a explicação, as unidades e a edição pertencem ao mesmo percurso. O seletor superior apresenta ainda **Perfil**, um espaço reservado e sem coleta de dados. O AraLearn mantém o contexto junto das ações e procura preservar foco e posição após uma interrupção.
 
-A organização do conteúdo, de suas relações e dos nomes usados para encontrá-lo constitui a **arquitetura da informação**; a navegação oferece caminhos pela interface para acessar essa organização ([Cardello, 2014](https://www.nngroup.com/articles/ia-vs-navigation/)). No AraLearn, os níveis do curso orientam esses caminhos entre estudo e autoria.
+A organização do conteúdo, de suas relações e dos nomes usados para encontrá-lo constitui a **arquitetura da informação**; a navegação oferece caminhos pela interface para acessar essa organização ([Cardello, 2014](https://www.nngroup.com/articles/ia-vs-navigation/)). No AraLearn, os níveis do curso orientam esses caminhos, e as rotas \`#/estudo/...\` identificam o objeto e a revisão abertos.
 
 A **visibilidade do estado** comunica o que está acontecendo e o resultado das ações ([Harley, 2018](https://www.nngroup.com/articles/visibility-system-status/)). Ela ajuda a distinguir, por exemplo, uma alteração ainda no rascunho de outra já salva. A **divulgação progressiva** mantém as ações mais frequentes em evidência e apresenta opções especializadas quando solicitadas ([Nielsen, 2006](https://www.nngroup.com/articles/progressive-disclosure/)). O [sistema visual](sistema-visual.md) explica como essas escolhas orientam os controles e os percursos do aplicativo.
 
-O estudo privilegia o conteúdo e a continuidade. A autoria oferece a inspeção da estrutura, das explicações, das fontes e das configurações junto do objeto pertinente. O [uso do aplicativo](uso-do-app.md) apresenta a navegação, e os guias do [estudante](guia-estudante.md) e do [professor e autor](guia-professor-autor.md) desenvolvem as tarefas de cada contexto.
+O estudo privilegia o conteúdo e a continuidade. O menu **Ações deste curso** reúne compartilhamento, fontes e arquivos, áudio, cópia, progresso e ciclo de vida do curso. O [uso do aplicativo](uso-do-app.md) apresenta a navegação, e os guias do [estudante](guia-estudante.md) e do [professor e autor](guia-professor-autor.md) desenvolvem as tarefas de cada contexto.
 
 ## Continuidade entre dispositivo e servidor
 
-O aplicativo funciona no navegador e pode ser instalado no celular. O conteúdo de cursos já carregados permanece no dispositivo, permitindo ler, praticar e retomar o estudo sem conexão. Arquivos e serviços externos dependem de sua própria disponibilidade; abrir um curso ainda não obtido e gravar alterações autorais exige rede.
+O aplicativo funciona no navegador, pode ser instalado no celular e também é distribuído para Android. O conteúdo de cursos já carregados permanece no dispositivo, permitindo ler, praticar e retomar o estudo sem conexão. Arquivos e serviços externos dependem de sua própria disponibilidade; abrir um curso ainda não obtido e gravar edições ou tarefas de criação exige rede. A sincronização pode ser automática ou manual, conforme a escolha do dispositivo.
 
 Há duas responsabilidades complementares. O servidor conserva os dados compartilhados e verifica quem pode acessá-los ou alterá-los. O dispositivo conserva uma cópia para estudo e o estado pessoal necessário à continuidade. Quando a rede retorna, os dados pertinentes podem ser sincronizados. [Persistência relacional](persistencia-relacional.md) explica armazenamento, filas, atualização e conflitos; [Arquitetura](arquitetura.md) situa esses mecanismos no sistema.
 
@@ -103,15 +103,15 @@ O estado pessoal permite responder a perguntas como “onde continuar?” e “q
 
 ## Propriedade, acesso e revisão
 
-Todo curso nasce privado e possui uma pessoa proprietária, responsável por sua edição e por definir o acesso. Ela pode compartilhar a leitura com contas identificadas ou tornar o curso público. A permissão para copiar o curso e a disponibilidade de seus arquivos são decisões próprias. O [guia de autoria](guia-professor-autor.md) apresenta essas escolhas.
+Todo curso nasce privado e possui uma pessoa proprietária, responsável por sua edição e por definir o acesso. Pelo menu **Ações deste curso**, opção **Compartilhar curso**, ela pode compartilhar a leitura com contas identificadas ou tornar o curso público. A permissão para copiar o curso e a disponibilidade de seus arquivos são decisões próprias. O [guia de autoria](guia-professor-autor.md) apresenta essas escolhas.
 
-Cada explicação e unidade pode receber uma marca de revisão humana ligada ao conteúdo salvo. Uma mudança material desatualiza a marca correspondente. Por padrão, quem tem acesso pode estudar o conteúdo completo salvo; a pessoa proprietária pode escolher disponibilizar somente conteúdo revisado. Ao declarar a revisão, a pessoa registra sua decisão sobre determinada versão; a política de disponibilização define qual conteúdo as pessoas com acesso podem estudar.
+Cada explicação e unidade pode receber uma declaração de revisão humana ligada ao conteúdo salvo, registrada por uma tarefa autorizada. Uma mudança material desatualiza a declaração correspondente. Por padrão, quem tem acesso pode estudar o conteúdo completo salvo; a pessoa proprietária pode escolher disponibilizar somente conteúdo revisado. A política de disponibilização define qual conteúdo as pessoas com acesso podem estudar e permanece separada da revisão.
 
 ## Públicos e contextos
 
 O AraLearn atende pessoas que estudam por conta própria e autores que precisam preparar material para um público definido. Graduação, preparação para concursos e formação profissional são três contextos possíveis, entre outros percursos individuais ou institucionais. A aprendizagem no trabalho depende também das oportunidades e condições do ambiente ([Tynjälä (2008)](referencias.md#ref-tynjala2008workplace)). Organizar e compartilhar material pode apoiar processos de gestão do conhecimento, cujo alcance envolve práticas organizacionais mais amplas que as funções de um aplicativo ([Alavi e Leidner (2001)](referencias.md#ref-alavi2001knowledge)).
 
-O produto concentra-se na autoria e no estudo do conteúdo. Numa adoção institucional, a gestão de matrículas, competências e certificação permanece a cargo dos sistemas responsáveis por essas funções.
+O produto concentra-se no estudo, na edição do conteúdo e nas tarefas de criação conduzidas pelo assistente. Numa adoção institucional, a gestão de matrículas, competências e certificação permanece a cargo dos sistemas responsáveis por essas funções.
 
 Educadores e pesquisadores podem examinar a relação entre a intenção da autoria e o material produzido. Engenheiros podem verificar como essas relações são preservadas nos dados e na implementação. Em uma adoção institucional, a análise inclui [privacidade](privacidade.md), [operação e implantação](implantacao.md) e adequação ao público e às tarefas. As [Capacidades e limites atuais](estado-atual-e-roadmap.md) delimitam o alcance vigente do produto.
 

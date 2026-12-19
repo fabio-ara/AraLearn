@@ -176,7 +176,7 @@ O curso continua editável durante seu uso cotidiano. Para identificar o que os
 participantes estudaram, a pesquisa guarda a versão apresentada e as condições
 de exposição, como data, acesso à ajuda e materiais externos disponíveis.
 
-Em **Dados de autoria**, **Exportar curso e análise** reúne o conteúdo integral
+A tarefa `exportar_autoria`, disponível em MCP e Actions, reúne o conteúdo integral
 salvo e a leitura quantitativa do escopo escolhido. O arquivo conserva, sob a
 mesma revisão do curso, o material e os registros necessários para interpretar
 seu desenho. Documentos e arquivos de áudio permanecem referenciados e precisam ser guardados
@@ -184,10 +184,9 @@ separadamente quando integram o estudo. A [referência de
 exportação](dicionario-metricas-datasets.md#comparação-e-exportação) descreve
 os campos disponíveis.
 
-**Dados de autoria** apresenta contagens do desenho e das intervenções
-observáveis na autoria. A entrada mostra **Novidade declarada**; a partir dela,
-é possível mudar a dimensão e o trecho do curso examinado ou abrir os dados e
-suas definições. O [guia de dados de autoria](analytics-instrucionais.md)
+As tarefas `exportar_autoria` e `comparar_cursos` apresentam contagens do desenho e
+das intervenções observáveis na autoria, incluindo dimensão, escopo, dados e
+definições. Não há painel **Dados de autoria** na interface principal. O [guia de dados de autoria](analytics-instrucionais.md)
 explica essas consultas.
 
 As contagens descrevem o material salvo e as intervenções cuja origem pode ser
