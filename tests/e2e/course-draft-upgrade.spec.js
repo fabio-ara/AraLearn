@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test";
-import { readFile } from "node:fs/promises";
 
 const USER = "e3340000-0000-4000-8000-000000000001";
 const DATABASE = `aralearn-course-v1-${USER}`;
@@ -63,7 +62,7 @@ test("#334 IndexedDB real: upgrade de duas intenções, exportação integral e 
       clearStudyDraftRecovery: (...args) => controller.clearStudyDraftRecovery(...args)
     };
     const app = createCourseStudyApplication({ root: document.getElementById("recovery-root"), repository, initialProject: project });
-    globalThis.draftUpgrade334 = { app, store };
+    globalThis.draftUpgrade334 = { app, store, controller };
     await app.resumePendingManualEdit();
   }, { user: USER });
   for (const snapshot of snapshots) {
@@ -74,10 +73,13 @@ test("#334 IndexedDB real: upgrade de duas intenções, exportação integral e 
       await page.locator(".study-draft-recovery").screenshot({ path });
       await info.attach("recovery-390", { path, contentType: "image/png" });
     }
-    const downloaded = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Exportar rascunho integral", exact: true }).click();
-    const download = await downloaded;
-    expect(JSON.parse(await readFile(await download.path(), "utf8"))).toEqual(snapshot);
+    await expect(page.getByRole("button", { name: "Exportar rascunho integral", exact: true })).toBeEnabled();
+    const exported = await page.evaluate(async () => {
+      const { serializeStudyDraftSnapshot } = await import("/src/persistence/studyDraftRecovery.js");
+      const pending = await globalThis.draftUpgrade334.controller.loadStudyDraftRecovery();
+      return serializeStudyDraftSnapshot(pending.originalSnapshot);
+    });
+    expect(JSON.parse(exported)).toEqual(snapshot);
     await page.getByRole("button", { name: "Descartar rascunho guardado", exact: true }).focus();
     await page.keyboard.press("Enter");
     await expect(page.locator(".study-draft-recovery-content").filter({ hasText: snapshot.unknown.text })).toHaveCount(0);

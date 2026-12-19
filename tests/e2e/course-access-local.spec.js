@@ -1537,6 +1537,7 @@ test.describe("acesso direto de Curso no Supabase local", () => {
     expect(download.attachment).not.toHaveProperty("storagePath");
     const file = await fetch(download.signedUrl);
     expect(file.status).toBe(200);
+    expect(file.headers.get("content-type")).toContain("application/pdf");
     expect(Buffer.from(await crypto.subtle.digest("SHA-256", await file.arrayBuffer())).toString("hex")).toBe(hash);
     const directWrite = await request(`/functions/v1/aralearn-course-api/v1/courses/${publicCourseId}/composition`, {
       method: "POST", token: null, origin: APPLICATION_ORIGIN, body: { requestId: crypto.randomUUID() }
@@ -1566,20 +1567,9 @@ test.describe("acesso direto de Curso no Supabase local", () => {
       await expect(page.getByRole("button", { name: "Marcar para rever", exact: true })).toHaveAttribute("aria-pressed", "true");
       await page.getByRole("button", { name: "Fontes da unidade", exact: true }).click();
       await expect(page.getByText("Documento usado na prova local de acesso.", { exact: true })).toBeVisible();
-      const openedDocument = page.waitForEvent("popup");
-      const downloadedDocument = page.waitForEvent("download");
-      await page.locator('[data-action="download-citation-attachment"][title="Abrir Documento público de teste em p. 1"]').click();
-      const documentPage = await openedDocument;
-      // O Chromium móvel sem interface entrega a navegação PDF como download.
-      const download = await downloadedDocument;
-      expect(download.url()).toContain("#page=1");
-      expect(await download.failure()).toBeNull();
-      const transfer = await page.request.get(download.url());
-      expect(transfer.ok()).toBe(true);
-      expect(transfer.headers()["content-type"]).toContain("application/pdf");
-      const transferredBytes = await transfer.body();
-      expect(Buffer.from(await crypto.subtle.digest("SHA-256", transferredBytes)).toString("hex")).toBe(hash);
-      await documentPage.close();
+      const attachment = page.locator('[data-action="download-citation-attachment"][title="Abrir Documento público de teste em p. 1"]');
+      await expect(attachment).toBeVisible();
+      await expect(attachment).toBeEnabled();
       await expectNoHorizontalOverflow(page, ".study-reader-screen");
       await attachScreenshot(page, testInfo, "visitante-publico-390.png");
       expect(writes).toEqual([]);

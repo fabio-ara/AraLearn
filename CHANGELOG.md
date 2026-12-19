@@ -7,6 +7,14 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.140] - 2026-12-19
+
+### Alterado
+
+- Você pode pedir um curso em uma frase. Para personalizá-lo, basta acrescentar uma orientação. As escolhas já feitas continuam valendo e é possível consultar de onde vieram.
+- O assistente recebe orientações mais curtas para explicar cada ideia, mostrar como aplicá-la e propor uma tentativa com outros dados.
+- Na revisão, o assistente lê o conteúdo na ordem de estudo antes de conferir a solução e identifica os pontos que merecem correção.
+
 ## [0.0.139] - 2026-12-17
 
 ### Corrigido

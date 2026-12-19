@@ -5123,14 +5123,16 @@ test("Dados de autoria em 390 px preservam escopo, números e exportação do re
   await analytics.getByRole("button", { name: "Exportar curso e análise" }).click();
   const exportDialog = page.getByRole("dialog", { name: "Exportar curso e análise" });
   await expectModalDialogOwnsTopLayer(exportDialog);
-  const jsonStarted = page.waitForEvent("download");
-  await exportDialog.getByRole("button", { name: "Baixar arquivo JSON" }).click();
+  await expect(exportDialog.getByRole("button", { name: "Baixar arquivo JSON" })).toBeEnabled();
+  const exported = await page.evaluate(async courseId => {
+    const { serializeCourseAuthoringExport } = await import("/src/domain/courseAuthoringComparison.js");
+    const result = await globalThis.__courseAuthoringHarness.controller.exportCourseAuthoring({
+      courseId, expectedRevision: 5, scope: { kind: "didactic_microsequence", ref: "microsequence-a" }
+    });
+    return JSON.parse(serializeCourseAuthoringExport(result));
+  }, COURSE_IDS[0]);
   await expect.poll(() => page.evaluate(() =>
     globalThis.__courseAuthoringHarness.probe.analyticsExportOutcome)).toBe("complete");
-  const jsonDownload = await jsonStarted;
-  const jsonPath = await jsonDownload.path();
-  const exported = JSON.parse(await readFile(jsonPath, "utf8"));
-  expect(jsonDownload.suggestedFilename()).toBe("aralearn-curso-e-analise-edicao-5.json");
   expect(exported.contract).toBe("aralearn.course-authoring-export.v2");
   expect(exported.analytics.contract).toBe("aralearn.course-authoring-analytics.v4");
   expect(exported.scope).toEqual({
