@@ -5265,12 +5265,15 @@ dialog.course-microsequence-review::backdrop { background: rgb(0 0 0 / 55%); }
 .course-design-settings-body :is(h3, strong) { font-size: var(--type-sm); font-weight: var(--weight-title); }
 .course-design-settings-body :is(p, small, .course-design-reason, .course-design-context-note, .course-design-explanation) { font-size: var(--type-xs); color: var(--text-secondary); }
 .course-design-settings-body .course-design-subheading { display: none; }
-.course-design-parameter > summary {
+.course-design-settings-body .course-design-parameter > summary {
+  display: list-item;
+  list-style-position: inside;
   cursor: pointer;
   overflow-wrap: anywhere;
   padding-block: 8px;
   min-height: var(--tap);
 }
+.course-design-parameter > summary > span { font-weight: var(--weight-title); }
 .course-design-parameter > summary :is(strong, small) {
   display: block;
   margin-inline-start: 16px;
@@ -5281,6 +5284,7 @@ dialog.course-microsequence-review::backdrop { background: rgb(0 0 0 / 55%); }
 }
 .course-design-parameter .course-design-explanation { margin-block: 8px; }
 .course-design-guidance-form > p { margin: 0; }
+.course-design-policy .course-design-form-actions button,
 .course-design-guidance .course-design-form-actions button,
 .course-design-parameter .course-design-form-actions button {
   width: auto;
@@ -5786,7 +5790,7 @@ dialog.course-microsequence-review::backdrop { background: rgb(0 0 0 / 55%); }
   text-transform: none;
 }
 
-.course-design-settings-body /* Atribuição de fontes: título, objeto, conteúdo e controles têm papéis distintos. */
+/* Atribuição de fontes: título, objeto, conteúdo e controles têm papéis distintos. */
 .course-source-target-dialog { font-size: var(--type-xs); font-weight: var(--weight-body); line-height: var(--leading-normal); }
 .course-source-target-dialog > header h2 { font-size: var(--type-base); font-weight: var(--weight-title); }
 .course-source-target-dialog :is(h3, h4) { font-size: var(--type-sm); font-weight: var(--weight-title); margin-block: 0 var(--space-copy); }

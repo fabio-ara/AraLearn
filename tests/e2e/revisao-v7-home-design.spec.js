@@ -121,40 +121,34 @@ test("D001/O035/O036/O039/O037: Home torna ações e envio previsíveis", async 
     .toEqual(["course-lifecycle-menu", "synchronize-study"]);
 });
 
-test("D001/O039: Parâmetros mostra ações icon-only e efeitos diferentes", async ({ page }, testInfo) => {
+test("D001/O039: consulta mostra a origem e a orientação distingue salvar de descartar", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await bootstrap(page);
-  await page.evaluate(async ({ design, parameterId, group }) => {
+  const render = async (courseDesign, designCategory) => page.evaluate(async state => {
     const { renderCourseDesignPanel } = await import("/src/ui/CourseDesignPanel.js");
     document.body.innerHTML = '<div id="course-authoring-root"><div class="course-design-context-body" id="design-root"></div></div>';
-    document.querySelector("#design-root").innerHTML = renderCourseDesignPanel({
-      courseDesign: design,
-      designParameterId: parameterId,
-      designBusy: false,
-      designAppliedParameters: [],
-      pendingDesignCommands: new Set(),
-      designCategory: group
-    });
+    document.querySelector("#design-root").innerHTML = renderCourseDesignPanel(state);
     await document.fonts.ready;
-  }, {
-    design,
-    parameterId: design.definitions[0].id,
-    group: design.definitions[0].group
-  });
-
-  const editor = page.locator(".course-design-parameter-editor");
-  await expect(editor).toBeVisible();
-  for (const [label, effect] of [
-    ["Restaurar herança", "restores-inherited-value"],
-    ["Descartar alterações", "discards-form-draft"],
-    ["Salvar neste escopo", "updates-next-production"]
+  }, { courseDesign, designCategory, designAppliedParameters: [] });
+  await render(design, design.definitions[0].group);
+  const decision = page.locator(".course-design-parameter").first();
+  await decision.locator("summary").click();
+  await expect(decision.locator(".course-design-value-origin")).toBeVisible();
+  await expect(decision).toContainText("Configuração atual");
+  await expect(decision).toContainText("Por que esta configuração");
+  await expect(decision.getByRole("textbox")).toHaveCount(0);
+  await render(courseDesignFixture({ courseId: designCourseId }, { scope: "course" }), "guidance");
+  const editor = page.locator("[data-course-design-guidance]");
+  await expect(editor.getByRole("textbox")).toBeVisible();
+  for (const [label, text, type] of [
+    ["Descartar alterações", "Descartar", "reset"],
+    ["Salvar orientação do curso", "Salvar", "submit"]
   ]) {
     const control = editor.getByRole("button", { name: label, exact: true });
-    await expectIconOnly(control, label);
-    await expect(control).toHaveAttribute("data-action-effect", effect);
+    await expect(control).toBeVisible();
+    await expect(control).toHaveText(text);
+    await expect(control).toHaveAttribute("type", type);
   }
-  await expect(editor).toContainText("Definição e origem");
-  await expect(editor).toContainText("O que muda ao salvar");
   await page.screenshot({ path: testInfo.outputPath("course-design-actions-390.png"), fullPage: true });
 });
 

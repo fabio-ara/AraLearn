@@ -82,7 +82,6 @@ function renderScopeContext(design) {
       ' title="Carregar mais escopos">' + renderUiIcon("arrow-down", "course-authoring-button-icon") + "</button>"
     : "";
   return '<details class="course-design-scope"><summary title="Consultar outro escopo">' +
-    renderUiIcon("intent", "course-authoring-button-icon") +
     `<span><strong>${escapeHtml(context.current.label)}</strong>` +
     `<small>${escapeHtml(SCOPE_LABELS[context.current.kind])}</small></span>` +
     renderUiIcon("arrow-down", "course-authoring-button-icon") + '</summary>' +
@@ -242,8 +241,10 @@ function renderComponentPolicy(design, busy) {
     formOriginOptions(local?.origin || "author") + "</select></label>" +
     '<label>Justificativa<textarea name="reason" maxlength="1000" rows="3" required>' +
     `${escapeHtml(local?.reason || "")}</textarea></label>` +
-    '<div class="course-design-form-actions" role="group" aria-label="Ações dos componentes"><button type="submit" aria-label="Salvar componentes" title="Salvar componentes"' +
-    ` data-action-effect="updates-next-production-components"${busy ? " disabled" : ""}>${renderUiIcon("save", "course-authoring-button-icon")}</button>` +
+    '<div class="course-design-form-actions" role="group" aria-label="Ações dos componentes">' +
+    '<button type="reset" class="is-secondary" aria-label="Descartar alterações">Descartar</button>' +
+    '<button type="submit" aria-label="Salvar componentes" title="Salvar componentes"' +
+    ` data-action-effect="updates-next-production-components"${busy ? " disabled" : ""}>Salvar</button>` +
       (local
         ? `<button type="button" class="is-secondary" data-course-authoring-action="clear-design-policy"` +
         ` data-action-effect="restores-inherited-components" aria-label="Restaurar herança" title="Restaurar herança"${busy ? " disabled" : ""}>` +
