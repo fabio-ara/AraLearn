@@ -520,7 +520,7 @@ examinada mesmo quando o texto permanece igual.
 a identidade da tentativa, do alvo e da base; o servidor confere acesso e
 correspondência antes de gravar.
 Uma resposta perdida se recupera repetindo a mesma referência e o mesmo parecer:
-com recibo, a repetição devolve o parecer salvo sem reavaliar a base; sem recibo,
+com recibo, a repetição devolve o parecer salvo somente se a base e o parecer continuarem vigentes; sem recibo,
 a base é validada antes de registrar, e uma base alterada recusa sem gravar.
 
 `preparar_revisao(resumo: true)` é uma triagem não formal, paginada e compacta

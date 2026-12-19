@@ -1,11 +1,13 @@
 begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path=public,extensions;
 
 select plan(35);
 
 select has_function('public','get_aralearn_runtime_manifest',array[]::text[],
   'o banco expõe o manifesto final');
 select is(public.get_aralearn_runtime_manifest()->>'schemaRevision',
-  '20261217000100','o manifesto identifica as capacidades correntes em ordem canônica');
+  '20261219000200','o manifesto identifica as capacidades correntes em ordem canônica');
 select is(has_function_privilege('authenticated','public.record_course_learner_pass_for_actor_v1(uuid,uuid,bigint,text,text,text,text,jsonb,jsonb,text)','EXECUTE'),
   false,'o perfil autenticado não grava leituras fora da validação Edge');
 select is(has_function_privilege('anon','public.get_course_learner_pass_for_actor_v1(uuid,uuid,text,text)','EXECUTE'),
@@ -38,7 +40,7 @@ select ok((public.get_aralearn_runtime_manifest()->'features') @> '[
   "course-business-conflicts-http-409-v1",
   "course-analysis-repertoire-v1",
   "course-authoring-configuration-v3",
-  "authoring-preference-profiles-v1",
+  "course-study-destinations-v1",
   "course-authoring-part-save-v1",
   "course-authoring-part-materialization-atomic-v2",
   "course-curricular-map-v1",
@@ -174,7 +176,7 @@ select is(array(
     'private.course_source_pdf_delete_intents',
     'private.course_anchored_annotations',
     'private.course_anchored_annotation_viewer_versions',
-    'private.course_change_receipts','private.authoring_process_preferences'
+    'private.course_change_receipts'
   ]) name where to_regclass(name) is null
 ),array[]::text[],'todas as autoridades correntes existem');
 
@@ -214,8 +216,6 @@ select is(array(
     'public.get_course_change_receipt_for_actor_v1(uuid,uuid,text,text,text)',
     'public.get_course_ai_inspection_receipt_for_actor_v1(uuid,uuid,text,text,text,jsonb,text)',
     'public.approve_course_curricular_map_for_actor_v1(uuid,uuid,bigint,bigint,text,text,text)',
-    'public.get_authoring_process_preferences_for_actor_v1(uuid)',
-    'public.save_authoring_process_preferences_for_actor_v1(uuid,bigint,jsonb,text)',
     'public.get_course_content_review_for_actor_v1(uuid,uuid,text,text)',
     'public.set_course_content_review_for_actor_v1(uuid,uuid,text,text,text,boolean,text)',
     'public.set_course_content_review_policy_for_actor_v1(uuid,uuid,bigint,text,text)',
@@ -270,8 +270,6 @@ select is(array(
     'public.get_course_change_receipt_for_actor_v1(uuid,uuid,text,text,text)',
     'public.get_course_ai_inspection_receipt_for_actor_v1(uuid,uuid,text,text,text,jsonb,text)',
     'public.approve_course_curricular_map_for_actor_v1(uuid,uuid,bigint,bigint,text,text,text)',
-    'public.get_authoring_process_preferences_for_actor_v1(uuid)',
-    'public.save_authoring_process_preferences_for_actor_v1(uuid,bigint,jsonb,text)',
     'public.get_course_content_review_for_actor_v1(uuid,uuid,text,text)',
     'public.set_course_content_review_for_actor_v1(uuid,uuid,text,text,text,boolean,text)',
     'public.set_course_content_review_policy_for_actor_v1(uuid,uuid,bigint,text,text)',
@@ -297,8 +295,6 @@ select is(array(
     'public.get_course_change_receipt_for_actor_v1(uuid,uuid,text,text,text)',
     'public.get_course_ai_inspection_receipt_for_actor_v1(uuid,uuid,text,text,text,jsonb,text)',
     'public.approve_course_curricular_map_for_actor_v1(uuid,uuid,bigint,bigint,text,text,text)',
-    'public.get_authoring_process_preferences_for_actor_v1(uuid)',
-    'public.save_authoring_process_preferences_for_actor_v1(uuid,bigint,jsonb,text)',
     'public.get_course_content_review_for_actor_v1(uuid,uuid,text,text)',
     'public.set_course_content_review_for_actor_v1(uuid,uuid,text,text,text,boolean,text)',
     'public.set_course_content_review_policy_for_actor_v1(uuid,uuid,bigint,text,text)',

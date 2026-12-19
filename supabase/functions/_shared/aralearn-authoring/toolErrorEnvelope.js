@@ -210,7 +210,7 @@ function errorRecovery(error, issues, requestId) {
   if (error.code === "course_write_uncertain" && error.details?.operation === "course_ai_inspection") {
     // A inspeção recupera pela própria operação e pela MESMA identidade, então a
     // repetição idêntica é a orientação. Com recibo, o handler devolve o parecer
-    // salvo sem reavaliar a base. Sem recibo, ele lê e valida a base lida: base
+    // salvo somente se a base e o parecer continuarem vigentes. Sem recibo, ele lê e valida a base lida: base
     // vigente registra no máximo uma inspeção e base alterada recusa sem gravar.
     // retryable true descreve essa repetição guiada do mesmo corpo — não autoriza
     // parecer novo nem identidade nova — e requestIdMode same conserva a tentativa
@@ -221,7 +221,7 @@ function errorRecovery(error, issues, requestId) {
       requestIdMode: "same",
       steps: [
         "Repita registrar_inspecao com a mesma referência e o mesmo parecer.",
-        "Com recibo da mesma tentativa, a repetição devolve o parecer salvo sem reavaliar a base nem duplicar a inspeção.",
+        "Com recibo da mesma tentativa, a repetição devolve o parecer salvo somente se a base e o parecer continuarem vigentes, sem duplicar a inspeção.",
         "Sem recibo, a base é lida e validada antes de registrar; base alterada recusa como conflito, não como escrita incerta, e não se retoma por retomar_correcao."
       ]
     };

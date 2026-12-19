@@ -682,7 +682,7 @@ test("Actions declara a recuperação da inspeção pela mesma referência e par
   assert.equal(payload.error.retryable, false);
   assert.match(payload.error.message, /mesma referência e o mesmo parecer/u);
   assert.match(payload.nextDecision, /Repita registrar_inspecao com a mesma referência e o mesmo parecer/u);
-  assert.match(payload.nextDecision, /com recibo, devolve o parecer salvo sem reavaliar a base/u);
+  assert.match(payload.nextDecision, /com recibo, devolve o parecer salvo somente se a base e o parecer continuarem vigentes/u);
   assert.match(payload.nextDecision, /sem recibo, a base é validada antes de registrar/u);
   assert.equal(payload.error.recovery.operation, "course_ai_inspection");
   assert.equal(payload.error.recovery.courseId, ACTOR_ID);

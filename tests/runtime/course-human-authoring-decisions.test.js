@@ -198,7 +198,7 @@ test("escrita incerta de inspeção recupera pela mesma referência e parecer, s
   assert.equal(failure.code, "course_write_uncertain");
   assert.deepEqual(failure.details, { requestId, targetCourseId: courseId, operation: "course_ai_inspection" });
   assert.match(failure.message, /mesma referência e o mesmo parecer/u);
-  assert.match(failure.message, /com recibo, ele devolve o parecer salvo sem reavaliar a base/u);
+  assert.match(failure.message, /com recibo, ele devolve o parecer salvo somente se a base e o parecer continuarem vigentes/u);
   assert.match(failure.message, /sem recibo, a base é validada antes de registrar/u);
   assert.equal(attempts.length, 1);
   // A leitura inicial e a releitura de reconciliação da escrita incerta; nenhuma

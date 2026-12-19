@@ -4360,7 +4360,7 @@ HUMAN_TASK_HANDLERS.registrar_inspecao = async ({ adapter, principal, args, dead
     if (!current || current.basisHash !== basisHash || current.inspection.state !== "current" ||
         canonicalAuthoringValue(current.inspection.report) !== canonicalAuthoringValue(report)) {
       throw new AuthoringApiError(409, "course_write_uncertain",
-        "Repita registrar_inspecao com a mesma referência e o mesmo parecer: com recibo, ele devolve o parecer salvo sem reavaliar a base; sem recibo, a base é validada antes de registrar, e base alterada recusa sem gravar.",
+        "Repita registrar_inspecao com a mesma referência e o mesmo parecer: com recibo, ele devolve o parecer salvo somente se a base e o parecer continuarem vigentes; sem recibo, a base é validada antes de registrar, e base alterada recusa sem gravar.",
         { requestId, targetCourseId: courseId, operation: "course_ai_inspection" });
     }
     saved = current;

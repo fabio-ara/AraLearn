@@ -80,7 +80,7 @@ test("#271 guidance conduz Observações abertas até reparo contextual e reinsp
   // Resposta perdida na inspeção recupera pela própria operação, com o recibo
   // conferido antes da leitura da base.
   assert.match(decisionText, /Após resposta perdida, repita registrar_inspecao com a referência e o parecer originais/u);
-  assert.match(decisionText, /com recibo, a repetição devolve o parecer salvo sem reavaliar a base/u);
+  assert.match(decisionText, /com recibo, a repetição devolve o parecer salvo somente se a base e o parecer continuarem vigentes/u);
   assert.match(decisionText, /sem recibo, a base lida é validada antes de registrar/u);
   assert.match(decisionText, /retomar_correcao não se aplica à inspeção/u);
   assert.match(decisionText, /Base alterada é conflito, não escrita incerta/u);

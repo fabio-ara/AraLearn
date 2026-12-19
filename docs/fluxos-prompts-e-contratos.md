@@ -504,7 +504,7 @@ ambiguidade em unicidade.
 
 `registrar_inspecao` recupera pela própria operação: repita a chamada com a
 referência e o parecer originais. Com recibo da mesma tentativa, a repetição
-devolve o parecer já gravado, sem reavaliar a base e sem duplicar a inspeção. Sem
+devolve o parecer já gravado, somente se a base e o parecer continuarem vigentes e sem duplicar a inspeção. Sem
 recibo, o serviço lê e valida a base antes de registrar: a base vigente recebe uma
 única inspeção e a base alterada recusa como conflito, não como escrita incerta,
 sem gravar e sem se retomar por `retomar_correcao`. Um parecer diferente não

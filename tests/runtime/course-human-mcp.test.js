@@ -2706,7 +2706,7 @@ test("MCP declara a recuperação da inspeção pela mesma referência e parecer
   assert.equal(error.retryable, false);
   assert.match(error.message, /mesma referência e o mesmo parecer/u);
   assert.match(nextDecision, /Repita registrar_inspecao com a mesma referência e o mesmo parecer/u);
-  assert.match(nextDecision, /com recibo, devolve o parecer salvo sem reavaliar a base/u);
+  assert.match(nextDecision, /com recibo, devolve o parecer salvo somente se a base e o parecer continuarem vigentes/u);
   assert.match(nextDecision, /sem recibo, a base é validada antes de registrar/u);
   assert.equal(error.recovery.operation, "course_ai_inspection");
   assert.equal(error.recovery.courseId, COURSE_ID);

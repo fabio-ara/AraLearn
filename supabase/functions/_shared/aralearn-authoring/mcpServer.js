@@ -431,7 +431,7 @@ function toolFailure(
   };
   const uncertain = ["course_write_uncertain", "course_source_pdf_write_uncertain", "course_media_write_uncertain"].includes(normalized.code);
   // A inspeção recupera repetindo a própria operação com a MESMA identidade: com
-  // recibo, devolve o parecer salvo sem reavaliar a base; sem recibo, lê e valida
+  // recibo, devolve o parecer salvo somente se a base e o parecer continuarem vigentes; sem recibo, lê e valida
   // a base antes de registrar. O campo retryable do canal continua falso por
   // convenção das escritas incertas — ele classifica transitoriedade, não a
   // repetição guiada, que viaja em message/nextDecision com a referência original.
@@ -480,7 +480,7 @@ function toolFailure(
   }
   if (normalized.code === "course_write_uncertain") {
     nextDecision = inspectionUncertain
-      ? "Repita registrar_inspecao com a mesma referência e o mesmo parecer: com recibo, devolve o parecer salvo sem reavaliar a base; sem recibo, a base é validada antes de registrar. Não use retomar_correcao; base alterada é conflito e recusa sem gravar."
+      ? "Repita registrar_inspecao com a mesma referência e o mesmo parecer: com recibo, devolve o parecer salvo somente se a base e o parecer continuarem vigentes; sem recibo, a base é validada antes de registrar. Não use retomar_correcao; base alterada é conflito e recusa sem gravar."
       : "Retome a mesma tentativa após reler o conteúdo e suas pendências, sem reaplicar a alteração.";
   } else if (normalized.code === "course_write_confirmed_read_pending") {
     nextDecision = "A escrita foi confirmada. Consulte a recuperação exata antes de decidir outra alteração; não reenvie o ajuste.";
