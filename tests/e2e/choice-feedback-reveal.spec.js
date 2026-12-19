@@ -170,7 +170,7 @@ function expectReveal(after, before, optionId) {
 }
 
 const check = (page) => page.getByRole("button", { name: "Conferir resposta", exact: true }).click();
-const genericWrong = "As respostas marcadas não correspondem ao conjunto esperado.";
+const genericWrong = "A resposta está incorreta. Tente de novo.";
 const explanationButton = (page) => page.getByRole("button", { name: "Explicação", exact: true });
 const explanationOverlay = (page) => page.getByRole("dialog", { name: "Explicação", exact: true });
 const panel = (page) => page.locator(".card-sheet-content");
