@@ -446,7 +446,7 @@ test("catálogo MCP publica somente as tarefas humanas correntes", () => {
     .update(JSON.stringify(COURSE_HUMAN_TASKS))
     .digest("hex");
   assert.equal(COURSE_HUMAN_TASK_CATALOG_HASH, `sha256:${actualHash}`);
-  assert.equal(COURSE_HUMAN_TASK_CATALOG_METADATA.version, "12.1.0");
+  assert.equal(COURSE_HUMAN_TASK_CATALOG_METADATA.version, "13.0.0");
   // A inspeção anuncia no próprio catálogo como recuperar uma resposta perdida:
   // a mesma referência e o mesmo parecer, sem recompor a tentativa.
   assert.match(COURSE_HUMAN_TASKS.find(({ name }) => name === "registrar_inspecao").description,
@@ -5141,7 +5141,7 @@ async function inspectPaginatedScreen(channel, role) {
   const parecer = { summary: "A ligação está descrita.", outcome: "consistent", findings: [],
     checks: ["alignment", "evidence", "representation", "feedback", "sufficiency", "configuration"]
       .map(dimension => ({ dimension, result: "sufficient", reason: "Análise específica de " + dimension,
-        evidence: [passage] })) };
+        evidence: [response && dimension === "feedback" ? feedback[0].data.text : passage] })) };
   const register = args => call("registrar_inspecao", args);
   const reading = { referencia: first.context.referencia, leitura };
   assert.equal((await register(reading)).error.code, "insufficient_scope");

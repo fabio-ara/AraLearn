@@ -28,6 +28,7 @@ import {
   COURSE_AUTHORING_DELIVERY_CORE,
   EDITORIAL_REVIEW_GUIDANCE,
   PRACTICE_REVIEW_GUIDANCE,
+  UNIT_WRITING_GUIDANCE,
   courseAuthoringGuidanceForCall
 } from "../../supabase/functions/_shared/aralearn-authoring/courseKnowledge.js";
 
@@ -1771,6 +1772,22 @@ test("retomar preserva a dúvida e a orientação efetiva sem confundir o mapa c
     assert.equal(focus.direcaoEditorial[0].orientacao, "Retome o computador da biblioteca.");
     assert.equal(focus.direcaoEditorial[0].escopoDeOrigem, "lição");
     assert.equal(focus.condicoesDoRecorte, undefined);
+  }
+});
+
+test("o foco misto antecipa as unidades sem reenviar o guia completo nos dois canais", async () => {
+  for (const channel of ["actions", "mcp"]) {
+    const { adapter, plan } = materializationPreparationFixture(1);
+    const pending = { id: "ms2", title: "Redes", productionPosition: 1, explanation: null };
+    plan.curriculum.modules[0].lessons[0].microsequences.push(pending);
+    plan.parts[0].microsequences.push(pending);
+    adapter.getCourseSources = async () => ({ items: [{ sourceLinks: [] }], nextCursor: null });
+    const chapter = courseAuthoringGuidanceForCall("salvar_explicacoes").instructions;
+    for (const name of ["consultar_planejamento", "retomar_curso"]) {
+      const who = name === "retomar_curso" ? { titulo: TITLE } : { curso: TITLE };
+      const { context } = await readChannelContext(channel, adapter, name, { ...who, parte: 1 });
+      assert.deepEqual(context.criteriosDeEntrega, [...chapter, UNIT_WRITING_GUIDANCE]);
+    }
   }
 });
 

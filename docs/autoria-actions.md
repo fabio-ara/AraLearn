@@ -2,7 +2,7 @@
 
 O canal **Actions** permite que um aplicativo de conversa chame operações do AraLearn a partir de uma descrição **OpenAPI**. OpenAPI é um formato padronizado para documentar pedidos e respostas de uma interface de programação. O documento importável está em [`downloads/aralearn-chatgpt-action-openapi.yaml`](downloads/aralearn-chatgpt-action-openapi.yaml).
 
-As operações expõem as mesmas **49 tarefas** do catálogo compartilhado com o [MCP](autoria-mcp.md#tarefas-disponíveis), na versão **12.1.0**, com o mesmo conteúdo salvo e as mesmas regras de autorização. A pessoa autoriza o assistente, que executa as tarefas permitidas; a edição direta de unidades e da explicação permanece disponível no **Estudo** para o proprietário.
+As operações expõem as mesmas **49 tarefas** do catálogo compartilhado com o [MCP](autoria-mcp.md#tarefas-disponíveis), na versão **13.0.0**, com o mesmo conteúdo salvo e as mesmas regras de autorização. A pessoa autoriza o assistente, que executa as tarefas permitidas; a edição direta de unidades e da explicação permanece disponível no **Estudo** para o proprietário.
 
 Para configurar a conexão no ChatGPT, siga o [manual ilustrado](chatgpt.md#actions-em-um-gpt-personalizado), que reúne a importação do arquivo, a autorização da conta e o teste de leitura.
 

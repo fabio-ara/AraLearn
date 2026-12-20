@@ -343,7 +343,7 @@ test("#357 OpenAPI preserva 49 tarefas em quatro grupos e 24 operações diretas
     openApi.info["x-aralearn-task-catalog-version"],
     COURSE_HUMAN_TASK_CATALOG_METADATA.version
   );
-  assert.equal(COURSE_HUMAN_TASK_CATALOG_METADATA.version, "12.1.0");
+  assert.equal(COURSE_HUMAN_TASK_CATALOG_METADATA.version, "13.0.0");
   assert.equal(
     openApi.info["x-aralearn-task-catalog-fingerprint"],
     COURSE_HUMAN_TASK_CATALOG_METADATA.hash
@@ -397,6 +397,11 @@ test("produção expõe alinhamento pedagógico em MCP e Actions", () => {
   assert.equal(courseActionOperationName(name), name);
   assert.equal(operation(name).description, canonical.description);
   assert.ok(planningGuidance.includes(guidance));
+  for (const operationName of ["materializar_parte", "preparar_materializacao"]) {
+    const description = mcpTools.find(task => task.name === operationName).description;
+    assert.match(description, /capítulo autônomo.*unidades.*uma dificuldade por vez.*prática.*resposta/iu);
+    assert.equal(operation(operationName).description, description);
+  }
 });
 
 test("#272 argumentos humanos são documentados e não recebem controles internos", () => {
@@ -445,8 +450,8 @@ test("#272 argumentos humanos são documentados e não recebem controles interno
   assert.match(planningGuidance, /preserve o estado de rascunho e continue pelo lote operacional autorizado/iu);
   assert.match(planningGuidance, /prossiga dentro do mandato, sem confirmação adicional por lote/iu);
   assert.match(openApi.info.description, /respeite confirmações/iu);
-  assert.match(knowledgeGuidance, /Desenvolva a Explicação como capítulo autônomo/iu);
-  assert.match(knowledgeGuidance, /Vincule afirmações substantivas a passagens verificadas/iu);
+  assert.match(knowledgeGuidance, /Explicação é um capítulo autônomo.*sem abrir o capítulo/iu);
+  assert.match(knowledgeGuidance, /Vincule afirmações a passagens verificadas/iu);
   assert.match(knowledgeGuidance, /pessoa autora.*público/iu);
   assert.match(knowledgeGuidance, /curso, parte, explicação, fonte e unidade em minúsculas/iu);
   assert.match(knowledgeGuidance, /mapa mostra conteúdo.*em vez de contagens/iu);
@@ -878,8 +883,8 @@ test("Actions orienta proveniência, componentes locais e formas calibradas no p
   assert.deepEqual(instance.required, ["package", "data"]);
   const materializationTask = actionTools.find(({ name }) => name === "materializar_parte");
   assert.match(materializationTask.description, /revisaoDoCurso.*preparationReference/u);
-  assert.match(materializationGuidance, /Declare as formas realizadas e justifique exceções pertinentes/iu);
-  assert.match(materializationGuidance, /confronte as passagens da Explicação com as ideias introduzidas/iu);
+  assert.match(materializationGuidance, /Confira as escolhas realizadas e justifique exceções/iu);
+  assert.match(materializationGuidance, /confronte as passagens da Explicação com ideias introduzidas/iu);
   assert.match(
     knowledgeGuidance,
     /identidades locais únicas/iu

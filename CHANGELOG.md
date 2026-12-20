@@ -7,6 +7,18 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.142] - 2026-12-20
+
+### Alterado
+
+- Ao criar um curso, o assistente recebe orientações para desenvolver a Explicação como um capítulo autônomo e ensinar o conteúdo necessário nas próprias unidades, mesmo que o estudante deixe o capítulo fechado.
+- A revisão pede que o assistente confira as fontes, reconstrua o raciocínio antes de ver a solução e preserve, ao corrigir, as passagens que já estavam claras.
+
+### Corrigido
+
+- A revisão distingue o que está no capítulo, o que a prática pede e o que aparece no comentário depois da resposta. Uma passagem de outra atividade não comprova esse comentário.
+- O assistente pode chegar à mesma conclusão em duas unidades com exemplos próprios. O repertório que a revisão admite como pré-requisito vem do mapa do curso.
+
 ## [0.0.141] - 2026-12-19
 
 ### Alterado

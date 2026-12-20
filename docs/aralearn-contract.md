@@ -620,7 +620,7 @@ contas, sem enviar estado pessoal à nuvem nem registrar observações.
 ## Catálogo humano de Autoria
 
 MCP e Actions compartilham o catálogo `aralearn.human-authoring-tasks`, versão
-**12.1.0**, definido em
+**13.0.0**, definido em
 [courseHumanTasks.js](../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js).
 O catálogo contém **49 tarefas**, classificadas como leitura ou escrita, sem perfis
 nem preferências pessoais de autoria. A fonte canônica identifica a versão e o hash

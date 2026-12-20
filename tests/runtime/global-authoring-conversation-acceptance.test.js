@@ -636,8 +636,8 @@ test("os guias focais distinguem continuidade, revisão factual e conteúdo exte
   const explanationGuide = courseAuthoringGuidanceForCall("salvar_explicacoes");
   assert.equal(explanationGuide.phase, "materialization");
   const explanation = explanationGuide.instructions.join(" ");
-  assert.match(explanation, /Cada microssequência tem uma única Explicação/iu);
-  assert.match(explanation, /capítulo autônomo.*ensine pela aplicação com o capítulo fechado/iu);
+  assert.match(explanation, /uma Explicação por microssequência/iu);
+  assert.match(explanation, /capítulo autônomo.*aplicar os conceitos, sem abrir o capítulo/iu);
   assert.match(explanation, /Em salvar_explicacoes, fontes substitui toda a seleção.*Releia e reenvie os vínculos, âncoras e ocorrências/iu);
   assert.doesNotMatch(explanation, /ideiasUtilizadas|preparationReference|gap\.text/iu);
   const sharedExplanationSchema = COURSE_HUMAN_TASKS.find(({ name }) =>

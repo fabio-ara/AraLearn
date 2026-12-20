@@ -6,9 +6,15 @@ Um assistente externo descobre as operações oferecidas pelo AraLearn antes de 
 
 No AraLearn, as ferramentas permitem criar cursos, planejar o percurso, produzir e corrigir explicações e unidades, tratar fontes, áudios, observações e acesso. O curso permanece salvo no AraLearn e pode ser aberto em **Estudo** pelo link devolvido pela tarefa. A pessoa pode editar diretamente textos de unidades e da explicação no próprio Estudo, além de usar [Assistência por IA](assistencia-por-ia.md) no aplicativo.
 
+## Como o assistente verifica o ensino
+
+A Explicação apresenta o assunto como um capítulo autônomo. As unidades ensinam o programa mesmo quando a Explicação fica fechada. O assistente lê cada tela antes de consultar a solução, compara a paráfrase com a passagem da fonte e localiza a primeira premissa que o estudante teria de adivinhar.
+
+No percurso de revisão, a confirmação curta reúne uma conclusão no confronto. Quando há prática, o assistente inclui em `evidence` trechos da tarefa e do retorno da mesma prática. Para avaliar a Explicação, inclui também uma passagem do capítulo. Uma lacuna exige registrar o problema, corrigir a origem e reler. Quando o mapa e a descrição do público divergem, o assistente deve indicar o conflito e verificar o que as unidades já ensinaram.
+
 ## Tarefas disponíveis
 
-O catálogo público `aralearn.human-authoring-tasks`, na versão **12.1.0** do código local, está definido em [courseHumanTasks.js](../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js) e contém **49 ferramentas**. O ambiente publicado mantém a versão do catálogo efetivamente implantada até que a mesma revisão seja promovida. O protocolo MCP anunciado pelo servidor é `2025-11-25`. Cada definição reúne nome, argumentos e resultado; os schemas estruturados são gerados dessa fonte.
+O catálogo público `aralearn.human-authoring-tasks`, na versão **13.0.0** do código local, está definido em [courseHumanTasks.js](../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js) e contém **49 ferramentas**. O ambiente publicado mantém a versão do catálogo efetivamente implantada até que a mesma revisão seja promovida. O protocolo MCP anunciado pelo servidor é `2025-11-25`. Cada definição reúne nome, argumentos e resultado; os schemas estruturados são gerados dessa fonte.
 
 `consultar_componentes` aceita `{}` para descobrir o catálogo em páginas de oito. A primeira consulta dispensa `continuacao`; quando a decisão exige a lista completa, o cliente segue `temMais` e `continuacao` até a última página. Operações extensas também retornam continuações, que devem ser percorridas antes de considerar a leitura completa.
 
@@ -175,7 +181,7 @@ Quando cliente e servidor usam descrições de campos diferentes, um argumento o
 
 1. Em ambiente autorizado, valide a revisão de origem, o backup e o manifesto de compatibilidade antes de aplicar as migrações.
 2. Sincronize o runtime Edge, execute os testes dos canais e confira o OpenAPI. Implante juntos MCP e Actions com o mesmo código compartilhado e atualize a versão publicada do aplicativo web e do Android.
-3. Atualize a conexão e reimporte o OpenAPI em Actions. Confira o catálogo `12.1.0`, as 49 ferramentas MCP e as 28 operações de Actions em uma conversa nova.
+3. Atualize a conexão e reimporte o OpenAPI em Actions. Confira o catálogo `13.0.0`, as 49 ferramentas MCP e as 28 operações de Actions em uma conversa nova.
 4. Em conta descartável, crie um curso curto, leia o percurso, registre uma inspeção, aplique uma correção autorizada e confira o resultado no Estudo pelo `deepLink`. Interrompa uma continuação e confirme a retomada sem duplicar efeitos.
 5. Para reverter, restaure os serviços, a interface e o OpenAPI da mesma versão anterior, atualize os clientes e preserve os dados privados necessários à recuperação. Confira a compatibilidade com o manifesto do banco instalado.
 

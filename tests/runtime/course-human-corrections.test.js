@@ -8,6 +8,7 @@ import { tablePackage } from "../../src/resources/packages/table/index.js";
 
 import { applyHumanCourseCorrections } from
   "../../supabase/functions/_shared/aralearn-authoring/courseHumanCorrections.js";
+import { UNIT_WRITING_GUIDANCE } from "../../supabase/functions/_shared/aralearn-authoring/courseKnowledge.js";
 import { COURSE_HUMAN_TASKS, executeHumanCourseTask } from
   "../../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js";
 
@@ -20,6 +21,7 @@ test("salvar explicações conserva o aviso de base compartilhada na orientaçã
     principal: { actorId: COURSE_ID, authenticationKind: "oauth", scopes: ["authoring:read", "authoring:write"] },
     name: "salvar_explicacoes", rawArguments: { curso: "Curso de Redes",
       explicacoes: [{ microssequencia: "Microssequência A", conteudo: { title, content } }] } });
+  assert.deepEqual(receipt.context.criteriosDeEntrega, [UNIT_WRITING_GUIDANCE]);
   assert.match(receipt.nextDecision, /base compartilhada.*microssequência inteira.*auditoria: true.*pareceres atuais completos/iu);
   assert.equal(adapter.commits.length, 1);
 });

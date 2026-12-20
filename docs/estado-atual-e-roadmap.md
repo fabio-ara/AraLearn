@@ -2,7 +2,7 @@
 
 O AraLearn reúne estudo e criação de cursos em uma única interface pública. Em **Estudo**, a pessoa escolhe um curso, percorre explicações e unidades, responde às práticas, retoma o ponto interrompido e, quando é proprietária, edita textos diretamente. A criação mais ampla pode ser conduzida por um assistente conectado. O seletor **Perfil** está reservado e não coleta dados.
 
-Referência de implementação: **0.0.141**, conferida em **2026-12-19**. A seção de [verificação técnica](#verificação-técnica) encaminha às evidências e aos testes correspondentes.
+Referência de implementação: **0.0.142**, conferida em **2026-12-20**. A seção de [verificação técnica](#verificação-técnica) encaminha às evidências e aos testes correspondentes.
 
 ## Quadro de capacidades
 
@@ -51,7 +51,7 @@ Um endereço inválido, indisponível ou sem autorização exibe uma mensagem e 
 
 A criação de um curso pode começar pelo botão **Criar curso privado** ou por um assistente conectado. O diálogo inicial pede título e objetivo e informa que o trabalho pode continuar pelo assistente. O servidor mantém o mapa curricular, as explicações, as unidades, as fontes e os registros de revisão.
 
-O catálogo conversacional compartilhado por MCP e Actions está na versão **12.1.0** no código local e contém **49 tarefas**. O ambiente publicado mantém a versão efetivamente implantada até a promoção da candidata. O **MCP** publica as 49 ferramentas diretamente. **Actions/OpenAPI** agrupa cinco tarefas de acesso, sete de estrutura, oito de desenho e cinco de observações em quatro operações contextuais, mantendo outras 24 operações diretas, num total de **28 operações**.
+O catálogo conversacional compartilhado por MCP e Actions está na versão **13.0.0** no código local e contém **49 tarefas**. O ambiente publicado mantém a versão efetivamente implantada até a promoção da candidata. O **MCP** publica as 49 ferramentas diretamente. **Actions/OpenAPI** agrupa cinco tarefas de acesso, sete de estrutura, oito de desenho e cinco de observações em quatro operações contextuais, mantendo outras 24 operações diretas, num total de **28 operações**.
 
 O processo de uma tarefa usa a referência de mandato derivada da conta, do curso e das condições correntes, ou uma autonomia expressa para aquele curso. O mandato não cria preferências pessoais persistentes. A configuração de desenho continua pertencendo ao curso e aos seus objetos: tarefas autorizadas podem consultar ou fixar escolhas, e cada unidade conserva a configuração aplicada na produção. A [referência de processo por tarefa](parametros-de-autoria.md) desenvolve essa distinção.
 

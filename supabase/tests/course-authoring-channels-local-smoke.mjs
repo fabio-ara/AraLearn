@@ -232,7 +232,8 @@ async function verifyFocus(client, course, lot, indexInCourse, defect = false) {
     assert.match(JSON.stringify(audit.auditoriaPedagogica), /É a relação de comunicação/u);
     const quote = audit.leitura.trecho;
     const entry = { referencia: audit.referencia, confronto: "“" + quote + "” no " + scenario + ". " + explanation,
-      parecer: { outcome: "consistent", verified: true } };
+      parecer: { outcome: "consistent", verified: true, ...(index === 0 ? {} : {
+        evidence: [quote, "interface local usada pelo processo", "É a relação de comunicação"] }) } };
     if (defect && index === 2) {
       entry.confronto = "“" + quote + "” permite atribuir ao socket uma ação do processo.";
       const reason = "O processo e o socket podem ser o antecedente de Ele. Nomeie o processo.";

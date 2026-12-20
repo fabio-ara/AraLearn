@@ -21,6 +21,10 @@ v10](revisao-v10-estudo-implementacao.md) situa a publicação da versão 0.0.10
 Outros termos recorrentes estão no
 [glossário técnico](glossario-tecnico.md).
 
+## 20261220120000 — evidências da inspeção pedagógica
+
+A suficiência da Explicação exige uma passagem do capítulo. Quando há prática, a tarefa e o comentário precisam de trechos da mesma atividade, separados conforme o momento em que aparecem. O percurso só aceita como conhecimento prévio uma passagem do repertório declarado no mapa. A mudança reavalia a validade das inspeções e das leituras sem reescrever cursos, recibos ou decisões humanas. A função de registro conserva as verificações de permissão, revisão e repetição de pedidos.
+
 ## 20261220014751 — histórico pessoal de estudo
 
 A exclusão de um curso público preserva para cada outro estudante a posição em cada lição e os nomes das unidades concluídas. O servidor verifica a correspondência entre as unidades e as lições, a permissão de leitura e a revisão informada antes de retirar arquivos. Se não puder conservar o significado do progresso ou se houver marcas de revisão de outro estudante, a operação para. O histórico só fica disponível para o próprio estudante na primeira página da lista de cursos, sem busca. A retomada após a remoção física confere a revisão resultante da preparação.

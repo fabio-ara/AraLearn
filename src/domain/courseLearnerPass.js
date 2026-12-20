@@ -2,6 +2,7 @@ import { isCourseContentInspectionSatisfied, normalizeCourseContentInspectionRep
 import { normalizePedagogicalAudit, PEDAGOGICAL_AUDIT_DIMENSIONS, requirePedagogicalAuditConsistency } from "./coursePedagogicalAudit.js";
 
 const origins = new Set(["tela", "percurso", "pre_requisito", "sondagem", "lacuna"]);
+const collectiveReason = "Conclusão de conjunto. Consulte o confronto no resumo.";
 const digest = /^[0-9a-f]{64}$/u;
 function invalid(message) {
   throw Object.assign(new TypeError(message), { code: "invalid_course_learner_pass" });
@@ -34,7 +35,7 @@ function checkReading(reading) {
 
 // Uma indicação de percurso é verificável apenas se aponta para uma tela
 // anterior obrigatória. A consulta facultativa tem leitura própria.
-export function validateLearnerReading(reading, target, targets, view, priorView = null, audience = null) {
+export function validateLearnerReading(reading, target, targets, view, priorView = null, declaredPrerequisites = []) {
   checkReading(reading);
   if (target.targetKind === "microsequence_explanation" &&
       (reading.origem === "percurso" || reading.origem === "sondagem")) {
@@ -50,8 +51,9 @@ export function validateLearnerReading(reading, target, targets, view, priorView
     invalid("Localize o trecho na tela desta leitura. Uma projeção incompleta exige verificação antes de prosseguir.");
   }
   if (reading.origem === "pre_requisito") {
-    if (!reading.apoio || !containsText(audience, normalize(reading.apoio))) {
-      invalid("Em apoio cite o repertório explicitamente previsto para o público do curso.");
+    if (!reading.apoio || !Array.isArray(declaredPrerequisites) ||
+        !declaredPrerequisites.some(item => typeof item === "string" && normalize(item).includes(normalize(reading.apoio)))) {
+      invalid("Cite em apoio um pré-requisito declarado no mapa e compatível com o público. Se a premissa faltar, registre lacuna.");
     }
   } else if (reading.origem === "percurso" || reading.origem === "tela" && view.screen.atividade) {
     const source = reading.origem === "percurso" ? priorView : view;
@@ -68,11 +70,6 @@ export function validateLearnerReading(reading, target, targets, view, priorView
       ? support.ordinal >= target.ordinal : support.ordinal <= target.ordinal)) {
       invalid("A posição indicada não demonstra ensino na rota e no momento exigidos.");
     }
-  }
-  if (targets.some(item => item !== target && item.reading &&
-      normalize(item.reading.interpretacao) === normalize(reading.interpretacao) &&
-      normalize(item.reading.premissa) === normalize(reading.premissa))) {
-    invalid("Essa interpretação e a mesma premissa já foram registradas em outro alvo. Identifique a relação específica desta tela.");
   }
 }
 
@@ -97,7 +94,8 @@ function validateReport(report, reading, basis, compact) {
       invalid("Uma lacuna identificada exige registrar a dificuldade e corrigir sua origem antes de concluir.");
     }
     const positive = report.checks.filter(check => check.result === "sufficient");
-    if ((!compact && new Set(positive.map(check => normalize(check.reason))).size < 2) ||
+    if ((!compact && !positive.every(check => check.reason === collectiveReason) &&
+        new Set(positive.map(check => normalize(check.reason))).size < 2) ||
         positive.some(check => check.evidence.some(quote => normalize(quote) === normalize(check.reason)))) {
       invalid(compact ? "Explique o que a evidência demonstra no confronto." :
         "Explique a relação observada em cada dimensão. Uma citação solta ou a mesma justificativa em todas não basta.");
@@ -149,16 +147,19 @@ export function prepareLearnerReport(value, comparison, reading, basis) {
   } else {
     invalid("Registre de um a vinte achados com dimensão, problema e, se útil, trechos da base salva.");
   }
-  const evidence = value.evidence ?? findings.find(item => item.evidence)?.evidence ?? [reading.trecho];
+  const evidence = value.evidence ?? [reading.trecho];
   const hasPractice = basis.studyUnits.some(unit =>
     (basis.targetKind !== "study_unit" || unit.id === basis.targetId) && unit.content?.response);
+  if (positive && hasPractice && !value.evidence) {
+    invalid("Em evidence, cite a tarefa e o retorno da mesma prática. Para a Explicação, inclua também o ensino no capítulo.");
+  }
   // A persistência exige seis dimensões. Um parecer por achados deixa
   // pendente o julgamento das demais, sem aprová-las por omissão.
   const checks = PEDAGOGICAL_AUDIT_DIMENSIONS.map(dimension => {
     const issue = findings.find(item => item.dimension === dimension);
     const inapplicable = !hasPractice && ["evidence", "feedback"].includes(dimension) && !issue;
     return { dimension, result: inapplicable ? "not_applicable" : positive ? "sufficient" : "insufficient",
-      reason: inapplicable ? "O recorte do alvo não contém prática." : positive ? comparison :
+      reason: inapplicable ? "O recorte do alvo não contém prática." : positive ? collectiveReason :
         issue?.reason ?? "Verificação pendente diante dos achados registrados.",
       evidence: issue?.evidence ?? evidence };
   });
