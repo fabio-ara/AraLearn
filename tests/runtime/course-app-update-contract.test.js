@@ -33,10 +33,10 @@ test("contratos autorais substituídos exigem atualização antes de ler ou escr
     ["POST", `${base}/authoring-parts`], ["PATCH", `${base}/curricular-map`],
     ["POST", `${base}/curricular-map/approval`], ["POST", `${base}/course-design/changes`],
     ["POST", `${base}/sources/changes`], ["POST", `${base}/anchored-annotations/changes`],
-    ["POST", `${base}/composition`], ["POST", `${base}/authoring-profile/applications`]
+    ["POST", `${base}/composition`]
   ];
   for (const [method, path] of routes) {
-    for (const contract of [null, "authoring-v2"]) {
+    for (const contract of [null, "authoring-v2", "authoring-v3"]) {
       const response = await handler(request(path, method, contract));
       assert.equal(response.status, 426, `${method} ${path}`);
       assert.equal(response.headers.get("Cache-Control"), "no-store");
@@ -79,7 +79,7 @@ test("cliente atual passa o contrato; erro de atualização preserva sessão, ra
     fetchImpl: (url, init) => {
       transportCalls += 1;
       const headers = new Headers(init.headers);
-      assert.equal(headers.get("X-AraLearn-App-Contract"), "authoring-v3");
+      assert.equal(headers.get("X-AraLearn-App-Contract"), "study-v4");
       if (legacy) headers.delete("X-AraLearn-App-Contract");
       headers.set("Origin", origin);
       return handler(new Request(url, { ...init, headers }));
@@ -89,7 +89,14 @@ test("cliente atual passa o contrato; erro de atualização preserva sessão, ra
   assert.equal(dataReads, 1);
   const controller = new CourseController({ api, ownerOnly: true, navigatorValue: { onLine: true },
     store: { getCache: async key => cache.get(key), putCache: async (...args) => storageWrites.push(args),
-      deleteCachePrefix: async (...args) => storageWrites.push(args) } });
+      deleteCachePrefix: async (...args) => storageWrites.push(args),
+      updateCache: async (key, updater) => {
+        const next = updater(cache.get(key));
+        if (next != null) cache.set(key, next);
+        else cache.delete(key);
+        return next;
+      },
+      updateCachePrefix: async () => 0 } });
   legacy = true;
   const before = transportCalls;
   await assert.rejects(controller.loadAuthoringStudyUnits(courseId, { expectedRevision: 1 }), error =>

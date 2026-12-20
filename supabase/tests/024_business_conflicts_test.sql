@@ -134,11 +134,21 @@ select set_config('request.jwt.claim.sub','',true);
 
 select is((select sum(regexp_count(p.prosrc,$rx$\merrcode[[:space:]]*=[[:space:]]*'40001'$rx$,1,'i'))
   from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-  where n.nspname in('public','private') and p.prokind='f'),0::bigint,'contratos atuais não levantam serialização para conflito de negócio');
+  where n.nspname in('public','private') and p.prokind='f'
+    and p.oid <> 'private.course_creation_generation_v1(uuid,uuid,uuid,boolean)'::regprocedure),
+  0::bigint,'contratos atuais não levantam serialização para conflito de negócio');
+select ok((select regexp_count(prosrc,$rx$\merrcode[[:space:]]*=[[:space:]]*'40001'$rx$,1,'i')=1
+    and prosrc like '%current_setting(''transaction_isolation'')%then%using errcode = ''40001'';%end if;%'
+    and prosrc like '%fence.opened_at is null then%using errcode = ''PC409'';%end if;%'
+  from pg_proc where oid='private.course_creation_generation_v1(uuid,uuid,uuid,boolean)'::regprocedure),
+  'somente o isolamento que impede a nova leitura admite 40001 e a suspensão de criação usa PC409');
+select is((select regexp_count(prosrc,$rx$\merrcode[[:space:]]*=[[:space:]]*'PT409'$rx$,1,'i') from pg_proc
+  where oid='public.maintain_course_for_actor_v1(uuid,uuid,text,boolean,text,bigint)'::regprocedure),
+  3,'a manutenção protege a revisão, a leitura autorizada e a identificação do progresso com PT409');
 select is((select sum(regexp_count(p.prosrc,$rx$\merrcode[[:space:]]*=[[:space:]]*'PT409'$rx$,1,'i'))
   from pg_proc p join pg_namespace n on n.oid=p.pronamespace
   where n.nspname in('public','private') and p.prokind='f'
-    and p.oid <> 'public.record_course_learner_pass_for_actor_v1(uuid,uuid,bigint,text,text,text,text,jsonb,jsonb,text)'::regprocedure),109::bigint,'109 guardas de negócio usam PT409, incluindo plano e repertório focais, lote atômico de desenho, decisões multialvo, inspeção por IA, pacote de Fonte e retirada de áudio ainda usado pelo estudo e leituras preparadas em lotes');
+    and p.oid <> 'public.record_course_learner_pass_for_actor_v1(uuid,uuid,bigint,text,text,text,text,jsonb,jsonb,text)'::regprocedure),108::bigint,'108 guardas de negócio usam PT409, incluindo manutenção de curso, plano e repertório focais, lote atômico de desenho, decisões multialvo, inspeção por IA, pacote de Fonte e retirada de áudio ainda usado pelo estudo e leituras preparadas em lotes');
 select is((select regexp_count(prosrc,$rx$\merrcode[[:space:]]*=[[:space:]]*'PT409'$rx$,1,'i') from pg_proc
   where oid='public.record_course_learner_pass_for_actor_v1(uuid,uuid,bigint,text,text,text,text,jsonb,jsonb,text)'::regprocedure),
   4,'O percurso protege a base, a revisão, a interpretação registrada e a ordem das etapas com PT409');

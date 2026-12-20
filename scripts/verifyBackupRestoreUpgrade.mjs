@@ -1118,8 +1118,14 @@ export const componentPolicyIntegritySql = `select jsonb_build_object(
 export function verifyApplicationConvergence(clean, restored, expectedManifest) {
     const upgradedSchema = applicationSchemaDump(restored);
     const cleanSchema = applicationSchemaDump(clean);
-    assert.equal(cleanSchema, upgradedSchema,
-      "Instalação limpa e upgrade divergem no schema executável ou nas permissões.");
+    if (cleanSchema !== upgradedSchema) {
+      const cleanLines = cleanSchema.split("\n"), restoredLines = upgradedSchema.split("\n");
+      const index = cleanLines.findIndex((line, i) => line !== restoredLines[i]);
+      const mismatch = index < 0 ? cleanLines.length : index;
+      assert.fail("Instalação limpa e upgrade divergem no schema executável ou nas permissões. Linha " +
+        (mismatch + 1) + " da instalação limpa e da atualização " +
+        JSON.stringify([cleanLines.slice(mismatch, mismatch + 3), restoredLines.slice(mismatch, mismatch + 3)]));
+    }
     const catalogsSql = `select jsonb_build_object(
       'parameters',(select jsonb_agg(to_jsonb(definition)-'created_at' order by parameter_id)
         from private.course_design_parameter_definitions definition),
@@ -1209,11 +1215,10 @@ export async function verifyBackupRestoreUpgrade({
   const clean = `aralearn_restore_clean_${token}`;
   const backupPath = `/tmp/aralearn-backup-${token}.dump`;
   try {
-    // On this Docker Desktop, the source snapshot is about 1.7 GB and the
-    // measured commit took 206 s. Keep this budget local to the snapshot;
-    // readiness probes and SQL commands retain their existing limits.
+    // O snapshot de 1,7 GB pode exceder cinco minutos sob carga no Docker Desktop.
+    // Só o commit local pode aguardar mais. As sondagens e o SQL têm limites próprios.
     command("docker", ["commit", "--no-pause", resolved.sourceContainer, image], {
-      timeout: 5 * 60_000
+      timeout: 10 * 60_000
     });
     await startDisposableContainer(source, image);
     await cloneDatabase(resolved.sourceContainer, source);

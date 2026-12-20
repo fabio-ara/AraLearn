@@ -1,7 +1,7 @@
+import { preparedReadFixture } from "../support/preparedReadFixture.js";
 import { COURSE_DESIGN_PARAMETER_DEFINITIONS, COURSE_DESIGN_PARAMETER_CATALOG_VERSION, normalizeCourseDesignParameterValue } from "../../src/domain/courseDesignParameters.js";
 import { fixtureAppliedParameters, courseDesignFixture } from "../helpers/courseDesignFixture.js";
 import { reconciledExplanationFixture } from "../helpers/reconciledExplanationFixture.js";
-import { defaultAuthoringProcessPreferences } from "../../src/domain/authoringProcessPreferences.js";
 import { executeHumanCourseTask } from "../../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js";
 import { RESOURCE_PACKAGE_REGISTRY } from "../../src/resources/catalog/resourceCatalog.js";
 import assert from "node:assert/strict";
@@ -110,10 +110,6 @@ function publicCalibrationAdapter({ pendingIds = [], pendingValue = null, malfor
   const adapter = adapterFixture();
   adapter.resolvePrincipal = async () => ({ ...PRINCIPAL, authenticationKind: "oauth" });
   adapter.resolveActionPrincipal = async () => ({ ...PRINCIPAL, authenticationKind: "action" });
-  adapter.getAuthoringProcessPreferences = async () => ({
-    contract: "aralearn.authoring-process-preferences.v1", revision: 0, updatedAt: null,
-    preferences: defaultAuthoringProcessPreferences()
-  });
   const readDesign = adapter.getCourseDesign;
   const pending = new Set(pendingIds);
   adapter.getCourseDesign = async request => {
@@ -137,7 +133,7 @@ function publicCalibrationAdapter({ pendingIds = [], pendingValue = null, malfor
   return { adapter, readDesign };
 }
 
-test("BPMN na materialização recusa produção inválida e diagnostica legado preservado", async () => {
+test("BPMN na materialização recusa produção inválida e legado preservado", async () => {
   for (const slot of ["content", "feedback"]) {
     const adapter = adapterFixture();
     const candidate = unit();
@@ -149,10 +145,10 @@ test("BPMN na materialização recusa produção inválida e diagnostica legado 
     adapter.listCourseStudyUnits = async () => ({ items: [structuredClone(saved)], hasMore: false, nextCursor: null });
     candidate.unidade = 1;
     candidate.conteudo[slot].at(-1).data.nodes[1].label = "Texto revisto";
-    const retained = await prepareMaterialization(adapter, [candidate]);
-    assert.equal(retained.state, "ready", JSON.stringify(retained.blockers));
-    assert.equal(retained.bpmnReview.state, "needs_review");
-    assert.equal(retained.bpmnReview.issues[0].blocking, false);
+    const preserved = await prepareMaterialization(adapter, [candidate]);
+    assert.equal(preserved.state, "blocked");
+    assert.ok(preserved.blockers.some(issue => issue.code === "bpmn_message_to_end"), "preservado");
+    assert.equal(Object.hasOwn(preserved, "bpmnReview"), false);
     candidate.conteudo[slot].at(-1).data.nodes[1].kind = "service_task";
     assert.ok((await prepareMaterialization(adapter, [candidate])).blockers.some(issue => issue.code === "bpmn_message_to_end"));
   }
@@ -163,30 +159,24 @@ test("BPMN na materialização recusa produção inválida e diagnostica legado 
   assert.equal(adapter.calls.length, 0);
 });
 
-test("materialização pelo catálogo relê processo pessoal e mantém cadência, revisão e curso independentes", async () => {
-  for (const focus of ["content", "full_cycle"]) {
-    const adapter = adapterFixture(); const reads = [];
-    adapter.getAuthoringProcessPreferences = async () => { reads.push("preferences"); return {
-      contract: "aralearn.authoring-process-preferences.v1", revision: 2, updatedAt: "2026-09-09T00:00:00Z",
-      preferences: { ...defaultAuthoringProcessPreferences(), focus, cadence: "batch", reviewPoints: [] }
-    }; };
+test("a produção usa o mandato do curso sem carregar escolhas pessoais", async () => {
+  for (const autonomo of [false, true]) {
+    const adapter = adapterFixture();
     const get = adapter.getCourseDesign;
     adapter.getCourseDesign = async request => request.scopeKind === "course"
       ? courseDesignFixture({ courseId: COURSE_ID }, { scope: "course", revision: 8 }) : get(request);
     const candidate = unit();
     const preparation = await executeHumanCourseTask({ adapter, principal: PRINCIPAL,
-      name: "preparar_materializacao", rawArguments: { curso: "Curso de Redes",
+      name: "preparar_materializacao", rawArguments: { autonomo, curso: "Curso de Redes",
         unidades: [candidate], explicacoes: explanationFixtures() } });
     const output = await executeHumanCourseTask({ adapter, principal: PRINCIPAL, name: "materializar_parte",
-      rawArguments: { curso: "Curso de Redes", unidades: [candidate], explicacoes: explanationFixtures(),
+      rawArguments: { autonomo, curso: "Curso de Redes", unidades: [candidate], explicacoes: explanationFixtures(),
         preparationReference: preparation.context.preflight.referencia } });
-    assert.deepEqual(reads, ["preferences", "preferences"]);
     assert.equal(Object.hasOwn(output.context, "criteriosDeEntrega"), false,
       "o recibo de produção não repete os critérios de entrega");
-    assert.equal(output.context.processoCorrente.foco, focus);
-    assert.equal(output.context.processoCorrente.cadencia, "batch");
-    assert.deepEqual(output.context.processoCorrente.pontosDeRevisao, []);
-    assert.match(output.nextDecision, focus === "content" ? /explicações e fontes/u : /ciclo autorizado/u);
+    assert.deepEqual(output.context.processoCorrente.pontosDeRevisao,
+      autonomo ? [] : ["curricular_map", "explanation", "study_unit"]);
+    assert.match(output.nextDecision, autonomo ? /ciclo autorizado/u : /pausas solicitadas/u);
     assert.equal(adapter.calls.length, 1);
     assert.equal(Object.hasOwn(adapter.calls[0], "preferences"), false);
     assert.equal(Object.hasOwn(adapter.calls[0], "reviewed"), false);
@@ -246,11 +236,6 @@ test("conclui o acumulado salvo com unidades vazias sem regravar conteúdo", asy
   error => Boolean(preflightBlocker(error, "human_materialization_empty_complete_has_content")));
   assert.equal(adapter.calls.length, 1, "nenhuma tentativa inválida alcança o escritor");
 
-  adapter.getAuthoringProcessPreferences = async () => ({
-    contract: "aralearn.authoring-process-preferences.v1", revision: 1,
-    updatedAt: "2026-10-17T12:00:00Z", preferences: {
-      ...defaultAuthoringProcessPreferences(), focus: "content", cadence: "batch", reviewPoints: [] }
-  });
   adapter.getCourseDesign = async request => {
     const course = await adapter.getCourse();
     const design = courseDesignFixture({ courseId: COURSE_ID, moduleId: "module-network",
@@ -454,6 +439,7 @@ function adapterFixture({ savedExplanation = true, discovery = null, receipt = n
   const recoveryCalls = [];
   let revision = 8;
   return {
+    ...preparedReadFixture(),
     calls,
     discoveryCalls,
     recoveryCalls,
@@ -480,6 +466,7 @@ function adapterFixture({ savedExplanation = true, discovery = null, receipt = n
     async getCourse() {
       return { courseId: COURSE_ID, title: "Curso de Redes", revision };
     },
+    async getCourseReviewPlan(request) { return this.getCourseInstructionalPlan(request); },
     async getCourseInstructionalPlan() {
       return {
         contract: "aralearn.course-instructional-plan.v3",
@@ -857,7 +844,7 @@ test("#272 materializa Parte com Fonte/Âncora sem IDs, fences, steps ou request
     anchors: [{ anchorId: "anchor-rfc-1035-section-2" }]
   }]);
   assert.equal(receipt.result, "Primeira parte produzida.");
-  assert.equal(receipt.deepLink, `https://aralearn.example/app/#/authoring/courses/${COURSE_ID}?section=content&authoringPartId=${PART_ID}`);
+  assert.equal(receipt.deepLink, `https://aralearn.example/app/#/estudo/${COURSE_ID}?alvo=study_unit&id=${adapter.calls[0].units[0].studyUnitId}&revisao=9`);
   assert.match(receipt.nextDecision, /segunda leitura pedagógica/u);
   assert.deepEqual(write.explanations, [], "a Explicação persistida não é reenviada na escrita de unidades");
   assert.equal(receipt.context.distribuicaoDaPratica[0].observacao.studyUnitCount, 1);
@@ -874,7 +861,7 @@ for (const authenticationKind of ["oauth", "action"]) test(`materialização ${a
   const receipt = await prepareAndMaterialize({ adapter, principal: { ...PRINCIPAL, authenticationKind },
     course: "Curso de Redes", part: 1, units: [unit()] });
   assert.equal(receipt.deepLink,
-    `https://aralearn.example/app/#/authoring/courses/${COURSE_ID}?section=content&authoringPartId=${PART_ID}`);
+    `https://aralearn.example/app/#/estudo/${COURSE_ID}?alvo=study_unit&id=${adapter.calls[0].units[0].studyUnitId}&revisao=9`);
 });
 
 test("nova materialização rejeita resposta aberta no preflight sem gravação", async () => {
@@ -1126,8 +1113,8 @@ test("preparação paginada mantém nextDecision curto no lote máximo", async (
   assert.equal(typeof first.context.continuacao, "string");
   assert.equal(first.context.fragmento.inicio, 0);
   assert.ok(first.nextDecision.length <= 1000);
-  assert.match(first.nextDecision, /continue a mesma preparação/iu);
-  assert.match(first.nextDecision, /mesmos argumentos e a continuacao recebida/iu);
+  assert.match(first.nextDecision, /continue preparar_materializacao/iu);
+  assert.match(first.nextDecision, /apenas curso e continuacao recebida/iu);
   const second = await executeHumanCourseTask({ adapter, principal: PRINCIPAL,
     name: "preparar_materializacao", rawArguments: { ...args, continuacao: first.context.continuacao } });
   assert.ok(second.nextDecision.length <= 1000);
@@ -1222,10 +1209,6 @@ test("MCP aceita escolha contextual explícita e distingue indisponibilidade de 
     let designUnavailable = false;
     const adapter = adapterFixture();
     adapter.resolvePrincipal = async () => ({ ...PRINCIPAL, authenticationKind: "oauth" });
-    adapter.getAuthoringProcessPreferences = async () => ({
-      contract: "aralearn.authoring-process-preferences.v1", revision: 2, updatedAt: "2026-09-09T00:00:00Z",
-      preferences: defaultAuthoringProcessPreferences()
-    });
     const readDesign = adapter.getCourseDesign;
     adapter.getCourseDesign = async request => {
       if (request.scopeKind === "course") return courseDesignFixture({ courseId: COURSE_ID }, { scope: "course", revision: 8 });
@@ -1289,10 +1272,6 @@ test("bloqueio de forma explicativa nomeia o alvo e encaminha a recalibração n
     const adapter = pedagogicalAdapter({ ceiling: 1, analysisCount: 1 });
     adapter.resolvePrincipal = async () => ({ ...PRINCIPAL, authenticationKind: "oauth" });
     adapter.resolveActionPrincipal = async () => ({ ...PRINCIPAL, authenticationKind: "action" });
-    adapter.getAuthoringProcessPreferences = async () => ({
-      contract: "aralearn.authoring-process-preferences.v1", revision: 2, updatedAt: "2026-09-09T00:00:00Z",
-      preferences: defaultAuthoringProcessPreferences()
-    });
     const baseDesign = adapter.getCourseDesign;
     adapter.getCourseDesign = async (request) => {
       const base = courseDesignFixture({ courseId: COURSE_ID, moduleId: "module-network",
@@ -3107,8 +3086,6 @@ test("preparo projeta leitura editorial e a escrita exige a mesma referência se
 
 test("leitura editorial grande pagina em 16 KiB, reconstrói sem perda e vincula a continuação ao candidato", async () => {
   const adapter = adapterFixture();
-  adapter.getAuthoringProcessPreferences = async () => ({ contract: "aralearn.authoring-process-preferences.v1",
-    revision: 1, updatedAt: "2026-10-20T00:00:00Z", preferences: defaultAuthoringProcessPreferences() });
   const readDesign = adapter.getCourseDesign;
   adapter.getCourseDesign = async request => request.scopeKind === "course"
     ? courseDesignFixture({ courseId: COURSE_ID }, { scope: "course", revision: 8 }) : readDesign(request);
@@ -3436,10 +3413,6 @@ test("condição antes/depois preserva a tentativa exploratória e o preparo blo
     assert.equal(humanMaterializationRecovery(ready), null);
   }
   const blockedAdapter = adapterFixture();
-  blockedAdapter.getAuthoringProcessPreferences = async () => ({
-    contract: "aralearn.authoring-process-preferences.v1", revision: 2, updatedAt: "2026-09-09T00:00:00Z",
-    preferences: { ...defaultAuthoringProcessPreferences(), focus: "content", cadence: "batch", reviewPoints: [] }
-  });
   const readDesign = blockedAdapter.getCourseDesign;
   blockedAdapter.getCourseDesign = async request => {
     if (request.scopeKind === "course")
@@ -3597,7 +3570,7 @@ test("descoberta localiza a tentativa vigente e devolve a recuperação sem escr
   assert.equal(value.context.continuacao, undefined);
   assert.match(value.result, /tentativa vigente/iu);
   assert.match(value.result, /sem nova escrita/iu);
-  assert.ok(String(value.deepLink).includes(PART_ID), "a Parte localizada é o destino");
+  assert.equal(value.deepLink, null, "o recibo da parte não aponta para uma tela sem destino");
   assert.equal(adapter.calls.length, 0, "a descoberta não materializa");
   assert.equal(adapter.discoveryCalls.length, 1);
   assert.equal(adapter.discoveryCalls[0].authoringPartId, PART_ID);

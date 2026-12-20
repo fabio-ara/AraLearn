@@ -23,15 +23,11 @@ async function mount(page, { width, height = 844, diagram, unit = "theory", owne
   await page.setViewportSize({ width, height });
   for (const [url, file, contentType] of FIXTURE_FILES) {
     await page.route(url, (route) => {
-      let body = readFileSync(new URL(file, import.meta.url), "utf8");
-      if (owned && file.endsWith("/studyExplanationFixture.js")) body = body
-        .replace('ownership: "public", canEdit: false', 'ownership: "owned", canEdit: true')
-        .replace('const repository = {', 'const repository = { loadStudyUnitCompositionContext: reference => ({ ...reference, courseRevision: 1, studyUnitVersion: 1 }),')
-        .replace('repository, visitor: true,', 'repository, visitor: false, onSaveManualEdit: async () => { throw new Error("Fixture sem escrita"); },');
+      const body = readFileSync(new URL(file, import.meta.url), "utf8");
       return route.fulfill({ status: 200, contentType, body });
     });
   }
-  await page.goto("/tests/gallery/revisao-v10-diagrams.html?diagram=" + diagram + "&unit=" + unit);
+  await page.goto("/tests/gallery/revisao-v10-diagrams.html?diagram=" + diagram + "&unit=" + unit + (owned ? "&owner=1" : ""));
   await expect.poll(() => page.evaluate(() => globalThis.__EXPLANATION_FIXTURE_READY__ === true)).toBe(true);
   return errors;
 }

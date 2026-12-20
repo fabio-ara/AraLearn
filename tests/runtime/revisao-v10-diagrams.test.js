@@ -64,7 +64,7 @@ test("BPMN cobre endpoints proibidos sem proibir eventos que recebem ou enviam m
   }
 });
 
-test("BPMN legado conserva Unidade, Explicação, feedback, texto e alvos, sem perder diagnóstico", () => {
+test("BPMN legado conserva leitura e renderização, mas recusa escrita com o mesmo critério semântico", () => {
   const instance = bpmnInstance({ invalid: true });
   const unit = { id: "legacy-unit", position: 1, title: "Legado", role: "theory",
     content: [instance], response: null, feedback: [{ ...structuredClone(instance), id: "feedback-bpmn" }], topics: [] };
@@ -78,16 +78,19 @@ test("BPMN legado conserva Unidade, Explicação, feedback, texto e alvos, sem p
     assert.ok(registry.editableTargets(unit[slot][0], slot).length);
     assert.ok(registry.practiceTargets(unit[slot][0], slot).length);
   }
-  assert.equal(inspectBpmnAuthoring(unit, unit).filter(issue => issue.blocking).length, 0);
-  assert.equal(requireBpmnAuthoring(unit, unit).length, 2);
-  assert.throws(() => requireBpmnAuthoring(unit), error => error.code === "bpmn_semantics_invalid" && error.details.blockers.length === 2);
-  const edited = applyManualStudyUnitEdit(unit, "content:bpmn", { pathValues: { "nodes[1].label": "Enviar solicitação revisada" } });
-  assert.equal(requireBpmnAuthoring(edited, unit).length, 2);
-  edited.content[0].data.nodes[1].kind = "service_task";
-  assert.throws(() => requireBpmnAuthoring(edited, unit), /evento final não recebe mensagem/);
+  const issues = inspectBpmnAuthoring(unit);
+  assert.equal(issues.length, 2);
+  assert.ok(issues.every(issue => issue.blocking));
+  assert.throws(() => requireBpmnAuthoring(unit), error => error.code === "bpmn_semantics_invalid" &&
+    error.details.blockers.length === 2 && error.message.includes("evento final não recebe mensagem"));
+  assert.throws(() => applyManualStudyUnitEdit(unit, "content:bpmn", {
+    pathValues: { "nodes[1].label": "Enviar solicitação revisada" }
+  }), { code: "bpmn_semantics_invalid" });
   const newIdentity = structuredClone(unit);
   newIdentity.content[0].id = "new-resource";
-  assert.throws(() => requireBpmnAuthoring(newIdentity, unit));
+  assert.throws(() => requireBpmnAuthoring(newIdentity), { code: "bpmn_semantics_invalid" });
+  const valid = { content: [bpmnInstance()], feedback: [] };
+  assert.deepEqual(requireBpmnAuthoring(valid), []);
   assert.deepEqual(unit, before);
 });
 
@@ -127,7 +130,7 @@ test("BPMN exige par início/final por participante, sem impor eventos por raia 
   assert.deepEqual(inspectBpmnSemantics(data), []); // No explicit start: no new final requirement.
 });
 
-test("BPMN sem final mantém leitura legada e edição textual, recusando nova autoria ou mudança estrutural", () => {
+test("BPMN sem final mantém leitura legada, mas recusa escrita textual ou estrutural", () => {
   const instance = bpmnEventFixture();
   instance.data.nodes.find(node => node.id === "end").kind = "task";
   const unit = { id: "legacy-start", position: 1, title: "Processo salvo", role: "theory",
@@ -142,14 +145,16 @@ test("BPMN sem final mantém leitura legada e edição textual, recusando nova a
     assert.ok(registry.editableTargets(instance, slot).length);
     assert.ok(registry.practiceTargets(instance, slot).length);
     const current = { [slot]: [instance] };
-    assert.equal(requireBpmnAuthoring(current, current)[0]?.blocking, false);
+    assert.ok(inspectBpmnAuthoring(current).some(issue =>
+      issue.code === "bpmn_start_without_end" && issue.blocking));
     assert.throws(() => requireBpmnAuthoring(current), error => error.code === "bpmn_semantics_invalid" &&
       error.details.blockers.some(issue => issue.code === "bpmn_start_without_end"));
   }
-  const edited = applyManualStudyUnitEdit(unit, `content:${instance.id}`, { pathValues: { "nodes[1].label": "Pedido revisto" } });
-  assert.equal(requireBpmnAuthoring(edited, unit)[0].blocking, false);
-  edited.content[0].data.nodes[1].kind = "service_task";
-  assert.throws(() => requireBpmnAuthoring(edited, unit), { code: "bpmn_semantics_invalid" });
+  assert.throws(() => applyManualStudyUnitEdit(unit, `content:${instance.id}`, {
+    pathValues: { "nodes[1].label": "Pedido revisto" }
+  }), { code: "bpmn_semantics_invalid" });
+  assert.throws(() => requireBpmnAuthoring({ content: [{ ...instance, id: "new-bpmn" }], feedback: [] }),
+    { code: "bpmn_semantics_invalid" });
   assert.deepEqual(unit, before);
 });
 

@@ -1,3 +1,4 @@
+import { preparedReadFixture } from "../support/preparedReadFixture.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
@@ -93,7 +94,7 @@ test("salvar_explicacoes recusa conjunto acima do contrato humano sem gravar", a
   assert.deepEqual(content, before, "a recusa não altera o conteúdo enviado");
 });
 
-test("BPMN nas correções mantém legado textual e recusa nova estrutura em Unidade, feedback e Explicação", async () => {
+test("BPMN nas correções recusa legado preservado e nova estrutura em Unidade, feedback e Explicação", async () => {
   for (const slot of ["content", "feedback", "explanation"]) {
     const adapter = adapterFixture();
     const candidate = correctedContent("Revisão BPMN");
@@ -123,12 +124,11 @@ test("BPMN nas correções mantém legado textual e recusa nova estrutura em Uni
     assert.equal(adapter.commits.length, 0);
     prior = structuredClone(slot === "explanation" ? input.explanations[0].conteudo : candidate);
     instance.data.nodes[1].label = "Texto revisto";
-    const result = await applyHumanCourseCorrections(input);
-    assert.equal(result.context.bpmnReview.state, "needs_review");
-    assert.equal(result.context.bpmnReview.issues[0].blocking, false);
-    assert.equal(adapter.commits.length, 1);
-    instance.data.nodes[1].kind = "service_task";
     await assert.rejects(() => applyHumanCourseCorrections(input), error => error.code === "bpmn_semantics_invalid");
+    assert.equal(adapter.commits.length, 0);
+    instance.data.flows = instance.data.flows.filter(flow => flow.id !== "legacy");
+    const result = await applyHumanCourseCorrections(input);
+    assert.equal(Object.hasOwn(result.context, "bpmnReview"), false);
     assert.equal(adapter.commits.length, 1);
   }
 });
@@ -461,6 +461,7 @@ function adapterFixture() {
   return {
     commits,
     publicAppUrl: "https://app.example/",
+    ...preparedReadFixture(),
     async listCourses() {
       return {
         items: [{ courseId: COURSE_ID, title: "Curso de Redes" }],
@@ -477,6 +478,7 @@ function adapterFixture() {
     async listCourseStudyUnits() {
       return { items: units, hasMore: false, nextCursor: null };
     },
+    async getCourseReviewPlan(request) { return this.getCourseInstructionalPlan(request); },
     async getCourseInstructionalPlan() {
       return { courseRevision: 7, plan: { title: "Curso de Redes", parts: [{ id: "part-a", position: 0,
         title: "Parte A", microsequences: [{ id: "micro-a", title: "Microssequência A", position: 0 }] }] } };
@@ -525,7 +527,7 @@ function adapterFixture() {
       commits.push(structuredClone(request));
       return {
         revision: request.expectedRevision + 1,
-        deepLink: `#/authoring/courses/${COURSE_ID}?section=content`
+        deepLink: `#/estudo/${COURSE_ID}?revisao=${request.expectedRevision + 1}`
       };
     }
   };
@@ -703,7 +705,7 @@ for (const authenticationKind of ["oauth", "action"]) {
         content: { ...structuredClone(page.items[0].content), title: "Microssequência B" } }] };
     };
     adapter.commitCourseComposition = async request => ({ ...await originalCommit(request),
-      deepLink: `https://app.example/#/authoring/courses/${COURSE_ID}?section=review` });
+      deepLink: `https://app.example/#/estudo/${COURSE_ID}?alvo=module&id=module-receipt&revisao=99` });
     const explanations = ["A", "B"].map(suffix => {
       const { title, content } = correctedContent(`Base ${suffix}`);
       return { microssequencia: `Microssequência ${suffix}`, conteudo: { title, content } };
@@ -711,8 +713,8 @@ for (const authenticationKind of ["oauth", "action"]) {
     const receipt = await applyHumanCourseCorrections({ adapter,
       principal: { actorId: COURSE_ID, authenticationKind }, course: "Curso de Redes", explanations });
     const expected = ["A", "B"].map(suffix => ({ titulo: `Base ${suffix}`,
-      deepLink: `https://app.example/#/authoring/courses/${COURSE_ID}` +
-        `?section=content&explanationId=micro-${suffix.toLowerCase()}` }));
+      deepLink: `https://app.example/#/estudo/${COURSE_ID}` +
+        `?alvo=microsequence_explanation&id=micro-${suffix.toLowerCase()}` }));
     assert.equal(receipt.deepLink, expected[0].deepLink);
     assert.deepEqual(receipt.context.explicacoes, expected);
     assert.deepEqual(receipt.links.map(link => ({ relation: link.relation, target: link.target, url: link.url })),
@@ -721,7 +723,7 @@ for (const authenticationKind of ["oauth", "action"]) {
     assert.deepEqual(adapter.commits[0].upserts.map(({ entityId }) => entityId), ["micro-a", "micro-b"]);
     assert.deepEqual(adapter.commits[0].upserts.map(({ content }) => content.explanation),
       explanations.map(({ conteudo }) => conteudo));
-    assert.doesNotMatch(JSON.stringify(receipt), /section=review/u);
+    assert.doesNotMatch(JSON.stringify(receipt), /module-receipt|revisao=99|#\/authoring/u);
   });
 }
 
@@ -734,9 +736,9 @@ test("correção conjunta escreve unidade e apoio atomicamente e recusa resposta
   const receipt = await applyHumanCourseCorrections(input);
   assert.equal(adapter.commits.length, 1);
   assert.deepEqual(adapter.commits[0].upserts.map(row => row.entityType), ["study_unit", "microsequence"]);
-  assert.equal(receipt.deepLink, `https://app.example/#/authoring/courses/${COURSE_ID}?section=content&studyUnitId=unit-1`);
+  assert.equal(receipt.deepLink, `https://app.example/#/estudo/${COURSE_ID}?alvo=study_unit&id=unit-1`);
   assert.deepEqual(receipt.context.explicacoes, [{ titulo: title,
-    deepLink: `https://app.example/#/authoring/courses/${COURSE_ID}?section=content&explanationId=micro-a` }]);
+    deepLink: `https://app.example/#/estudo/${COURSE_ID}?alvo=microsequence_explanation&id=micro-a` }]);
   assert.deepEqual(receipt.links.map(link => link.target), [
     { kind: "study_unit", id: "unit-1" }, { kind: "microsequence_explanation", id: "micro-a" }
   ]);
@@ -787,8 +789,8 @@ test("#272 correções MCP multi-Unit preservam Fontes e usam composição gené
   assert.match(receipt.nextDecision, /conteúdo atual.*reaplique.*observações/iu);
   assert.equal(
     receipt.deepLink,
-    `https://app.example/#/authoring/courses/${COURSE_ID}` +
-      "?section=content&studyUnitId=unit-1"
+    `https://app.example/#/estudo/${COURSE_ID}` +
+      "?alvo=study_unit&id=unit-1"
   );
   assert.deepEqual(receipt.links.map(link => link.target), [
     { kind: "study_unit", id: "unit-1" }, { kind: "study_unit", id: "unit-2" }

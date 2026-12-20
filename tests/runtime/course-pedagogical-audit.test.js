@@ -143,9 +143,11 @@ test("uma lacuna e single são legítimos; alternativas duplicadas e equivalente
 });
 
 test("inspeção semântica exige evidência real e insuficiência não pode ser declarada consistente", () => {
-  assert.equal(normalizePedagogicalAudit(checks(), unit()).length, 6);
+  const basis = { targetKind: "study_unit", targetId: "u", studyUnits: [{ id: "u", content: unit() }] };
+  assert.equal(normalizePedagogicalAudit(checks(), basis).length, 6);
+  assert.throws(() => normalizePedagogicalAudit(checks(), unit()), { code: "invalid_pedagogical_audit" });
   const fabricated = checks(); fabricated[0].evidence = ["Passagem que não existe"];
-  assert.throws(() => normalizePedagogicalAudit(fabricated, unit()), { code: "invalid_pedagogical_audit" });
+  assert.throws(() => normalizePedagogicalAudit(fabricated, basis), { code: "invalid_pedagogical_audit" });
   const insufficient = checks(); insufficient[1].result = "insufficient";
   assert.throws(() => normalizeCourseContentInspectionReport({ summary: "Revisão", outcome: "consistent", findings: [], checks: insufficient }));
   const report = normalizeCourseContentInspectionReport({ summary: "A prática não recolhe a relação pedida.",
@@ -216,9 +218,12 @@ test("configuration pede juízo contextual sem impor alternância, prática extr
       { parameterId: "practice_placement", value: "before_and_after", origin: "research_condition", reason: "Condição B." }
     ] } };
   });
-  const basis = { targetKind: "microsequence_explanation", targetId: "ms", microsequence: { title: "TCP" }, studyUnits, planItems: [], dependencies: [] };
+  const basis = { targetKind: "microsequence_explanation", targetId: "ms", microsequence: { title: "TCP",
+    explanation: { title: "Como recuperar perdas", content: [paragraph("guia", "O TCP retransmite dados perdidos.")] }
+  }, studyUnits, planItems: [], dependencies: [] };
   const before = structuredClone(basis);
   const report = { summary: "Percurso lido.", outcome: "consistent", findings: [], checks: checks() };
+  report.checks.find(check => check.dimension === "sufficiency").evidence = ["O TCP retransmite dados perdidos."];
   report.checks.at(-1).reason = "O julgamento confronta a preferência contextual com o percurso completo e explicita os limites do alvo; o esquema não decide sua realização pela ordem EEPPP.";
   assert.doesNotThrow(() => normalizePedagogicalAudit(report.checks, basis));
   assert.doesNotThrow(() => requirePedagogicalAuditConsistency(report, basis));
@@ -380,7 +385,13 @@ test("material cobre o retorno por alternativa, oculta folhas de avaliação e n
   }
   const gap = basisFor({ id: "r", package: "aralearn.response.gap", version: "1.0.0", data: { prompt: "Complete o protocolo.",
     blanks: [{ id: "blank-interno", label: "protocolo", targetInstanceId: "p", targetPath: "text:recuperação", responseMode: "text",
-      answer: "Fast Retransmit", acceptedAnswers: ["Retransmissão rápida"], distractors: ["Token Ring"] }] } });
+      answer: "Fast Retransmit", acceptedAnswers: ["Retransmissão rápida"], distractors: ["Token Ring"] }] } },
+  "Os protocolos diferem na recuperação de perdas. Técnica de retransmissão: Fast Retransmit.");
+  assert.deepEqual(RESOURCE_PACKAGE_REGISTRY.validateStudyUnitRelations(gap.studyUnits[0].content), []);
+  const brokenGap = structuredClone(gap);
+  brokenGap.studyUnits[0].content.content[0].data.text = "A resposta não está presente.";
+  assert.notDeepEqual(RESOURCE_PACKAGE_REGISTRY.validateStudyUnitRelations(brokenGap.studyUnits[0].content), []);
+  refused(brokenGap, "A resposta não está presente.");
   for (const hidden of ["text", "responseMode", "blank-interno", "Fast Retransmit", "Retransmissão rápida", "Token Ring"]) {
     refused(gap, hidden);
   }
@@ -388,8 +399,10 @@ test("material cobre o retorno por alternativa, oculta folhas de avaliação e n
   accepted(gap, "protocolo");
   accepted(gap, "Os protocolos diferem na recuperação de perdas.");
   const ordering = basisFor({ id: "r", package: "aralearn.response.ordering", version: "3.0.0", data: { targets: [
-    { id: "t1", targetInstanceId: "p", targetPath: "text:primeiro" },
-    { id: "t2", targetInstanceId: "p", targetPath: "text:segundo" }] } });
+    { id: "t1", targetInstanceId: "p", targetPath: "text:primeiro", answer: "O emissor envia." },
+    { id: "t2", targetInstanceId: "p", targetPath: "text:segundo", answer: "O receptor recebe." }] } },
+  "Os protocolos diferem na recuperação de perdas. O emissor envia. O receptor recebe.");
+  assert.deepEqual(RESOURCE_PACKAGE_REGISTRY.validateStudyUnitRelations(ordering.studyUnits[0].content), []);
   for (const hidden of ["t1", "t2", "text:"]) refused(ordering, hidden);
   accepted(ordering, "Os protocolos diferem na recuperação de perdas.");
   // Valor de lacuna ainda oculto não conta como texto apresentado.

@@ -7,6 +7,19 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.141] - 2026-12-19
+
+### Alterado
+
+- O Estudo passa a concentrar a escolha e a abertura de cursos, a fila Rever, a criação de um curso privado e as ações de compartilhamento, fontes e arquivos, áudio, cópia, reinício de progresso e exclusão ou saída. O seletor Perfil fica reservado e não coleta dados.
+- O proprietário pode editar diretamente no Estudo o título, o objetivo, a ordem, os textos das unidades e da Explicação, com desfazer, refazer e Assistência por IA. Cópias somente leitura bloqueiam a edição, e os controles continuam alcançáveis no celular.
+- O assistente orienta a criação e a revisão conforme a tarefa, sem exigir a configuração de preferências de autoria. As 49 ferramentas do MCP e as 28 operações de Actions devolvem links de estudo para abrir as unidades e a Explicação.
+- Quem já estudou um curso público removido pode consultar suas conclusões e a última posição em cada lição no histórico pessoal.
+
+### Corrigido
+
+- O aviso de resposta incorreta fica mais direto e mantém o comentário da alternativa. Um link de estudo inválido ou sem acesso informa o problema sem abrir outro curso.
+
 ## [0.0.140] - 2026-12-19
 
 ### Alterado

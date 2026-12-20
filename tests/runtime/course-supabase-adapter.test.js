@@ -237,6 +237,7 @@ function jwt(payload) {
 }
 
 const APPLICATION_TOKEN = jwt({
+  session_id: MCP_SOURCE_SESSION_ID,
   aud: "authenticated",
   exp: 2_000_000_000,
   iat: 1_700_000_000,
@@ -578,8 +579,8 @@ test("Analytics usa o RPC v4 com inventário e acrescenta distribuições e deep
   assert.equal(page.design.studyUnitCount, 0);
   assert.equal(Object.hasOwn(page, "facts"), false);
   assert.equal(page.deepLink,
-    `https://app.example/AraLearn/#/authoring/courses/${COURSE_ID}` +
-      "?section=research&analyticsScopeKind=course&analyticsRevision=7");
+    `https://app.example/AraLearn/#/estudo/${COURSE_ID}` +
+      "?revisao=7");
 });
 
 
@@ -1073,6 +1074,7 @@ test("autentica sessão do aplicativo sem resolver governança paralela", async 
 
   assert.deepEqual(principal, {
     actorId: USER_ID,
+    sessionId: MCP_SOURCE_SESSION_ID,
     authenticationKind: "application",
     scopes: ["authoring:read", "authoring:write"]
   });
@@ -1166,6 +1168,7 @@ test("autentica o MCP pela assinatura e pela autorização viva sem reutilizar o
 
   assert.deepEqual(principal, {
     actorId: USER_ID,
+    sessionId: MCP_SOURCE_SESSION_ID,
     authenticationKind: "oauth",
     scopes: ["authoring:read", "authoring:write"],
     oauthClientId: MCP_CLIENT_ID
@@ -1497,7 +1500,7 @@ test("lista por RPC de Curso e acrescenta deep link fora do banco", async () => 
   assert.equal(payload.p_limit, 12);
   assert.equal(
     result.items[0].deepLink,
-    `https://app.example/AraLearn/#/authoring/courses/${COURSE_ID}?section=planning`
+    `https://app.example/AraLearn/#/estudo/${COURSE_ID}`
   );
 });
 
@@ -1696,7 +1699,7 @@ test("plano v3 liga escopo ao currículo e deriva o repertório das unidades cor
   );
   assert.equal(
     result.deepLink,
-    `https://app.example/AraLearn/#/authoring/courses/${COURSE_ID}?section=planning`
+    `https://app.example/AraLearn/#/estudo/${COURSE_ID}?revisao=7`
   );
 
   assert.equal(requests, 1);
@@ -1955,7 +1958,9 @@ test("materialização conclusiva aceita somente unidades vazias e mantém a ord
 
 test("parecer IA usa base/identidade do alvo e recusa resposta de outro objeto", async () => {
   const calls = [];
-  const report = { summary: "Explicação inspecionada.", outcome: "consistent", findings: [] };
+  const report = { summary: "Explicação inspecionada.", outcome: "consistent", findings: [],
+    checks: ["alignment", "evidence", "representation", "feedback", "sufficiency", "configuration"].map(dimension => ({
+      dimension, result: "sufficient", reason: "Conferi a passagem exibida.", evidence: ["O resultado da medição."] })) };
   const basisHash = "a".repeat(64);
   const read = { contract: "aralearn.course-ai-inspection.v1", courseId: COURSE_ID, courseRevision: 7,
     targetKind: "microsequence_explanation", targetId: "micro-a", basisHash,
@@ -1978,9 +1983,9 @@ test("parecer IA usa base/identidade do alvo e recusa resposta de outro objeto",
   await assert.rejects(wrong.getCourseContentInspection(request), error => error.code === "course_service_unavailable");
 });
 
-test("consulta recibo exato de inspeção legado sem ler alvo mutável e valida a resposta", async () => {
-  const report = { summary: "Parecer legado.", outcome: "consistent", findings: [], checks:
-    ["alignment", "evidence", "representation", "feedback", "sufficiency"].map(dimension => ({
+test("consulta recibo exato de inspeção atual sem ler alvo mutável e valida a resposta", async () => {
+  const report = { summary: "Inspeção concluída.", outcome: "consistent", findings: [], checks:
+    ["alignment", "evidence", "representation", "feedback", "sufficiency", "configuration"].map(dimension => ({
       dimension, result: "sufficient", reason: "Base lida.", evidence: ["Base"] })) };
   const request = { principal: { actorId: USER_ID }, courseId: COURSE_ID, targetKind: "study_unit", targetId: "unit-a",
     expectedBasisHash: "a".repeat(64), requestId: "request-inspection-old", report };
@@ -2141,8 +2146,8 @@ test("lê inspeção curricular com revisão, fila, evidência da prática e lin
   ), false);
   assert.equal(
     result.items[0].deepLink,
-    `https://app.example/AraLearn/#/authoring/courses/${COURSE_ID}` +
-      "?section=content&studyUnitId=unit-a"
+    `https://app.example/AraLearn/#/estudo/${COURSE_ID}` +
+      "?alvo=study_unit&id=unit-a&revisao=7"
   );
 });
 
@@ -4005,7 +4010,7 @@ test("composição da aplicação deriva canal e aceita somente metadado fechado
     sourceLinks
   );
   assert.equal(result.channel, "application");
-  assert.match(result.deepLink, /section=planning/u);
+  assert.match(result.deepLink, /revisao=5$/u);
 
   await assert.rejects(
     () => value.commitCourseComposition({ ...input, applicationOrigin: "prompt livre" }),

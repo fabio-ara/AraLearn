@@ -1,16 +1,10 @@
 import { createEmptyCourseSourceBibliographicMetadata } from "../../src/domain/courseSources.js";
-import { courseAuthoringBasisFixture } from "../helpers/courseAuthoringAnalyticsFixture.js";
-import { buildCourseAuthoringComparison, assembleCourseAuthoringExport } from "../../src/domain/courseAuthoringComparison.js";
 import test from "node:test";
-import { COURSE_DESIGN_PARAMETER_DEFINITIONS } from "../../src/domain/courseDesignParameters.js";
 import assert from "node:assert/strict";
 import { IDBFactory } from "fake-indexeddb";
 
 import { composeCourseDocument, flattenCourseDocument } from "../../src/domain/courseEntities.js";
-import {
-  assembleCourseAuthoringAnalyticsPage,
-  normalizeCourseAuthoringAnalyticsQuery
-} from "../../src/domain/courseAuthoringAnalytics.js";
+import { parseStudyDestination } from "../../src/domain/courseStudyRoute.js";
 import { CourseLocalStore } from "../../src/persistence/CourseLocalStore.js";
 import {
   COURSE_ANNOTATION_CACHE_CONTRACT,
@@ -29,42 +23,6 @@ import {
 const COURSE_ID = "10000000-0000-4000-8000-000000000001";
 const COURSE_B = "20000000-0000-4000-8000-000000000002";
 
-function analyticsSnapshot() {
-  const scope = { kind: "course", ref: null, label: "Curso" };
-  return {
-    contract: "aralearn.course-authoring-analytics.v4",
-    basis: courseAuthoringBasisFixture(),
-    course: { id: COURSE_ID, revision: 7, title: "Curso" },
-    scope: { selected: scope, options: [scope] },
-    design: {
-      studyUnitCount: 0,
-      parameters: COURSE_DESIGN_PARAMETER_DEFINITIONS.map((definition) => ({
-      parameterId: definition.id, label: definition.label,
-      valueKind: definition.valueSchema.type === "set" ? "string_list" : definition.valueSchema.type,
-      definition: structuredClone(definition), effectiveValues: []
-    })),
-      editorialDirections: [],
-      analysisUnits: [],
-      introductionsByStudyUnit: [],
-      explanationForms: [],
-      components: [],
-      practiceByRequirement: [],
-      practiceVariationDimensions: [],
-      sourcesByRole: [],
-      wordCountsByStudyUnit: [],
-      practiceSequence: []
-    },
-    authorship: {
-      observations: { createdCount: 0, openCount: 0, resolvedCount: 0 },
-      explicitParameterOverrideCount: 0,
-      manuallyRevisedStudyUnitCount: 0,
-      studyUnitsByOrigin: []
-    },
-    missingData: [],
-    deepLink: null
-  };
-}
-
 class MemoryStateStore {
   values = new Map();
 
@@ -75,6 +33,25 @@ class MemoryStateStore {
   async putCache(key, value) {
     if (value == null) this.values.delete(key);
     else this.values.set(key, structuredClone(value));
+  }
+
+  async updateCache(key, updater) {
+    const next = updater(this.values.has(key) ? structuredClone(this.values.get(key)) : null);
+    if (next == null) this.values.delete(key);
+    else this.values.set(key, structuredClone(next));
+    return next == null ? null : structuredClone(next);
+  }
+
+  async updateCachePrefix(prefix, updater) {
+    let updated = 0;
+    for (const [key, value] of [...this.values]) {
+      if (!key.startsWith(prefix)) continue;
+      const next = updater(structuredClone(value), key);
+      updated += 1;
+      if (next == null) this.values.delete(key);
+      else this.values.set(key, structuredClone(next));
+    }
+    return updated;
   }
 
   async deleteCachePrefix(prefix) {
@@ -807,7 +784,7 @@ test("confirma disponibilidade offline somente para a composição verificada e 
   );
 });
 
-test("preserva a última composição válida após revisão inválida e reinício", async () => {
+test("rejeita revisão inválida sem apagar a última composição verificada", async () => {
   const indexedDb = new IDBFactory();
   let store = await CourseLocalStore.open(indexedDb, { userId: COURSE_ID });
   const fixture = documentFixture();
@@ -849,41 +826,42 @@ test("preserva a última composição válida após revisão inválida e reiníc
   assert.equal(initial.course.revision, 3);
   revision = 4;
 
-  const preserved = await controller.loadCourseDocument(COURSE_ID, {
-    verifiedRevision: 4
-  });
+  await assert.rejects(
+    controller.loadCourseDocument(COURSE_ID, { verifiedRevision: 4 }),
+    (error) => error.invalidCourseComposition === true
+  );
+  const preserved = await controller.loadCachedCourseDocument(COURSE_ID);
   assert.deepEqual(preserved.document, fixture);
   assert.equal(preserved.course.revision, 3);
-  assert.equal(preserved.offline, false);
-  assert.equal(preserved.stale, true);
-  assert.equal(preserved.readOnly, true);
+  assert.equal(preserved.stale, false);
+  assert.equal(preserved.readOnly, false);
+  await store.deleteCachePrefix(`course.v1.entities:${COURSE_ID}:4:`);
+  await store.putCache(`course.v1.header:${COURSE_ID}`, null);
   store.close();
 
   invalidRevisionKind = "composition";
   store = await CourseLocalStore.open(indexedDb, { userId: COURSE_ID });
   controller = new CourseController({ api, store });
-  const afterRestart = await controller.loadCourseDocument(COURSE_ID, {
-    verifiedRevision: 4
-  });
+  await assert.rejects(
+    controller.loadCourseDocument(COURSE_ID, { verifiedRevision: 4 }),
+    (error) => error.name === "CourseEntityError" && error.code === "duplicate_course_entity_identity"
+  );
+  const afterRestart = await controller.loadCachedCourseDocument(COURSE_ID);
 
   assert.deepEqual(afterRestart.document, fixture);
   assert.equal(afterRestart.course.revision, 3);
-  assert.equal(afterRestart.offline, false);
-  assert.equal(afterRestart.stale, true);
-  assert.equal(afterRestart.readOnly, true);
   store.close();
 
   online = false;
   store = await CourseLocalStore.open(indexedDb, { userId: COURSE_ID });
   controller = new CourseController({ api, store });
-  const offlineRestart = await controller.loadCourseDocument(COURSE_ID, {
-    verifiedRevision: 4
-  });
+  await assert.rejects(
+    controller.loadCourseDocument(COURSE_ID, { verifiedRevision: 4 }),
+    (error) => error.name === "CourseEntityError" && error.code === "duplicate_course_entity_identity"
+  );
+  const offlineRestart = await controller.loadCachedCourseDocument(COURSE_ID);
   assert.deepEqual(offlineRestart.document, fixture);
   assert.equal(offlineRestart.course.revision, 3);
-  assert.equal(offlineRestart.offline, false, "Falha da API sem sinal offline não comprova ausência de Internet.");
-  assert.equal(offlineRestart.stale, true);
-  assert.equal(offlineRestart.readOnly, true);
   store.close();
 });
 
@@ -1003,14 +981,13 @@ test("rascunho remoto conserva curso local íntegro através de reinício até s
   store.close();
 });
 
-test("cache verificado legado com StudyUnit.sources é purgado antes da releitura remota", async () => {
+test("cache verificado incompatível falha explicitamente sem apagar os bytes guardados", async () => {
   const store = new MemoryStateStore();
   const fixture = documentWithStudyUnitFixture();
   const { rows } = flattenCourseDocument(fixture);
   const entityKey = `course.v1.entities:${COURSE_ID}:3:500:start`;
   let headerReads = 0;
   let entityReads = 0;
-  let expectPurged = false;
   const controller = new CourseController({
     store,
     api: {
@@ -1027,10 +1004,6 @@ test("cache verificado legado com StudyUnit.sources é purgado antes da releitur
       },
       async getCourseEntities() {
         entityReads += 1;
-        if (expectPurged) {
-          assert.equal(store.values.has(entityKey), false);
-          expectPurged = false;
-        }
         return {
           contract: "aralearn.course-entities.v1",
           courseId: COURSE_ID,
@@ -1047,17 +1020,20 @@ test("cache verificado legado com StudyUnit.sources é purgado antes da releitur
   const cachedPage = store.values.get(entityKey);
   cachedPage.data.items.find(({ entityType }) => entityType === "study_unit")
     .content.sources = [];
-  expectPurged = true;
+  const incompatiblePage = structuredClone(cachedPage);
 
-  const repaired = await controller.loadCourseDocument(COURSE_ID, {
-    verifiedRevision: 3
-  });
-  assert.deepEqual(repaired.document, fixture);
-  assert.equal(repaired.cacheVerified, undefined);
-  assert.equal(headerReads, 2);
-  assert.equal(entityReads, 2);
-  assert.equal(expectPurged, false);
-  assert.equal(JSON.stringify(store.values.get(entityKey)).includes('"sources"'), false);
+  await assert.rejects(
+    controller.loadCourseDocument(COURSE_ID, { verifiedRevision: 3 }),
+    (error) => error.code === "invalid_course_document"
+  );
+  await assert.rejects(
+    controller.loadCachedCourseDocument(COURSE_ID),
+    (error) => error.code === "invalid_course_document"
+  );
+  assert.deepEqual(store.values.get(entityKey), incompatiblePage);
+  assert.equal(headerReads, 1);
+  assert.equal(entityReads, 1);
+  assert.equal(JSON.stringify(store.values.get(entityKey)).includes('"sources"'), true);
 });
 
 test("a projeção de lista exclui estado autoral antes de chegar ao cache", async () => {
@@ -1169,7 +1145,7 @@ test("Autoria mantém cache próprio e solicita somente Cursos do proprietário"
 });
 
 
-test("desenho exige leitura corrente, mantém DTO exato e mutação limpa o Curso", async () => {
+test("desenho exige leitura corrente, mantém DTO exato e revogação purga o Curso", async () => {
   const store = new MemoryStateStore();
   const calls = [];
   let online = true;
@@ -1192,10 +1168,6 @@ test("desenho exige leitura corrente, mantém DTO exato e mutação limpa o Curs
       }
       if (!online) throw networkFailure();
       return design;
-    },
-    async mutateCourseDesign(value) {
-      calls.push(["write", value]);
-      return { changed: true };
     }
   };
   const controller = new CourseController({ api, store, ownerOnly: true });
@@ -1215,24 +1187,11 @@ test("desenho exige leitura corrente, mantém DTO exato e mutação limpa o Curs
     /offline/u
   );
 
+  const staleDesignKey = `course-authoring.v1.course-design:${COURSE_ID}:stale`;
+  await store.putCache(staleDesignKey, { stale: true });
   online = true;
-  const command = {
-    type: "clear_guidance",
-    scope: { kind: "lesson", ref: "lesson-a" }
-  };
-  await controller.mutateCourseDesign({
-    requestId: COURSE_B,
-    courseId: COURSE_ID,
-    expectedCourseRevision: 4,
-    command
-  });
-  assert.deepEqual(calls.at(-1), ["write", {
-    requestId: COURSE_B,
-    courseId: COURSE_ID,
-    expectedRevision: 4,
-    designCommand: command
-  }]);
-  assert.equal([...store.values.keys()].some((key) => key.includes("course-design")), false);
+  assert.deepEqual(await controller.loadCourseDesign(COURSE_ID, options), design);
+  assert.equal(await store.getCache(staleDesignKey), null);
 
   for (const key of [
     "course-authoring.v1.list:legacy",
@@ -1256,16 +1215,6 @@ test("desenho exige leitura corrente, mantém DTO exato e mutação limpa o Curs
   await assert.rejects(
     () => controller.loadCourseDesign(COURSE_ID, { ...options, offset: 16 }),
     /Leitura do desenho inválida/u
-  );
-  await assert.rejects(
-    () => controller.mutateCourseDesign({
-      requestId: COURSE_B,
-      courseId: COURSE_ID,
-      expectedCourseRevision: 4,
-      command,
-      designCommand: command
-    }),
-    /Alteração do desenho inválida/u
   );
 });
 
@@ -1606,88 +1555,6 @@ test("Controller classifica remove_pdf como mudança da Fonte", async () => {
 });
 
 
-test("Analytics é owner-only, remoto e ligado à revisão solicitada", async () => {
-  const query = normalizeCourseAuthoringAnalyticsQuery();
-  const page = assembleCourseAuthoringAnalyticsPage(analyticsSnapshot(), {
-    publicAppUrl: "https://app.example",
-    expectedQuery: query
-  });
-  const calls = [];
-  const api = {
-    async listCourses() { return courseListPage([]); },
-    async getCourse() { throw new Error("não usado"); },
-    async loadCourseAuthoringAnalytics(courseId, value) {
-      calls.push({ courseId, value: structuredClone(value) });
-      return page;
-    }
-  };
-  const owner = new CourseController({
-    api,
-    store: new MemoryStateStore(),
-    ownerOnly: true
-  });
-  const reader = new CourseController({
-    api,
-    store: new MemoryStateStore(),
-    ownerOnly: false
-  });
-
-  assert.deepEqual(await owner.loadCourseAuthoringAnalytics(COURSE_ID, {
-    expectedCourseRevision: 7,
-    query
-  }), page);
-  assert.deepEqual(calls[0], {
-    courseId: COURSE_ID,
-    value: { expectedCourseRevision: 7, query }
-  });
-  await assert.rejects(() => reader.loadCourseAuthoringAnalytics(COURSE_ID, {
-    expectedCourseRevision: 7,
-    query
-  }), /não oferece (?:Analytics|Pesquisa)/u);
-});
-
-
-test("Controller comparação/export são owner-only e validam seleção sem cache ou fallback", async () => {
-  const left = analyticsSnapshot(); const right = analyticsSnapshot(); right.course.id = COURSE_B;
-  const comparison = buildCourseAuthoringComparison({ left, right });
-  const artifact = assembleCourseAuthoringExport({ analytics: left, document: { contract: "aralearn.course.v1", courses: [{ id: COURSE_ID, title: "Curso", goal: "Objetivo", modules: [] }] } });
-  const selection = { courseId: COURSE_ID, expectedRevision: 7, scope: { kind: "course", ref: null } };
-  const request = { left: selection, right: { ...selection, courseId: COURSE_B } };
-  const calls = []; let offline = false;
-  const api = { async listCourses() { return courseListPage([]); }, async getCourse() { throw new Error("não usado"); }, async loadCourseAuthoringComparison(value) { calls.push(value); if (offline) throw networkFailure(); return comparison; }, async exportCourseAuthoring(value) { calls.push(value); if (offline) throw networkFailure(); return artifact; } };
-  const store = new MemoryStateStore(); const owner = new CourseController({ api, store, ownerOnly: true }); const reader = new CourseController({ api, store, ownerOnly: false });
-  assert.deepEqual(await owner.loadCourseAuthoringComparison(request), comparison); assert.deepEqual(await owner.exportCourseAuthoring(selection), artifact);
-  assert.deepEqual(calls, [request, selection]); assert.equal(store.values.size, 0);
-  await assert.rejects(reader.loadCourseAuthoringComparison(request), /exige acesso de autoria/u); await assert.rejects(reader.exportCourseAuthoring(selection), /exige acesso de autoria/u); assert.equal(calls.length, 2);
-  offline = true; await assert.rejects(owner.loadCourseAuthoringComparison(request), (error) => error.code === "network_error"); await assert.rejects(owner.exportCourseAuthoring(selection), (error) => error.code === "network_error");
-});
-
-test("Controller comparação recusa curso/revisão/escopo trocado e mantém cache em conflito", async () => {
-  const left = analyticsSnapshot(); const right = analyticsSnapshot(); right.course.id = COURSE_B;
-  const result = buildCourseAuthoringComparison({ left, right });
-  const selection = { courseId: COURSE_ID, expectedRevision: 7, scope: { kind: "course", ref: null } }; const request = { left: selection, right: { ...selection, courseId: COURSE_B } };
-  const store = new MemoryStateStore(); await store.putCache(`course-authoring.v1.header:${COURSE_ID}`, { sensitive: true });
-  const api = { async listCourses() { return courseListPage([]); }, async getCourse() {}, async loadCourseAuthoringComparison() { return result; } };
-  const owner = new CourseController({ api, store, ownerOnly: true });
-  result.right.course.revision = 8; await assert.rejects(owner.loadCourseAuthoringComparison(request), /outro curso, edição ou escopo/u);
-  result.right.course.revision = 7; result.right.course.id = COURSE_ID; await assert.rejects(owner.loadCourseAuthoringComparison(request), /outro curso, edição ou escopo/u);
-  result.right.course.id = COURSE_B; result.right.scope = { kind: "study_unit", ref: "unit-a", label: "Unidade" }; await assert.rejects(owner.loadCourseAuthoringComparison(request), /outro curso, edição ou escopo/u);
-  assert.equal(store.values.size, 1);
-});
-
-test("Controller comparação revogada purga ambos cursos e listas; exportação purga somente seu curso", async () => {
-  const store = new MemoryStateStore(); const selection = { courseId: COURSE_ID, expectedRevision: 7, scope: { kind: "course", ref: null } };
-  const denied = () => { throw Object.assign(new Error("Curso inacessível"), { status: 404, code: "PT404" }); };
-  const owner = new CourseController({ store, ownerOnly: true, api: { async listCourses() { return courseListPage([]); }, async getCourse() {}, loadCourseAuthoringComparison: denied, exportCourseAuthoring: denied } });
-  const keys = [`course-authoring.v1.header:${COURSE_ID}`, `course-authoring.v1.header:${COURSE_B}`, "course-authoring.v1.list::start"];
-  for (const key of keys) await store.putCache(key, { sensitive: true });
-  await assert.rejects(owner.loadCourseAuthoringComparison({ left: selection, right: { ...selection, courseId: COURSE_B } }), (error) => error.status === 404);
-  assert.equal(store.values.size, 0);
-  for (const key of keys) await store.putCache(key, { sensitive: true });
-  await assert.rejects(owner.exportCourseAuthoring(selection), (error) => error.status === 404);
-  assert.deepEqual([...store.values.keys()], [`course-authoring.v1.header:${COURSE_B}`]);
-});
-
 test("Controller preserva caches no conflito de citações e purga somente a revogação real", async () => {
   const store = new MemoryStateStore();
   let failure = "stale";
@@ -1742,7 +1609,7 @@ test("Controller preserva caches no conflito de citações e purga somente a rev
   assert.deepEqual([...store.values.keys()], []);
 });
 
-test("inspeção autoral usa cache paginado limitado e posição local por dispositivo", async () => {
+test("inspeção autoral usa cache paginado limitado", async () => {
   const store = new MemoryStateStore();
   let online = true;
   const calls = [];
@@ -1789,18 +1656,6 @@ test("inspeção autoral usa cache paginado limitado e posição local por dispo
   assert.equal(cached.offline, false, "Falha da API sem sinal offline não comprova ausência de Internet.");
   assert.equal(cached.stale, true);
 
-  const position = {
-    scope: { kind: "course", id: null },
-    studyUnitId: "unit-a",
-    offsetFromStickyTop: 18.5,
-    courseRevision: 4
-  };
-  assert.deepEqual(
-    await controller.saveAuthoringInspectionPosition(COURSE_ID, position),
-    position
-  );
-  assert.deepEqual(await controller.loadAuthoringInspectionPosition(COURSE_ID), position);
-
   online = true;
   for (let index = 0; index < 5; index += 1) {
     await controller.loadAuthoringStudyUnits(COURSE_ID, {
@@ -1812,37 +1667,139 @@ test("inspeção autoral usa cache paginado limitado e posição local por dispo
     `course-authoring.v1.study-unit-inspection:${COURSE_ID}`
   );
   assert.equal(inspectionCache.entries.length, 4);
-  assert.equal(
-    [...store.values.keys()].some((key) =>
-      key.includes(`study-unit-inspection-position:${COURSE_ID}`)),
-    true
-  );
 });
 
-test("duas instâncias observam a mesma posição de Inspeção no IndexedDB do dispositivo", async () => {
+test("duas instâncias compartilham a edição pendente de Explicação no IndexedDB", async () => {
   const indexedDb = new IDBFactory();
   const [firstStore, secondStore] = await Promise.all([
     CourseLocalStore.open(indexedDb, { userId: COURSE_ID }),
     CourseLocalStore.open(indexedDb, { userId: COURSE_ID })
   ]);
+  const intent = {
+    courseId: COURSE_ID,
+    microsequenceId: "micro-a",
+    expectedRevision: 4,
+    expectedEntityVersion: 2,
+    explanation: {
+      title: "Explicação",
+      content: [{
+        id: "paragraph-a",
+        package: "aralearn.resource.paragraph",
+        version: "1.0.0",
+        data: { text: "Nova explicação." }
+      }]
+    },
+    requestId: "manual-edit-0001"
+  };
+  let entityReads = 0;
+  let sourceReads = 0;
+  let writes = 0;
+  let accepted = false;
+  const commands = [];
   const api = {
     async listCourses() { return courseListPage([]); },
-    async getCourse() { throw new Error("não usado"); }
+    async getCourse() { throw new Error("não usado"); },
+    async getCourseEntities(courseId, { revision }) {
+      entityReads += 1;
+      return {
+        contract: "aralearn.course-entities.v1",
+        courseId,
+        revision,
+        items: [{
+          entityType: "microsequence",
+          entityId: "micro-a",
+          parentType: "lesson",
+          parentId: "lesson-a",
+          position: 0,
+          version: 2,
+          content: {
+            title: "Microssequência",
+            goal: "Explicar",
+            role: "explain",
+            dependsOn: [],
+            covers: [],
+            checks: [],
+            errors: [],
+            explanation: {
+              title: "Anterior",
+              content: [{
+                id: "old-paragraph",
+                package: "aralearn.resource.paragraph",
+                version: "1.0.0",
+                data: { text: "Texto anterior." }
+              }]
+            }
+          }
+        }],
+        hasMore: false,
+        nextCursor: null
+      };
+    },
+    async loadCourseSources(courseId) {
+      sourceReads += 1;
+      return {
+        contract: "aralearn.course-sources.v3",
+        bibliographyStyle: "abnt-2025",
+        courseId,
+        courseRevision: 4,
+        mode: "target",
+        query: {
+          sourceId: null,
+          targetKind: "microsequence_explanation",
+          targetId: "micro-a"
+        },
+        pdfStorage: { uniqueBytes: 0, maxUniqueBytes: 64 * 1024 * 1024 },
+        items: [],
+        nextCursor: null
+      };
+    },
+    async saveMicrosequenceExplanation(command) {
+      writes += 1;
+      commands.push(structuredClone(command));
+      if (!accepted) throw networkFailure();
+      return { changed: true, revision: 5, microsequenceVersion: 3 };
+    }
   };
   const first = new CourseController({ api, store: firstStore, ownerOnly: true });
   const second = new CourseController({ api, store: secondStore, ownerOnly: true });
-  const position = {
-    scope: { kind: "didactic_microsequence", id: "micro-a" },
-    studyUnitId: "unit-025",
-    offsetFromStickyTop: 14.5,
-    courseRevision: 4
-  };
+  const pendingKey = `course.v1.pending-explanation-composition:${COURSE_ID}:micro-a`;
 
-  await first.saveAuthoringInspectionPosition(COURSE_ID, position);
-  assert.deepEqual(await second.loadAuthoringInspectionPosition(COURSE_ID), position);
-  const next = { ...position, studyUnitId: "unit-026", offsetFromStickyTop: 9 };
-  await second.saveAuthoringInspectionPosition(COURSE_ID, next);
-  assert.deepEqual(await first.loadAuthoringInspectionPosition(COURSE_ID), next);
+  await assert.rejects(() => first.saveMicrosequenceExplanation(intent), /offline/u);
+  assert.equal(writes, 1);
+  assert.equal(entityReads, 1);
+  assert.equal(sourceReads, 1);
+  const pending = await second.loadPendingMicrosequenceExplanationEdit(COURSE_ID, "micro-a");
+  assert.deepEqual(pending, intent);
+  await assert.rejects(
+    () => second.saveMicrosequenceExplanation({ ...intent, requestId: "manual-edit-0002" }),
+    /pendente/u
+  );
+  assert.equal(writes, 1);
+
+  const seeded = [
+    "course-authoring.v1.list:",
+    `course-authoring.v1.header:${COURSE_ID}`,
+    `course-authoring.v1.instructional-plan:${COURSE_ID}`,
+    `course-authoring.v1.course-design:${COURSE_ID}:micro-a`,
+    `course-authoring.v1.course-sources:${COURSE_ID}:target`,
+    `course-authoring.v1.outline:${COURSE_ID}`,
+    `course-authoring.v1.study-unit-inspection:${COURSE_ID}`,
+    `course-authoring.v1.entities:${COURSE_ID}:4:500:start`
+  ];
+  for (const key of seeded) await firstStore.putCache(key, { stale: true });
+  accepted = true;
+  assert.deepEqual(await second.saveMicrosequenceExplanation(pending), {
+    changed: true,
+    revision: 5,
+    microsequenceVersion: 3
+  });
+  assert.equal(writes, 2);
+  assert.deepEqual(commands[1], commands[0]);
+  assert.equal(entityReads, 1);
+  assert.equal(sourceReads, 1);
+  assert.equal(await first.loadPendingMicrosequenceExplanationEdit(COURSE_ID, "micro-a"), null);
+  assert.equal(await secondStore.getCache(pendingKey), null);
+  for (const key of seeded) assert.equal(await firstStore.getCache(key), null, key);
 
   firstStore.close();
   secondStore.close();
@@ -2357,4 +2314,177 @@ test("perfil escolhido atualiza cache e operações de acesso, avatar e conta ch
     "profile-read", "profile-update", "access-list", "access-grant", "access-revoke",
     "avatar-upload", "avatar-load", "avatar-delete", "account-delete"
   ]);
+});
+
+test("recusa persistência sem atualização atômica updateCache", () => {
+  const store = {
+    async getCache() { return null; },
+    async putCache() {},
+    async deleteCachePrefix() {}
+  };
+  assert.throws(
+    () => new CourseController({
+      store,
+      api: {
+        async listCourses() { return courseListPage([]); },
+        async getCourse() { throw new Error("não usado"); }
+      }
+    }),
+    /Persistência local obrigatória/u
+  );
+});
+
+test("não usa confirmação pendente como fallback silencioso quando a leitura remota falha", async () => {
+  const store = new MemoryStateStore();
+  let commits = 0;
+  const api = {
+    async listCourses() { return courseListPage([courseListItem({ revision: 5 })]); },
+    async getCourse() { throw networkFailure(); },
+    async loadCourseSources(courseId) {
+      return {
+        contract: "aralearn.course-sources.v3",
+        bibliographyStyle: "abnt-2025",
+        courseId,
+        courseRevision: 4,
+        mode: "target",
+        query: { sourceId: null, targetKind: "study_unit", targetId: "unit-a" },
+        pdfStorage: { uniqueBytes: 0, maxUniqueBytes: 64 * 1024 * 1024 },
+        items: [],
+        nextCursor: null
+      };
+    },
+    async commitCourseComposition() {
+      commits += 1;
+      return {
+        courseId: COURSE_ID,
+        courseRevision: 5,
+        studyUnitId: "unit-a",
+        studyUnitVersion: 3,
+        changed: true,
+        idempotent: false,
+        channel: "application",
+        origin: "manual",
+        updatedAt: "2026-08-20T22:45:00.000Z"
+      };
+    },
+    async loadAuthoringStudyUnits() { throw networkFailure(); }
+  };
+  const controller = new CourseController({ api, store, ownerOnly: true });
+
+  const result = await controller.commitCourseComposition({
+    requestId: "request-no-pending-fallback-0001",
+    courseId: COURSE_ID,
+    expectedCourseRevision: 4,
+    expectedStudyUnitVersion: 2,
+    didacticMicrosequenceId: "micro-a",
+    studyUnit: editableStudyUnit(),
+    origin: "manual"
+  });
+  assert.equal(result.reconciled, false);
+  assert.equal(commits, 1);
+  const pendingKey = coursePendingCompositionCacheKey(COURSE_ID);
+  const pending = structuredClone(await store.getCache(pendingKey));
+  assert.ok(pending);
+
+  await assert.rejects(
+    controller.loadCourseDocument(COURSE_ID, { verifiedRevision: 5 }),
+    /offline/u
+  );
+  assert.deepEqual(await store.getCache(pendingKey), pending);
+});
+
+test("recuperação pendente aponta a Unidade pela rota atual de Estudo", async () => {
+  const store = new MemoryStateStore();
+  const fixture = documentWithStudyUnitFixture();
+  const rows = flattenCourseDocument(fixture).rows.map((row) =>
+    row.entityId === "unit-a" ? { ...row, version: 2 } : row
+  );
+  const api = {
+    async listCourses() { return courseListPage([]); },
+    async getCourse() {
+      return {
+        contract: "aralearn.course.v1",
+        courseId: COURSE_ID,
+        title: "Curso",
+        goal: "Aprender.",
+        revision: 4
+      };
+    },
+    async getCourseEntities(courseId, { revision }) {
+      return {
+        contract: "aralearn.course-entities.v1",
+        courseId,
+        revision,
+        items: structuredClone(rows),
+        hasMore: false,
+        nextCursor: null
+      };
+    },
+    async loadCourseSources(courseId) {
+      return {
+        contract: "aralearn.course-sources.v3",
+        bibliographyStyle: "abnt-2025",
+        courseId,
+        courseRevision: 4,
+        mode: "target",
+        query: { sourceId: null, targetKind: "study_unit", targetId: "unit-a" },
+        pdfStorage: { uniqueBytes: 0, maxUniqueBytes: 64 * 1024 * 1024 },
+        items: [],
+        nextCursor: null
+      };
+    },
+    async commitCourseComposition() {
+      return {
+        courseId: COURSE_ID,
+        courseRevision: 5,
+        studyUnitId: "unit-a",
+        studyUnitVersion: 3,
+        changed: true,
+        idempotent: false,
+        channel: "application",
+        origin: "manual",
+        updatedAt: "2026-08-20T22:45:00.000Z"
+      };
+    },
+    async loadAuthoringStudyUnits() { throw networkFailure(); }
+  };
+  const controller = new CourseController({ api, store, ownerOnly: true });
+  await controller.loadCourseDocument(COURSE_ID, { verifiedRevision: 4 });
+  await controller.commitCourseComposition({
+    requestId: "request-study-route-0001",
+    courseId: COURSE_ID,
+    expectedCourseRevision: 4,
+    expectedStudyUnitVersion: 2,
+    didacticMicrosequenceId: "microsequence-a",
+    studyUnit: editableStudyUnit(),
+    origin: "manual"
+  });
+
+  const pending = await store.getCache(coursePendingCompositionCacheKey(COURSE_ID));
+  assert.ok(pending?.inspectionItem);
+  assert.deepEqual(parseStudyDestination(pending.inspectionItem.deepLink), {
+    entityPath: [COURSE_ID, "module-a", "lesson-a", "microsequence-a", "unit-a"],
+    target: null,
+    revision: 5
+  });
+});
+
+test("snapshot confirmado incompatível falha explicitamente sem ser apagado", async () => {
+  const store = new MemoryStateStore();
+  const key = coursePendingCompositionCacheKey(COURSE_ID);
+  const incompatible = { privateConfirmedContent: true };
+  await store.putCache(key, incompatible);
+  const controller = new CourseController({
+    store,
+    api: {
+      async listCourses() { return courseListPage([]); },
+      async getCourse() { throw new Error("não usado"); }
+    }
+  });
+
+  await assert.rejects(
+    controller.loadCourseDocument(COURSE_ID),
+    /Snapshot confirmado pendente inválido/u
+  );
+  assert.deepEqual(await store.getCache(key), incompatible);
 });

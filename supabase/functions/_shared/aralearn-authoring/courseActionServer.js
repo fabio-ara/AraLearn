@@ -159,7 +159,7 @@ function nextDecisionForError(error, retryable) {
 function publicError(error, { writeTaskStarted = false } = {}) {
   const recovery = projectHumanWriteRecovery(error);
   // A inspeção recupera repetindo a própria operação com a MESMA identidade: com
-  // recibo, devolve o parecer salvo sem reavaliar a base; sem recibo, lê e valida
+  // recibo, devolve o parecer salvo somente se a base e o parecer continuarem vigentes; sem recibo, lê e valida
   // a base antes de registrar. O campo retryable do canal permanece falso por
   // convenção das escritas incertas: ele classifica transitoriedade, não a
   // repetição guiada descrita em message/nextDecision.
@@ -183,7 +183,7 @@ function publicError(error, { writeTaskStarted = false } = {}) {
         ...(causeCode ? { causeCode } : {}) },
       nextDecision: error.code === "course_write_uncertain"
         ? inspectionUncertain
-          ? "Repita registrar_inspecao com a mesma referência e o mesmo parecer: com recibo, devolve o parecer salvo sem reavaliar a base; sem recibo, a base é validada antes de registrar. Não use retomar_correcao; base alterada é conflito e recusa sem gravar."
+          ? "Repita registrar_inspecao com a mesma referência e o mesmo parecer: com recibo, devolve o parecer salvo somente se a base e o parecer continuarem vigentes; sem recibo, a base é validada antes de registrar. Não use retomar_correcao; base alterada é conflito e recusa sem gravar."
           : "Retome a mesma tentativa após reler o conteúdo e suas pendências, sem reaplicar a alteração."
         : `${nextDecisionForError(error, false)}${recovery
           ? " Preserve a mesma tentativa durante a conferência, sem reaplicar a alteração." : ""}`

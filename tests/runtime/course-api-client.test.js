@@ -174,7 +174,7 @@ function clientWithRouter(adapter) {
   return clientWithFetch((url, init) => handler(new Request(url, init))).client;
 }
 
-test("BPMN cliente-router confirma edição textual de Unidade, feedback e Explicação com diagnóstico", async context => {
+test("BPMN cliente-router recusa BPMN inválido novo ou preservado sem reler o acervo", async context => {
   for (const slot of ["content", "feedback", "explanation"]) await context.test(slot, async () => {
     const unit = editableStudyUnit("Diagrama salvo");
     if (slot !== "explanation") unit[slot] = [bpmnInstance({ invalid: true })];
@@ -196,16 +196,15 @@ test("BPMN cliente-router confirma edição textual de Unidade, feedback e Expli
     resource.data.nodes.push({ id: "startless-task", kind: "task", label: "Executar", participant: "missing-start", lane: "lane" },
       { id: "startless-end", kind: "end_event", label: "Concluir", participant: "missing-start", lane: "lane" });
     resource.data.flows.push({ id: "startless-sequence", kind: "sequence", from: "startless-task", to: "startless-end" });
-    let saved = []; let writes = 0;
+    let saved = []; let writes = 0; let reads = 0;
     const receipt = { courseId: COURSE_ID, revision: 5, operation: "commit_course_composition",
       createdCount: 0, updatedCount: 1, upsertedCount: 1, deletedCount: 0, idempotent: false,
       updatedAt: "2026-09-27T12:00:00.000Z", channel: "application", applicationOrigin: "manual",
       expectedStudyUnitVersion: slot === "explanation" ? null : 2, deepLink: `https://app.example/#/authoring/courses/${COURSE_ID}`,
       ...(slot === "explanation" ? { expectedMicrosequenceVersion: 2, microsequenceId: "micro-a", microsequenceVersion: 3, changeOrigin: "human" } : {}) };
     const client = clientWithRouter({
-      async listCourseEntities(options) {
-        assert.equal(options.principal.actorId, USER_ID);
-        assert.equal(options.courseId, COURSE_ID); assert.equal(options.expectedRevision, 4);
+      async listCourseEntities() {
+        reads += 1;
         return { items: structuredClone(saved), hasMore: false, nextCursor: null };
       },
       async commitCourseComposition() { writes++; return structuredClone(receipt); }
@@ -217,35 +216,27 @@ test("BPMN cliente-router confirma edição textual de Unidade, feedback e Expli
       requestId: command.requestId, entity: row, sourceLinks: [] }) : client.commitCourseComposition(command);
     await assert.rejects(run, error => error.code === "bpmn_semantics_invalid");
     assert.equal(writes, 0);
+    assert.equal(reads, 0);
     saved = [structuredClone(row)];
     resource.data.nodes[1].label = "Texto revisto";
+    await assert.rejects(run, error => error.code === "bpmn_semantics_invalid" && error.status === 422);
+    assert.equal(writes, 0);
+    assert.equal(reads, 0, "a rejeição não relê o conteúdo salvo");
+    if (slot === "explanation") row.content.explanation.content[0] = bpmnInstance();
+    else unit[slot][0] = bpmnInstance();
     const result = await run();
     assert.equal(writes, 1);
     assert.equal(result.changed, true);
     assert.equal(result.courseRevision ?? result.revision, 5);
     assert.equal(result.studyUnitVersion ?? result.microsequenceVersion, 3);
-    assert.equal(result.bpmnReview.state, "needs_review");
-    assert.equal(result.bpmnReview.issues[0].blocking, false);
-    assert.match(result.bpmnReview.issues[0].message, /evento final não recebe mensagem/u);
-    assert.equal(result.bpmnReview.issues[0].target, row.content.title);
-    assert.ok(result.bpmnReview.issues.some(issue => issue.code === "bpmn_event_sequence_input" && issue.nodeId === "isolated-final"));
-    assert.ok(result.bpmnReview.issues.some(issue => issue.code === "bpmn_start_without_end" && issue.nodeId === "open-start"));
-    assert.ok(result.bpmnReview.issues.some(issue => issue.code === "bpmn_end_without_start" && issue.nodeId === "startless-end"));
-    resource.data.nodes[1].kind = "service_task";
-    await assert.rejects(run, error => error.code === "bpmn_semantics_invalid");
-    resource.data.nodes[1].kind = "user_task";
-    saved[0].parentId = "another-scope";
-    await assert.rejects(run, error => error.code === "bpmn_semantics_invalid");
-    assert.equal(writes, 1);
-    saved[0].parentId = row.parentId;
+    assert.equal(Object.hasOwn(result, "bpmnReview"), false);
     const structural = await client.commitCourseStructuralComposition({ requestId: command.requestId,
       courseId: COURSE_ID, expectedRevision: 4, upserts: [row], deletes: [],
       sourceAttributionApplications: [slot === "explanation"
         ? { targetKind: "microsequence_explanation", targetId: "micro-a", sourceLinks: [] }
         : { studyUnitId: unit.id, sourceLinks: [] }] });
-    assert.deepEqual(structural.bpmnReview, result.bpmnReview);
-    // Strict receipts still reject extra keys, altered identity/counts and invalid diagnostics.
-    const wire = { ...receipt, bpmnReview: result.bpmnReview };
+    assert.equal(Object.hasOwn(structural, "bpmnReview"), false);
+    // Strict receipts still reject extra keys and altered identity/counts.
     const parse = payload => {
       const reader = clientWithFetch(async () => jsonResponse({ ok: true, data: payload })).client;
       return slot === "explanation" ? reader.saveMicrosequenceExplanation({ courseId: COURSE_ID,
@@ -253,21 +244,14 @@ test("BPMN cliente-router confirma edição textual de Unidade, feedback e Expli
         requestId: command.requestId, entity: row, sourceLinks: [] }) : reader.commitCourseComposition(command);
     };
     assert.equal(Object.hasOwn(await parse(receipt), "bpmnReview"), false);
-    const unchanged = await parse({ ...wire, revision: 4, updatedCount: 0, upsertedCount: 0, idempotent: true,
+    const unchanged = await parse({ ...receipt, revision: 4, updatedCount: 0, upsertedCount: 0, idempotent: true,
       ...(slot === "explanation" ? { microsequenceVersion: 2 } : {}) });
     assert.equal(unchanged.changed, false);
     assert.equal(unchanged.studyUnitVersion ?? unchanged.microsequenceVersion, 2);
-    assert.deepEqual(unchanged.bpmnReview, result.bpmnReview);
-    for (const bad of [{ ...wire, extra: true }, { ...wire, updatedCount: 2 }, { ...wire, courseId: AVATAR_ID },
-      { ...wire, bpmnReview: { ...result.bpmnReview, state: "pass" } },
-      { ...wire, bpmnReview: { state: "needs_review", issues: [] } },
-      { ...wire, bpmnReview: { state: "needs_review", issues: [{ ...result.bpmnReview.issues[0], blocking: true }] } },
-      { ...wire, bpmnReview: { state: "needs_review", issues: [{ ...result.bpmnReview.issues[0], extra: true }] } }]) {
+    assert.equal(Object.hasOwn(unchanged, "bpmnReview"), false);
+    for (const bad of [{ ...receipt, extra: true }, { ...receipt, updatedCount: 2 }, { ...receipt, courseId: AVATAR_ID },
+      { ...receipt, bpmnReview: { state: "needs_review", issues: [] } }]) {
       await assert.rejects(() => parse(bad), TypeError);
-    }
-    for (const patch of [{ code: "bpmn_unknown" }, { path: "outside[0]" }, { resourceId: "" }, { target: "" }, { nodeId: "wrong-kind" }]) {
-      await assert.rejects(() => parse({ ...wire, bpmnReview: { state: "needs_review",
-        issues: [{ ...result.bpmnReview.issues[0], ...patch }] } }), TypeError);
     }
     await assert.rejects(() => client.requestCourseApi(`/v1/courses/${COURSE_ID}/composition`, { method: "POST",
       body: { requestId: command.requestId, expectedRevision: 4, upserts: [row], deletes: [], previous: row } }));
@@ -275,14 +259,14 @@ test("BPMN cliente-router confirma edição textual de Unidade, feedback e Expli
   });
 });
 
-test("BPMN replay atravessa o writer padrão após avanço real da revisão sem permitir nova autoria inválida", async context => {
+test("BPMN válido replica pelo writer padrão sem reler acervo; inválido é recusado antes de escrever", async context => {
   for (const slot of ["content", "feedback", "explanation"]) await context.test(slot, async () => {
     const unit = editableStudyUnit("BPMN salvo");
-    if (slot !== "explanation") unit[slot] = [bpmnInstance({ invalid: true })];
+    if (slot !== "explanation") unit[slot] = [bpmnInstance()];
     const { id, position, ...content } = unit;
     const row = slot === "explanation" ? { entityType: "microsequence", entityId: "micro-a", parentType: "lesson", parentId: "lesson-a", position: 0,
       content: { title: "Microssequência", goal: "Ler o processo", role: "explain", dependsOn: [], covers: [], checks: [], errors: [],
-        explanation: { title: "Explicação", content: [bpmnInstance({ invalid: true })] } } }
+        explanation: { title: "Explicação", content: [bpmnInstance()] } } }
       : { entityType: "study_unit", entityId: id, parentType: "microsequence", parentId: "micro-a", position, content };
     let revision = 4, entityVersion = 2, writes = 0, writerCalls = 0;
     let saved = [structuredClone(row)], access = true, readError = null, afterSummary = null;
@@ -368,30 +352,29 @@ test("BPMN replay atravessa o writer padrão após avanço real da revisão sem 
     await assert.rejects(() => run(unknown), { code: "stale_course_state" });
     assert.equal(writes, 2); assert.deepEqual(saved, currentContent);
     const callsBeforeInvalid = writerCalls;
-    const newInvalid = structuredClone(command); newInvalid.requestId = "bpmn-new-invalid-001";
-    if (slot === "explanation") { newInvalid.expectedRevision = 6; newInvalid.expectedEntityVersion = 4; }
-    else { newInvalid.expectedCourseRevision = 6; newInvalid.expectedStudyUnitVersion = 4; }
-    await assert.rejects(() => run(newInvalid), { code: "bpmn_semantics_invalid" });
-    assert.equal(writerCalls, callsBeforeInvalid);
-    // A future revision is NOT safe for replay: it may become current concurrently.
-    const future = structuredClone(newInvalid);
-    if (slot === "explanation") future.expectedRevision = 7; else future.expectedCourseRevision = 7;
-    afterSummary = () => { revision = 7; };
-    await assert.rejects(() => run(future), { code: "stale_course_state" });
-    assert.equal(writerCalls, callsBeforeInvalid); assert.equal(writes, 2);
-    // Neither failed reads nor denied access can open the replay route.
-    for (const error of [{ code: "22023", message: "Leitura inválida.", status: 422 },
-      { code: "service_unavailable", message: "Serviço indisponível.", status: 503 }]) {
-      readError = error;
-      await assert.rejects(() => run(command));
-      assert.equal(writerCalls, callsBeforeInvalid);
+    const invalid = structuredClone(command); invalid.requestId = "bpmn-new-invalid-001";
+    if (slot === "explanation") {
+      invalid.expectedRevision = 6; invalid.expectedEntityVersion = 4;
+      invalid.entity.content.explanation.content = [bpmnInstance({ invalid: true })];
+    } else {
+      invalid.expectedCourseRevision = 6; invalid.expectedStudyUnitVersion = 4;
+      invalid.studyUnit[slot] = [bpmnInstance({ invalid: true })];
     }
-    readError = null; access = false;
-    await assert.rejects(() => run(command), error => error.status === 403);
+    await assert.rejects(() => run(invalid), { code: "bpmn_semantics_invalid" });
     assert.equal(writerCalls, callsBeforeInvalid);
-    access = true; afterSummary = () => { access = false; };
+    // A future revision without a confirmed receipt still depends on the writer CAS.
+    const future = structuredClone(command); future.requestId = "bpmn-replay-future-001";
+    if (slot === "explanation") future.expectedRevision = 7; else future.expectedCourseRevision = 7;
+    const callsBeforeFuture = writerCalls;
+    await assert.rejects(() => run(future), { code: "stale_course_state" });
+    assert.equal(writerCalls, callsBeforeFuture + 1); assert.equal(writes, 2);
+    assert.equal(rpcCalls.filter(call => call.rpc === "list_owned_course_entities_for_actor_v1").length, 0,
+      "BPMN não busca o acervo salvo para tolerar achados preservados");
+    assert.equal(rpcCalls.filter(call => call.rpc === "get_owned_course_for_actor_v1").length, 0);
+    access = false;
     await assert.rejects(() => run(command), error => error.status === 403);
-    assert.equal(writerCalls, callsBeforeInvalid + 1); // Writer rechecks access after the summary.
+    access = true;
+    assert.deepEqual(await run(command), { ...first, idempotent: true });
     assert.equal(writes, 2); assert.deepEqual(saved, currentContent);
     const originalRpcBodies = rpcCalls.filter(c => c.rpc === "commit_course_composition_for_actor_v1" && c.body.p_request_id === command.requestId);
     assert.ok(originalRpcBodies.length >= 5);

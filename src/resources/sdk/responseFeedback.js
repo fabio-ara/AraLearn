@@ -13,7 +13,7 @@ const DEFAULT_FEEDBACK = Object.freeze({
   "aralearn.response.choice": Object.freeze({
     correct: "Correto.",
     incomplete: "Selecione pelo menos uma resposta.",
-    wrong: "As respostas marcadas não correspondem ao conjunto esperado."
+    wrong: "A resposta está incorreta. Tente de novo."
   }),
   "aralearn.response.gap": Object.freeze({
     correct: "Correto.",

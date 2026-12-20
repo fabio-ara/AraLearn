@@ -264,6 +264,36 @@ async function savedCourseRepositoryFixture() {
   return { repository, calls, result, setSaved(value) { saved = value; } };
 }
 
+test("a abertura atualiza a lista antes de salvar quando o documento autorizado é mais novo", async () => {
+  const fixture = await savedCourseRepositoryFixture();
+  const { repository } = fixture;
+  try {
+    const current = { ...fixture.result(0, 3), cacheOnly: false };
+    await repository.loadCourse(COURSE_A, { initialResult: current, explicit: true });
+    assert.equal(repository.loadCourseSummaries()[0].revision, 3);
+    assert.equal(repository.loadCourseSummaries()[0].canEdit, true);
+    fixture.setSaved(fixture.result(0, 4));
+    assert.equal(await repository.reconcileSavedCourse(COURSE_A, 4), true);
+    assert.equal(repository.loadCourseSummaries()[0].revision, 4);
+    for (const condition of [{ stale: true }, { offline: true }, { readOnly: true },
+      { retainedForReview: true }, { cacheOnly: true }]) {
+      await repository.loadCourse(COURSE_A, {
+        initialResult: { ...fixture.result(0, 5), cacheOnly: false, ...condition }, explicit: true
+      });
+      assert.equal(repository.loadCourseSummaries()[0].revision, 4);
+      assert.equal(repository.loadCourseSummaries()[0].canEdit, false);
+      assert.equal(await repository.reconcileSavedCourse(COURSE_A, 5), false);
+    }
+    const denied = { ...fixture.result(0, 5), cacheOnly: false };
+    denied.course.canEdit = false;
+    await repository.loadCourse(COURSE_A, { initialResult: denied, explicit: true });
+    assert.equal(repository.loadCourseSummaries()[0].canEdit, false);
+    assert.equal(await repository.reconcileSavedCourse(COURSE_A, 5), false);
+  } finally {
+    await repository.close();
+  }
+});
+
 test("reconcilia gravação confirmada pelo cache no modo manual e usa a nova revisão nas citações", async () => {
   const fixture = await savedCourseRepositoryFixture();
   const { repository, calls } = fixture;
@@ -679,6 +709,7 @@ test("visitante baixa o PDF lógico pela ponte canônica e recusa resposta diver
     async listCourses() { return { items: [descriptor], hasMore: false }; },
     async loadCourseDocument() { return { course: descriptor, document: { courses: [course(COURSE_A, "a")] }, rows: [] }; },
     async clearCourse() {},
+    async hasVerifiedCourseDocument() { return true; },
     async getCourseSourceAttachmentDownload(request) {
       calls.push(request);
       return { contract: "aralearn.course-source-pdf-download.v2", courseId: COURSE_A,
@@ -1781,7 +1812,7 @@ test("revogação nas observações purga o Curso, mas anotação ausente não",
 test("valida e persiste a seleção e a posição locais em um envelope fechado", async () => {
   const store = cache();
   const navigationKey = "course.v1.study-navigation";
-  await store.putCache(navigationKey, {
+  const invalidNavigation = {
     contract: "aralearn.course-study-navigation.v1",
     selectedCourseId: COURSE_A,
     positions: {
@@ -1794,7 +1825,8 @@ test("valida e persiste a seleção e a posição locais em um envelope fechado"
       }
     },
     updatedAt: "2026-08-17T11:00:00.000Z"
-  });
+  };
+  await store.putCache(navigationKey, invalidNavigation);
   const repository = new CourseStudyRepository({
     bridge: {
       async listAccessibleCourses() {
@@ -1826,6 +1858,9 @@ test("valida e persiste a seleção e a posição locais em um envelope fechado"
     clock: () => "2026-08-17T12:00:00.000Z"
   });
 
+  await assert.rejects(repository.initialize(), /Posição de Estudo inválida/u);
+  assert.deepEqual(await store.getCache(navigationKey), invalidNavigation);
+  await store.putCache(navigationKey, null);
   await repository.initialize();
   assert.deepEqual(repository.loadStudyNavigation(), {
     contract: "aralearn.course-study-navigation.v1",
@@ -2242,4 +2277,179 @@ test("consulta disponibilidade offline somente para o Curso selecionado e sua re
   await repository.refreshCourses();
   assert.equal(repository.loadCourseSummaries()[0].availableOffline, true);
   assert.deepEqual(checks.at(-1), [COURSE_A, { revision: 8 }]);
+});
+
+test("falha online da fila Rever não relê o cache silenciosamente", async () => {
+  const store = cache();
+  const cachedReview = {
+    items: [{
+      courseId: COURSE_A,
+      title: "Revisão anterior",
+      context: "Curso",
+      entityPath: [COURSE_A, "module-a", "lesson-a", "micro-a", "unit-a"],
+      reviewMarkedAt: "2026-08-17T11:00:00.000Z"
+    }],
+    hasMore: false,
+    nextCursor: null
+  };
+  await store.putCache("course.v1.review-page", cachedReview);
+  const descriptor = { courseId: COURSE_A, title: "Curso A", revision: 1, ownership: "public", canEdit: false };
+  let reviewReads = 0;
+  const repository = new CourseStudyRepository({
+    bridge: {
+      async listAccessibleCourses() { return { items: [descriptor], hasMore: false }; },
+      async loadCourse() { return { course: descriptor, revision: 1, document: { courses: [course(COURSE_A, "a")] }, rows: [] }; },
+      async clearCourse() {}
+    },
+    api: {
+      async listCourseReviewItems() {
+        reviewReads += 1;
+        throw new TypeError("Failed to fetch");
+      },
+      async loadPersonalState() { return null; },
+      async mutatePersonalState() { throw new Error("não usado"); }
+    },
+    cache: store,
+    windowValue: null
+  });
+
+  await assert.rejects(repository.initialize(), /Failed to fetch/u);
+  assert.equal(reviewReads, 1);
+  assert.deepEqual(await store.getCache("course.v1.review-page"), cachedReview);
+});
+
+test("lista offline deliberada conserva a fila Rever em cache após falha de rede", async () => {
+  const store = cache();
+  const cachedItem = {
+    courseId: COURSE_A,
+    title: "Revisão salva",
+    context: "Curso",
+    entityPath: [COURSE_A, "module-a", "lesson-a", "micro-a", "unit-a"],
+    reviewMarkedAt: "2026-08-17T11:00:00.000Z"
+  };
+  await store.putCache("course.v1.review-page", {
+    items: [cachedItem],
+    hasMore: false,
+    nextCursor: null
+  });
+  const descriptor = { courseId: COURSE_A, title: "Curso A", revision: 1, ownership: "public", canEdit: false };
+  const repository = new CourseStudyRepository({
+    bridge: {
+      async listAccessibleCourses() {
+        return { items: [descriptor], hasMore: false, offline: true, stale: true };
+      },
+      async loadCourse() { return { course: descriptor, revision: 1, document: { courses: [course(COURSE_A, "a")] }, rows: [] }; },
+      async clearCourse() {}
+    },
+    api: {
+      async listCourseReviewItems() { throw new TypeError("Failed to fetch"); },
+      async loadPersonalState() { return null; },
+      async mutatePersonalState() { throw new Error("não usado"); }
+    },
+    cache: store,
+    windowValue: null
+  });
+
+  await repository.initialize();
+  assert.deepEqual(repository.loadReviewItems(), [cachedItem]);
+  assert.deepEqual(await store.getCache("course.v1.review-page"), {
+    items: [cachedItem],
+    hasMore: false,
+    nextCursor: null
+  });
+});
+
+test("navegação persistida incompatível falha sem apagar o registro guardado", async () => {
+  const store = cache();
+  const navigationKey = "course.v1.study-navigation";
+  const descriptor = { courseId: COURSE_A, title: "Curso A", revision: 1, ownership: "public", canEdit: false };
+  const repository = new CourseStudyRepository({
+    bridge: {
+      async listAccessibleCourses() { return { items: [descriptor], hasMore: false }; },
+      async loadCourse() { return { course: descriptor, revision: 1, document: { courses: [course(COURSE_A, "a")] }, rows: [] }; },
+      async clearCourse() {}
+    },
+    api: {
+      async listCourseReviewItems() { return { items: [], hasMore: false, nextCursor: null }; },
+      async loadPersonalState() { return null; },
+      async mutatePersonalState() { throw new Error("não usado"); }
+    },
+    cache: store,
+    windowValue: null
+  });
+  await repository.initialize();
+  const incompatible = { contract: "aralearn.course-study-navigation.v1", extra: true };
+  await store.putCache(navigationKey, incompatible);
+
+  await assert.rejects(
+    repository.saveStudyNavigation({
+      selectedCourseId: COURSE_A,
+      position: {
+        view: "course",
+        entityPath: [COURSE_A, "module-a", "lesson-a", "micro-a", "unit-a"],
+        microsequenceMode: "play"
+      }
+    }),
+    /Navegação de Estudo inválida/u
+  );
+  await assert.rejects(
+    repository.clearStudyNavigationPosition(COURSE_A),
+    /Navegação de Estudo inválida/u
+  );
+  assert.deepEqual(await store.getCache(navigationKey), incompatible);
+});
+
+test("erro de contrato ao revalidar reentrada não é tratado como indisponibilidade", async () => {
+  const descriptor = { courseId: COURSE_A, title: "Curso A", revision: 1, ownership: "public", canEdit: false };
+  const bridge = {
+    async listAccessibleCourses() { return { items: [descriptor], hasMore: false }; },
+    async loadCourse() { throw new Error("não usado"); },
+    async checkCourseAccess() { throw new TypeError("Confirmação de acesso inválida."); },
+    async clearCourse() {}
+  };
+  const repository = new CourseStudyRepository({
+    bridge,
+    api: {
+      async listCourseReviewItems() { return { items: [], hasMore: false, nextCursor: null }; },
+      async loadPersonalState() { return null; },
+      async mutatePersonalState() { throw new Error("não usado"); }
+    },
+    cache: cache(),
+    windowValue: null
+  });
+  await repository.initialize();
+  await repository.loadCourse(COURSE_A, { initialResult: {
+    course: descriptor,
+    revision: 1,
+    document: { contract: "aralearn.course.v1", courses: [course(COURSE_A, "a")] },
+    rows: []
+  } });
+
+  await assert.rejects(
+    repository.loadCourse(COURSE_A),
+    /Confirmação de acesso inválida/u
+  );
+});
+
+test("falha ao verificar a cópia offline não é mascarada como indisponibilidade", async () => {
+  const descriptor = { courseId: COURSE_A, title: "Curso A", revision: 1, ownership: "public", canEdit: false };
+  const repository = new CourseStudyRepository({
+    bridge: {
+      async listAccessibleCourses() { return { items: [descriptor], hasMore: false }; },
+      async loadCourse() { return { course: descriptor, revision: 1, document: { courses: [course(COURSE_A, "a")] }, rows: [] }; },
+      async hasOfflineCourse() { throw new TypeError("Cópia local incompatível."); },
+      async clearCourse() {}
+    },
+    api: {
+      async listCourseReviewItems() { return { items: [], hasMore: false, nextCursor: null }; },
+      async loadPersonalState() { return null; },
+      async mutatePersonalState() { throw new Error("não usado"); }
+    },
+    cache: cache(),
+    windowValue: null
+  });
+  await assert.rejects(
+    repository.initialize(),
+    /Cópia local incompatível/u
+  );
 });

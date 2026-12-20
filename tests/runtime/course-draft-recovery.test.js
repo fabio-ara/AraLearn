@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { IDBFactory } from "fake-indexeddb";
 import { CourseLocalStore } from "../../src/persistence/CourseLocalStore.js";
 import { CourseController, STUDY_DRAFT_RECOVERY_CACHE_KEY } from "../../src/supabase/CourseController.js";
+import { STUDY_DRAFT_RECOVERY_CONTRACT } from "../../src/persistence/studyDraftRecovery.js";
 import { CourseApiClient } from "../../src/supabase/CourseApiClient.js";
 
 const SOURCE = "10000000-0000-4000-8000-000000000001";
@@ -30,15 +31,37 @@ function clientWith(response, calls = []) {
     } });
 }
 
-async function controller(t, recoverOwnedCourseCopy = async () => receipt, snapshots = [[LEGACY_KEY, pending]]) {
+function recoveryEntry(recoveryId, originalSnapshot, fields = {}) {
+  return {
+    recoveryId,
+    sourceCourseId: SOURCE,
+    requestId: pending.requestId,
+    command: null,
+    studyUnit: null,
+    targetId: null,
+    originalSnapshot,
+    ...fields
+  };
+}
+
+async function controller(t, recoverOwnedCourseCopy = async () => receipt, entries = [
+  recoveryEntry("draft-1", pending, {
+    command,
+    studyUnit: unit,
+    targetId: "paragraph-a"
+  })
+]) {
   const indexedDb = new IDBFactory();
   await new Promise((resolve, reject) => {
-    const request = indexedDb.open(`aralearn-course-v1-${SOURCE}`, 1);
+    const request = indexedDb.open(`aralearn-course-v1-${SOURCE}`, 4);
     request.onupgradeneeded = () => request.result.createObjectStore("course_cache", { keyPath: "key" });
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
       const transaction = request.result.transaction("course_cache", "readwrite");
-      for (const [key, value] of snapshots) transaction.objectStore("course_cache").put({ key, value });
+      transaction.objectStore("course_cache").put({
+        key: STUDY_DRAFT_RECOVERY_CACHE_KEY,
+        value: { contract: STUDY_DRAFT_RECOVERY_CONTRACT, entries }
+      });
       transaction.oncomplete = () => { request.result.close(); resolve(); };
       transaction.onabort = () => reject(transaction.error);
     };
@@ -82,7 +105,7 @@ test("ausência de prova e no-op preservam estado inconclusivo sem alvo", async 
   }
 });
 
-test("upgrade guarda snapshot integral e confirmação não remove a entrada corrente", async (t) => {
+test("recuperação guarda snapshot integral e confirmação não remove a entrada corrente", async (t) => {
   let calls = 0;
   const { value, store } = await controller(t, async (input) => {
     calls += 1;
@@ -92,7 +115,6 @@ test("upgrade guarda snapshot integral e confirmação não remove a entrada cor
   const recovery = await value.loadStudyDraftRecovery();
   assert.deepEqual(recovery.originalSnapshot, pending);
   assert.deepEqual(recovery.command, command);
-  assert.equal(await store.getCache(LEGACY_KEY), null);
   assert.deepEqual((await store.getCache(STUDY_DRAFT_RECOVERY_CACHE_KEY)).entries, [recovery]);
   const result = await value.recoverStudyDraft();
   assert.equal(result.status, "confirmed");
@@ -105,8 +127,14 @@ test("upgrade guarda snapshot integral e confirmação não remove a entrada cor
 
 test("snapshot inválido e falha de rede conservam todos os dados locais", async (t) => {
   const invalid = { ...pending, studyUnit: { usefulUnknownShape: "Não eliminar" } };
+  const firstEntry = recoveryEntry("draft-1", invalid);
+  const secondEntry = recoveryEntry("draft-2", pending, {
+    command,
+    studyUnit: unit,
+    targetId: "paragraph-a"
+  });
   const { value, store } = await controller(t, async () => { throw new Error("offline"); },
-    [["course.v1.study-draft-recovery", invalid], [LEGACY_KEY, pending]]);
+    [firstEntry, secondEntry]);
   const first = (await value.recoverStudyDraft()).pending;
   assert.deepEqual(first.originalSnapshot, invalid);
   assert.equal((await store.getCache(STUDY_DRAFT_RECOVERY_CACHE_KEY)).entries.length, 2);

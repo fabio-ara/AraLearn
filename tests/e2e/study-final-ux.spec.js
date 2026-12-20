@@ -11,7 +11,7 @@ const styles = [
   "/styles-tokens.css",
   "/styles-shell-baseline.css",
   "/styles.css",
-  "/course-authoring.css"
+  "/study-edit.css"
 ];
 
 async function mountStudy(page, { savedView = "course", projectValue = fixture, unitSources = false } = {}) {
@@ -84,7 +84,7 @@ async function mountStudy(page, { savedView = "course", projectValue = fixture, 
       },
       loadCourse: async () => structuredClone(canonicalProject),
       loadProject: () => structuredClone(canonicalProject),
-      loadCourseDesign: async (courseId, { scope }) => {
+      loadAssistanceConfiguration: async (courseId, { scope }) => {
         const result = structuredClone(configuration);
         const path = [...result.scopeContext.ancestors, result.scopeContext.current];
         const index = path.findIndex(({ kind, ref }) => kind === scope.kind && ref === scope.ref);
@@ -335,6 +335,8 @@ test("jornada por cliques mantém voltar e modos contextuais distintos", async (
   await assistanceDialog.getByRole("button", { name: "Fechar" }).click();
 
   await modeButton(page, "Editar").click();
+  await expect(page.locator("[data-study-manual-title]")).toHaveCount(0);
+  await page.locator(".study-manual-title-target").click();
   await expect(page.locator("[data-study-manual-title]")).toBeVisible();
   const editTopbar = await page.evaluate(() => {
     const bounds = (selector) => {
@@ -632,9 +634,12 @@ test("avisos da Home preservam dimensões e entram no fluxo sem sobrepor o Curso
 test("níveis e cards compartilham tipografia e a Unidade preserva a descrição inteira", async ({ page }) => {
   const longProject = structuredClone(fixture);
   const marker = "MARCADOR-FINAL-DA-DESCRIÇÃO";
+  const microsequence = longProject.courses[0].modules[0].lessons[0].microsequences[0];
   const unit = longProject.courses[0].modules[0].lessons[0]
     .microsequences[0].studyUnits[0];
-  unit.content[0].data.text = `${"Descrição integral da Unidade. ".repeat(8)}${marker}`;
+  unit.content[0].data.text = `${"Descrição integral da Unidade. ".repeat(32)}${marker}`;
+  const longDescription = unit.content[0].data.text;
+  microsequence.goal = longDescription;
   await page.setViewportSize({ width: 390, height: 844 });
   await mountStudy(page, { projectValue: longProject });
 
@@ -656,6 +661,9 @@ test("níveis e cards compartilham tipografia e a Unidade preserva a descrição
       const parentDescription = document.querySelector(".entity-summary-card .card-subtitle");
       const childTitle = document.querySelector(".navigation-list-card .card-title");
       const childDescription = document.querySelector(".navigation-list-card .card-subtitle");
+      const card = document.querySelector(".navigation-list-card");
+      const scroller = card.querySelector(".navigation-main");
+      const summaryScroller = document.querySelector(".entity-summary-main");
       const parentTitleRect = parentTitle.getBoundingClientRect();
       const parentDescriptionRect = parentDescription.getBoundingClientRect();
       return {
@@ -668,7 +676,16 @@ test("níveis e cards compartilham tipografia e a Unidade preserva a descrição
           getComputedStyle(parentDescription).fontSize,
           getComputedStyle(childDescription).fontSize
         ],
-        titleDescriptionGap: parentDescriptionRect.top - parentTitleRect.bottom
+        titleDescriptionGap: parentDescriptionRect.top - parentTitleRect.bottom,
+        cardHeight: card.getBoundingClientRect().height,
+        scrollerOverflow: getComputedStyle(scroller).overflowY,
+        scrollerOverscroll: getComputedStyle(scroller).overscrollBehaviorY,
+        titleOutsideScroller: !scroller.contains(childTitle),
+        footerOutsideScroller: !scroller.contains(card.querySelector(".navigation-actions")) &&
+          !scroller.contains(card.querySelector(".progress-meta")),
+        summaryOverflow: getComputedStyle(summaryScroller).overflowY,
+        summaryOverscroll: getComputedStyle(summaryScroller).overscrollBehaviorY,
+        summaryTitleOutside: !summaryScroller.contains(parentTitle)
       };
     }, step[1]);
     expect(geometry.textAlignment, step[0]).toEqual(["center", "center"]);
@@ -678,14 +695,53 @@ test("níveis e cards compartilham tipografia e a Unidade preserva a descrição
     expect(geometry.bodyWeights, step[0]).toEqual(["400", "400"]);
     expect(new Set(geometry.bodyLeading).size, step[0]).toBe(1);
     expect(geometry.titleDescriptionGap, step[0]).toBeGreaterThanOrEqual(8);
+    expect(geometry.cardHeight, step[0]).toBeGreaterThanOrEqual(220);
+    expect(geometry.cardHeight, step[0]).toBeLessThanOrEqual(240);
+    expect(geometry.scrollerOverflow, step[0]).toBe("auto");
+    expect(geometry.scrollerOverscroll, step[0]).toBe("auto");
+    expect(geometry.titleOutsideScroller, step[0]).toBe(true);
+    expect(geometry.footerOutsideScroller, step[0]).toBe(true);
+    expect(geometry.summaryOverflow, step[0]).toBe("auto");
+    expect(geometry.summaryOverscroll, step[0]).toBe("auto");
+    expect(geometry.summaryTitleOutside, step[0]).toBe(true);
   }
 
   const unitCard = page.locator(".navigation-list-card").first();
   await expect(unitCard).toContainText(marker);
+  const readCardOffsets = (locator) => locator.evaluate(card => {
+    const scroller = card.querySelector(".navigation-main, .entity-summary-main");
+    const cardRect = card.getBoundingClientRect();
+    const title = card.querySelector(".card-title").getBoundingClientRect();
+    const action = card.querySelector(".navigation-actions .open-mini")?.getBoundingClientRect();
+    return {
+      titleTop: title.top - cardRect.top,
+      actionBottom: action ? action.bottom - cardRect.top : null,
+      scrollable: scroller.scrollHeight > scroller.clientHeight + 1
+    };
+  });
+  const cardBefore = await readCardOffsets(unitCard);
+  expect(cardBefore.scrollable, "descrição longa da Unidade").toBe(true);
+  const unitScroller = unitCard.locator(".navigation-main");
+  await unitScroller.focus();
+  await page.keyboard.press("End");
+  await expect.poll(() => unitScroller.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+  const cardAfter = await readCardOffsets(unitCard);
+  expect(Math.abs(cardAfter.titleTop - cardBefore.titleTop)).toBeLessThanOrEqual(1);
+  expect(Math.abs(cardAfter.actionBottom - cardBefore.actionBottom)).toBeLessThanOrEqual(1);
   expect(await unitCard.locator(".card-subtitle").evaluate((node) => ({
     overflow: getComputedStyle(node).overflow,
     scrollFits: node.scrollHeight <= node.clientHeight + 1
   }))).toEqual({ overflow: "visible", scrollFits: true });
+
+  const summaryCard = page.locator(".entity-summary-card");
+  const summaryBefore = await readCardOffsets(summaryCard);
+  expect(summaryBefore.scrollable, "descrição longa do resumo").toBe(true);
+  const summaryScroller = summaryCard.locator(".entity-summary-main");
+  await summaryScroller.focus();
+  await page.keyboard.press("End");
+  await expect.poll(() => summaryScroller.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+  const summaryAfter = await readCardOffsets(summaryCard);
+  expect(Math.abs(summaryAfter.titleTop - summaryBefore.titleTop)).toBeLessThanOrEqual(1);
 });
 
 test("Home e toolbar preservam responsividade, tema e alvos de toque", async ({ page }, testInfo) => {

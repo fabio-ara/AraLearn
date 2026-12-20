@@ -30,15 +30,20 @@ const report = { ...legacyReport, checks: [...legacyReport.checks, { ...legacyRe
 const CONFIGURATION_MIGRATION = "20260928110000_configuration_realization_inspection.sql";
 const GROUNDED_MIGRATION = "20261013120000_grounded_report_target_material.sql";
 const GROUNDED_NORMALIZED_MIGRATION = "20261016071003_grounded_report_leaf_normalization.sql";
+const CURRENT_EVIDENCE_MIGRATION = "20261219000100_current_inspection_evidence.sql";
 const queryValue = async (db, sql, params = []) => (await db.query(sql, params)).rows[0].value;
 const read = (db, id = "u1", actor = OWNER, kind = "study_unit") => queryValue(db,
   "select public.get_course_ai_inspection_for_actor_v1($1,$2,$3,$4) value", [actor, COURSE, kind, id]);
-const record = async (db, request, { id = "u1", actor = OWNER, hash, value = report } = {}) => queryValue(db,
-  "select public.record_course_ai_inspection_for_actor_v1($1,$2,'study_unit',$3,$4,$5,$6) value",
-  [actor, COURSE, id, hash || (await read(db, id)).basisHash, value, request]);
+const record = async (db, request, { id = "u1", actor = OWNER, kind = "study_unit", hash, value = report } = {}) => queryValue(db,
+  "select public.record_course_ai_inspection_for_actor_v1($1,$2,$3,$4,$5,$6,$7) value",
+  [actor, COURSE, kind, id, hash || (await read(db, id, actor, kind)).basisHash, value, request]);
 const receipt = (db, request, hash, value = legacyReport, actor = OWNER, course = COURSE, id = "u1") => queryValue(db,
   "select public.get_course_ai_inspection_receipt_for_actor_v1($1,$2,'study_unit',$3,$4,$5,$6) value",
   [actor, course, id, hash, value, request]);
+const saveLearner = (db, snapshot, target, reading, value = null, request = null) => queryValue(db,
+  "select public.record_course_learner_pass_for_actor_v1($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) value",
+  [OWNER, COURSE, snapshot.courseRevision, target.targetKind, target.targetId,
+    target.basisHash, target.pathHash, reading, value, request]);
 const swapPositions = async (db, first, second) => {
   const rows = (await db.query("select entity_id,position from private.course_entities where course_id=$1 and entity_id in($2,$3)",
     [COURSE, first, second])).rows;
@@ -50,7 +55,26 @@ const swapPositions = async (db, first, second) => {
 
 // Real basis SQL and inspection migrations run in PGlite; authentication and digest
 // are minimal fixture adapters, not proof of hosted access or a semantic review.
-async function fixture({ receiptFix = true, configuration = receiptFix } = {}) {
+async function installLearnerPassSchema(db) {
+  if (await queryValue(db, "select to_regclass('private.course_learner_passes') is not null value")) return;
+  await db.exec(`
+      alter table private.course_entities add column applied_explanation_basis jsonb;
+      alter table private.course_design_target_plan_items add column plan_item_kind text;
+      drop function private.course_content_media_hashes_v1(jsonb);
+      create table private.course_authoring_parts(course_id uuid,id uuid,materialization_complete boolean);
+      create table private.course_authoring_part_didactic_microsequences(course_id uuid,authoring_part_id uuid,didactic_microsequence_id text);
+    `);
+  await db.exec(functionSql(await migration("20260907222912_shared_explanations_human_content_review.sql"),
+    "private.course_content_media_hashes_v1"));
+  const applied = await migration("20260909030823_contextual_applied_explanation_basis.sql");
+  await db.exec(applied.match(/do \$review_basis\$[\s\S]*?\$review_basis\$;/u)[0]);
+  await db.exec(await migration("20260911232152_explanation_review_practice_scope.sql"));
+  await db.exec(await migration("20261007234650_reuse_inspection_basis_within_read.sql"));
+  await db.exec(await migration("20261216000100_course_learner_pass.sql"));
+  await db.exec(await migration("20261217000100_learner_pass_basis_reuse.sql"));
+}
+
+async function fixture({ receiptFix = true, configuration = receiptFix, currentEvidence = configuration } = {}) {
   const db = new PGlite();
   await db.exec(`
     create role anon; create role authenticated; create role service_role;
@@ -76,6 +100,7 @@ async function fixture({ receiptFix = true, configuration = receiptFix } = {}) {
     create table private.course_instructional_plan_items(course_id uuid,id uuid,item_kind text,statement text,description text);
     create table private.course_instructional_plans(course_id uuid,audience text);
     create table private.course_change_receipts(actor_id uuid,request_id text,operation text,course_id uuid,request_hash text,result jsonb,
+      expires_at timestamptz default now()+interval '1 day',
       primary key(actor_id,request_id), constraint course_change_receipts_operation_fixture check(operation='set_content_review'));
     create function private.course_source_json_hash_v1(jsonb) returns text language sql immutable as $$select repeat(md5($1::text),2)$$;
     create function private.course_content_media_hashes_v1(jsonb) returns setof text language sql as $$select null::text where false$$;
@@ -117,31 +142,30 @@ async function fixture({ receiptFix = true, configuration = receiptFix } = {}) {
   if (configuration) await db.exec(await migration(CONFIGURATION_MIGRATION));
   await db.exec(await migration(GROUNDED_MIGRATION));
   await db.exec(await migration(GROUNDED_NORMALIZED_MIGRATION));
+  if (currentEvidence) {
+    await installLearnerPassSchema(db);
+    await db.exec(await migration(CURRENT_EVIDENCE_MIGRATION));
+  }
   return db;
 }
 
-const LEARNER_REUSE = "20261217000100_learner_pass_basis_reuse.sql";
-async function installLearnerPass(db) {
-  // O hash vigente inclui o vínculo aplicado da explicação e o tipo de item do plano.
+async function installLearnerPass(db, { currentEvidence = true } = {}) {
+  await installLearnerPassSchema(db);
   await db.exec(`
-      alter table private.course_entities add column applied_explanation_basis jsonb;
-      alter table private.course_design_target_plan_items add column plan_item_kind text;
-      drop function private.course_content_media_hashes_v1(jsonb);
-      create table private.course_authoring_parts(course_id uuid,id uuid,materialization_complete boolean);
-      create table private.course_authoring_part_didactic_microsequences(course_id uuid,authoring_part_id uuid,didactic_microsequence_id text);
-      insert into private.course_authoring_parts values('${COURSE}','${ATTRIBUTION}',false);
-      insert into private.course_authoring_part_didactic_microsequences values('${COURSE}','${ATTRIBUTION}','ms');
-      insert into private.course_entities(course_id,entity_type,entity_id,parent_id,position,content) values
-        ('${COURSE}','module','chapter',null,1,'{}'),('${COURSE}','lesson','lesson','chapter',1,'{}');
+      insert into private.course_authoring_parts select '${COURSE}','${ATTRIBUTION}',false
+        where not exists(select 1 from private.course_authoring_parts where course_id='${COURSE}' and id='${ATTRIBUTION}');
+      insert into private.course_authoring_part_didactic_microsequences select '${COURSE}','${ATTRIBUTION}','ms'
+        where not exists(select 1 from private.course_authoring_part_didactic_microsequences
+          where course_id='${COURSE}' and authoring_part_id='${ATTRIBUTION}' and didactic_microsequence_id='ms');
+      insert into private.course_entities(course_id,entity_type,entity_id,parent_id,position,content)
+        select '${COURSE}','module','chapter',null,1,'{}'
+        where not exists(select 1 from private.course_entities where course_id='${COURSE}' and entity_type='module' and entity_id='chapter');
+      insert into private.course_entities(course_id,entity_type,entity_id,parent_id,position,content)
+        select '${COURSE}','lesson','lesson','chapter',1,'{}'
+        where not exists(select 1 from private.course_entities where course_id='${COURSE}' and entity_type='lesson' and entity_id='lesson');
       update private.course_entities set position=case entity_id when 'u2' then 2 else 1 end;
     `);
-  await db.exec(functionSql(await migration("20260907222912_shared_explanations_human_content_review.sql"),
-    "private.course_content_media_hashes_v1"));
-  const applied = await migration("20260909030823_contextual_applied_explanation_basis.sql");
-  await db.exec(applied.match(/do \$review_basis\$[\s\S]*?\$review_basis\$;/u)[0]);
-  await db.exec(await migration("20260911232152_explanation_review_practice_scope.sql"));
-  await db.exec(await migration("20261007234650_reuse_inspection_basis_within_read.sql"));
-  await db.exec(await migration("20261216000100_course_learner_pass.sql"));
+  if (currentEvidence) await db.exec(await migration(CURRENT_EVIDENCE_MIGRATION));
 }
 
 test("percurso vincula leitura e parecer ao conteúdo, à ordem e ao proprietário, sem promover legado", async () => {
@@ -175,7 +199,6 @@ test("percurso vincula leitura e parecer ao conteúdo, à ordem e ao proprietár
     const reviewed = await scan();
     assert.equal(reviewed.structureComplete, true);
     assert.equal(reviewed.targets[0].reviewed, true);
-    await db.exec(await migration(LEARNER_REUSE));
     const warm = () => queryValue(db,
       "select public.get_course_learner_pass_for_actor_v2($1,$2,'course',null) value", [OWNER, COURSE]);
     assert.deepEqual(await scan(), reviewed, "a v1 fria ainda encontra a leitura e o parecer anteriores");
@@ -236,6 +259,181 @@ test("percurso vincula leitura e parecer ao conteúdo, à ordem e ao proprietár
   } finally { await db.close(); }
 });
 
+test("Explicação exige evidência própria e a leitura de prática continua aceita", async () => {
+  const db = await fixture();
+  try {
+    await installLearnerPass(db);
+    await db.exec(`update private.course_entities
+      set content=jsonb_set(content,'{explanation,content}',
+        '[{"id":"exp-own","package":"aralearn.resource.paragraph","version":"1.0.0",
+          "data":{"text":"A Explicação desenvolve a relação pedida."}}]'::jsonb)
+      where course_id='${COURSE}' and entity_id='ms'`);
+    const explanation = await read(db, "ms", OWNER, "microsequence_explanation");
+    await assert.rejects(record(db, "explanation-unit-01", { id: "ms", kind: "microsequence_explanation",
+      hash: explanation.basisHash }), { code: "22023" },
+    "o parecer positivo da Explicação não aceita a premissa textual de uma Unidade");
+    const ownReport = { ...report, checks: report.checks.map(check => ({ ...check,
+      evidence: ["A Explicação desenvolve a relação pedida."] })) };
+    const saved = normalizeCourseContentInspection(await record(db, "explanation-own-01", {
+      id: "ms", kind: "microsequence_explanation", hash: explanation.basisHash, value: ownReport }));
+    assert.deepEqual(saved.inspection.report, ownReport);
+    await db.query("update private.course_entities set content=jsonb_set(content,'{response}',$3::jsonb) where course_id=$1 and entity_id=$2",
+      [COURSE, "u2", JSON.stringify({ id: "r-u2", package: "aralearn.response.choice", version: "1.0.0",
+        data: { question: "Qual alternativa retoma a base?", selectionMode: "single", selectionCriterion: "correct",
+          options: [{ id: "a", kind: "text", text: "Base da unidade Segunda.", feedback: "Retoma a base apresentada." },
+            { id: "b", kind: "text", text: "Outra afirmação.", feedback: "Não retoma a base." }], answerIds: ["a"] } })]);
+    const scan = () => queryValue(db,
+      "select public.get_course_learner_pass_for_actor_v1($1,$2,'course',null) value", [OWNER, COURSE]);
+    let snapshot = await scan();
+    const byId = () => snapshot.targets.find(item => item.targetId === "ms");
+    await assert.rejects(saveLearner(db, snapshot, byId(), {
+      trecho: "A Explicação desenvolve", interpretacao: "O capítulo desenvolve a relação pedida.",
+      premissa: "A Explicação traz a premissa própria.", origem: "percurso", posicao: 1,
+      apoio: "Base da unidade Primeira." }), { code: "22023" },
+    "a Explicação não toma emprestada a premissa de uma Unidade na leitura");
+    const practice = snapshot.targets.find(item => item.targetId === "u2");
+    const practiceReading = { trecho: "Base", interpretacao: "A segunda tela pede reconhecer a base.",
+      premissa: "O enunciado da prática parte da base apresentada.", origem: "tela",
+      apoio: "Base da unidade Segunda." };
+    assert.deepEqual(await saveLearner(db, snapshot, practice, practiceReading), { idempotent: false });
+    snapshot = await scan();
+    assert.deepEqual(snapshot.targets.find(item => item.targetId === "u2").reading, practiceReading,
+      "a leitura de prática com apoio do ensino apresentado permanece válida");
+    const practiceResponse = JSON.stringify({ id: "r-u1", package: "aralearn.response.choice", version: "1.0.0",
+      data: { question: "Qual alternativa retoma a base?", selectionMode: "single", selectionCriterion: "correct",
+        options: [{ id: "a", kind: "text", text: "Base da unidade Primeira.", feedback: "Retoma a base." },
+          { id: "b", kind: "text", text: "Outra afirmação.", feedback: "Não retoma a base." }], answerIds: ["a"] } });
+    const design = JSON.stringify({ parameters: [{ parameterId: "practice_position", value: "before_explanation" }] });
+    await db.query(`update private.course_entities set
+      content=jsonb_set(content,'{response}',$3::jsonb),design_snapshot=$4::jsonb,design_application='{"mode":"practice","practiceApplications":[]}'::jsonb
+      where course_id=$1 and entity_id=$2`, [COURSE, "u1", practiceResponse, design]);
+    snapshot = await scan();
+    const first = snapshot.targets.find(item => item.targetId === "u1");
+    const second = snapshot.targets.find(item => item.targetId === "u2");
+    const probing = { trecho: "Base", interpretacao: "A tensão será estudada depois desta tentativa.",
+      premissa: "A prática antecipa a explicação que virá.", origem: "sondagem", posicao: second.ordinal };
+    await saveLearner(db, snapshot, first, probing);
+    snapshot = await scan();
+    await saveLearner(db, snapshot, snapshot.targets.find(item => item.targetId === "u1"),
+      null, report, "sondagem-consistent-01");
+    snapshot = await scan();
+    assert.equal(snapshot.targets.find(item => item.targetId === "u1").reviewed, true,
+      "a sondagem em prática anterior à Explicação admite parecer consistente");
+  } finally { await db.close(); }
+});
+
+test("percurso exige nova leitura e novo parecer mesmo com base, seis dimensões e cache anteriores idênticos", async () => {
+  const db = await fixture({ currentEvidence: false });
+  try {
+    await installLearnerPass(db, { currentEvidence: false });
+    const scan = () => queryValue(db,
+      "select public.get_course_learner_pass_for_actor_v1($1,$2,'course',null) value", [OWNER, COURSE]);
+    const warm = () => queryValue(db,
+      "select public.get_course_learner_pass_for_actor_v2($1,$2,'course',null) value", [OWNER, COURSE]);
+    const history = () => queryValue(db, `select jsonb_build_object(
+      'inspection',(select ai_inspection from private.course_entities where course_id=$1 and entity_id='u1'),
+      'ticket',(select to_jsonb(t) from private.course_learner_passes t where course_id=$1 order by id limit 1),
+      'receipt',(select to_jsonb(r) from private.course_change_receipts r where request_id='old-pass-01'),
+      'cache',(select to_jsonb(b) from private.course_learner_pass_basis_cache b where course_id=$1)
+    ) value`, [COURSE]);
+    const reading = { trecho: "Base", interpretacao: "A primeira unidade abre o percurso.",
+      premissa: "A abertura identifica a unidade.", origem: "tela" };
+    const first = await warm();
+    const old = first.targets[0];
+    await saveLearner(db, first, old, reading);
+    await saveLearner(db, await scan(), old, null, report, "old-pass-01");
+    const completed = await warm();
+    assert.equal(completed.targets[0].reviewed, true);
+    const stored = await history();
+    assert.deepEqual(stored.inspection.report, report);
+    assert.equal(stored.inspection.evidenceContract, undefined);
+    assert.ok(stored.ticket.report_hash && stored.receipt.result && stored.cache.hashes);
+
+    await db.exec(await migration(CURRENT_EVIDENCE_MIGRATION));
+    const pending = await scan();
+    assert.deepEqual(await warm(), pending);
+    assert.equal(pending.courseRevision, completed.courseRevision);
+    const target = pending.targets[0];
+    assert.notEqual(target.pathHash, old.pathHash);
+    assert.deepEqual(target, { ...old, pathHash: target.pathHash });
+    assert.deepEqual((await read(db)).inspection, { state: "pending", basisHash: old.basisHash });
+    await assert.rejects(receipt(db, "old-pass-01", old.basisHash, report), { code: "23514" });
+    await assert.rejects(saveLearner(db, completed, old, null, report, "reuse-pass-01"), { code: "PT409" });
+    await assert.rejects(saveLearner(db, pending, target, null, report, "renew-pass-01"), { code: "PT409" });
+    assert.deepEqual(await history(), stored, "a migração e as consultas preservam o histórico e o cache");
+    await saveLearner(db, pending, target, reading);
+    await saveLearner(db, await scan(), target, null, report, "renew-pass-01");
+    assert.equal((await warm()).targets[0].reviewed, true);
+    assert.deepEqual((await history()).ticket, stored.ticket, "a leitura antiga permanece intacta");
+    assert.equal(await queryValue(db, "select count(*)::int value from private.course_learner_passes"), 2);
+  } finally { await db.close(); }
+});
+
+test("percurso preserva dificuldade corrente, oculta a histórica e recusa leitura lacunar consistente", async () => {
+  const db = await fixture();
+  try {
+    await installLearnerPass(db);
+    const scan = () => queryValue(db,
+      "select public.get_course_learner_pass_for_actor_v1($1,$2,'course',null) value", [OWNER, COURSE]);
+    let snapshot = await scan();
+    const target = () => snapshot.targets.find(item => item.targetId === "u1");
+    const reading = { trecho: "Base", interpretacao: "A primeira unidade abre o percurso.",
+      premissa: "O título identifica a unidade.", origem: "tela" };
+    await saveLearner(db, snapshot, target(), reading);
+    snapshot = await scan();
+    const difficulty = { ...report, outcome: "needs_attention", findings: ["A realização da configuração ainda falta."],
+      checks: report.checks.map(check => check.dimension === "configuration"
+        ? { ...check, result: "insufficient", reason: "A configuração ainda não se demonstra no alvo." } : check) };
+    const failed = await saveLearner(db, snapshot, target(), null, difficulty, "difficulty-pass-01");
+    assert.equal(failed.inspection.report.outcome, "needs_attention");
+    snapshot = await scan();
+    assert.equal(snapshot.targets.find(item => item.targetId === "u1").failed, true);
+    assert.equal(snapshot.targets.find(item => item.targetId === "u1").reviewed, false);
+    await db.exec("alter table private.course_entities disable trigger course_ai_inspection_guard");
+    await db.exec(`update private.course_entities set ai_inspection=ai_inspection-'evidenceContract'
+      where course_id='${COURSE}' and entity_id='u1'`);
+    await db.exec("alter table private.course_entities enable trigger course_ai_inspection_guard");
+    snapshot = await scan();
+    assert.equal(target().failed, false);
+    assert.equal(target().reviewed, false);
+    assert.equal(target().reading, null);
+    assert.deepEqual((await read(db)).inspection, { state: "pending", basisHash: target().basisHash });
+    await assert.rejects(receipt(db, "difficulty-pass-01", target().basisHash, difficulty), { code: "PT409" });
+    await assert.rejects(record(db, "difficulty-pass-01", { value: difficulty }), { code: "PT409" });
+    await assert.rejects(saveLearner(db, snapshot, target(), null, report, "recover-pass-01"), { code: "PT409" });
+    await saveLearner(db, snapshot, target(), reading);
+    snapshot = await scan();
+    await saveLearner(db, snapshot, target(), null, report, "recover-pass-01");
+    snapshot = await scan();
+    assert.equal(snapshot.targets.find(item => item.targetId === "u1").reviewed, true);
+    await db.exec("alter table private.course_entities disable trigger course_ai_inspection_guard");
+    await db.exec(`update private.course_entities set ai_inspection=ai_inspection#-'{report,checks,5}'
+      where course_id='${COURSE}' and entity_id='u1'`);
+    await db.exec("alter table private.course_entities enable trigger course_ai_inspection_guard");
+    snapshot = await scan();
+    assert.equal(snapshot.targets.find(item => item.targetId === "u1").reviewed, false,
+      "o selo não basta para um parecer incompleto");
+    assert.equal(target().failed, false);
+    assert.equal(target().reading, null);
+    assert.deepEqual((await read(db)).inspection, { state: "pending", basisHash: target().basisHash });
+    await assert.rejects(receipt(db, "recover-pass-01", target().basisHash, report), { code: "PT409" });
+    await saveLearner(db, snapshot, target(), reading);
+    snapshot = await scan();
+    await saveLearner(db, snapshot, target(), null, report, "renew-pass-01");
+    snapshot = await scan();
+    assert.equal(snapshot.targets.find(item => item.targetId === "u1").reviewed, true,
+      "nova gravação válida sela o parecer sem converter o histórico em massa");
+    const u2 = snapshot.targets.find(item => item.targetId === "u2");
+    const lacuna = { trecho: "Base", interpretacao: "A segunda unidade deixa uma lacuna.",
+      premissa: "O ensino prévio falta nesta tela.", origem: "lacuna" };
+    await saveLearner(db, snapshot, u2, lacuna);
+    snapshot = await scan();
+    await assert.rejects(saveLearner(db, snapshot, snapshot.targets.find(item => item.targetId === "u2"),
+      null, report, "lacuna-consistent-01"), { code: "22023" },
+    "a leitura com lacuna não aceita parecer consistente pela escrita alternativa");
+  } finally { await db.close(); }
+});
+
 test("percurso retoma lotes de 16, revalida o acesso e poupa as bases na leitura e na gravação", async () => {
   const db = await fixture();
   try {
@@ -268,8 +466,7 @@ test("percurso retoma lotes de 16, revalida o acesso e poupa as bases na leitura
     const focused = await queryValue(db,
       "select public.get_course_learner_pass_for_actor_v1($1,$2,'authoring_part',$3) value", [OWNER, COURSE, ATTRIBUTION]);
     const start = await calls();
-    await db.exec(await migration(LEARNER_REUSE));
-    assert.equal(await queryValue(db, "select public.get_aralearn_runtime_manifest()->>'schemaRevision' value"), "20261217000100");
+    assert.equal(await queryValue(db, "select public.get_aralearn_runtime_manifest()->>'schemaRevision' value"), "20261219000100");
     assert.equal(await queryValue(db, `select relrowsecurity value from pg_class
       where oid='private.course_learner_pass_basis_cache'::regclass`), true);
     for (const role of ["anon", "authenticated", "service_role"]) {
@@ -332,14 +529,13 @@ test("percurso retoma lotes de 16, revalida o acesso e poupa as bases na leitura
   } finally { await db.close(); }
 });
 
-test("percurso coincide com a v1 original após mudanças nas entradas da inspeção sem avanço da revisão", async () => {
+test("percurso preserva as bases da v1 e separa caminhos por contrato mesmo sem avanço da revisão", async () => {
   const db = await fixture();
   try {
     await installLearnerPass(db);
     const original = functionSql(await migration("20261216000100_course_learner_pass.sql"),
       "public.get_course_learner_pass_for_actor_v1");
     await db.exec(original.replace("public.get_course_learner_pass_for_actor_v1", "private.original_pass"));
-    await db.exec(await migration(LEARNER_REUSE));
     await db.exec(`
       insert into private.course_instructional_plans values('${COURSE}','Iniciantes');
       insert into private.course_instructional_plan_items values
@@ -359,8 +555,17 @@ test("percurso coincide com a v1 original após mudanças nas entradas da inspe�
       "select public.get_course_learner_pass_for_actor_v1($1,$2,'lesson','lesson') value", [OWNER, COURSE]);
     const warm = () => queryValue(db,
       "select public.get_course_learner_pass_for_actor_v2($1,$2,'lesson','lesson') value", [OWNER, COURSE]);
+    function comparePaths(current, original, change) {
+      assert.equal(current.targets.length, original.targets.length, change);
+      for (const [index, item] of current.targets.entries()) {
+        assert.notEqual(item.pathHash, original.targets[index].pathHash, change);
+        assert.match(item.pathHash, /^[a-f0-9]{64}$/u);
+      }
+      assert.deepEqual(current, { ...original, targets: original.targets.map((item, index) =>
+        ({ ...item, pathHash: current.targets[index].pathHash })) }, change);
+    }
     let previous = await reference();
-    assert.deepEqual(await warm(), previous);
+    comparePaths(await warm(), previous);
     for (const change of [
       "update private.course_instructional_plans set audience='Especialistas'",
       "update private.course_instructional_plan_items set description='Outro caso'",
@@ -385,8 +590,9 @@ test("percurso coincide com a v1 original após mudanças nas entradas da inspe�
       const expected = await reference();
       assert.equal(expected.courseRevision, previous.courseRevision);
       assert.notDeepEqual(expected.targets.map(t => t.basisHash), previous.targets.map(t => t.basisHash), change);
-      assert.deepEqual(await scan(), expected, change);
-      assert.deepEqual(await warm(), expected, change);
+      const cold = await scan();
+      comparePaths(cold, expected, change);
+      assert.deepEqual(await warm(), cold, change);
       previous = expected;
     }
     await db.exec("delete from private.course_entities");
@@ -416,71 +622,102 @@ async function largeFocalBasis(db) {
   }
 }
 
-test("seis dimensões para nova gravação; legado current permanece legível e recibo atravessa base e parecer posteriores", async () => {
-  const db = await fixture({ configuration: false });
+test("inspeção mantém o histórico privado e exige nova revisão sem converter formato ou recibo", async () => {
+  const db = await fixture({ configuration: false, currentEvidence: false });
   try {
+    await installLearnerPassSchema(db);
     const before = await read(db);
     const principal = { actorId: OWNER, authenticationKind: "oauth", scopes: ["authoring:read", "authoring:write"] };
     const oldRequest = "50000000-0000-4000-8000-000000000001";
     const reference = await createContentReviewReference({ principal, read: before, requestId: oldRequest });
     await record(db, oldRequest, { value: legacyReport });
-    const saved = await record(db, "legacy-five-01", { value: legacyReport });
+    await record(db, "legacy-five-01", { value: legacyReport });
+    const legacyReceipt = await queryValue(db,
+      "select result value from private.course_change_receipts where request_id='legacy-five-01'");
+    const stored = () => queryValue(db,
+      "select ai_inspection value from private.course_entities where course_id=$1 and entity_id='u1'", [COURSE]);
+    const historical = await stored();
+    assert.deepEqual(historical.report, legacyReport);
+    assert.equal(historical.basisHash, before.basisHash);
     await db.exec(await migration(CONFIGURATION_MIGRATION));
-    assert.deepEqual(normalizeCourseContentInspection(await read(db)).inspection.report, legacyReport);
-    assert.equal((await read(db)).inspection.state, "current");
+    await db.exec(await migration(CURRENT_EVIDENCE_MIGRATION));
+    const expected = { state: "pending", basisHash: before.basisHash };
+    const actorRead = await read(db);
+    assert.deepEqual(actorRead.inspection, expected);
+    assert.deepEqual(normalizeCourseContentInspection(actorRead).inspection, expected);
+    const sessionRead = await queryValue(db, "select public.get_course_ai_inspection_v1($1,'study_unit','u1') value", [COURSE]);
+    assert.deepEqual(sessionRead, actorRead);
+    assert.deepEqual(await queryValue(db,
+      "select private.course_ai_inspection_state_v1($1,'study_unit','u1') value", [COURSE]), expected);
+    assert.deepEqual(await stored(), historical);
+    assert.deepEqual(await queryValue(db,
+      "select result value from private.course_change_receipts where request_id='legacy-five-01'"), legacyReceipt,
+      "o recibo antigo permanece no histórico sem ser reescrito");
     const pending = () => queryValue(db, "select private.course_ai_inspection_pending_v1($1,'study_unit','u1') value", [COURSE]);
-    assert.equal(await pending(), true, "completude separada da atualidade da base");
+    assert.equal(await pending(), true, "formato histórico não libera a decisão como parecer corrente");
     for (const value of [legacyReport, { ...legacyReport, checks: undefined }]) {
-      assert.equal(await queryValue(db, "select private.valid_course_ai_inspection_report_v1($1) value", [value]), true);
+      assert.equal(await queryValue(db, "select private.valid_course_ai_inspection_report_v1($1) value", [value]), false);
       await assert.rejects(record(db, "new-five-01", { value }), { code: "22023" });
+      await assert.rejects(receipt(db, "legacy-five-01", before.basisHash, value), { code: "22023" });
     }
-    assert.equal(await receipt(db, "not-saved-01", before.basisHash), null);
-    assert.deepEqual(await receipt(db, "legacy-five-01", before.basisHash), { ...saved, idempotent: true });
-    const current = await record(db, "new-six-01");
+    assert.equal(await receipt(db, "not-saved-01", before.basisHash, report), null);
+    const currentRequest = "50000000-0000-4000-8000-000000000011";
+    const current = await record(db, currentRequest);
+    const newReference = await createContentReviewReference({ principal, read: await read(db), requestId: currentRequest });
     assert.equal(await pending(), false);
     assert.equal(current.inspection.report.checks.length, 6);
-    const insufficient = { ...report, outcome: "needs_attention", findings: ["Realização ainda não demonstrada."],
-      checks: report.checks.map(check => ({ ...check, result: check.dimension === "configuration" ? "insufficient" : "sufficient" })) };
-    await record(db, "configuration-attention-01", { value: insufficient });
-    assert.equal(await pending(), true);
-    await db.exec("update private.course_entities set content=content||'{\"goal\":\"Base posterior\"}' where entity_id='ms'");
-    assert.notEqual((await read(db)).basisHash, before.basisHash);
-    const later = await record(db, "new-base-six-01");
+    assert.equal(await queryValue(db,
+      "select ai_inspection->>'evidenceContract' value from private.course_entities where course_id=$1 and entity_id='u1'", [COURSE]),
+    "current-inspection-evidence-v1");
+    assert.equal(await queryValue(db, "select private.valid_course_ai_inspection_report_v1($1) value", [report]), true);
     const adapter = Object.create(CourseSupabaseAdapter.prototype);
     adapter.publicAppUrl = "https://example.test";
     adapter.rpc = async (name, input) => {
-      assert.equal(name, "get_course_ai_inspection_receipt_for_actor_v1", "o replay não relê a base nem tenta gravar");
+      assert.equal(name, "get_course_ai_inspection_receipt_for_actor_v1", "o cliente consulta somente o recibo");
       return receipt(db, input.p_request_id, input.p_expected_basis_hash, input.p_report,
         input.p_actor_id, input.p_course_id, input.p_target_id);
     };
-    const recovered = await executeHumanCourseTask({ adapter, principal, name: "registrar_inspecao",
-      rawArguments: { referencia: reference, parecer: legacyReport } });
-    assert.deepEqual(recovered.context.inspecaoIA.report, legacyReport);
-    assert.equal(recovered.context.inspecaoIA.dimensoesAtuaisCompletas, false);
-    const newReference = await createContentReviewReference({ principal, read: before,
-      requestId: "50000000-0000-4000-8000-000000000002" });
     await assert.rejects(executeHumanCourseTask({ adapter, principal, name: "registrar_inspecao",
-      rawArguments: { referencia: newReference, parecer: legacyReport } }), { code: "pedagogical_audit_configuration_required" });
-    assert.deepEqual(await receipt(db, "legacy-five-01", before.basisHash), { ...saved, idempotent: true });
-    assert.deepEqual(await record(db, "legacy-five-01", { hash: before.basisHash, value: legacyReport }), { ...saved, idempotent: true });
+      rawArguments: { referencia: reference, parecer: legacyReport } }), { code: "invalid_pedagogical_audit" });
+    const recovered = await executeHumanCourseTask({ adapter, principal, name: "registrar_inspecao",
+      rawArguments: { referencia: newReference, parecer: report } });
+    assert.deepEqual(recovered.context.inspecaoIA.report, report);
+    assert.deepEqual(await receipt(db, currentRequest, before.basisHash, report), { ...current, idempotent: true });
+    assert.deepEqual(await record(db, currentRequest, { hash: before.basisHash, value: report }), { ...current, idempotent: true });
+    const insufficient = { ...report, outcome: "needs_attention", findings: ["Realização ainda não demonstrada."],
+      checks: report.checks.map(check => ({ ...check, result: check.dimension === "configuration" ? "insufficient" : "sufficient" })) };
+    await record(db, "configuration-attention-01", { value: insufficient });
+    assert.equal(await pending(), true, "a dificuldade registrada continua bloqueando a conclusão");
+    await assert.rejects(executeHumanCourseTask({ adapter, principal, name: "registrar_inspecao",
+      rawArguments: { referencia: newReference, parecer: report } }), { code: "PT409" });
+    await assert.rejects(record(db, currentRequest, { hash: before.basisHash }), { code: "PT409" });
+    const renewed = await record(db, "renewed-same-basis-01");
+    assert.notEqual(renewed.inspection.inspectedAt, current.inspection.inspectedAt);
+    await assert.rejects(receipt(db, currentRequest, before.basisHash, report), { code: "PT409" },
+      "repetir o parecer em uma nova revisão não reativa o recibo antigo da mesma base");
+    await db.exec("update private.course_entities set content=content||'{\"goal\":\"Base posterior\"}' where entity_id='ms'");
+    assert.notEqual((await read(db)).basisHash, before.basisHash);
+    await assert.rejects(receipt(db, "renewed-same-basis-01", before.basisHash, report), { code: "PT409" });
+    const later = await record(db, "new-base-six-01");
+    await assert.rejects(receipt(db, currentRequest, before.basisHash, report), { code: "PT409" });
     assert.deepEqual((await read(db)).inspection, later.inspection);
-    await assert.rejects(receipt(db, "legacy-five-01", before.basisHash, report), { code: "23514" });
-    await assert.rejects(receipt(db, "legacy-five-01", "b".repeat(64)), { code: "23514" });
-    await assert.rejects(receipt(db, "legacy-five-01", before.basisHash, legacyReport, OWNER, COURSE, "u2"), { code: "23514" });
-    await assert.rejects(receipt(db, "legacy-five-01", before.basisHash, legacyReport, OTHER), { code: "42501" });
+    await assert.rejects(receipt(db, currentRequest, before.basisHash, report, OWNER, COURSE, "u2"), { code: "23514" });
+    await assert.rejects(receipt(db, currentRequest, "b".repeat(64), report), { code: "23514" });
+    await assert.rejects(receipt(db, currentRequest, before.basisHash, report, OTHER), { code: "42501" });
     const otherCourse = "20000000-0000-4000-8000-000000000002";
     await db.query("insert into public.courses(id,owner_id) values($1,$2)", [otherCourse, OWNER]);
-    await assert.rejects(receipt(db, "legacy-five-01", before.basisHash, legacyReport, OWNER, otherCourse), { code: "23514" });
+    await assert.rejects(receipt(db, currentRequest, before.basisHash, report, OWNER, otherCourse), { code: "23514" });
     await db.exec("select set_config('fixture.role','authenticated',false)");
-    await assert.rejects(receipt(db, "legacy-five-01", before.basisHash), { code: "42501" });
+    await assert.rejects(receipt(db, currentRequest, before.basisHash, report), { code: "42501" });
     assert.equal(await queryValue(db, "select has_function_privilege('authenticated','public.get_course_ai_inspection_receipt_for_actor_v1(uuid,uuid,text,text,text,jsonb,text)','execute') value"), false);
     assert.equal(await queryValue(db, "select has_function_privilege('service_role','public.get_course_ai_inspection_receipt_for_actor_v1(uuid,uuid,text,text,text,jsonb,text)','execute') value"), true);
   } finally { await db.close(); }
 });
 
-test("recibo compacto registra base focal acima de 76 KiB e conserva replay histórico após outro parecer e outra base", async t => {
+test("recibo compacto registra base focal acima de 76 KiB e corta o recibo anterior sem reescrevê-lo", async t => {
   const db = await fixture({ receiptFix: false });
   try {
+    await installLearnerPassSchema(db);
     await largeFocalBasis(db);
     const before = await read(db);
     const bytes = await queryValue(db, "select pg_column_size(private.course_ai_inspection_payload_v1($1,'study_unit','u1')) value", [COURSE]);
@@ -490,28 +727,36 @@ test("recibo compacto registra base focal acima de 76 KiB e conserva replay hist
     assert.deepEqual(await read(db), before, "a recusa do recibo reverte a inspeção e a revisão na mesma transação");
     assert.equal(await queryValue(db, "select count(*)::int value from private.course_change_receipts"), 0);
     await db.exec(await migration(RECEIPT_MIGRATION));
-    const saved = normalizeCourseContentInspection(await record(db, "large-original-01", { value: legacyReport }));
-    assert.equal(Object.hasOwn(saved, "pedagogicalBasis"), false, "o comando retorna o parecer, a leitura retorna a base");
+    const oldSaved = await record(db, "large-original-01", { value: legacyReport });
+    assert.equal(Object.hasOwn(oldSaved, "pedagogicalBasis"), false, "o comando retorna o parecer, a leitura retorna a base");
     assert.deepEqual((await read(db)).pedagogicalBasis, before.pedagogicalBasis);
-    const receipt = await queryValue(db, "select result value from private.course_change_receipts where request_id='large-original-01'");
-    assert.equal(Object.hasOwn(receipt, "pedagogicalBasis"), false);
-    assert.equal(Object.hasOwn(receipt.inspection, "report"), false);
+    const oldReceipt = await queryValue(db, "select result value from private.course_change_receipts where request_id='large-original-01'");
+    assert.equal(Object.hasOwn(oldReceipt, "pedagogicalBasis"), false);
+    assert.equal(Object.hasOwn(oldReceipt.inspection, "report"), false);
     const receiptBytes = await queryValue(db, "select pg_column_size(result) value from private.course_change_receipts where request_id='large-original-01'");
     assert.ok(receiptBytes < 4096);
     await db.exec(await migration(CONFIGURATION_MIGRATION));
+    await db.exec(await migration(CURRENT_EVIDENCE_MIGRATION));
+    await assert.rejects(receipt(db, "large-original-01", before.basisHash, legacyReport), { code: "22023" });
+    assert.deepEqual(await queryValue(db, "select result value from private.course_change_receipts where request_id='large-original-01'"),
+      oldReceipt, "o recibo anterior permanece íntegro no histórico, sem conversão");
+    const saved = normalizeCourseContentInspection(await record(db, "large-current-01", { value: report }));
+    assert.deepEqual(await record(db, "large-current-01", { hash: before.basisHash, value: report }), { ...saved, idempotent: true });
     const laterReport = { ...report, summary: "Inspeção posterior sobre a mesma base." };
     const later = await record(db, "large-later-01", { value: laterReport });
     assert.ok(later.courseRevision > saved.courseRevision);
-    assert.deepEqual(await record(db, "large-original-01", { hash: before.basisHash, value: legacyReport }), { ...saved, idempotent: true });
-    assert.deepEqual((await read(db)).inspection, later.inspection, "replay não restaura o parecer anterior no alvo");
-    await assert.rejects(record(db, "large-original-01", { hash: before.basisHash, value: laterReport }), { code: "23514" });
-    await assert.rejects(record(db, "large-original-01", { id: "u2", hash: before.basisHash, value: legacyReport }), { code: "23514" });
-    await assert.rejects(record(db, "large-original-01", { actor: OTHER, hash: before.basisHash, value: legacyReport }), { code: "42501" });
+    const newReceiptBytes = await queryValue(db, "select pg_column_size(result) value from private.course_change_receipts where request_id='large-current-01'");
+    assert.ok(newReceiptBytes < 4096);
+    await assert.rejects(record(db, "large-current-01", { hash: before.basisHash, value: report }), { code: "PT409" });
+    assert.deepEqual((await read(db)).inspection, later.inspection, "recibo substituído não restaura o parecer anterior");
+    await assert.rejects(record(db, "large-current-01", { hash: before.basisHash, value: laterReport }), { code: "23514" });
+    await assert.rejects(record(db, "large-current-01", { id: "u2", hash: before.basisHash, value: report }), { code: "23514" });
+    await assert.rejects(record(db, "large-current-01", { actor: OTHER, hash: before.basisHash, value: report }), { code: "42501" });
     await db.exec("update private.course_entities set content=content||'{\"title\":\"Base concorrente\"}' where entity_id='u2'");
     const current = await read(db);
     assert.notEqual(current.basisHash, before.basisHash);
     await assert.rejects(record(db, "stale-new-attempt", { hash: before.basisHash }), { code: "PT409" });
-    assert.deepEqual(await record(db, "large-original-01", { hash: before.basisHash, value: legacyReport }), { ...saved, idempotent: true });
+    await assert.rejects(record(db, "large-later-01", { hash: before.basisHash, value: laterReport }), { code: "PT409" });
     assert.deepEqual(await read(db), current, "replay não altera a revisão ou a base concorrente");
     t.diagnostic(`Base completa: ${bytes} bytes; recibo compacto: ${receiptBytes} bytes.`);
   } finally { await db.close(); }
@@ -535,8 +780,9 @@ test("parecer máximo Unicode permanece integral e cabe no replay sem duplicaç�
     assert.deepEqual((await read(db)).pedagogicalBasis, before.pedagogicalBasis);
     const receiptBytes = await queryValue(db, "select pg_column_size(result) value from private.course_change_receipts where request_id='unicode-maximum-01'");
     assert.ok(receiptBytes < 4096);
-    const later = await record(db, "unicode-later-01");
     assert.deepEqual(await record(db, "unicode-maximum-01", { hash: before.basisHash, value: maximum }), { ...saved, idempotent: true });
+    const later = await record(db, "unicode-later-01");
+    await assert.rejects(receipt(db, "unicode-maximum-01", before.basisHash, maximum), { code: "PT409" });
     assert.deepEqual((await read(db)).inspection, later.inspection);
     await assert.rejects(db.query("insert into private.course_change_receipts(actor_id,request_id,operation,course_id,request_hash,result) values($1,'oversize-control','record_ai_inspection',$2,$3,$4)",
       [OWNER, COURSE, "a".repeat(64), { inspection: { report: maximum } }]), { code: "23514", constraint: "course_change_receipts_result_v1" });
@@ -544,15 +790,37 @@ test("parecer máximo Unicode permanece integral e cabe no replay sem duplicaç�
   } finally { await db.close(); }
 });
 
-test("migração conserva recibo anterior e repetição simultânea não duplica inspeção nem revisão", async () => {
+test("recibos anteriores são cortados sem reescrita; repetição simultânea atual não duplica inspeção", async () => {
   const db = await fixture({ receiptFix: false });
   try {
+    await installLearnerPassSchema(db);
+    await db.exec(functionSql(await migration("20260909025135_contextual_curricular_map_reference.sql"),
+      "public.get_course_change_receipt_for_actor_v1"));
+    const generic = (request, operation = "record_ai_inspection") => queryValue(db, `select
+      public.get_course_change_receipt_for_actor_v1($1,$2,$3,$4,
+        (select request_hash from private.course_change_receipts where actor_id=$1 and request_id=$4)) value`,
+    [OWNER, COURSE, operation, request]);
     const before = await read(db);
     const legacy = await record(db, "legacy-receipt-01", { value: legacyReport });
     assert.ok(legacy.pedagogicalBasis);
     const legacyReceipt = await queryValue(db, "select result value from private.course_change_receipts where request_id='legacy-receipt-01'");
+    assert.deepEqual((await generic("legacy-receipt-01")).result.inspection.report, legacyReport,
+      "antes do corte o leitor genérico expunha o resultado integral");
     await db.exec(await migration(RECEIPT_MIGRATION));
     await db.exec(await migration(CONFIGURATION_MIGRATION));
+    const preContract = await record(db, "precontract-six-01", { value: report });
+    assert.equal(preContract.inspection.report.checks.length, 6);
+    const preContractReceipt = await queryValue(db, "select result value from private.course_change_receipts where request_id='precontract-six-01'");
+    await db.exec(await migration(CURRENT_EVIDENCE_MIGRATION));
+    assert.deepEqual(await queryValue(db, "select result value from private.course_change_receipts where request_id='legacy-receipt-01'"), legacyReceipt);
+    assert.deepEqual(await queryValue(db, "select result value from private.course_change_receipts where request_id='precontract-six-01'"), preContractReceipt);
+    await assert.rejects(generic("legacy-receipt-01"), { code: "22023" });
+    await assert.rejects(generic("precontract-six-01"), { code: "22023" });
+    await assert.rejects(generic("legacy-receipt-01", "set_content_review"), { code: "23514" });
+    await assert.rejects(receipt(db, "legacy-receipt-01", before.basisHash, legacyReport), { code: "22023" });
+    await assert.rejects(record(db, "legacy-receipt-01", { hash: before.basisHash, value: legacyReport }), { code: "22023" });
+    await assert.rejects(receipt(db, "precontract-six-01", before.basisHash, report), { code: "23514" });
+    await assert.rejects(record(db, "precontract-six-01", { hash: before.basisHash, value: report }), { code: "23514" });
     const laterReport = { ...report, summary: "Parecer posterior ao recibo legado." };
     const revision = (await read(db)).courseRevision;
     // PGlite serializes these submissions on one connection. The production
@@ -561,8 +829,9 @@ test("migração conserva recibo anterior e repetição simultânea não duplica
       record(db, "same-request-01", { value: laterReport })]);
     assert.deepEqual(attempts.map(value => value.idempotent).sort(), [false, true]);
     assert.equal((await read(db)).courseRevision, revision + 1);
-    assert.deepEqual(await record(db, "legacy-receipt-01", { hash: before.basisHash, value: legacyReport }), { ...legacy, idempotent: true });
-    assert.deepEqual(await queryValue(db, "select result value from private.course_change_receipts where request_id='legacy-receipt-01'"), legacyReceipt);
+    const saved = attempts.find(value => !value.idempotent);
+    assert.deepEqual(await record(db, "same-request-01", { hash: before.basisHash, value: laterReport }), { ...saved, idempotent: true });
+    await assert.rejects(generic("same-request-01"), { code: "22023" });
     const current = await read(db);
     assert.deepEqual(current.inspection.report, laterReport);
     const otherCourse = "20000000-0000-4000-8000-000000000002";
@@ -571,9 +840,13 @@ test("migração conserva recibo anterior e repetição simultânea não duplica
       [OWNER, otherCourse, before.basisHash, laterReport]), { code: "23514" });
     await assert.rejects(queryValue(db, "select public.record_course_ai_inspection_for_actor_v1($1,$2,'microsequence_explanation','u1',$3,$4,'same-request-01') value",
       [OWNER, COURSE, before.basisHash, laterReport]), { code: "23514" });
+    await db.query(`insert into private.course_change_receipts(actor_id,request_id,operation,course_id,request_hash,result)
+      values($1,'review-receipt-01','set_content_review',$2,repeat('b',64),'{"changed":true}')`, [OWNER, COURSE]);
+    assert.deepEqual(await generic("review-receipt-01", "set_content_review"),
+      { status: "confirmed", result: { changed: true, idempotent: true } });
     await db.query("update public.courses set owner_id=$1 where id=$2", [OTHER, COURSE]);
     await assert.rejects(record(db, "same-request-01", { hash: before.basisHash, value: laterReport }), { code: "42501" });
-    assert.equal(await queryValue(db, "select count(*)::int value from private.course_change_receipts"), 2);
+    assert.equal(await queryValue(db, "select count(*)::int value from private.course_change_receipts where operation='record_ai_inspection'"), 3);
   } finally { await db.close(); }
 });
 
@@ -591,6 +864,15 @@ test("inspeção semântica é protegida, idempotente, vinculada à base e não 
     await assert.rejects(record(db, "other-actor-01", { actor: OTHER, hash: pending.basisHash }), { code: "42501" });
     await assert.rejects(db.exec("update private.course_entities set ai_inspection='{}' where entity_id='u1'"), { code: "42501" });
     await assert.rejects(db.exec("update private.course_entities set content=content||'{\"aiInspection\":{}}' where entity_id='u1'"), { code: "42501" });
+    await db.query("select set_config('aralearn.ai_inspection_write','semantic-inspection-command',false)");
+    await assert.rejects(db.query("update private.course_entities set ai_inspection=jsonb_build_object('basisHash',$1::text,'evidenceContract','current-inspection-evidence-v1','inspectedAt',now(),'report',$2::jsonb) where course_id=$3::uuid and entity_id='u1'",
+      [legacy.basisHash, JSON.stringify(report), COURSE]), { code: "42501" },
+    "gatilho rejeita escrita alternativa com base divergente");
+    const ungrounded = { ...report, checks: report.checks.map(check => ({ ...check, evidence: ["Edição humana"] })) };
+    await assert.rejects(db.query("update private.course_entities set ai_inspection=jsonb_build_object('basisHash',$1::text,'evidenceContract','current-inspection-evidence-v1','inspectedAt',now(),'report',$2::jsonb) where course_id=$3::uuid and entity_id='u1'",
+      [pending.basisHash, JSON.stringify(ungrounded), COURSE]), { code: "42501" },
+    "gatilho rejeita parecer sem evidência apresentada");
+    await db.query("select set_config('aralearn.ai_inspection_write','',false)");
     const before = await queryValue(db, "select jsonb_build_object('content',content,'version',version) value from private.course_entities where entity_id='u1'");
     const saved = normalizeCourseContentInspection(await record(db, "inspection-01"));
     assert.equal(saved.inspection.state, "current");
@@ -761,6 +1043,11 @@ test("position das Unidades entra na base/hash de inspeção", async () => {
       "o corpo anterior precisa reproduzir a falha que o detector cobre");
     await swapPositions(db, "u1", "ac");
 
+    await db.exec(`update private.course_entities
+      set content=jsonb_set(content,'{explanation,content}',
+        '[{"id":"exp-body","package":"aralearn.resource.paragraph","version":"1.0.0",
+          "data":{"text":"Explicação própria da microssequência."}}]'::jsonb)
+      where course_id='${COURSE}' and entity_id='ms'`);
     await db.exec(await migration("20260930010000_pedagogical_basis_study_order.sql"));
     const basisOid = "'private.course_pedagogical_basis_v1(uuid,text,text)'::regprocedure";
     assert.equal(await queryValue(db, `select prosecdef value from pg_proc where oid=${basisOid}`), true,
@@ -787,8 +1074,10 @@ test("position das Unidades entra na base/hash de inspeção", async () => {
         reviewedAt: "2026-09-30T00:00:00Z", reviewedBy: OWNER }]);
     assert.equal(await reviewState(), "current");
     const synthetic = { ...report, checks: report.checks.map(check => ({ ...check, evidence: ["Corpo sintético de u1."] })) };
+    const syntheticExplanation = { ...report,
+      checks: report.checks.map(check => ({ ...check, evidence: ["Explicação própria da microssequência."] })) };
     await record(db, "order-unit-01", { value: synthetic });
-    await recordExplanation(beforeExplanationHash, "order-explanation-01", synthetic);
+    await recordExplanation(beforeExplanationHash, "order-explanation-01", syntheticExplanation);
 
     await swapPositions(db, "u1", "ac");
     const after = await read(db, "u1");
@@ -846,11 +1135,11 @@ test("paridade domínio/SQL: suficiente cita o texto apresentado; título, envel
     }
     assert.deepEqual(await agreed("Base apresentada da unidade."), { sqlGrounded: true, domainGrounded: true });
     await record(db, "parity-accept-01", { value: reportWith("Base apresentada da unidade.") });
-    // Base sem material no alvo: domínio e SQL caem no escopo de identidade e
-    // citações, preservando a leitura anterior sem afirmar suficiência indevida.
+    // Base sem material no alvo: título e citações não substituem a evidência
+    // apresentada; domínio e SQL recusam o parecer positivo.
     await db.query("update private.course_entities set content='{}'::jsonb where course_id=$1 and entity_id='u1'", [COURSE]);
-    assert.deepEqual(await agreed("Base"), { sqlGrounded: true, domainGrounded: true });
-    await record(db, "parity-empty-01", { value: reportWith("Base") });
+    assert.deepEqual(await agreed("Base"), { sqlGrounded: false, domainGrounded: false });
+    await assert.rejects(record(db, "parity-empty-01", { value: reportWith("Base") }), { code: "22023" });
   } finally { await db.close(); }
 });
 
@@ -867,13 +1156,13 @@ test("paridade domínio/SQL: folhas de avaliação não fundamentam suficiência
       })();
       return { sqlGrounded, domainGrounded };
     };
-    const basisFor = response => ({ targetKind: "study_unit", targetId: "u1", audience: null,
+    const basisFor = (response, text = "Os protocolos diferem na recuperação de perdas.") => ({ targetKind: "study_unit", targetId: "u1", audience: null,
       microsequence: { id: "ms", title: "Transporte", goal: "Recuperar perdas", explanation: { title: "Transporte", content: [] } },
       planItems: [], dependencies: [], citations: [],
       studyUnits: [{ id: "u1", position: 1, application: { mode: "practice", practiceApplications: [] },
         content: { title: "Título fora da prosa", role: "practice", topics: [],
           content: [{ id: "p-u1", package: "aralearn.resource.paragraph", version: "1.0.0",
-            data: { text: "Os protocolos diferem na recuperação de perdas." } }],
+            data: { text } }],
           response, feedback: [] } }] });
     const optionFeedback = "O TCP confirma o recebimento e retransmite o segmento perdido.";
     const choice = basisFor({ id: "r", package: "aralearn.response.choice", version: "1.0.0", data: {
@@ -887,7 +1176,8 @@ test("paridade domínio/SQL: folhas de avaliação não fundamentam suficiência
     }
     const gap = basisFor({ id: "r", package: "aralearn.response.gap", version: "1.0.0", data: { prompt: "Complete o protocolo.",
       blanks: [{ id: "blank-interno", label: "protocolo", targetInstanceId: "p-u1", targetPath: "text:recuperação", responseMode: "text",
-        answer: "Fast Retransmit", acceptedAnswers: ["Retransmissão rápida"], distractors: ["Token Ring"] }] } });
+        answer: "Fast Retransmit", acceptedAnswers: ["Retransmissão rápida"], distractors: ["Token Ring"] }] } },
+    "Os protocolos diferem na recuperação de perdas. Fast Retransmit completa o protocolo.");
     for (const hidden of ["Fast Retransmit", "Retransmissão rápida", "Token Ring", "blank-interno", "text", "responseMode"]) {
       assert.deepEqual(await agreed(gap, hidden), { sqlGrounded: false, domainGrounded: false }, hidden);
     }
@@ -966,12 +1256,12 @@ test("fundamentação do parecer: folhas da base normalizadas preservam os vered
       { nome: "false_evidencia_ausente", base: base(), parecer: parecer(["Trecho inventado que não existe na base"]), esperado: false },
       { nome: "false_apenas_plano_com_material_no_alvo", base: base({ planItems: plano }), parecer: parecer([planoItem]), esperado: false },
       { nome: "false_apenas_titulo_com_material_no_alvo", base: base(), parecer: parecer([titulo]), esperado: false },
-      { nome: "true_legado_escopo_de_identidade", base: legado(), parecer: parecer([legadoTitulo]), esperado: true },
+      { nome: "false_legado_apenas_identidade", base: legado(), parecer: parecer([legadoTitulo]), esperado: false },
       { nome: "false_legado_inventado", base: legado(), parecer: parecer(["Trecho legado inventado"]), esperado: false },
-      { nome: "true_legado_escopo_vazio_com_resposta_oculta",
+      { nome: "false_legado_vazio_com_resposta_oculta",
         base: base({ microsequence: { id: "ms", goal: "Recuperar perdas", explanation: { content: [], feedback: [] } },
           studyUnits: [unidade({ id: "u1", title: null, content: [], response: respostaOculta })] }),
-        parecer: parecer(["Protocolo TCP confirma o recebimento"]), esperado: true },
+        parecer: parecer(["Protocolo TCP confirma o recebimento"]), esperado: false },
       { nome: "true_unicode_citacao_nfd_base_nfc",
         base: base({ studyUnits: [unidade({ id: "u1", text: "A variação assinada entre duas amostras consecutivas." })] }),
         parecer: parecer(["variação assinada".normalize("NFD")]), esperado: true },
@@ -996,8 +1286,8 @@ test("fundamentação do parecer: folhas da base normalizadas preservam os vered
           { dimension: "evidence", result: "sufficient", reason: "R", evidence: ["Trecho ausente entre duplicatas"] }] }, esperado: false },
       { nome: "false_check_insufficient_com_citacao_ausente", base: base(),
         parecer: parecer(["Trecho inexistente em qualquer lugar"], { dimension: "configuration", result: "insufficient" }), esperado: false },
-      { nome: "true_configuration_sufficient_usa_escopo_proprio", base: base(),
-        parecer: parecer([titulo], { dimension: "configuration", result: "sufficient" }), esperado: true },
+      { nome: "false_configuration_sufficient_exige_apresentado", base: base(),
+        parecer: parecer([titulo], { dimension: "configuration", result: "sufficient" }), esperado: false },
       { nome: "true_check_sem_resultado_tem_escopo_nulo", base: base(), parecer: semResultado, esperado: true },
       { nome: "false_evidence_sufficient_usa_apresentado", base: base(),
         parecer: parecer([titulo], { dimension: "evidence", result: "sufficient" }), esperado: false },
@@ -1007,7 +1297,7 @@ test("fundamentação do parecer: folhas da base normalizadas preservam os vered
       { nome: "false_citacao_null_no_array", base: base(), parecer: parecer([null]), esperado: false },
       { nome: "false_base_sql_null", parecer: parecer([perdas]), esperado: false },
       { nome: "false_base_jsonb_null", base: null, parecer: parecer([perdas]), esperado: false },
-      { nome: "true_base_vazia_sem_citacoes", base: {}, parecer: parecer([]), esperado: true },
+      { nome: "false_base_vazia_sem_evidencia_apresentada", base: {}, parecer: parecer([]), esperado: false },
       { nome: "false_base_vazia_com_citacao", base: {}, parecer: parecer(["x"]), esperado: false },
       { nome: "true_retorno_por_alternativa", base: escolhaBase(),
         parecer: parecer(["O TCP confirma o recebimento e retransmite o segmento perdido."]), esperado: true },
@@ -1016,6 +1306,9 @@ test("fundamentação do parecer: folhas da base normalizadas preservam os vered
       { nome: "true_micro_explicacao_material", alvo: { kind: "microsequence_explanation", id: "ms" },
         base: base({ targetKind: "microsequence_explanation", targetId: "ms", microsequence: microExplicacao(true) }),
         parecer: parecer([explicacaoTexto]), esperado: true },
+      { nome: "false_micro_material_de_unidade", alvo: { kind: "microsequence_explanation", id: "ms" },
+        base: base({ targetKind: "microsequence_explanation", targetId: "ms", microsequence: microExplicacao(true) }),
+        parecer: parecer([texto]), esperado: false },
       { nome: "false_micro_apenas_titulo_da_explicacao", alvo: { kind: "microsequence_explanation", id: "ms" },
         base: base({ targetKind: "microsequence_explanation", targetId: "ms", microsequence: microExplicacao(false) }),
         parecer: parecer([explicacaoTitulo]), esperado: false },
@@ -1076,7 +1369,7 @@ test("fundamentação do parecer: caminho completo com correspondências tardias
         content: { title: "Unidade " + (indice + 1), role: "practice", topics: [], content: conteudo,
           response: null, feedback: [] } };
     };
-    const base = { targetKind: "microsequence_explanation", targetId: "ms", audience: null,
+    const base = { targetKind: "study_unit", targetId: "u6", audience: null,
       microsequence: { id: "ms", title: "Dois atrasos, uma variação", goal: "Determinar a variação assinada",
         explanation: { title: "Dois atrasos, uma variação", content: [paragrafo("exp", quotes[0])], feedback: [] } },
       planItems: [], dependencies: [], citations: [],
@@ -1105,9 +1398,13 @@ test("triagem SQL recalcula currentness, pagina alvos com identidade global, res
       alter table private.course_entities add column parent_type text;
       alter table public.courses add column title text;
       update public.courses set title='Curso de fixture';
-      create table private.course_authoring_parts(course_id uuid,id uuid,position integer,title text,state text);
-      create table private.course_authoring_part_didactic_microsequences(
-        course_id uuid,authoring_part_id uuid,didactic_microsequence_id text,production_position integer);
+      create table if not exists private.course_authoring_parts(course_id uuid,id uuid,materialization_complete boolean);
+      alter table private.course_authoring_parts add column if not exists position integer,
+        add column if not exists title text, add column if not exists state text;
+      create table if not exists private.course_authoring_part_didactic_microsequences(
+        course_id uuid,authoring_part_id uuid,didactic_microsequence_id text);
+      alter table private.course_authoring_part_didactic_microsequences
+        add column if not exists production_position integer;
       insert into private.course_entities(course_id,entity_type,entity_id,parent_type,parent_id,position,content) values
         ('${COURSE}','module','tri-mod',null,null,0,'{"title":"Módulo"}'),
         ('${COURSE}','lesson','tri-lesson','module','tri-mod',0,'{"title":"Lição"}'),
@@ -1131,10 +1428,10 @@ test("triagem SQL recalcula currentness, pagina alvos com identidade global, res
       "a triagem não inventa capacidade canônica de runtime");
     await db.query("insert into private.course_authoring_parts(course_id,id,position,title,state) values($1,'30000000-0000-4000-8000-000000000003',0,'Parte focal','draft')", [COURSE]);
     await db.query("insert into private.course_authoring_part_didactic_microsequences(course_id,authoring_part_id,didactic_microsequence_id,production_position) values($1,'30000000-0000-4000-8000-000000000003','tri-ms2',0)", [COURSE]);
-    await db.query("select set_config('aralearn.ai_inspection_write','semantic-inspection-command',false)");
+    await db.exec("alter table private.course_entities disable trigger course_ai_inspection_guard");
     await db.query("update private.course_entities set ai_inspection=jsonb_build_object('legacyBasisHash',private.course_ai_inspection_basis_hash_v1($1,'study_unit','tri-u2')) where course_id=$1 and entity_id='tri-u2'",
       [COURSE]);
-    await db.query("select set_config('aralearn.ai_inspection_write','',false)");
+    await db.exec("alter table private.course_entities enable trigger course_ai_inspection_guard");
     const firstRead = await read(db, "tri-u1");
     const triageReport = { ...report, summary: "😀".repeat(1000), outcome: "needs_attention",
       findings: Array.from({ length: 20 }, () => "😀".repeat(300)),
@@ -1163,7 +1460,9 @@ test("triagem SQL recalcula currentness, pagina alvos com identidade global, res
       "microssequências homônimas usam caminho posicional inequívoco");
     assert.deepEqual(two.items[1].focusArguments, { unidades: [2] },
       "a segunda unidade conserva o ordinal global na leitura do curso inteiro");
-    assert.equal(two.items[1].state, "unregistered");
+    assert.equal(two.items[1].state, "pending");
+    assert.equal(two.items[1].report, null);
+    assert.equal(two.items[1].dimensionsCurrentComplete, null);
     const three = await page(OWNER, revision, Number(two.nextCursor));
     assert.deepEqual(three.items.map(item => item.targetId), ["tri-ms3", "tri-ms5"]);
     const all = [...one.items, ...two.items, ...three.items];
@@ -1193,16 +1492,22 @@ test("triagem SQL recalcula currentness, pagina alvos com identidade global, res
     assert.equal(await queryValue(db, "select has_function_privilege('authenticated','public.get_owned_course_inspection_triage_page_for_actor_v1(uuid,uuid,bigint,text,text,text[],bigint,integer)','execute') value"), false);
     assert.equal(await queryValue(db, "select has_function_privilege('service_role','public.get_owned_course_inspection_triage_page_for_actor_v1(uuid,uuid,bigint,text,text,text[],bigint,integer)','execute') value"), true);
     const legacy = await read(db, "tri-u2");
-    await db.query("select set_config('aralearn.ai_inspection_write','semantic-inspection-command',false)");
+    assert.deepEqual(legacy.inspection, { state: "pending", basisHash: legacy.basisHash });
+    await db.exec("alter table private.course_entities disable trigger course_ai_inspection_guard");
     await db.query("update private.course_entities set ai_inspection=jsonb_build_object('basisHash',$2::text,'report',$3::jsonb,'inspectedAt',now()) where course_id=$1 and entity_id='tri-u2'",
       [COURSE, legacy.basisHash, JSON.stringify(legacyReport)]);
-    await db.query("select set_config('aralearn.ai_inspection_write','',false)");
+    await db.exec("alter table private.course_entities enable trigger course_ai_inspection_guard");
     const afterLegacy = await queryValue(db,
       "select public.get_owned_course_inspection_triage_page_for_actor_v1($1,$2,(select revision from public.courses where id=$2),'course',null,null,0,8) value",
       [OWNER, COURSE]);
     const legacyTarget = afterLegacy.items.find(item => item.targetId === "tri-u2");
-    assert.equal(legacyTarget.state, "current");
-    assert.equal(legacyTarget.dimensionsCurrentComplete, false);
+    assert.deepEqual(legacyTarget, two.items[1]);
+    assert.deepEqual(normalizeCourseInspectionTriagePage(afterLegacy).items.find(item => item.targetId === "tri-u2"),
+      legacyTarget);
+    assert.deepEqual((await read(db, "tri-u2")).inspection, legacy.inspection);
+    assert.deepEqual(await queryValue(db,
+      "select ai_inspection->'report' value from private.course_entities where course_id=$1 and entity_id='tri-u2'", [COURSE]),
+    legacyReport);
     await db.query("update private.course_entities set content=jsonb_set(content,'{content,0,data,text}','\"Texto alterado.\"') where entity_id='tri-u1'");
     const afterDelta = await queryValue(db,
       "select public.get_owned_course_inspection_triage_page_for_actor_v1($1,$2,(select revision from public.courses where id=$2),'course',null,null,0,8) value",

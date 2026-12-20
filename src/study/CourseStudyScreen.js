@@ -36,20 +36,7 @@ function escapeHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
-function topbar(title, backTitle = "Voltar", modeControls = "", runtimeStatus = {}, authoringContext = null) {
-  if (authoringContext) return '<div class="course-authoring-context-topbar"><header class="course-authoring-course-header">' +
-    '<button class="course-authoring-back" type="button" data-action="authoring-context-back" aria-label="Voltar ao Conteúdo" title="Voltar ao Conteúdo">' +
-    renderUiIcon("arrow-left", "course-authoring-button-icon") + '</button><div class="course-authoring-course-heading">' +
-    '<h1 aria-describedby="context-editor-course-identity">Conteúdo</h1></div><div class="course-authoring-header-actions">' +
-    renderRuntimeStatusControl(runtimeStatus) + '<details class="course-authoring-task-menu"><summary class="course-authoring-header-action" aria-label="Abrir tarefas do curso" title="Tarefas">' +
-    renderUiIcon("more", "course-authoring-button-icon") + '</summary><nav aria-label="Tarefas do curso">' +
-    '<div class="course-authoring-course-identity" tabindex="0"><span>Curso</span><p id="context-editor-course-identity">' +
-    escapeHtml(authoringContext.courseTitle) + '</p></div><button type="button" data-action="authoring-context-back"' +
-    ' aria-label="Voltar ao Conteúdo" title="Voltar ao Conteúdo">' +
-    renderUiIcon("arrow-left", "course-authoring-button-icon") + '</button>' +
-    '</nav></details><button class="course-authoring-header-action" type="button" data-action="open-settings"' +
-    ' title="Configurações" aria-label="Configurações" aria-haspopup="dialog">' + renderUiIcon("account", "course-authoring-button-icon") +
-    '</button></div></header></div>';
+function topbar(title, backTitle = "Voltar", modeControls = "", runtimeStatus = {}) {
   return (
     '<header class="topbar lesson-topbar navigation-topbar">' +
     '<nav class="navigation-primary-actions" aria-label="Navegação">' +
@@ -127,16 +114,18 @@ function navigationCard({
     (structuralEdit?.selected ? " is-structure-selected" : "") + '" data-study-level="' +
     escapeHtml(level) + '"' + attributes + ">" +
     '<div class="card-progress-fill" style="width:' + String(percentage) + '%"></div>' +
-    '<div class="lesson-copy structure-copy navigation-main" tabindex="0" role="region" aria-label="Descrição">' +
     '<div class="structure-title-row navigation-title-row"><h3 class="card-title">' +
     escapeHtml(title) + "</h3></div>" +
-    (description ? '<p class="card-subtitle">' + escapeHtml(description) + "</p>" : "") +
+    (description
+      ? '<div class="lesson-copy structure-copy navigation-main" tabindex="0" role="region" aria-label="Descrição">' +
+        '<p class="card-subtitle">' + escapeHtml(description) + "</p></div>"
+      : "") +
     (authoring ? "" : '<p class="muted tiny progress-meta">' +
     metric("progress", `${completed}/${total}`, `Progresso: ${completed} de ${total}`) +
     (detailIcon
       ? '<span class="progress-meta-separator" aria-hidden="true">·</span>' +
         metric(detailIcon, String(detailCount), "Quantidade")
-      : "") + "</p>") + '</div>' +
+      : "") + "</p>") +
     '<div class="lesson-actions structure-actions navigation-actions">' +
     (assistanceSelection?.enabled
       ? '<button class="icon-ghost" type="button" data-action="toggle-assistance-target"' +
@@ -182,10 +171,13 @@ function levelHeading(label) {
 }
 
 function summary(title, description) {
-  return '<section class="clean-card entity-summary-card" tabindex="0" aria-label="Resumo"><h2 class="card-title"' +
+  return '<section class="clean-card entity-summary-card"><h2 class="card-title"' +
     ' data-study-destination-heading tabindex="-1">' +
     escapeHtml(title) + "</h2>" +
-    (description ? '<p class="card-subtitle">' + escapeHtml(description) + "</p>" : "") +
+    (description
+      ? '<div class="entity-summary-main" tabindex="0" aria-label="Resumo" role="region">' +
+        '<p class="card-subtitle">' + escapeHtml(description) + "</p></div>"
+      : "") +
     "</section>";
 }
 
@@ -227,7 +219,7 @@ function renderModeControls({
     `${renderUiIcon("preview", "home-tab-icon")}</button>` +
     (editable
       ? '<button class="study-mode-button" type="button"' + editAction + ' aria-pressed="' +
-        `${String(mode === "edit")}" aria-label="Editar" title="Editar"` +
+        `${String(mode === "edit")}" aria-label="Editar" title="${unit ? "Editar texto desta unidade" : "Editar"}"` +
         `${disabled ? ' disabled aria-disabled="true"' : ""}>` +
         `${renderUiIcon("edit", "home-tab-icon")}</button>`
       : "") +
@@ -336,7 +328,6 @@ function renderCourse(course, progress, runtimeStatus, structuralEditor) {
     openAction: "open-module",
     openLabel: "Abrir módulo",
     resetLabel: "Zerar progresso deste módulo",
-    authoring: Boolean(structuralEditor?.authoringContext),
     structuralEdit: structuralEditor?.editing ? {
       enabled: true,
       id: moduleValue.id,
@@ -351,7 +342,7 @@ function renderCourse(course, progress, runtimeStatus, structuralEditor) {
     editable: structuralEditor?.enabled,
     disabled: structuralEditor?.saving
   });
-  return '<section class="screen">' + topbar("Curso", "Voltar", modes, runtimeStatus, structuralEditor?.authoringContext) +
+  return '<section class="screen">' + topbar("Curso", "Voltar", modes, runtimeStatus) +
     '<main class="screen-content course-screen">' +
     levelHeading("Curso") +
     (structuralEditor?.editing
@@ -380,7 +371,6 @@ function renderModule(course, moduleValue, progress, runtimeStatus, structuralEd
     openAction: "open-lesson",
     openLabel: "Abrir lição",
     resetLabel: "Zerar progresso desta lição",
-    authoring: Boolean(structuralEditor?.authoringContext),
     structuralEdit: structuralEditor?.editing ? {
       enabled: true,
       id: lesson.id,
@@ -395,7 +385,7 @@ function renderModule(course, moduleValue, progress, runtimeStatus, structuralEd
     editable: structuralEditor?.enabled,
     disabled: structuralEditor?.saving
   });
-  return '<section class="screen">' + topbar("Módulo", "Voltar", modes, runtimeStatus, structuralEditor?.authoringContext) +
+  return '<section class="screen">' + topbar("Módulo", "Voltar", modes, runtimeStatus) +
     '<main class="screen-content course-screen">' +
     levelHeading("Módulo") +
     (structuralEditor?.editing
@@ -439,7 +429,6 @@ function renderLesson(course, moduleValue, lesson, progress, runtimeStatus, assi
         id: microsequence.id,
         selected: assistance.selection.ids.includes(microsequence.id)
       } : null,
-      authoring: Boolean(structuralEditor?.authoringContext),
     structuralEdit: structuralEditor?.editing ? {
         enabled: true,
         id: microsequence.id,
@@ -456,7 +445,7 @@ function renderLesson(course, moduleValue, lesson, progress, runtimeStatus, assi
     assistanceAction: assistance.enabled ? "open-lesson-assistance" : "",
     disabled: assistance.saving || structuralEditor?.saving
   });
-  return '<section class="screen">' + topbar("Lição", "Voltar", modes, runtimeStatus, structuralEditor?.authoringContext) +
+  return '<section class="screen">' + topbar("Lição", "Voltar", modes, runtimeStatus) +
     '<main class="screen-content lesson-structure-screen navigation-screen">' +
     levelHeading("Lição") +
     (structuralEditor?.editing
@@ -508,7 +497,6 @@ function renderMicrosequenceOverview(
       id: studyUnit.id,
       selected: assistance.selection.ids.includes(studyUnit.id)
     } : null,
-    authoring: Boolean(structuralEditor?.authoringContext),
     structuralEdit: structuralEditor?.editing ? {
       enabled: true,
       id: studyUnit.id,
@@ -525,7 +513,7 @@ function renderMicrosequenceOverview(
     disabled: assistance.saving || structuralEditor?.saving
   });
   return '<section class="screen microsequence-overview-screen">' +
-    topbar("Microssequência didática", "Voltar", modes, runtimeStatus, structuralEditor?.authoringContext) +
+    topbar("Microssequência didática", "Voltar", modes, runtimeStatus) +
     '<main class="screen-content microsequence-overview-content navigation-screen">' +
     levelHeading("Microssequência") +
     (structuralEditor?.editing
@@ -546,7 +534,7 @@ function renderStudyManualTitle(studyUnit, manualEditor) {
     return `<div class="runtime-card-title">${escapeHtml(studyUnit.title || "Unidade de estudo")}</div>`;
   }
   if (manualEditor.targetId !== "study_unit") {
-    return '<button class="runtime-card-title course-inspection-title-edit-target" type="button"' +
+    return '<button class="runtime-card-title course-inspection-title-edit-target study-manual-title-target" type="button"' +
       ' data-study-manual-target="study_unit" aria-label="Editar título" title="Editar título">' +
       `${escapeHtml(studyUnit.title || "Unidade de estudo")}</button>`;
   }
@@ -586,6 +574,9 @@ function renderStudyManualDock(manualEditor) {
       `${renderUiIcon("remove-state", "home-tab-icon")}</button></div></section>`;
   }
   return '<section class="study-manual-edit-dock" aria-label="Edição manual">' +
+    (!manualEditor.targetId && !manualEditor.error
+      ? '<p class="study-manual-hint" data-study-manual-hint>Editar texto desta unidade</p>'
+      : "") +
     (manualEditor.error ? `<p role="alert">${escapeHtml(manualEditor.error)}</p>` : "") +
     renderStudyManualHistory(manualEditor) +
     '<div><button class="icon-ghost" type="button" data-action="study-manual-cancel"' +
@@ -673,10 +664,11 @@ function renderStudyUnit({
     unit: true
   });
   return '<section class="screen microsequence-workbench-screen">' +
-    topbar(course.title || "Curso", "Voltar", "", runtimeStatus, manualEditor.authoringContext) +
+    topbar(course.title || "Curso", "Voltar", "", runtimeStatus) +
     '<main class="screen-content microsequence-generator-screen">' +
     '<section class="workbench-surface"><div class="workbench-surface-body">' +
-    '<section class="workbench-surface-pane workbench-reader-pane study-reader-screen"' +
+    '<section class="workbench-surface-pane workbench-reader-pane study-reader-screen' +
+    (manualEditor.editing ? " is-manual-edit-mode" : "") + '"' +
     ' data-study-destination-heading tabindex="-1">' +
     '<section class="study-reader-context' + (citations?.citations?.length ? " has-unit-sources" : "") +
     '"><div class="study-reader-line">' +
@@ -696,7 +688,7 @@ function renderStudyUnit({
     '<section class="card-portrait editor-card-portrait study-stage">' +
     '<article class="card-portrait-body card-portrait-sheet runtime-card-sheet">' +
     '<div class="runtime-card-rendered-content"><div class="card-sheet-content">' +
-    (modes && !manualEditor.authoringContext ? '<div class="study-contextual-authoring" aria-label="Ações de autoria desta unidade">' + modes + "</div>" : "") +
+    (modes ? '<div class="study-contextual-authoring" aria-label="Ações desta unidade">' + modes + "</div>" : "") +
     renderStudyManualTitle(studyUnit, manualEditor) + runtime.bodyHtml +
     renderStudySourceMarkers(studyCitationMarkers(studyUnit, citations).filter(marker => !marker.target)) + "</div>" + runtime.dockHtml + "</div></article></section>" +
     '<div class="study-reader-stage-meta"><span class="study-reader-count" aria-label="Unidade de estudo ' +
@@ -764,6 +756,7 @@ export function renderCourseStudyScreen({
   reviewHasMore = false,
   reviewQueueOpen = false,
   reviewUndo = null,
+  studyHistory = null,
   runtimeStatus = {},
   coursePermissionsById,
   selectedCourseId = null,
@@ -791,6 +784,7 @@ export function renderCourseStudyScreen({
       reviewHasMore,
       reviewQueueOpen,
       reviewUndo,
+      studyHistory,
       runtimeStatus,
       selectedCourseId,
       homeLoadingCourseId,
@@ -835,20 +829,6 @@ export function renderCourseStudyScreen({
     citationsError,
     manualEditor
   });
-}
-
-export function renderAuthoringEditorExitConfirmation({ unknown = false } = {}) {
-  return '<div class="course-authoring-confirm-backdrop"><section class="course-authoring-confirm-dialog" data-authoring-editor-exit' +
-    ' role="alertdialog" aria-modal="true" aria-labelledby="authoring-editor-exit-title" aria-describedby="authoring-editor-exit-message">' +
-    '<h2 id="authoring-editor-exit-title">Voltar ao Conteúdo?</h2><p id="authoring-editor-exit-message">' +
-    (unknown ? 'A gravação pode ter sido concluída. Sair descarta a recuperação deste pedido, sem desfazer o que foi salvo no curso.' :
-      'As alterações ainda não foram salvas. Descartar este rascunho e voltar?') +
-    '</p><div class="course-authoring-confirm-actions"><button type="button" data-action="cancel-authoring-exit"' +
-    ' aria-label="Continuar editando" title="Continuar editando">' +
-    renderUiIcon("remove-state", "course-authoring-button-icon") + '</button>' +
-    '<button type="button" class="is-danger" data-action="confirm-authoring-exit"' +
-    ' aria-label="Descartar e voltar" title="Descartar e voltar">' +
-    renderUiIcon("trash", "course-authoring-button-icon") + '</button></div></section></div>';
 }
 
 export function renderStudyDraftRecovery({ recovery, error = "" } = {}) {

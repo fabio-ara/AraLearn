@@ -1,3 +1,4 @@
+import { preparedReadFixture } from "../support/preparedReadFixture.js";
 // Issue 469: eliminar só duplicatas exatas na projeção humana da auditoria.
 // Round-trip determinístico reconstrói o original; nada de suite ampla aqui.
 import test from 'node:test';
@@ -6,7 +7,6 @@ import { executeHumanCourseTask } from '../../supabase/functions/_shared/aralear
 import { shareHumanAuditContext } from '../../supabase/functions/_shared/aralearn-authoring/courseHumanAuditContext.js';
 import { openHumanReadContinuation, paginateHumanReadContext } from '../../supabase/functions/_shared/aralearn-authoring/courseHumanReadContext.js';
 import { sha256Hex } from '../../supabase/functions/_shared/aralearn-authoring/security.js';
-import { defaultAuthoringProcessPreferences } from '../../src/domain/authoringProcessPreferences.js';
 import { normalizeMicrosequenceExplanation } from '../../src/domain/courseExplanation.js';
 import { focusOf, resolveCitation, resolveLinkSource, resolveUnit } from '../support/auditProjection.js';
 
@@ -327,15 +327,15 @@ function producerAdapter() {
   return { revision: COURSE.revision, publicAppUrl: 'https://app.example/', annotationSetVersion: 1,
     annotationItems: { 1: [] },
     async resolvePrincipal() { return { actorId: '2a000000-0000-4000-8000-000000000469', scopes: ['authoring:read', 'authoring:write'], authenticationKind: 'oauth' }; },
+    ...preparedReadFixture(),
     async listCourses() { return { items: [{ courseId: COURSE.id, title: 'C' }], hasMore: false, nextCursor: null }; },
     async getCourse({ courseId }) { return { courseId, revision: COURSE.revision, title: 'C' }; },
+    async getCourseReviewPlan(request) { return this.getCourseInstructionalPlan(request); },
     async getCourseInstructionalPlan() { return { courseRevision: COURSE.revision, plan: { title: 'C',
       curriculumMapStatus: 'approved', instructionalAnalysisUnits: [], evidenceRequirements: [], curriculumScopeItems: [],
       curriculum: { modules: [{ id: 'module-1', title: 'Módulo', position: 0, lessons: [
         { id: 'lesson-1', title: 'Lição', position: 0, microsequences: [msSpec()] }] }] },
       parts: [{ id: 'p1', position: 0, title: 'Parte', intent: 'Cobrir.', microsequences: [msSpec()] }] } }; },
-    async getAuthoringProcessPreferences() { return { contract: 'aralearn.authoring-process-preferences.v1',
-      revision: 0, updatedAt: null, preferences: defaultAuthoringProcessPreferences() }; },
     async getCourseContentReview(input) { return { contract: 'aralearn.course-content-review.v1', courseId: input.courseId,
       courseRevision: COURSE.revision, targetKind: input.targetKind, targetId: input.targetId, entityVersion: 5,
       basisHash: 'a'.repeat(64), contentReview: { state: 'draft' }, reviewPolicy: 'saved' }; },

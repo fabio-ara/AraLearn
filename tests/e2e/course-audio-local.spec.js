@@ -6,6 +6,14 @@ import { createSyntheticWave, createSyntheticMp3, createAudioCourseRows, audioSt
   AUDIO_COURSE_TITLE, AUDIO_UNIT_ID, CALCULATOR_UNIT_ID, AUDIO_ALTERNATIVE,
   AUDIO_WRITING_NOTE } from "../fixtures/package/course-audio.js";
 
+function withProjectConnectSource(source, projectUrl) {
+  return source
+    .replaceAll("__ARALEARN_CONNECT_SRC__", projectUrl)
+    .replace(/(^|;)(\s*connect-src\s+)([^;"]*)/u, (match, separator, directive, sources) =>
+      sources.split(/\s+/u).includes(projectUrl) ? match :
+        `${separator}${directive}${sources.trimEnd()} ${projectUrl}`);
+}
+
 const ENABLED = process.env.ARALEARN_E2E_REAL_SUPABASE === "1";
 const PROJECT_URL = String(process.env.ARALEARN_SUPABASE_URL || "").replace(/\/+$/u, "");
 const PUBLIC_KEY = String(process.env.ARALEARN_SUPABASE_PUBLISHABLE_KEY || "");
@@ -32,7 +40,7 @@ async function person(role, createdUsers) {
 async function configureBrowser(page) {
   await page.route(url => url.origin === ORIGIN && url.pathname === "/", async route => {
     const response = await route.fetch();
-    await route.fulfill({ response, body: (await response.text()).replace("connect-src 'self' ", `connect-src 'self' ${PROJECT_URL} `) });
+    await route.fulfill({ response, body: withProjectConnectSource(await response.text(), PROJECT_URL) });
   });
   await page.route("**/runtime-config.js", route => route.fulfill({ status: 200, contentType: "text/javascript",
     body: `globalThis.__ARALEARN_ENV__=Object.freeze(${JSON.stringify({ supabaseUrl: PROJECT_URL, supabasePublishableKey: PUBLIC_KEY, developmentRuntime: true })});` }));
@@ -42,6 +50,16 @@ async function signInBrowser(page, user) {
   await page.getByLabel("E-mail").fill(user.email); await page.getByLabel("Senha", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(page.getByRole("button", { name: "Configurações" })).toBeVisible();
+}
+async function openCourseAudio(page, courseId) {
+  await page.getByRole("combobox", { name: "Selecionar curso", exact: true }).selectOption(courseId);
+  await page.getByRole("button", { name: "Ações deste curso", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Áudio do curso", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Áudio do curso", exact: true });
+  await expect(dialog).toBeVisible();
+  const panel = dialog.locator(".course-audio-panel");
+  await expect(panel).toBeVisible();
+  return { dialog, panel };
 }
 const contextOptions = { viewport: { width: 390, height: 844 }, serviceWorkers: "block", permissions: ["local-network-access"] };
 function failures(page) {
@@ -65,7 +83,7 @@ async function assertDownloaded(client, request, bytes) {
 test.describe("áudio persistido no Supabase local", () => {
   test.skip(!ENABLED, "Exige stack local explícita e migration de áudio aplicada.");
   test.setTimeout(180000);
-  test("autoria guarda e relê, estudante escuta, público exige arquivos liberados e revogação encerra novo acesso", async ({ browser }, info) => {
+  test("proprietário guarda e relê pelo menu do Estudo, estudante escuta, público exige arquivos liberados e revogação encerra novo acesso", async ({ browser }, info) => {
     expect(PROJECT_URL).toMatch(/^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/u);
     expect(PUBLIC_KEY).not.toBe(""); expect(ADMIN_KEY).not.toBe("");
     let owner, student, courseId, primaryError, cleanupError;
@@ -87,10 +105,8 @@ test.describe("áudio persistido no Supabase local", () => {
       const page = await ownerContext.newPage(); page.setDefaultTimeout(15000);
       const ownerFailures = failures(page);
       await signInBrowser(page, owner);
-      const audioRoute = `/#/authoring/courses/${courseId}?section=audio`;
-      await page.goto(audioRoute);
-      const panel = page.locator(".course-audio-panel");
-      await expect(page.locator(".course-authoring-course-heading h1")).toHaveText("Áudio");
+      let { dialog: audioDialog, panel } = await openCourseAudio(page, courseId);
+      await expect(audioDialog.getByRole("heading", { name: "Áudio do curso", exact: true })).toBeVisible();
       await panel.getByRole("button", { name: "Configuração", exact: true }).click();
       await expect(panel.getByLabel("Idioma padrão")).toBeEnabled();
       await panel.getByLabel("Idioma padrão").fill("zh-CN");
@@ -109,6 +125,7 @@ test.describe("áudio persistido no Supabase local", () => {
       const waveItem = (await catalog()).items.find(item => item.contentHash === waveHash);
       expect(waveItem).toMatchObject({ byteSize: wave.length, mediaType: "audio/wav", fileName: "tom-sintetico.wav" });
       await page.reload();
+      ({ dialog: audioDialog, panel } = await openCourseAudio(page, courseId));
       await expect(panel.getByRole("button", { name: "Configuração", exact: true })).toBeEnabled();
       await panel.locator(`[data-audio-action="preview"][data-media-hash="${waveHash}"]`).click();
       const preview = panel.getByLabel("Prévia do áudio");
@@ -247,6 +264,14 @@ test.describe("áudio persistido no Supabase local", () => {
       await info.attach("primary-failure.txt", { body: String(error.message), contentType: "text/plain" });
     } finally {
       await Promise.all(contexts.map(context => context.close()));
+      // A navegação pode ter gravado progresso antes da revogação.
+      const removePerson = async (user) => {
+        const deleted = await removeLocalUser(FIXTURE_CONFIG, user.id);
+        expect([200, 204, 404]).toContain(deleted.response.status);
+      };
+      for (const user of createdUsers) {
+        if (user.id !== owner?.id) await removePerson(user);
+      }
       let cleanupCompleted = !courseId;
       if (courseId && owner) {
         try {
@@ -258,10 +283,7 @@ test.describe("áudio persistido no Supabase local", () => {
           await info.attach("cleanup-failure.txt", { body: String(error.message), contentType: "text/plain" });
         }
       }
-      if (cleanupCompleted) for (const user of createdUsers.toReversed()) {
-        const deleted = await removeLocalUser(FIXTURE_CONFIG, user.id);
-        expect([200, 204, 404]).toContain(deleted.response.status);
-      }
+      if (cleanupCompleted && owner) await removePerson(owner);
     }
     if (primaryError) throw primaryError;
     if (cleanupError) throw cleanupError;

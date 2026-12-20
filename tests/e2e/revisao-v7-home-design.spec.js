@@ -1,7 +1,6 @@
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
 
-import { courseDesignFixture } from "../helpers/courseDesignFixture.js";
 
 const project = JSON.parse(fs.readFileSync(
   new URL("../fixtures/package/project-minimal.json", import.meta.url),
@@ -13,14 +12,6 @@ const lesson = moduleValue.lessons[0];
 const microsequence = lesson.microsequences[0];
 const studyUnit = microsequence.studyUnits[0];
 const lessonKey = course.id + "::" + moduleValue.id + "::" + lesson.id;
-const designCourseId = "10000000-0000-4000-8000-000000000001";
-const design = courseDesignFixture({
-  courseId: designCourseId,
-  moduleId: moduleValue.id,
-  lessonId: lesson.id,
-  microsequenceId: microsequence.id,
-  studyUnitId: studyUnit.id
-});
 
 async function bootstrap(page) {
   await page.route("**/main.js", route => route.fulfill({
@@ -92,8 +83,8 @@ test("D001/O035/O036/O039/O037: Home torna ações e envio previsíveis", async 
   await page.setViewportSize({ width: 390, height: 844 });
   await mountHome(page);
 
-  await expectIconOnly(page.getByRole("button", { name: "Estudo", exact: true }), "Estudo");
-  await expectIconOnly(page.getByRole("button", { name: "Autoria", exact: true }), "Autoria", { title: "Abrir Autoria" });
+  await expect(page.getByRole("img", { name: "Estudo", exact: true })).toHaveAttribute("aria-current", "page");
+  await expectIconOnly(page.getByRole("button", { name: "Perfil", exact: true }), "Perfil", { title: "Perfil" });
   await page.getByRole("button", { name: "Ações deste curso", exact: true }).click();
 
   const menu = page.getByRole("menu", { name: "Ações deste curso", exact: true });
@@ -119,37 +110,6 @@ test("D001/O035/O036/O039/O037: Home torna ações e envio previsíveis", async 
   await expect(page.getByRole("region", { name: "Estado da sincronização" })).toBeVisible();
   expect(await page.evaluate(() => window.homeProbe.actions))
     .toEqual(["course-lifecycle-menu", "synchronize-study"]);
-});
-
-test("D001/O039: consulta mostra a origem e a orientação distingue salvar de descartar", async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await bootstrap(page);
-  const render = async (courseDesign, designCategory) => page.evaluate(async state => {
-    const { renderCourseDesignPanel } = await import("/src/ui/CourseDesignPanel.js");
-    document.body.innerHTML = '<div id="course-authoring-root"><div class="course-design-context-body" id="design-root"></div></div>';
-    document.querySelector("#design-root").innerHTML = renderCourseDesignPanel(state);
-    await document.fonts.ready;
-  }, { courseDesign, designCategory, designAppliedParameters: [] });
-  await render(design, design.definitions[0].group);
-  const decision = page.locator(".course-design-parameter").first();
-  await decision.locator("summary").click();
-  await expect(decision.locator(".course-design-value-origin")).toBeVisible();
-  await expect(decision).toContainText("Configuração atual");
-  await expect(decision).toContainText("Por que esta configuração");
-  await expect(decision.getByRole("textbox")).toHaveCount(0);
-  await render(courseDesignFixture({ courseId: designCourseId }, { scope: "course" }), "guidance");
-  const editor = page.locator("[data-course-design-guidance]");
-  await expect(editor.getByRole("textbox")).toBeVisible();
-  for (const [label, text, type] of [
-    ["Descartar alterações", "Descartar", "reset"],
-    ["Salvar orientação do curso", "Salvar", "submit"]
-  ]) {
-    const control = editor.getByRole("button", { name: label, exact: true });
-    await expect(control).toBeVisible();
-    await expect(control).toHaveText(text);
-    await expect(control).toHaveAttribute("type", type);
-  }
-  await page.screenshot({ path: testInfo.outputPath("course-design-actions-390.png"), fullPage: true });
 });
 
 test("H002: rolagem natural preserva feedback em fluxo sem sobrepor cartões", async ({ page }, testInfo) => {

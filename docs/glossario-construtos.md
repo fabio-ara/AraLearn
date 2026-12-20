@@ -703,51 +703,42 @@ opcional restringe o estudo ao material com revisão autoral atual. Rascunhos
 locais, gravações parciais e arquivos sem autorização permanecem protegidos.
 Migrações preservam os estados de revisão e visibilidade já conhecidos.
 
-### Preferências do processo de autoria
+### Processo por tarefa
 
-Padrões pessoais que organizam o modo de trabalhar, como o foco da autoria, a
-cadência e os momentos de revisão. Eles podem iniciar ou orientar a continuidade
-de um **mandato**, isto é, o pedido autoral com alcance e condições acordados.
-Exceções de curso ou pesquisa ficam registradas. Uma mudança posterior de
-preferência precisa ser conciliada com o mandato em curso. Um perfil salvo
-oferece valores reutilizáveis, copiados para o curso quando aplicado; sua
-alteração posterior exige nova aplicação para modificar o curso.
+Cada tarefa de criação recebe o **mandato**, isto é, a referência do pedido autoral
+com alcance e condições correntes, ou uma autonomia expressa para aquele curso.
+O mandato deriva da conta, do curso e das condições atuais. Não há perfis salvos
+nem parâmetros manuais pessoais a conciliar ou reaplicar.
 
-### Foco Conteúdo e Ciclo completo
+### Escopo de produção
 
-**Foco Conteúdo** organiza o trabalho sobre bases explicativas e fontes,
-microssequência por microssequência, com objetivo, público, escopo e dependências
-suficientes para delimitar cada produção. Permite produzir e revisar bases
-antes de desenhar suas unidades.
-
-**Ciclo completo** reúne planejamento focal, base explicativa, desenho,
-materialização e revisão no recorte acordado. O foco define quais
-responsabilidades entram no trabalho. A quantidade produzida por vez, os
-momentos de pausa e a extensão da conversa são escolhas próprias.
+Uma tarefa pode trabalhar somente nas bases explicativas e fontes de uma
+microssequência, permitindo revisar essas bases antes de desenhar as unidades.
+Outra tarefa pode reunir planejamento, base explicativa, produção e revisão no
+recorte autorizado. O escopo pertence ao pedido e ao mandato, sem um modo pessoal
+persistido de foco Conteúdo ou Ciclo completo.
 
 ### Cadência de autoria
 
 Organização do avanço por microssequência, parte ou lote. Parte agrupa trabalho
-coerente; lote coordena partes sucessivas. A cadência define o recorte de
-coordenação e continuidade. A extensão da base, a unidade de análise e as
-quantidades pedagógicas seguem as necessidades do conteúdo; os limites de uma
-chamada técnica organizam sua transmissão.
+coerente; lote coordena partes sucessivas. A cadência do trabalho pode ser
+registrada como configuração do curso e consultada pela tarefa; a extensão da
+base, a unidade de análise e as quantidades pedagógicas seguem as necessidades
+do conteúdo.
 
 ### Ponto de revisão
 
-Momento ou objeto em que o processo solicita inspeção autoral, por exemplo após
-a base, a unidade, a parte ou o lote. A preferência define quando se pretende
+Momento ou objeto em que a tarefa solicita inspeção autoral, por exemplo após a
+base, a unidade, a parte ou o lote. O mandato da tarefa delimita quando se pretende
 revisar; a declaração registra a inspeção de um objeto salvo. Quando o processo
 exige revisão por unidade, cada objeto recebe sua própria confirmação.
 
-### Estilo de diálogo e preset
+### Estilo de diálogo
 
-Estilo de diálogo orienta concisão, explicitação de decisões e interação durante
-a autoria. Um alvo de palavras da conversa organiza a comunicação, enquanto a
-base e as unidades recebem o desenvolvimento necessário ao conteúdo.
-**Preset** é um atalho que configura valores visíveis de foco, cadência,
-revisão e diálogo; esses eixos continuam independentes e podem ser ajustados
-separadamente.
+O estilo de diálogo orienta concisão, explicitação de decisões e interação durante
+a tarefa corrente. Um alvo de palavras da conversa organiza a comunicação, enquanto
+a base e as unidades recebem o desenvolvimento necessário ao conteúdo. Não há
+preset nem perfil pessoal salvo na conta.
 
 ### Política de componentes
 

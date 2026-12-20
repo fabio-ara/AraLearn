@@ -125,16 +125,17 @@ escrita. A aprovação ocorre depois da inspeção do mapa, mediante decisão
 explícita da pessoa sobre aquela versão. MCP e Actions usam o mesmo comportamento.
 
 A explicação pode ser desenvolvida numa microssequência existente enquanto o
-mapa ainda está em rascunho e antes de haver unidades. No foco **Conteúdo**, a
-explicação e suas fontes podem constituir o resultado completo do trabalho. No
-**Ciclo completo**, essa base sustenta também o desenho e a produção das
-unidades. O [guia de autoria por conversa](criar-cursos-pelo-chat.md) apresenta
-as decisões que a pessoa toma nesse percurso.
+mapa ainda está em rascunho e antes de haver unidades. A base e suas fontes podem
+constituir o resultado completo de uma etapa; nas etapas seguintes, a mesma base
+sustenta o desenho e a produção das unidades. Cada tarefa recebe seu processo e
+seu mandato, sem perfis nem parâmetros manuais pessoais. O [guia de autoria por
+conversa](criar-cursos-pelo-chat.md) apresenta as decisões que a pessoa toma
+nesse percurso.
 
 Depois de salvar explicações, o retorno identifica cada base em
 `context.explicacoes`, com título e link de inspeção. O `deepLink` principal
-abre a primeira microssequência afetada na seção Conteúdo, onde a explicação
-pode ser lida mesmo antes das unidades. Use esses endereços para examinar as
+abre a primeira explicação afetada pela rota `#/estudo/...`, onde pode ser lida
+mesmo antes das unidades. Use esses endereços para examinar as
 bases; a seção `review` reúne os apontamentos sobre elas.
 
 A aprovação do mapa, a autorização para produzir e a revisão do conteúdo têm
@@ -149,10 +150,9 @@ conteúdo futuro depende de sua produção e inspeção posteriores.
 ## Produção incremental por partes
 
 Uma **parte** reúne microssequências existentes para organizar a produção de
-unidades. É um agrupamento de trabalho, separado da hierarquia curricular. No
-aplicativo, **Reorganizar lotes** oferece divisão, reunião e reordenação com uma
-prévia. Nos canais, essa organização usa `salvar_parte`, com referências às
-microssequências e a progressão pretendida.
+unidades. É um agrupamento de trabalho, separado da hierarquia curricular. A
+tarefa `salvar_parte` realiza divisão, reunião e reordenação no mandato
+corrente, com referências às microssequências e a progressão pretendida.
 
 O trabalho autorizado pela pessoa é chamado de **mandato**. Ele delimita o
 escopo, os lotes e as restrições. O tamanho dos agrupamentos e a frequência de
@@ -194,7 +194,7 @@ a revisão do texto e inclui a verificação da atividade se houver uma resposta
 a avaliar. Para gravar sem essa consulta, envie `revisaoDoCurso` com as unidades em `materializar_parte`. Se consultou a projeção, use a `preparationReference` exata com o mesmo candidato. A escrita confere a base nos dois caminhos. Conclusão sem unidades e recuperação somente leitura não exigem
 preparação.
 
-O contrato de autoria corrente é o catálogo **11.12.0**. `materializar_parte`
+O contrato de autoria corrente é o catálogo **12.1.0**, com 49 tarefas no MCP e 28 operações em Actions. `materializar_parte`
 recebe o foco de **uma microssequência** e somente unidades novas ou
 explicitamente alteradas desse foco. A parte é resolvida pelo servidor; ela
 continua sendo agrupamento operacional, não alvo pedagógico. IDs de instâncias,
@@ -230,20 +230,18 @@ editorial efetiva quando houver. A consulta por parte considera as condições
 do curso. Para ler as orientações de uma microssequência, selecione-a pelo
 nome. O mapa indica o previsto. As unidades salvas mostram o que foi ensinado.
 
-Uma mudança nas preferências pessoais não deve alterar silenciosamente um
-trabalho em andamento. `retomar_curso` e `preparar_materializacao` devolvem
-`referenciaProcesso`, que conserva o acordo desse trabalho. O cliente envia o
-mesmo valor no campo `processo` das próximas chamadas de retomada, preparação e
-materialização. Essa referência preserva o acordo existente; a autorização
-continua vindo da pessoa.
+`retomar_curso` e `preparar_materializacao` devolvem `referenciaProcesso`, a
+referência `mandato-v2:` calculada a partir da conta, do curso e das condições
+atuais. O cliente envia o mesmo valor no campo `processo` das próximas chamadas
+de retomada, preparação e materialização. Uma mudança nas condições exige nova
+leitura antes de continuar.
 
-Os campos `preferenciasMudaram`, `conflitos` e `exigeConciliacao` distinguem uma
-mudança nas preferências de uma incompatibilidade com as condições do recorte.
-A produção que depende de uma escolha incompatível aguarda sua resolução. No
-caso comum autorizado, a autonomia expressa dispensa transportar a referência;
-quem precisa conservar um acordo mais completo continua reutilizando `processo`.
-Os [parâmetros de autoria](parametros-de-autoria.md) explicam foco, cadência,
-pontos de revisão, diálogo e perfis reutilizáveis.
+O campo `conflitos` e o indicador `exigeConciliacao` apontam incompatibilidades
+com as condições do recorte. A produção que depende de uma escolha incompatível
+aguarda sua resolução. No caso comum autorizado, `autonomo: true` dispensa
+transportar a referência; quem precisa conservar o mandato mais completo continua
+reutilizando `processo`. Não há perfis nem parâmetros manuais pessoais a conciliar.
+O [processo por tarefa](parametros-de-autoria.md) explica essa fronteira.
 
 ## Repertório acumulado
 
@@ -432,7 +430,7 @@ ordem e percurso pertinentes, distinguindo valor registrado de realização.
 A leitura fornece nomes junto aos valores e definições do catálogo canônico
 uma vez no mesmo foco da página lógica, sem consulta adicional. Sem foco
 identificável, a definição permanece junto ao parâmetro.
-Uma preferência automática é contextual; não impõe alternância, formatos ou
+Uma escolha automática é contextual; não impõe alternância, formatos ou
 prática extra. Fixações e condições de pesquisa permanecem intactas. A dimensão
 registra resultado, motivo, evidências e limites do recorte; divergência ou
 realização relevante não demonstrada exige `insufficient` e `needs_attention`.
@@ -457,7 +455,7 @@ pessoas. O [protocolo de avaliação](protocolo-avaliacao-artefato.md) desenvolv
 essa etapa.
 
 O curso conserva os dados necessários à autoria e ao estudo, dos quais derivam
-os dados de autoria. O painel não se baseia em cliques ou tempo de tela. A
+os dados de autoria. A leitura não se baseia em cliques ou tempo de tela. A
 conversa da assistência interna permanece em memória durante a sessão; nos
 clientes externos, sua retenção segue as condições do serviço utilizado. O
 capítulo de [privacidade](privacidade.md#integrações-conversacionais) distingue
@@ -506,7 +504,7 @@ ambiguidade em unicidade.
 
 `registrar_inspecao` recupera pela própria operação: repita a chamada com a
 referência e o parecer originais. Com recibo da mesma tentativa, a repetição
-devolve o parecer já gravado, sem reavaliar a base e sem duplicar a inspeção. Sem
+devolve o parecer já gravado, somente se a base e o parecer continuarem vigentes e sem duplicar a inspeção. Sem
 recibo, o serviço lê e valida a base antes de registrar: a base vigente recebe uma
 única inspeção e a base alterada recusa como conflito, não como escrita incerta,
 sem gravar e sem se retomar por `retomar_correcao`. Um parecer diferente não

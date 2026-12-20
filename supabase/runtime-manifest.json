@@ -1,5 +1,5 @@
 {
-  "schemaRevision": "20261217000100",
+  "schemaRevision": "20261220014751",
   "contractVersion": 1,
   "requiredFeatures": [
     "object-content-review-v1",
@@ -9,6 +9,7 @@
     "paged-live-course-composition-v1",
     "direct-course-access-v1",
     "course-cas-idempotency-v1",
+    "course-creation-generation-v1",
     "course-business-conflicts-http-409-v1",
     "oauth-only-authoring-mcp",
     "isolated-mcp-oauth-principal-v1",
@@ -41,6 +42,7 @@
     "course-anchored-annotations-atomic-create-v1",
     "course-annotation-subject-classification-v1",
     "course-personal-state-v2",
+    "learner-study-history-v1",
     "course-authoring-analytics-v4",
     "course-independent-copy-v1",
     "course-authoring-comparison-v1",
@@ -52,7 +54,7 @@
     "course-product-operations-v1",
     "current-administrative-maintenance-v1",
     "gpt-actions-openapi-v1",
-    "authoring-preference-profiles-v1",
+    "course-study-destinations-v1",
     "shared-microsequence-explanation-v1",
     "human-content-review-v1",
     "configuration-realization-inspection-v1",

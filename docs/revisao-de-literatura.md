@@ -786,7 +786,7 @@ Cliques, tempo e conclusão são manifestações ambíguas. Podem refletir uma
 interrupção, uma estratégia do estudante ou uma falha técnica. Relacioná-los a
 atenção, esforço, domínio ou qualidade docente exige um modelo e validação.
 
-A área **Dados de autoria** descreve conteúdo e intervenções observáveis no
+As tarefas `exportar_autoria` e `comparar_cursos` descrevem conteúdo e intervenções observáveis no
 estado salvo do curso. Suas contagens ajudam a inspecionar o desenho produzido.
 A pessoa proprietária
 pode exportar a análise e o conteúdo salvo para uma investigação com finalidade

@@ -66,6 +66,34 @@ test("mapa legado conserva plano ausente como pendência, sem inventar propósit
   }
 });
 
+test("recorte incremental conserva plano ausente e cria rascunho incompleto sem inventar plano", () => {
+  const legacy = map();
+  legacy.modules[0].lessons[0].microsequences[0].explanationPlan = null;
+  const renamed = applyCurricularMapSlice(legacy, { type: "save_microsequence", microsequenceId: "ms1",
+    title: "Relações revisadas" });
+  const legacyMicro = renamed.modules[0].lessons[0].microsequences[0];
+  assert.equal(legacyMicro.explanationPlan, null);
+  assert.equal(legacyMicro.title, "Relações revisadas");
+  assert.ok(inspectCurricularMapCompleteness(renamed).pending.some(item =>
+    item.reason === "explanation_plan_missing" && item.targetId === "ms1"));
+  assert.equal(normalizeCurricularMap(renamed).modules[0].lessons[0].microsequences[0].explanationPlan, null);
+
+  const created = applyCurricularMapSlice(renamed, { type: "save_microsequence", microsequenceId: "ms2",
+    lessonId: "l1", title: "Aplicação", objective: "Aplicar a relação" });
+  const newMicro = created.modules[0].lessons[0].microsequences[1];
+  assert.equal(newMicro.explanationPlan, null);
+  assert.ok(inspectCurricularMapCompleteness(created).pending.some(item =>
+    item.reason === "explanation_plan_missing" && item.targetId === "ms2"));
+  assert.deepEqual(normalizeCurricularMap(created), created);
+
+  const planned = applyCurricularMapSlice(created, { type: "save_microsequence", microsequenceId: "ms2",
+    explanationPlan: { purpose: "Usar a relação em outro caso", prerequisites: [], relations: [], sourceIds: [] } });
+  assert.deepEqual(planned.modules[0].lessons[0].microsequences[1].explanationPlan, {
+    purpose: "Usar a relação em outro caso", prerequisites: [], relations: [], sourceIds: [] });
+  assert.equal(inspectCurricularMapCompleteness(planned).pending.some(item =>
+    item.reason === "explanation_plan_missing" && item.targetId === "ms2"), false);
+});
+
 test("rascunho cresce por ramos e explicita dependência, cobertura e ramo ainda incompletos", () => {
   let value = { audience: "", prerequisites: [], scopeItems: [], modules: [] };
   assert.equal(inspectCurricularMapCompleteness(value).complete, false);

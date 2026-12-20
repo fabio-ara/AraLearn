@@ -136,8 +136,7 @@ async function loadExplanationCorrections({ adapter, principal, course, explanat
     const currentSupport = entity.content?.explanation
       ? normalizeMicrosequenceExplanation(entity.content.explanation)
       : null;
-    let bpmnIssues;
-    try { bpmnIssues = requireBpmnAuthoring(normalizeMicrosequenceExplanation(entry.conteudo), currentSupport); }
+    try { requireBpmnAuthoring(normalizeMicrosequenceExplanation(entry.conteudo)); }
     catch (error) { throw new AuthoringApiError(422, error.code, error.message, error.details); }
     const support = await reconcileHumanExplanation(entry.conteudo, entry.reconciliacao, context);
     if (entry.reconciliacao === undefined && currentSupport?.reconciliation &&
@@ -152,7 +151,7 @@ async function loadExplanationCorrections({ adapter, principal, course, explanat
       mode: "target", sourceId: null, targetKind: "microsequence_explanation", targetId: entity.entityId,
       cursor: null, limit: 1, deadlineAt });
     const currentLinks = page.items?.[0]?.sourceLinks ?? [];
-    return { entity, content, support, bpmnIssues, contentChanged: !currentSupport ||
+    return { entity, content, support, contentChanged: !currentSupport ||
       canonicalAuthoringValue({ title: support.title, content: support.content }) !==
       canonicalAuthoringValue({ title: currentSupport.title, content: currentSupport.content }), currentLinks,
       sourceLinks: entry.fontes === undefined ? currentLinks : null, requestedSources: entry.fontes };
@@ -226,8 +225,7 @@ async function loadCorrectionState({
       );
     }
     const currentRole = unit.studyUnit?.role;
-    let bpmnIssues;
-    try { bpmnIssues = requireBpmnAuthoring(validation.normalized, unit.studyUnit); }
+    try { requireBpmnAuthoring(validation.normalized); }
     catch (error) { throw new AuthoringApiError(422, error.code, error.message, error.details); }
     try { requireCoursePracticeAuthoring(validation.normalized, unit.studyUnit); }
     catch (error) { fail(error.code, error.message); }
@@ -248,7 +246,7 @@ async function loadCorrectionState({
     const content = structuredClone(validation.normalized);
     delete content.id;
     delete content.position;
-    return { unit, content, bpmnIssues, currentLinks, sourceLinks, requestedSources: correction.fontes };
+    return { unit, content, currentLinks, sourceLinks, requestedSources: correction.fontes };
   }));
   const preparedExplanations = await loadExplanationCorrections({ adapter, principal,
     course: resolved.course, explanations, deadlineAt });
@@ -456,7 +454,6 @@ export async function applyHumanCourseCorrections({
   let correctedCourseId = null;
   let correctedStudyUnits = [];
   let correctedExplanations = [];
-  let bpmnIssues = [];
   let pendingObservationCount = 0;
   let applicationImpact = null;
   // A posição do vínculo é lida no carregamento: uma recarga automática poderia
@@ -484,7 +481,6 @@ export async function applyHumanCourseCorrections({
       return state;
     },
     async build(state, { newId }) {
-      bpmnIssues = [...state.prepared, ...state.preparedExplanations].flatMap(item => item.bpmnIssues ?? []);
       const sourceCache = new Map();
       const applications = await Promise.all(state.prepared.map(async (entry, index) => ({
         studyUnitId: entry.unit.studyUnit.id,
@@ -573,7 +569,6 @@ export async function applyHumanCourseCorrections({
         ? "Leia o conteúdo atual, verifique e reaplique as escolhas instrucionais sobre essa base e depois registre a inspeção; decida também sobre as observações pendentes."
         : "Leia o conteúdo corrigido e decida sobre as observações pendentes.") + " " + COURSE_AUTHORING_SHARED_REVIEW_GUIDANCE }),
     context: {
-      ...(bpmnIssues.length ? { bpmnReview: { state: "needs_review", issues: bpmnIssues } } : {}),
       correctionCount: corrections.length,
       ...await coverageAfterWrite({ adapter, principal, courseId: correctedCourseId, deadlineAt }),
       explanationCorrectionCount: explanations.length,

@@ -18,6 +18,24 @@ test("revisão agregada substituída não é aceita como declaração por objeto
   assert.equal(original.contentReview.state, "current");
 });
 
+test("campo histórico legacyMicrosequenceReview é recusado sem alterar a entidade", () => {
+  const rows = flattenCourseDocument(documentFixture()).rows;
+  const original = rows.find(row => row.entityType === "microsequence");
+  original.legacyMicrosequenceReview = {
+    state: "current",
+    approvedAt: "2026-09-07T12:00:00Z"
+  };
+  assert.throws(
+    () => normalizeCourseEntityRows(rows),
+    (error) => error.code === "unknown_course_entity_field" &&
+      error.details.field === "legacyMicrosequenceReview"
+  );
+  assert.deepEqual(original.legacyMicrosequenceReview, {
+    state: "current",
+    approvedAt: "2026-09-07T12:00:00Z"
+  });
+});
+
 function documentFixture() {
   return {
     contract: "aralearn.course.v1",

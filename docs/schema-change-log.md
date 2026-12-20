@@ -21,6 +21,22 @@ v10](revisao-v10-estudo-implementacao.md) situa a publicação da versão 0.0.10
 Outros termos recorrentes estão no
 [glossário técnico](glossario-tecnico.md).
 
+## 20261220014751 — histórico pessoal de estudo
+
+A exclusão de um curso público preserva para cada outro estudante a posição em cada lição e os nomes das unidades concluídas. O servidor verifica a correspondência entre as unidades e as lições, a permissão de leitura e a revisão informada antes de retirar arquivos. Se não puder conservar o significado do progresso ou se houver marcas de revisão de outro estudante, a operação para. O histórico só fica disponível para o próprio estudante na primeira página da lista de cursos, sem busca. A retomada após a remoção física confere a revisão resultante da preparação.
+
+## 20261219000300 — geração de pedidos de criação e cópia
+
+A criação e a cópia usam a mesma autorização de sessão e a geração vinculada à intenção original. A reabertura de uma conta protegida exige uma nova sessão. A instalação não suspende nenhuma conta.
+
+## 20261219000200 — retirada das preferências de autoria
+
+As funções e tabelas que guardavam preferências manuais foram retiradas. A migração para quando ainda há registros nessas tabelas para impedir um descarte coletivo.
+
+## 20261219000100 — evidência de inspeção
+
+Cada parecer precisa fundamentar suas conclusões no texto apresentado no alvo correspondente. Uma mudança de base invalida o parecer dependente.
+
 ## 20261217000100 — reutilização das bases de inspeção
 
 O banco mantém em `private.course_learner_pass_basis_cache` uma geração de

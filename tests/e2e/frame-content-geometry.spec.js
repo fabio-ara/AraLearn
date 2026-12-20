@@ -13,8 +13,6 @@ async function mount(page, theme) {
     document.documentElement.dataset.colorMode = theme;
     document.body.innerHTML = '<div id="app-root"><div id="aralearn-editor-root"><div class="app-shell"></div></div><div id="settings-root"></div></div>';
     const { renderCourseStudyScreen } = await import("/src/study/CourseStudyScreen.js");
-    const { renderCourseAuthoringSurface } = await import("/src/ui/CourseAuthoringSurface.js");
-    const { buildCourseAuthoringRoute } = await import("/src/ui/courseAuthoringRoute.js");
     const { renderSettings } = await import("/settings-geometry.js");
     const { createStudyTools, renderStudyToolActions } = await import("/src/study/studyTools.js");
     window.renderFrameProbe = (view, long, reviewQueueOpen = false, editing = false) => {
@@ -50,15 +48,6 @@ async function mount(page, theme) {
         host.querySelector("[data-study-tool-id]").click();
       };
     };
-    window.renderAuthorHeader = (long = false, section = "people", status = "loaded") => {
-      document.querySelector("#aralearn-editor-root").innerHTML = '<main class="course-authoring-root">' + renderCourseAuthoringSurface({ view: section === "list" ? "list" : "course", section,
-        // O debate do cabeçalho exige a referência canônica do mesmo curso inspecionado.
-        routeKey: section === "list" ? "#/authoring/courses" : buildCourseAuthoringRoute("e3060000-0000-4000-8000-000000000001", { section }),
-        course: status === "loaded" ? { courseId: "e3060000-0000-4000-8000-000000000001", title: long ? "Título extenso do curso ".repeat(20) : "Curso", revision: 1,
-          ownership: "owned", canEdit: true, visibility: "private", publicFileAccess: "restricted" } : null,
-        loading: status === "loading", failure: status === "error" ? { kind: "error", message: "Curso indisponível." } : null,
-        ...(long ? { writeMessage: "Mensagem que aparece depois da gravação. ".repeat(10) } : {}) }) + '</main>';
-    };
     let mode = "automatic";
     window.frameSettings = renderSettings(document.querySelector("#settings-root"), { getSession: () => ({ user: { id: "synthetic" } }) }, {
       getPersonProfile: async () => ({ userId: "synthetic", handle: "sintetico", avatarObjectKey: null })
@@ -68,71 +57,6 @@ async function mount(page, theme) {
   }, { project, theme });
 }
 
-test("Inspeção conserva largura, texto integral e posição do card vizinho ao abrir detalhes", async ({ page }, testInfo) => {
-  for (const width of [360, 390, 430, 1280]) for (const theme of ["light", "dark"]) {
-    await page.setViewportSize({ width, height: 844 });
-    await mount(page, theme);
-    await page.evaluate(async () => {
-      const { createCourseInspectionSequence, normalizeCourseInspectionPage } = await import("/src/ui/CourseInspectionSequence.js");
-      document.querySelector("#aralearn-editor-root").innerHTML = '<main class="course-authoring-root"><section class="course-authoring-surface"><div data-inspection-probe></div></section></main>';
-      const courseId = "e3060000-0000-4000-8000-000000000001";
-      const items = [false, true].map((long, index) => ({
-        studyUnit: { id: `unit-${index}`, position: index + 1, title: long ? "Título longo e íntegro. ".repeat(12).trim() : "Título",
-          role: "theory", topics: [], response: null, feedback: [],
-          content: [{ id: `paragraph-${index}`, package: "aralearn.resource.paragraph", version: "1.0.0",
-            data: { text: long ? "A explicação completa permanece disponível na área de leitura. ".repeat(50) + "FIM DA PROSA" : "Explicação." } }] },
-        version: 1, updatedAt: "2026-09-05T12:00:00Z", ordinal: index + 1,
-        curriculumPath: { module: { id: "module", position: 0, title: "Módulo" }, lesson: { id: "lesson", position: 0, title: "Lição" },
-          didacticMicrosequence: { id: "micro", position: 0, title: long ? "Contexto extenso ".repeat(12).trim() : "Contexto" } },
-        authoringPart: null, authorship: { createdOrigin: "human", lastRevisionOrigin: "human", design: { application: null } },
-        deepLink: `#/authoring/courses/${courseId}?section=content&studyUnitId=unit-${index}`
-      }));
-      normalizeCourseInspectionPage({ contract: "aralearn.course-study-unit-inspection-page.v2", courseId,
-        courseRevision: 1, scope: { kind: "course", id: null }, totalCount: 2,
-        scopeOptions: { authoringParts: [], unassignedStudyUnitCount: 2 }, items,
-        hasPrevious: false, hasMore: false, previousCursor: null, nextCursor: null, pageBytes: 12000 });
-      window.frameInspection = createCourseInspectionSequence({ root: document.querySelector("[data-inspection-probe]"),
-        course: { courseId, revision: 1, title: "Curso" }, controller: {
-          loadAuthoringInspectionPosition: async () => null, saveAuthoringInspectionPosition: async () => {},
-          loadAuthoringStudyUnits: async (_courseId, { scope }) => ({ contract: "aralearn.course-study-unit-inspection-page.v2", courseId,
-            courseRevision: 1, scope, totalCount: 2, scopeOptions: { authoringParts: [], unassignedStudyUnitCount: 2 }, items,
-            hasPrevious: false, hasMore: false, previousCursor: null, nextCursor: null, pageBytes: 12000 })
-        } });
-      await window.frameInspection.open();
-      await document.fonts.ready;
-    });
-    await page.getByRole("button", { name: "Mostrar várias unidades", exact: true }).click();
-    const cards = page.locator(".course-inspection-item > article");
-    await expect(cards).toHaveCount(2);
-    const bounds = await cards.evaluateAll(nodes => nodes.map(node => ({ width: node.clientWidth, height: node.clientHeight })));
-    expect(bounds[0].width).toBe(bounds[1].width);
-    expect(bounds[1].height).toBeGreaterThan(bounds[0].height);
-    const first = page.locator('.course-inspection-item[data-inspection-ordinal="1"]');
-    await first.locator(".course-inspection-item-details > summary").scrollIntoViewIfNeeded();
-    const beforeScroll = await page.locator(".course-authoring-root").evaluate(node => node.scrollTop);
-    const second = await box(page, '.course-inspection-item[data-inspection-ordinal="2"]');
-    await first.locator(".course-inspection-item-details > summary").click();
-    const afterScroll = await page.locator(".course-authoring-root").evaluate(node => node.scrollTop);
-    const afterSecond = await box(page, '.course-inspection-item[data-inspection-ordinal="2"]');
-    sameBox({ ...afterSecond, y: afterSecond.y + afterScroll }, { ...second, y: second.y + beforeScroll }, "Detalhes não deslocam outro card");
-    await first.locator(".course-inspection-item-details > summary").click();
-    const content = cards.nth(1).locator(".card-sheet-content");
-    await content.focus(); await page.keyboard.press("End");
-    await expect.poll(() => content.evaluate(node => {
-      const rect = node.getBoundingClientRect();
-      return rect.bottom > 0 && rect.bottom <= innerHeight;
-    })).toBe(true);
-    const contentExtent = await content.evaluate(node => ({
-      scroll: node.scrollTop, height: node.clientHeight, extent: node.scrollHeight
-    }));
-    expect(contentExtent.scroll).toBe(0);
-    expect(contentExtent.extent).toBeLessThanOrEqual(contentExtent.height + 1);
-    await expect(content).toContainText("FIM DA PROSA");
-    await page.screenshot({ path: testInfo.outputPath(`inspection-long-${width}-${theme}.png`) });
-    await page.evaluate(() => window.frameInspection.destroy());
-  }
-});
-
 async function box(page, selector) {
   return page.locator(selector).first().evaluate(node => {
     const rect = node.getBoundingClientRect(); return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
@@ -140,51 +64,6 @@ async function box(page, selector) {
 }
 function sameBox(actual, expected, label) {
   for (const key of ["x", "y", "width", "height"]) expect(Math.abs(actual[key] - expected[key]), `${label} ${key}`).toBeLessThanOrEqual(1);
-}
-
-test("cabeçalho conserva título e retorno durante carga e erro", async ({ page }, info) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await mount(page, "dark");
-  for (const section of ["content", "people"]) {
-    await page.evaluate(section => window.renderAuthorHeader(false, section), section);
-    const title = await box(page, ".course-authoring-course-heading h1");
-    const back = await box(page, ".course-authoring-back");
-    for (const status of ["loading", "error"]) {
-      await page.evaluate(({ section, status }) => window.renderAuthorHeader(false, section, status), { section, status });
-      sameBox(await box(page, ".course-authoring-course-heading h1"), title, `${section}/${status}: título`);
-      sameBox(await box(page, ".course-authoring-back"), back, `${section}/${status}: retorno`);
-      if (section === "content") await page.screenshot({ path: info.outputPath(`course-header-${status}-390-dark.png`) });
-    }
-  }
-});
-
-for (const width of [360, 390, 430, 1280]) for (const theme of ["light", "dark"]) {
-  test(`cabeçalhos de todas as áreas conservam os controles nos mesmos pixels em ${width} ${theme}`, async ({ page }, testInfo) => {
-    await page.setViewportSize({ width, height: 844 });
-    await mount(page, theme);
-    await page.evaluate(() => window.renderFrameProbe("course", false));
-    const anchors = {
-      back: await box(page, '[data-action="go-back"]'),
-      sync: await box(page, '.study-runtime-status-control'),
-      menu: await box(page, '[data-action="open-settings"]')
-    };
-    for (const section of ["list", "content", "planning", "parameters", "sources", "audio", "review", "research", "people"]) {
-      for (const long of [false, true]) {
-        await page.evaluate(({ section, long }) => window.renderAuthorHeader(long, section), { section, long });
-        const actual = {
-          back: await box(page, section === "list" ? '[data-course-authoring-action="close-surface"]' : '[data-course-authoring-action="back"]'),
-          sync: await box(page, '.study-runtime-status-control'),
-          menu: await box(page, '.course-authoring-task-menu > summary')
-        };
-        for (const key of Object.keys(anchors)) sameBox(actual[key], anchors[key], `${section} ${long} ${key}`);
-        const title = await box(page, section === "list" ? '.course-authoring-list-header h1' : '.course-authoring-course-heading h1');
-        expect(Math.abs(title.y + title.height / 2 - actual.back.y - actual.back.height / 2), `${section}: título centralizado verticalmente`).toBeLessThanOrEqual(1);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
-      }
-    }
-    await page.evaluate(() => window.renderAuthorHeader(false, "list"));
-    await page.screenshot({ path: testInfo.outputPath(`all-headers-list-${width}-${theme}.png`) });
-  });
 }
 
 for (const width of [360, 390, 430, 1280]) for (const theme of ["light", "dark"]) {
@@ -197,15 +76,6 @@ for (const width of [360, 390, 430, 1280]) for (const theme of ["light", "dark"]
       sync: await box(page, '.study-runtime-status-control'),
       menu: await box(page, '[data-action="open-settings"]')
     };
-    await page.evaluate(() => window.renderAuthorHeader());
-    const authorAnchors = {
-      back: await box(page, '[data-course-authoring-action="back"]'),
-      sync: await box(page, '.study-runtime-status-control'),
-      menu: await box(page, '.course-authoring-task-menu > summary')
-    };
-      for (const key of Object.keys(anchors)) sameBox(authorAnchors[key], anchors[key], `Cabeçalhos ${key}`);
-    await page.evaluate(() => window.renderAuthorHeader(true));
-    sameBox(await box(page, '[data-course-authoring-action="back"]'), anchors.back, "Aviso e título do curso");
     for (const [view, selector] of [["courses", ".home-course-selector-card"], ["course", ".navigation-list-card"],
       ["module", ".navigation-list-card"], ["lesson", ".navigation-list-card"], ["study", ".runtime-card-sheet"]]) {
       await page.evaluate(view => window.renderFrameProbe(view, false), view);
@@ -215,6 +85,11 @@ for (const width of [360, 390, 430, 1280]) for (const theme of ["light", "dark"]
       const summary = view !== "courses" && view !== "study" ? await box(page, ".entity-summary-card") : null;
       await page.evaluate(view => window.renderFrameProbe(view, true), view);
       sameBox(await box(page, selector), short, view);
+      if (summary) {
+        sameBox(await box(page, '[data-action="go-back"]'), anchors.back, view);
+        sameBox(await box(page, ".study-runtime-status-control"), anchors.sync, view);
+        sameBox(await box(page, '[data-action="open-settings"]'), anchors.menu, view);
+      }
       if (summary) sameBox(await box(page, ".entity-summary-card"), summary, `${view} summary`);
       if (summary) {
         await page.evaluate(view => window.renderFrameProbe(view, true, false, true), view);
@@ -224,12 +99,79 @@ for (const width of [360, 390, 430, 1280]) for (const theme of ["light", "dark"]
         expect(Math.abs(action.x + action.width - (frame.x + frame.width - 13))).toBeLessThanOrEqual(1);
         expect(Math.abs(action.y + action.height - (frame.y + frame.height - 11))).toBeLessThanOrEqual(1);
         await page.evaluate(view => window.renderFrameProbe(view, true), view);
+        const layout = await page.evaluate(() => {
+          const card = document.querySelector(".navigation-list-card");
+          const scroller = card?.querySelector(".navigation-main");
+          const summaryCard = document.querySelector(".entity-summary-card");
+          const summaryScroller = summaryCard?.querySelector(".entity-summary-main");
+          return {
+            cardHeight: card?.getBoundingClientRect().height || 0,
+            scrollerOverflow: scroller ? getComputedStyle(scroller).overflowY : "",
+            scrollerOverscroll: scroller ? getComputedStyle(scroller).overscrollBehaviorY : "",
+            titleInsideScroller: scroller?.contains(card.querySelector(".card-title")) ?? true,
+            footerInsideScroller: scroller
+              ? scroller.contains(card.querySelector(".navigation-actions")) ||
+                scroller.contains(card.querySelector(".progress-meta"))
+              : true,
+            summaryOverflow: summaryScroller ? getComputedStyle(summaryScroller).overflowY : "",
+            summaryOverscroll: summaryScroller ? getComputedStyle(summaryScroller).overscrollBehaviorY : "",
+            summaryTitleInside: summaryScroller?.contains(summaryCard.querySelector(".card-title")) ?? true
+          };
+        });
+        expect(layout.cardHeight, view + ": altura do cartão").toBeGreaterThanOrEqual(220);
+        expect(layout.cardHeight, view + ": altura do cartão").toBeLessThanOrEqual(240);
+        expect(layout.scrollerOverflow, view).toBe("auto");
+        expect(layout.scrollerOverscroll, view).toBe("auto");
+        expect(layout.titleInsideScroller, view).toBe(false);
+        expect(layout.footerInsideScroller, view).toBe(false);
+        expect(layout.summaryOverflow, view + ": resumo").toBe("auto");
+        expect(layout.summaryOverscroll, view + ": resumo").toBe("auto");
+        expect(layout.summaryTitleInside, view + ": resumo").toBe(false);
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
       const scroll = page.locator(view === "courses" ? ".home-course-preview-copy" : view === "study" ? ".card-sheet-content" : ".navigation-main").first();
+      const cardOffsets = async () => page.evaluate(() => {
+        const card = document.querySelector(".navigation-list-card");
+        if (!card) return null;
+        const cardRect = card.getBoundingClientRect();
+        const title = card.querySelector(".card-title").getBoundingClientRect();
+        const action = card.querySelector(".navigation-actions .open-mini").getBoundingClientRect();
+        const scroller = card.querySelector(".navigation-main");
+        return {
+          titleTop: title.top - cardRect.top,
+          actionBottom: action.bottom - cardRect.top,
+          scrollTop: scroller.scrollTop
+        };
+      });
+      const beforeScroll = summary ? await cardOffsets() : null;
       await scroll.focus(); await page.keyboard.press("End");
       await expect.poll(() => scroll.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
       await expect(scroll).toContainText("FIM DA DESCRIÇÃO");
+      if (summary) {
+        const afterScroll = await cardOffsets();
+        expect(afterScroll.scrollTop).toBeGreaterThan(0);
+        expect(Math.abs(afterScroll.titleTop - beforeScroll.titleTop)).toBeLessThanOrEqual(1);
+        expect(Math.abs(afterScroll.actionBottom - beforeScroll.actionBottom)).toBeLessThanOrEqual(1);
+        const summaryScroller = page.locator(".entity-summary-main").first();
+        const summaryBefore = await page.evaluate(() => {
+          const card = document.querySelector(".entity-summary-card");
+          const scroller = card.querySelector(".entity-summary-main");
+          const title = card.querySelector(".card-title").getBoundingClientRect();
+          return {
+            titleTop: title.top - card.getBoundingClientRect().top,
+            scrollable: scroller.scrollHeight > scroller.clientHeight + 1
+          };
+        });
+        expect(summaryBefore.scrollable, view + ": resumo rolável").toBe(true);
+        await summaryScroller.focus();
+        await page.keyboard.press("End");
+        await expect.poll(() => summaryScroller.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+        const summaryAfter = await page.locator(".entity-summary-card").evaluate(card => {
+          const title = card.querySelector(".card-title").getBoundingClientRect();
+          return title.top - card.getBoundingClientRect().top;
+        });
+        expect(Math.abs(summaryAfter - summaryBefore.titleTop)).toBeLessThanOrEqual(1);
+      }
       if (view === "courses") {
         await page.evaluate(() => window.renderFrameProbe("courses", true, true));
         sameBox(await box(page, selector), short, "Rever não desloca curso");
@@ -293,11 +235,9 @@ test("cabeçalhos reais mantêm âncoras com scrollbar de desktop e modo ediçã
       await page.evaluate(() => window.renderFrameProbe("course", true, false, true));
       const selectors = ['[data-action="go-back"]', '.study-runtime-status-control', '[data-action="open-settings"]'];
       const study = await Promise.all(selectors.map(selector => box(page, selector)));
-      await page.evaluate(() => window.renderAuthorHeader(true));
-      const author = await Promise.all(['[data-course-authoring-action="back"]', '.study-runtime-status-control', '.course-authoring-task-menu > summary'].map(selector => box(page, selector)));
-      author.forEach((bounds, index) => sameBox(bounds, study[index], `Desktop958 ${theme} controle ${index}`));
-      const heading = await box(page, '.course-authoring-course-heading h1');
-      expect(Math.abs(heading.y + heading.height / 2 - (author[0].y + author[0].height / 2))).toBeLessThanOrEqual(1);
+      await page.evaluate(() => window.renderFrameProbe("course", false, false, false));
+      const reading = await Promise.all(selectors.map(selector => box(page, selector)));
+      reading.forEach((bounds, index) => sameBox(bounds, study[index], "leitura e edição"));
     }
   } finally { await context.close(); }
 });

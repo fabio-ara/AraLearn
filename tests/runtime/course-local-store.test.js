@@ -175,3 +175,103 @@ test("atualiza todas as projeções de um prefixo sem tocar outros registros", a
   assert.deepEqual(await store.getCache("course.v1.header:a"), { preserve: true });
   store.close();
 });
+
+async function createRawDatabase(indexedDb, name, version, stores, rows = []) {
+  await new Promise((resolve, reject) => {
+    const request = indexedDb.open(name, version);
+    request.onupgradeneeded = () => {
+      for (const [storeName, keyPath] of stores) {
+        request.result.createObjectStore(storeName, { keyPath });
+      }
+    };
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const database = request.result;
+      if (!rows.length) {
+        database.close();
+        resolve();
+        return;
+      }
+      const transaction = database.transaction(stores[0][0], "readwrite");
+      for (const row of rows) transaction.objectStore(stores[0][0]).put(row);
+      transaction.oncomplete = () => { database.close(); resolve(); };
+      transaction.onabort = () => reject(transaction.error);
+    };
+  });
+}
+
+async function readRawDatabase(indexedDb, name, version, storeName) {
+  return new Promise((resolve, reject) => {
+    const request = indexedDb.open(name, version);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const database = request.result;
+      const read = database.transaction(storeName, "readonly").objectStore(storeName).getAll();
+      read.onsuccess = () => {
+        const version = database.version;
+        database.close();
+        resolve({ version, rows: read.result });
+      };
+      read.onerror = () => {
+        database.close();
+        reject(read.error);
+      };
+    };
+  });
+}
+
+for (const previousVersion of [1, 2, 3]) {
+  test(`recusa cache v${previousVersion} incompatível sem atualizar nem apagar registros`, async () => {
+    const indexedDb = new IDBFactory();
+    const name = `${COURSE_LOCAL_DATABASE_PREFIX}-${USER_ID}`;
+    const rows = [
+      { key: "course.v1.header:preservado", value: { revision: 7 } },
+      { key: "unrelated:bytes", value: { useful: ["manter"] } }
+    ];
+    await createRawDatabase(indexedDb, name, previousVersion,
+      [["course_cache", "key"]], rows);
+
+    await assert.rejects(
+      CourseLocalStore.open(indexedDb, { userId: USER_ID }),
+      (error) => error.code === "course_local_cache_incompatible" &&
+        /preservados/u.test(error.message)
+    );
+    const raw = await readRawDatabase(indexedDb, name, previousVersion, "course_cache");
+    assert.equal(raw.version, previousVersion);
+    assert.deepEqual(raw.rows, rows);
+  });
+}
+
+test("recusa banco de versão mais nova sem alterar versão ou registros", async () => {
+  const indexedDb = new IDBFactory();
+  const name = `${COURSE_LOCAL_DATABASE_PREFIX}-${USER_ID}`;
+  const rows = [{ key: "course.v1.header:futuro", value: { revision: 9 } }];
+  await createRawDatabase(indexedDb, name, 5,
+    [["course_cache", "key"]], rows);
+
+  await assert.rejects(
+    CourseLocalStore.open(indexedDb, { userId: USER_ID }),
+    (error) => error.code === "course_local_cache_incompatible" &&
+      /preservados/u.test(error.message)
+  );
+  const raw = await readRawDatabase(indexedDb, name, 5, "course_cache");
+  assert.equal(raw.version, 5);
+  assert.deepEqual(raw.rows, rows);
+});
+
+test("recusa banco corrente sem o armazenamento de Cursos sem apagar dados alheios", async () => {
+  const indexedDb = new IDBFactory();
+  const name = `${COURSE_LOCAL_DATABASE_PREFIX}-${USER_ID}`;
+  const rows = [{ key: "other:key", value: { preserve: true } }];
+  await createRawDatabase(indexedDb, name, 4,
+    [["other_store", "key"]], rows);
+
+  await assert.rejects(
+    CourseLocalStore.open(indexedDb, { userId: USER_ID }),
+    (error) => error.code === "course_local_cache_incompatible" &&
+      /preservados/u.test(error.message)
+  );
+  const raw = await readRawDatabase(indexedDb, name, 4, "other_store");
+  assert.equal(raw.version, 4);
+  assert.deepEqual(raw.rows, rows);
+});

@@ -426,7 +426,7 @@ precisam ser examinados com pessoas e tarefas.
 
 ## Autonomia com suporte e responsabilidade humana
 
-Na autoria assistida, a pessoa examina o curso e as evidências que o sustentam,
+Na criação assistida, a pessoa examina o curso e as evidências que o sustentam,
 pede ou faz correções e declara a revisão do material inspecionado. O assistente
 propõe e transforma conteúdo no escopo autorizado. Ele trabalha por uma conversa
 externa conectada às tarefas do AraLearn; os cursos continuam disponíveis para
@@ -448,7 +448,7 @@ permitir correção e sustentar o controle
 
 No estudo, a pessoa pode marcar conteúdo para rever e registrar
 [observações situadas](observacoes-pedagogicas.md), anotações ligadas à
-explicação ou unidade que motivou a dúvida. Na autoria, a revisão da explicação
+explicação ou unidade que motivou a dúvida. Na criação, a revisão da explicação
 é independente da revisão de cada unidade. Abrir, salvar ou editar não declara
 revisão automaticamente. O [registro de revisão humana](explicacao-e-revisao-humana.md#revisão-independente-por-objeto)
 identifica o conteúdo examinado e sinaliza mudanças posteriores.

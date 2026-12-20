@@ -5,8 +5,6 @@ import { setImmediate as nextTurn } from "node:timers/promises";
 import { CourseApiClient } from "../../src/supabase/CourseApiClient.js";
 import { CourseController } from "../../src/supabase/CourseController.js";
 import { renderRuntimeStatusControl } from "../../src/ui/renderHomeScreen.js";
-import { createCourseInspectionSequence } from "../../src/ui/CourseInspectionSequence.js";
-import { createUxUi328Fixture } from "../fixtures/uxUi328Fixture.js";
 
 // Regression cases first reproduced in #328 and corrected by #329.
 const COURSE_ID = "10000000-0000-4000-8000-000000000001";
@@ -23,6 +21,23 @@ class MemoryStateStore {
     for (const key of this.values.keys()) {
       if (key.startsWith(prefix)) this.values.delete(key);
     }
+  }
+  async updateCache(key, updater) {
+    const next = updater(this.values.has(key) ? structuredClone(this.values.get(key)) : null);
+    if (next == null) this.values.delete(key);
+    else this.values.set(key, structuredClone(next));
+    return next == null ? null : structuredClone(next);
+  }
+  async updateCachePrefix(prefix, updater) {
+    let updated = 0;
+    for (const key of [...this.values.keys()]) {
+      if (!key.startsWith(prefix)) continue;
+      const next = updater(structuredClone(this.values.get(key)), key);
+      updated += 1;
+      if (next == null) this.values.delete(key);
+      else this.values.set(key, structuredClone(next));
+    }
+    return updated;
   }
 }
 
@@ -250,153 +265,4 @@ test("S13: resposta antiga não rebaixa o cabeçalho cacheado por chamada poster
   assert.equal(cached.data.contract, "aralearn.course.v1");
   t.diagnostic(JSON.stringify({ responseOrder: [8, 7], cachedRevision: cached.data.revision }));
   assert.equal(cached.data.revision, 8);
-});
-
-class InspectionRoot {
-  innerHTML = "";
-  attributes = new Map();
-  listeners = new Map();
-  addEventListener(type, listener) { this.listeners.set(type, listener); }
-  removeEventListener(type, listener) {
-    if (this.listeners.get(type) === listener) this.listeners.delete(type);
-  }
-  querySelector() { return null; }
-  querySelectorAll() { return []; }
-  setAttribute(name, value) { this.attributes.set(name, String(value)); }
-}
-
-function inspection(fixture, overrides = {}) {
-  const root = new InspectionRoot();
-  const sequence = createCourseInspectionSequence({
-    root, controller: fixture.controller, course: fixture.course,
-    windowValue: null, documentValue: null, navigatorValue: { onLine: true },
-    ...overrides
-  });
-  return { root, sequence };
-}
-
-test("S02/S05: leitura inicial não anuncia vazio antes da resposta", async (t) => {
-  const fixture = createUxUi328Fixture();
-  const pending = deferred();
-  const { root, sequence } = inspection(fixture, {
-    controller: { ...fixture.controller, loadAuthoringStudyUnits: () => pending.promise }
-  });
-  const operation = sequence.open();
-  await nextTurn();
-  try {
-    assert.match(root.innerHTML, /Carregando unidades/u);
-    assert.equal(root.attributes.get("aria-busy"), "true");
-    t.diagnostic("Inspeção com onLine=true e resposta pendente: loading presente sem afirmar ausência antes de concluir leitura.");
-    assert.doesNotMatch(root.innerHTML, /Nenhuma unidade de estudo/u);
-  } finally {
-    sequence.destroy();
-    pending.reject(new Error("Encerramento da fixture pendente."));
-    await operation;
-  }
-});
-
-test("S01/S02: duas produções sintéticas preservam âncora antiga e abrem deep link novo", async (t) => {
-  const fixture = createUxUi328Fixture();
-  const originalRead = fixture.controller.loadAuthoringStudyUnits;
-  const allUnits = fixture.units.splice(18);
-  fixture.course.revision = 4;
-  fixture.course.counts.studyUnitCount = 18;
-  const trace = [];
-  fixture.controller.loadAuthoringStudyUnits = async (courseId, options) => {
-    const startedAt = performance.now();
-    const page = await originalRead(courseId, options);
-    trace.push({ path: "synthetic:loadAuthoringStudyUnits", method: "local-call",
-      expectedRevision: options.expectedRevision, receivedRevision: page.courseRevision,
-      anchor: options.anchorStudyUnitId, count: page.items.length,
-      totalCount: page.totalCount, durationMs: Number((performance.now() - startedAt).toFixed(3)) });
-    return page;
-  };
-  const first = inspection(fixture, { routeTarget: { kind: "study_unit", id: "ux328-unit-13" } });
-  let second;
-  try {
-    assert.equal(await first.sequence.open(), true);
-    assert.equal(first.sequence.snapshot().studyUnitId, "ux328-unit-13");
-    assert.equal(first.sequence.snapshot().courseRevision, 4);
-    fixture.units.push(...allUnits);
-    fixture.course.revision = 5;
-    fixture.course.counts.studyUnitCount = 36;
-    assert.equal(await first.sequence.refresh(5), true);
-    assert.equal(first.sequence.snapshot().studyUnitId, "ux328-unit-13");
-    assert.equal(first.sequence.snapshot().courseRevision, 5);
-    second = inspection(fixture, { routeTarget: { kind: "study_unit", id: "ux328-unit-31" } });
-    assert.equal(await second.sequence.open(), true);
-    assert.equal(second.sequence.snapshot().studyUnitId, "ux328-unit-31");
-    assert.equal(second.sequence.snapshot().courseRevision, 5);
-    assert.equal(first.sequence.snapshot().studyUnitId, "ux328-unit-13");
-    t.diagnostic(JSON.stringify({ materializations: fixture.events, trace }));
-  } finally {
-    first.sequence.destroy();
-    second?.sequence.destroy();
-  }
-});
-
-test("S07: 409 de revisão na leitura inicial é reconciliado em tentativas finitas", async (t) => {
-  const fixture = createUxUi328Fixture();
-  let calls = 0;
-  let initialRequest;
-  const { root, sequence } = inspection(fixture, {
-    course: { ...fixture.course, revision: 4 },
-    controller: {
-      ...fixture.controller,
-      async loadAuthoringStudyUnits(courseId, options) {
-        calls += 1;
-        if (calls === 1) {
-          initialRequest = { courseId, expectedRevision: options.expectedRevision };
-          throw Object.assign(new Error("Revisão avançou durante a leitura."), {
-            code: "course_revision_changed", status: 409,
-            expectedRevision: 4, receivedRevision: 5
-          });
-        }
-        return fixture.controller.loadAuthoringStudyUnits(courseId, options);
-      }
-    }
-  });
-  try {
-    const success = await sequence.open();
-    assert.ok(calls >= 1);
-    assert.deepEqual(initialRequest, { courseId: fixture.course.courseId, expectedRevision: 4 });
-    assert.equal(root.attributes.get("aria-busy"), "false");
-    t.diagnostic(JSON.stringify({ calls, success, expectedRevision: 4, receivedRevision: 5,
-      currentRevision: sequence.snapshot().courseRevision, errorShown: /mudou durante a leitura/u.test(root.innerHTML) }));
-    assert.equal(success, true);
-  } finally {
-    sequence.destroy();
-  }
-});
-
-test("S13: refresh novo prevalece e montagem destruída ignora resposta antiga", async (t) => {
-  const fixture = createUxUi328Fixture();
-  const pending = deferred();
-  let calls = 0;
-  const { root, sequence } = inspection(fixture, {
-    controller: {
-      ...fixture.controller,
-      async loadAuthoringStudyUnits(courseId, options) {
-        if (++calls === 1) return pending.promise;
-        return fixture.controller.loadAuthoringStudyUnits(courseId, options);
-      }
-    }
-  });
-  const old = sequence.open();
-  await nextTurn();
-  assert.equal(await sequence.refresh(5), true);
-  const snapshot = sequence.snapshot();
-  sequence.destroy();
-  const html = root.innerHTML;
-  const oldPage = await fixture.controller.loadAuthoringStudyUnits(fixture.course.courseId, {
-    expectedRevision: 4, scope: { kind: "course", id: null },
-    anchorStudyUnitId: null, cursor: null, direction: "forward", limit: 12
-  });
-  oldPage.courseRevision = 4;
-  pending.resolve(oldPage);
-  assert.equal(await old, false);
-  assert.deepEqual(sequence.snapshot(), snapshot);
-  assert.equal(root.innerHTML, html);
-  assert.equal(root.listeners.size, 0);
-  t.diagnostic("Epoch impede escrita visual obsoleta depois de refresh e destroy; leitura de rede não é cancelada pelo componente.");
 });

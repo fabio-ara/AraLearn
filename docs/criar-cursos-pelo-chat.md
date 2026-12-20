@@ -1,8 +1,8 @@
 # Criar e revisar cursos por conversa
 
-Uma conversa pode ajudar a transformar materiais em curso e a discutir mudanças no que já foi produzido. O assistente trabalha fora do AraLearn; o curso permanece no aplicativo para que você inspecione a estrutura, o conteúdo e as fontes. Também é possível editar diretamente no AraLearn.
+Uma conversa pode ajudar a transformar materiais em curso e a discutir mudanças no que já foi produzido. O assistente trabalha fora do AraLearn; o curso permanece no aplicativo para que você inspecione a estrutura, o conteúdo e as fontes. Também é possível editar diretamente no Estudo, pelo proprietário, os textos de uma unidade e da explicação.
 
-Para consultar ou alterar esse curso, a aplicação de conversa precisa de uma conexão autorizada. O [Model Context Protocol (MCP)](autoria-mcp.md) permite que uma aplicação compatível descubra as tarefas disponíveis no AraLearn e as execute. O canal de [OpenAPI e Actions](autoria-actions.md) oferece essas operações a partir de uma descrição padronizada do serviço. Os guias de cada canal explicam a conexão, a autorização e as aplicações verificadas.
+Para consultar ou alterar esse curso, a aplicação de conversa precisa de uma conexão autorizada. O [Model Context Protocol (MCP)](autoria-mcp.md) permite que uma aplicação compatível descubra as 49 tarefas disponíveis no AraLearn e as execute. O canal de [OpenAPI e Actions](autoria-actions.md) oferece as mesmas tarefas em 28 operações, a partir de uma descrição padronizada do serviço. Os guias de cada canal explicam a conexão, a autorização e as aplicações verificadas.
 
 ## Comece pelo contexto que muda o desenho
 
@@ -14,7 +14,7 @@ Se houver uma ementa ou outro material obrigatório, acrescente-o e diga seu pap
 
 Informe também restrições que mudem o trabalho, como acessibilidade, idioma ou uma condição de pesquisa. Descreva a experiência do público do curso, que pode diferir da sua.
 
-As [preferências de autoria](configuracoes.md#preferências-pessoais) orientam o trabalho habitual. **Conteúdo** desenvolve explicações e fontes; **Ciclo completo** coordena também o desenho e a produção das unidades no escopo autorizado. Combine até onde o assistente continuará e em quais pontos deseja examinar propostas ou resultados. Trabalhos já combinados conservam seu acordo quando o padrão pessoal muda; uma nova escolha pode ser adotada expressamente.
+Não há perfis nem parâmetros manuais pessoais de autoria salvos na conta. Cada tarefa recebe seu processo e seu mandato no próprio pedido, considerando a conta, o curso e as condições atuais. Combine até onde o assistente continuará e em quais pontos deseja examinar propostas ou resultados. O [processo por tarefa](parametros-de-autoria.md) explica a diferença entre mandato, configuração do curso e autonomia expressa.
 
 ## Desenvolva o mapa e as bases explicativas
 
@@ -30,11 +30,11 @@ O exemplo a seguir apresenta um trecho ilustrativo do mapa. Os itens abaixo de c
 > • O pedido de uma informação a um serviço \
 > • A inversão dos papéis na resposta
 
-Abra o link para **Planejamento** e confira a proposta completa. A síntese da conversa orienta essa leitura. Você pode pedir uma mudança localizada:
+Abra o link \`#/estudo/...\` devolvido pelo assistente e confira a proposta no Estudo. A síntese da conversa orienta essa leitura. Você pode pedir uma mudança localizada:
 
 > Na primeira lição, quero distinguir mensagem, origem e destino antes de apresentar os meios de transmissão. Na segunda, use o mesmo caso de comunicação para desenvolver a inversão dos papéis na resposta. Preserve os demais assuntos e me mostre o mapa atualizado.
 
-Volte ao aplicativo e confira se a mudança corresponde ao pedido. Quando o trabalho combinado incluir revisão curricular prévia, aprove a versão salva do mapa que você examinou. Você também pode autorizar expressamente a produção do curso sem aguardar essa aprovação. Nessa modalidade, o mapa permanece em rascunho e a autorização delimita o que o assistente pode produzir. A aprovação do mapa e a declaração de revisão do conteúdo continuam dependendo de decisões próprias sobre o material inspecionado.
+Volte ao aplicativo e confira se a mudança corresponde ao pedido. Quando o trabalho combinado incluir revisão curricular prévia, aprove a versão salva do mapa que você examinou. Você também pode autorizar expressamente a produção do curso sem aguardar essa aprovação com \`autonomo: true\`. Nessa modalidade, o mapa permanece em rascunho e a autorização delimita o que o assistente pode produzir. A aprovação do mapa e a declaração de revisão do conteúdo continuam dependendo de decisões próprias sobre o material inspecionado.
 
 A **explicação** desenvolve o conteúdo de uma microssequência e suas fontes. Pode ser produzida antes das unidades, inclusive enquanto o mapa ainda está em rascunho. Um pedido como “desenvolva primeiro a explicação sobre origem, destino e mensagem, com as fontes que sustentam cada relação” permite trabalhar a base antes de decidir sua apresentação em unidades. Veja [Explicação e revisão humana](explicacao-e-revisao-humana.md).
 
@@ -50,7 +50,7 @@ Combine uma etapa que consiga inspecionar. No exemplo anterior, a primeira parte
 
 Examine a proposta e ajuste o que altera a experiência de estudo. Quando estiver adequada, autorize a produção daquele escopo. Você também pode combinar que o assistente avance até determinado ponto de inspeção; essa autorização continua válida durante o intervalo definido.
 
-Depois da produção, abra o conteúdo salvo. Confira o percurso completo das atividades e suas fontes antes de declarar a revisão. Se uma etapa tiver sido interrompida, peça ao assistente que releia o curso e continue somente o que ficou pendente.
+Depois da produção, abra o conteúdo salvo pelo link devolvido. Confira o percurso completo das atividades e suas fontes antes de declarar a revisão. Você também pode corrigir diretamente os textos permitidos de uma unidade ou da explicação no Estudo. Se uma etapa tiver sido interrompida, peça ao assistente que releia o curso e continue somente o que ficou pendente.
 
 ## Transforme decisões em pedidos específicos
 
@@ -94,4 +94,4 @@ Uma proposta de correção deve identificar o que será alterado e os pontos usa
 
 Se a resposta se perder depois de uma alteração, peça primeiro que o assistente verifique se aquele envio já foi gravado. Essa conferência evita aplicar a mesma mudança duas vezes. [Solução de problemas](solucao-de-problemas.md) apresenta a recuperação e encaminha aos detalhes dos canais.
 
-Quando tiver inspecionado uma explicação ou unidade, declare a revisão por uma ação expressa no aplicativo ou no canal conectado. A marca fica vinculada à versão salva que você examinou. Corrigir o texto registra uma alteração; declarar revisão registra sua decisão após examinar o resultado.
+Quando tiver inspecionado uma explicação ou unidade, declare a revisão pela tarefa \`declarar_revisao\` no canal conectado, com uma escolha expressa. A marca fica vinculada à versão salva que você examinou. Corrigir o texto, inclusive pela edição direta no Estudo, registra uma alteração; declarar revisão registra sua decisão após examinar o resultado.

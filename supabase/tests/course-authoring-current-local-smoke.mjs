@@ -1,3 +1,4 @@
+import { parseStudyDestination } from "../../src/domain/courseStudyRoute.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
@@ -293,7 +294,7 @@ export async function runLocalCourseAuthoringCurrent(environment = process.env) 
       scopes: ["authoring:read", "authoring:write"]
     };
     const created = await trackLocalFixtureCreation(config, { ownerId: actorId,
-      courseIdFromResult: result => { courseId = result.deepLink?.match(/\/courses\/([0-9a-f-]{36})/u)?.[1]; return courseId; },
+      courseIdFromResult: result => { courseId = parseStudyDestination(new URL(result.deepLink).hash)?.entityPath[0]; return courseId; },
       create: () => executeHumanCourseTask({
       adapter,
       principal,

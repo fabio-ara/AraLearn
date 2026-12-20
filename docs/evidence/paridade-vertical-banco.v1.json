@@ -99,42 +99,6 @@
       "caseId": "course-shared-transports"
     },
     {
-      "object": "constraint:private.authoring_process_preferences/authoring_process_preferences_owner_id_fkey[foreign_key]",
-      "caseId": "course-authoring-experience"
-    },
-    {
-      "object": "constraint:private.authoring_process_preferences/authoring_process_preferences_pkey[primary_key]",
-      "caseId": "course-authoring-experience"
-    },
-    {
-      "object": "constraint:private.authoring_process_preferences/authoring_process_preferences_preferences_check[check]",
-      "caseId": "course-authoring-experience"
-    },
-    {
-      "object": "constraint:private.authoring_process_preferences/authoring_process_preferences_revision_check[check]",
-      "caseId": "course-authoring-experience"
-    },
-    {
-      "object": "constraint:private.authoring_profiles/authoring_profiles_name_check[check]",
-      "caseId": "course-authoring-experience"
-    },
-    {
-      "object": "constraint:private.authoring_profiles/authoring_profiles_owner_id_fkey[foreign_key]",
-      "caseId": "course-authoring-experience"
-    },
-    {
-      "object": "constraint:private.authoring_profiles/authoring_profiles_pkey[primary_key]",
-      "caseId": "course-authoring-experience"
-    },
-    {
-      "object": "constraint:private.authoring_profiles/authoring_profiles_preferences_check[check]",
-      "caseId": "course-authoring-experience"
-    },
-    {
-      "object": "constraint:private.authoring_profiles/authoring_profiles_revision_check[check]",
-      "caseId": "course-authoring-experience"
-    },
-    {
       "object": "constraint:private.course_access_grant_rate_limits/course_access_grant_rate_limits_actor_id_fkey[foreign_key]",
       "caseId": "current-data-lifecycle"
     },
@@ -373,6 +337,14 @@
     {
       "object": "constraint:private.course_component_policy_assignments/course_component_policy_assignments_scope_v1[check]",
       "caseId": "course-authoring-experience"
+    },
+    {
+      "object": "constraint:private.course_creation_fences/course_creation_fences_actor_id_fkey[foreign_key]",
+      "caseId": "course-shared-transports"
+    },
+    {
+      "object": "constraint:private.course_creation_fences/course_creation_fences_pkey[primary_key]",
+      "caseId": "course-shared-transports"
     },
     {
       "object": "constraint:private.course_design_parameter_assignments/course_design_parameter_assignments_course_id_fkey[foreign_key]",
@@ -1039,6 +1011,22 @@
       "caseId": "course-source-provenance"
     },
     {
+      "object": "constraint:private.learner_study_history/learner_study_history_pkey[primary_key]",
+      "caseId": "study-course-experience"
+    },
+    {
+      "object": "constraint:private.learner_study_history/learner_study_history_state_check[check]",
+      "caseId": "study-course-experience"
+    },
+    {
+      "object": "constraint:private.learner_study_history/learner_study_history_units_check[check]",
+      "caseId": "study-course-experience"
+    },
+    {
+      "object": "constraint:private.learner_study_history/learner_study_history_user_id_fkey[foreign_key]",
+      "caseId": "study-course-experience"
+    },
+    {
       "object": "constraint:private.person_profile_identity_migration_backup/person_profile_identity_migration_backup_pkey[primary_key]",
       "caseId": "person-profile-and-course-access"
     },
@@ -1183,10 +1171,6 @@
       "caseId": "course-source-provenance"
     },
     {
-      "object": "function:private.authoring_profile_payload_v1(p_profile private.authoring_profiles)",
-      "caseId": "course-authoring-experience"
-    },
-    {
       "object": "function:private.build_course_instructional_plan_for_actor_v2(p_actor_id uuid, p_course_id uuid, p_compact boolean, p_include_content_review boolean)",
       "caseId": "course-authoring-experience"
     },
@@ -1275,6 +1259,10 @@
       "caseId": "course-authoring-experience"
     },
     {
+      "object": "function:private.course_ai_inspection_request_v1(p_actor_id uuid, p_course_id uuid, p_target_kind text, p_target_id text, p_expected_basis_hash text, p_report jsonb, p_request_id text, OUT request_digest text, OUT replay jsonb)",
+      "caseId": "course-authoring-experience"
+    },
+    {
       "object": "function:private.course_ai_inspection_state_of_hash_v1(p_course_id uuid, p_target_kind text, p_target_id text, p_hash text)",
       "caseId": "course-authoring-experience"
     },
@@ -1349,6 +1337,10 @@
     {
       "object": "function:private.course_content_review_v1(p_course_id uuid, p_target_kind text, p_target_id text)",
       "caseId": "course-authoring-experience"
+    },
+    {
+      "object": "function:private.course_creation_generation_v1(p_actor_id uuid, p_session_id uuid, p_creation_generation uuid, p_preparing boolean)",
+      "caseId": "course-shared-transports"
     },
     {
       "object": "function:private.course_current_authoring_guidance_v1(p_course_id uuid, p_scope_path jsonb)",
@@ -1527,6 +1519,10 @@
       "caseId": "current-data-lifecycle"
     },
     {
+      "object": "function:private.current_course_ai_inspection_v1(p_inspection jsonb, p_hash text)",
+      "caseId": "course-authoring-experience"
+    },
+    {
       "object": "function:private.current_course_curricular_map_v1(p_course_id uuid)",
       "caseId": "course-authoring-experience"
     },
@@ -1536,10 +1532,6 @@
     },
     {
       "object": "function:private.decorate_course_inspection_page_v2(p_course_id uuid, p_expected_revision bigint, p_result jsonb)",
-      "caseId": "course-authoring-experience"
-    },
-    {
-      "object": "function:private.default_authoring_process_preferences_v1()",
       "caseId": "course-authoring-experience"
     },
     {
@@ -1675,19 +1667,7 @@
       "caseId": "course-authoring-experience"
     },
     {
-      "object": "function:private.mutate_authoring_profile_v1(p_actor_id uuid, p_profile_id uuid, p_expected_revision bigint, p_name text, p_preferences jsonb, p_request_id text, p_request_hash text, p_delete boolean)",
-      "caseId": "course-authoring-experience"
-    },
-    {
       "object": "function:private.next_course_editorial_intervention_v1(p_previous jsonb, p_origin text, p_actor text, p_channel text)",
-      "caseId": "course-authoring-experience"
-    },
-    {
-      "object": "function:private.normalize_authoring_process_preferences_v1(p_preferences jsonb)",
-      "caseId": "course-authoring-experience"
-    },
-    {
-      "object": "function:private.normalize_authoring_profile_preferences_v1(p_preferences jsonb)",
       "caseId": "course-authoring-experience"
     },
     {
@@ -1745,6 +1725,10 @@
     {
       "object": "function:private.require_course_access_v1(p_course_id uuid, p_actor_id uuid, p_require_owner boolean)",
       "caseId": "person-profile-and-course-access"
+    },
+    {
+      "object": "function:private.require_course_ai_inspection_match_v1(p_state jsonb, p_expected_basis_hash text, p_report jsonb, p_receipt_state jsonb)",
+      "caseId": "course-authoring-experience"
     },
     {
       "object": "function:private.require_course_audio_ready_v7(p_course_id uuid, p_content jsonb)",
@@ -1883,10 +1867,6 @@
       "caseId": "course-authoring-experience"
     },
     {
-      "object": "function:public.apply_course_authoring_profile_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_expected_course_revision bigint, p_profile_id uuid, p_profile_revision bigint, p_exception_policy jsonb, p_request_id text, p_request_hash text, p_channel text)",
-      "caseId": "course-authoring-experience"
-    },
-    {
       "object": "function:public.apply_course_design_command_batch_for_actor_v3(p_actor_id uuid, p_course_id uuid, p_expected_course_revision bigint, p_commands jsonb, p_request_id text, p_request_hash text, p_channel text)",
       "caseId": "course-authoring-experience"
     },
@@ -1963,7 +1943,7 @@
       "caseId": "course-anchored-annotations"
     },
     {
-      "object": "function:public.copy_course_for_actor_v1(p_actor_id uuid, p_source_course_id uuid, p_expected_source_revision bigint, p_title text, p_confirmed boolean, p_request_id text, p_requested_at timestamp with time zone)",
+      "object": "function:public.copy_course_for_actor_v1(p_actor_id uuid, p_source_course_id uuid, p_expected_source_revision bigint, p_title text, p_confirmed boolean, p_request_id text, p_requested_at timestamp with time zone, p_session_id uuid, p_creation_generation uuid)",
       "caseId": "course-independent-copy"
     },
     {
@@ -1979,11 +1959,7 @@
       "caseId": "course-anchored-annotations"
     },
     {
-      "object": "function:public.create_course_for_actor_v1(p_actor_id uuid, p_title text, p_objective text, p_request_id text)",
-      "caseId": "course-authoring-experience"
-    },
-    {
-      "object": "function:public.delete_authoring_profile_for_actor_v1(p_actor_id uuid, p_profile_id uuid, p_expected_revision bigint, p_request_id text, p_request_hash text)",
+      "object": "function:public.create_course_for_actor_v1(p_actor_id uuid, p_title text, p_objective text, p_request_id text, p_session_id uuid, p_creation_generation uuid)",
       "caseId": "course-authoring-experience"
     },
     {
@@ -2043,10 +2019,6 @@
       "caseId": "course-shared-transports"
     },
     {
-      "object": "function:public.get_authoring_process_preferences_for_actor_v1(p_actor_id uuid)",
-      "caseId": "course-authoring-experience"
-    },
-    {
       "object": "function:public.get_course_ai_inspection_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_target_kind text, p_target_id text)",
       "caseId": "course-authoring-experience"
     },
@@ -2069,6 +2041,10 @@
     {
       "object": "function:public.get_course_content_review_v1(p_course_id uuid, p_target_kind text, p_target_id text)",
       "caseId": "course-authoring-experience"
+    },
+    {
+      "object": "function:public.get_course_creation_generation_for_actor_v1(p_actor_id uuid, p_session_id uuid)",
+      "caseId": "course-shared-transports"
     },
     {
       "object": "function:public.get_course_design_recovery_receipt_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_operation text, p_request_id text)",
@@ -2215,10 +2191,6 @@
       "caseId": "course-shared-transports"
     },
     {
-      "object": "function:public.list_authoring_profiles_for_actor_v1(p_actor_id uuid)",
-      "caseId": "course-authoring-experience"
-    },
-    {
       "object": "function:public.list_copyable_courses_for_actor_v1(p_actor_id uuid, p_query text, p_limit integer, p_before_updated_at timestamp with time zone, p_before_id uuid, p_course_id uuid)",
       "caseId": "course-independent-copy"
     },
@@ -2271,7 +2243,7 @@
       "caseId": "study-course-experience"
     },
     {
-      "object": "function:public.maintain_course_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_operation text, p_confirmed boolean, p_request_id text)",
+      "object": "function:public.maintain_course_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_operation text, p_confirmed boolean, p_request_id text, p_expected_revision bigint)",
       "caseId": "current-data-lifecycle"
     },
     {
@@ -2297,10 +2269,6 @@
     {
       "object": "function:public.prepare_course_source_pdf_ingestion_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_expected_revision bigint, p_source_intent jsonb, p_content_hash text, p_byte_size bigint, p_media_type text, p_request_id text)",
       "caseId": "course-source-provenance"
-    },
-    {
-      "object": "function:public.preview_course_authoring_profile_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_expected_course_revision bigint, p_profile_id uuid, p_profile_revision bigint)",
-      "caseId": "course-authoring-experience"
     },
     {
       "object": "function:public.read_prepared_course_read_for_actor_v1(p_actor_id uuid, p_read_id uuid, p_request_hash text, p_state jsonb)",
@@ -2337,14 +2305,6 @@
     {
       "object": "function:public.run_current_retention_for_actor_v1(p_actor_id uuid, p_limit integer, p_confirmed boolean)",
       "caseId": "current-data-lifecycle"
-    },
-    {
-      "object": "function:public.save_authoring_process_preferences_for_actor_v1(p_actor_id uuid, p_expected_revision bigint, p_preferences jsonb, p_request_id text)",
-      "caseId": "course-authoring-experience"
-    },
-    {
-      "object": "function:public.save_authoring_profile_for_actor_v1(p_actor_id uuid, p_profile_id uuid, p_expected_revision bigint, p_name text, p_preferences jsonb, p_request_id text, p_request_hash text)",
-      "caseId": "course-authoring-experience"
     },
     {
       "object": "function:public.save_course_authoring_part_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_expected_course_revision bigint, p_expected_plan_version bigint, p_part jsonb, p_request_id text, p_request_hash text, p_allow_draft_map boolean)",
@@ -2425,18 +2385,6 @@
     {
       "object": "index:private.authoring_action_oauth_tokens/authoring_action_oauth_tokens_pkey",
       "caseId": "course-shared-transports"
-    },
-    {
-      "object": "index:private.authoring_process_preferences/authoring_process_preferences_pkey",
-      "caseId": "course-authoring-experience"
-    },
-    {
-      "object": "index:private.authoring_profiles/authoring_profiles_owner_name_v1",
-      "caseId": "course-authoring-experience"
-    },
-    {
-      "object": "index:private.authoring_profiles/authoring_profiles_pkey",
-      "caseId": "course-authoring-experience"
     },
     {
       "object": "index:private.course_access_grant_rate_limits/course_access_grant_rate_limits_pkey",
@@ -2521,6 +2469,10 @@
     {
       "object": "index:private.course_component_policy_assignments/course_component_policy_assignments_pkey",
       "caseId": "course-authoring-experience"
+    },
+    {
+      "object": "index:private.course_creation_fences/course_creation_fences_pkey",
+      "caseId": "course-shared-transports"
     },
     {
       "object": "index:private.course_design_parameter_assignments/course_design_parameter_assignments_pkey",
@@ -2775,6 +2727,14 @@
       "caseId": "course-source-provenance"
     },
     {
+      "object": "index:private.learner_study_history/learner_study_history_by_user",
+      "caseId": "study-course-experience"
+    },
+    {
+      "object": "index:private.learner_study_history/learner_study_history_pkey",
+      "caseId": "study-course-experience"
+    },
+    {
       "object": "index:private.person_profile_identity_migration_backup/person_profile_identity_migration_backup_pkey",
       "caseId": "person-profile-and-course-access"
     },
@@ -2871,14 +2831,6 @@
       "caseId": "course-shared-transports"
     },
     {
-      "object": "rls:private.authoring_process_preferences=forced",
-      "caseId": "course-authoring-experience"
-    },
-    {
-      "object": "rls:private.authoring_profiles=forced",
-      "caseId": "course-authoring-experience"
-    },
-    {
       "object": "rls:private.course_access_grant_rate_limits=forced",
       "caseId": "current-data-lifecycle"
     },
@@ -2909,6 +2861,10 @@
     {
       "object": "rls:private.course_component_policy_assignments=forced",
       "caseId": "course-authoring-experience"
+    },
+    {
+      "object": "rls:private.course_creation_fences=enabled",
+      "caseId": "course-shared-transports"
     },
     {
       "object": "rls:private.course_design_parameter_assignments=forced",
@@ -3011,6 +2967,10 @@
       "caseId": "course-source-provenance"
     },
     {
+      "object": "rls:private.learner_study_history=enabled",
+      "caseId": "study-course-experience"
+    },
+    {
       "object": "rls:private.person_profile_identity_migration_backup=forced",
       "caseId": "person-profile-and-course-access"
     },
@@ -3043,14 +3003,6 @@
       "caseId": "course-shared-transports"
     },
     {
-      "object": "table:private.authoring_process_preferences",
-      "caseId": "course-authoring-experience"
-    },
-    {
-      "object": "table:private.authoring_profiles",
-      "caseId": "course-authoring-experience"
-    },
-    {
       "object": "table:private.course_access_grant_rate_limits",
       "caseId": "current-data-lifecycle"
     },
@@ -3081,6 +3033,10 @@
     {
       "object": "table:private.course_component_policy_assignments",
       "caseId": "course-authoring-experience"
+    },
+    {
+      "object": "table:private.course_creation_fences",
+      "caseId": "course-shared-transports"
     },
     {
       "object": "table:private.course_design_parameter_assignments",
@@ -3181,6 +3137,10 @@
     {
       "object": "table:private.course_sources",
       "caseId": "course-source-provenance"
+    },
+    {
+      "object": "table:private.learner_study_history",
+      "caseId": "study-course-experience"
     },
     {
       "object": "table:private.person_profile_identity_migration_backup",

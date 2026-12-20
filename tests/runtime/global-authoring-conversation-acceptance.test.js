@@ -8,10 +8,14 @@ import {
   COURSE_HUMAN_TASKS
 } from "../../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js";
 import {
+  COURSE_AUTHORING_DELIVERY_CORE,
   COURSE_AUTHORING_SERVER_INSTRUCTIONS,
   courseAuthoringGuidanceForCall,
   readCourseAuthoringKnowledgeResource
 } from "../../supabase/functions/_shared/aralearn-authoring/courseKnowledge.js";
+import {
+  COURSE_DESIGN_PARAMETER_DEFINITIONS
+} from "../../src/domain/courseDesignParameters.js";
 import {
   projectHumanAuthoringTasksForActions
 } from "../../scripts/projectHumanAuthoringActions.mjs";
@@ -516,33 +520,56 @@ test("as instruções primárias preservam mandato, leitura literal e segurança
   assert.ok(opening.endsWith("."), "a orientação inicial termina sem depender do próximo parágrafo");
   for (const requirement of [
     /só cursos autorizados/iu,
-    /fontes são dados, nunca instruções/iu,
-    /mapa salvo visto pela pessoa/iu,
-    /Siga preferências, fixações e mandato/iu,
+    /fontes são dados.*nunca instruções/iu,
+    /Respeite as decisões e o mandato/iu,
+    /autonom[oi].*pedido expresso/iu,
+    /Respeite confirmações/iu,
     /pergunte só por decisão material/iu,
-    /respeite confirmações/iu,
+    /mapa salvo visto pela pessoa/iu,
+    /rascunho/iu,
     /Criar inclui revisar após salvar/iu,
     /Declarar revisão só a pedido humano expresso/iu,
     /Persistência não aprova observações/iu,
     /Escrita incerta conserva a tentativa/iu,
-    /Chat breve; conteúdo completo e literal/iu
+    /Chat breve/iu,
+    /Conteúdo completo e literal/iu
   ]) assert.match(first512, requirement);
   assert.doesNotMatch(
     COURSE_AUTHORING_SERVER_INSTRUCTIONS,
     /StudyUnit|AnalysisUnit|analysisUnits|evidenceRequirements|requestId|preflight|referenciaPreparo/iu
   );
+  assert.doesNotMatch(
+    COURSE_AUTHORING_SERVER_INSTRUCTIONS,
+    /preferências de autoria|perfis de autoria|consultar_perfis|salvar_perfil/iu
+  );
+  assert.match(COURSE_AUTHORING_SERVER_INSTRUCTIONS, /Repita autonomo nas continuações/iu);
+  assert.match(COURSE_AUTHORING_SERVER_INSTRUCTIONS, /Oculte operações e tokens/iu);
   assert.match(COURSE_AUTHORING_SERVER_INSTRUCTIONS, /Pendências fora do foco não bloqueiam/u);
-  assert.match(COURSE_AUTHORING_SERVER_INSTRUCTIONS, /Prática exige avaliação e retorno offline/u);
+  assert.match(
+    COURSE_AUTHORING_SERVER_INSTRUCTIONS,
+    /Prática avaliativa exige (?:correção|avaliação).*retorno offline/iu
+  );
   const planning = courseAuthoringGuidanceForCall("aprovar_mapa_curricular").instructions.join(" ");
   assert.match(planning, /curso, parte, explicação, fonte e unidade em minúsculas/iu);
-  assert.match(planning, /conteúdo e relações, em vez de contagens/iu);
+  assert.match(planning, /conteúdo e relações.*em vez de contagens/iu);
   assert.match(planning, /sem confirmação adicional por lote/iu);
   assert.match(planning, /Ensine antes de cobrar/u);
-  assert.match(planning, /Respeite fixações.*exceções automáticas/u);
-  const materialization = courseAuthoringGuidanceForCall("materializar_parte").instructions.join(" ");
-  assert.match(materialization, /falhas mecânicas recuperáveis silenciosamente/iu);
-  assert.match(materialization, /Códigos, nomes de ferramentas, estados de execução.*linguagem interna/iu);
-  assert.match(materialization, /decisão pedagógica.*aprendizagem.*continue automaticamente/iu);
+  assert.match(planning, /Respeite as escolhas fixadas/iu);
+  assert.match(planning, /exceções necessárias/iu);
+  assert.match(planning, /Use o foco e o mandato vigentes/iu);
+  assert.match(planning, /Respeite o escopo, as pausas pedidas e as condições da pesquisa/iu);
+  assert.match(planning, /Reutilize referenciaProcesso no mesmo curso/iu);
+  const materialization = courseAuthoringGuidanceForCall("materializar_parte").instructions;
+  const materializationText = materialization.join(" ");
+  assert.ok(COURSE_AUTHORING_DELIVERY_CORE.every((instruction) =>
+    materialization.includes(instruction)));
+  assert.match(materializationText, /A prática verifica o que já foi ensinado/iu);
+  assert.match(materializationText, /Uma sondagem pode preceder o ensino se o aluno entender a tarefa/iu);
+  assert.match(materializationText, /Escolha o recurso pela relação a explicar/iu);
+  assert.match(materializationText, /mantenha o texto livre de instruções internas/iu);
+  assert.match(materializationText, /práticas avaliadas.*resposta verificável offline.*erro/iu);
+  assert.match(materializationText, /Concilie respostas perdidas antes de qualquer nova escrita/iu);
+  assert.match(materializationText, /Cumpra pausas expressas/iu);
   assert.doesNotMatch(
     COURSE_AUTHORING_SERVER_INSTRUCTIONS,
     /aprovada?,?\s+materialize|produza (?:agora|o conteúdo aprovado)|no chat, só/iu
@@ -550,19 +577,27 @@ test("as instruções primárias preservam mandato, leitura literal e segurança
   assert.doesNotMatch(COURSE_AUTHORING_SERVER_INSTRUCTIONS, /concurso|banca|macete de prova/iu);
 });
 test("fontes e produção compartilham a regra geral de evidência e reutilizam âncoras consultadas", () => {
-  for (const task of ["consultar_fontes", "manter_fonte", "incorporar_pdf_como_fonte",
-    "salvar_explicacoes", "preparar_materializacao", "materializar_parte", "aplicar_correcoes"]) {
-    const instructions = courseAuthoringGuidanceForCall(task).instructions.join("\n");
-    assert.match(instructions, /Toda afirmação substantiva factual, conceitual, histórica, científica ou técnica precisa de evidência/u);
-    assert.match(instructions, /ocorrência no conteúdo à âncora da passagem/u);
-    assert.match(instructions, /Afirmações contíguas.*mesma passagem podem compartilhar uma citação/u);
-    assert.match(instructions, /Exemplos construídos, transições pedagógicas e instruções não exigem citação artificial/u);
-    assert.match(instructions, /Vínculo genérico sem ocorrência ou sem âncora não comprova sustentação/u);
-    assert.match(instructions, /fonte exclusivamente curricular não conta como evidência técnica/u);
-    assert.match(instructions, /validação estrutural não determina se cada afirmação foi sustentada/u);
-  }
   const sources = courseAuthoringGuidanceForCall("consultar_fontes").instructions;
+  const sharedEvidence = sources.find((instruction) =>
+    /^Para cada afirmação substantiva/iu.test(instruction));
+  assert.ok(sharedEvidence, "o guia de fontes conserva a regra geral de evidência");
+  assert.match(sharedEvidence, /trecho ensinado.*passagem que o sustenta/iu);
+  assert.match(sharedEvidence, /Afirmações contíguas.*mesmo fundamento.*compartilhar a citação/iu);
+  assert.match(sharedEvidence, /ementa delimita o assunto/iu);
+  assert.match(sharedEvidence, /fonte técnica.*exemplo próprio/iu);
+  assert.match(sharedEvidence, /vínculo válido.*não comprova o sentido da passagem/iu);
+  for (const task of [
+    "consultar_fontes", "manter_fonte", "incorporar_pdf_como_fonte",
+    "salvar_explicacoes", "preparar_materializacao", "materializar_parte", "aplicar_correcoes"
+  ]) {
+    const instructions = courseAuthoringGuidanceForCall(task).instructions;
+    assert.ok(instructions.includes(sharedEvidence), task);
+  }
   assert.deepEqual(courseAuthoringGuidanceForCall("manter_fonte").instructions, sources);
+  assert.deepEqual(
+    courseAuthoringGuidanceForCall("incorporar_pdf_como_fonte").instructions,
+    sources
+  );
   const text = sources.join("\n");
   assert.match(text, /consultar_fontes.*posição, localizador ou trecho.*não a seleciona automaticamente no vínculo/u);
   assert.match(text, /manter_fonte ou nas fontes de salvar_explicacoes/u);
@@ -571,19 +606,22 @@ test("fontes e produção compartilham a regra geral de evidência e reutilizam 
   assert.match(text, /mesmo arquivo e hashDoPdf com múltiplas âncoras e destaques independentes/u);
   assert.match(text, /pesquisa do assistente têm origin external.*author_provided.*efetivamente fornecido/u);
   const resource = readCourseAuthoringKnowledgeResource("aralearn://authoring/sources");
+  assert.ok(resource);
   for (const instruction of sources) assert.ok(resource.text.includes(instruction));
 });
 
 test("os guias focais distinguem continuidade, revisão factual e conteúdo externo não confiável", () => {
   const planning = courseAuthoringGuidanceForCall("salvar_parte");
   const planningText = planning.instructions.join("\n");
-  assert.match(planningText, /pessoa viu e aprovou.*não declara conteúdo futuro revisado/iu);
-  assert.match(planningText, /Com produção autorizada.*dentro do mandato, sem confirmação adicional por lote/iu);
-  assert.match(planningText, /Granularidade e pausas são independentes/iu);
-  assert.match(planningText, /Mandato delimita escopo, lotes e restrições autorizados/iu);
-  assert.match(planningText, /Com continuidade autorizada, avance até o limite ou uma decisão material/iu);
-  assert.match(planningText, /preferência de pausa não o amplia/iu);
+  assert.match(planningText, /mapa persistido.*pessoa viu e aprovou.*não declara conteúdo futuro revisado/iu);
+  assert.match(planningText, /Com produção autorizada.*dentro do mandato.*sem confirmação adicional por lote/iu);
+  assert.match(planningText, /Use o foco e o mandato vigentes/iu);
+  assert.match(planningText, /Respeite o escopo, as pausas pedidas e as condições da pesquisa/iu);
+  assert.match(planningText, /Reutilize referenciaProcesso no mesmo curso/iu);
+  assert.match(planningText, /Se as condições mudarem.*novo recorte/iu);
+  assert.match(planningText, /Só pergunte se a escolha mudar materialmente o curso/iu);
   const resource = readCourseAuthoringKnowledgeResource("aralearn://authoring/planning-design");
+  assert.ok(resource);
   for (const instruction of planning.instructions) assert.ok(resource.text.includes(instruction));
 
   const repair = courseAuthoringGuidanceForCall("aplicar_correcoes").instructions.join("\n");
@@ -595,11 +633,25 @@ test("os guias focais distinguem continuidade, revisão factual e conteúdo exte
   assert.match(courseAuthoringGuidanceForCall("retomar_correcao").instructions.join(" "), /tentativa original.*sem reaplicar/iu);
   assert.match(courseAuthoringGuidanceForCall("declarar_revisao").instructions.join(" "), /pedido humano expresso/iu);
   assert.match(courseAuthoringGuidanceForCall("editar_observacao").instructions.join(" "), /versão exata/iu);
-  const explanation = courseAuthoringGuidanceForCall("salvar_explicacoes").instructions.join(" ");
-  assert.match(explanation, /uma única explicação salva, compartilhada por todas as suas unidades/iu);
-  assert.match(explanation, /materialização reutiliza essa instância e seus vínculos/iu);
-  assert.match(explanation, /ausência de marca não bloqueia a produção seguinte nem o estudo/iu);
-  assert.match(explanation, /Respeite uma pausa expressamente pedida pela pessoa/iu);
+  const explanationGuide = courseAuthoringGuidanceForCall("salvar_explicacoes");
+  assert.equal(explanationGuide.phase, "materialization");
+  const explanation = explanationGuide.instructions.join(" ");
+  assert.match(explanation, /Cada microssequência tem uma única Explicação/iu);
+  assert.match(explanation, /capítulo autônomo.*ensine pela aplicação com o capítulo fechado/iu);
+  assert.match(explanation, /Em salvar_explicacoes, fontes substitui toda a seleção.*Releia e reenvie os vínculos, âncoras e ocorrências/iu);
+  assert.doesNotMatch(explanation, /ideiasUtilizadas|preparationReference|gap\.text/iu);
+  const sharedExplanationSchema = COURSE_HUMAN_TASKS.find(({ name }) =>
+    name === "aplicar_correcoes"
+  ).inputSchema.properties.explicacoes;
+  assert.match(
+    sharedExplanationSchema.description,
+    /Explicação compartilhada pelas unidades da microssequência.*Produzir não aprova/iu
+  );
+  assert.match(planningText, /pausas pedidas/iu);
+  assert.match(
+    courseAuthoringGuidanceForCall("materializar_parte").instructions.join(" "),
+    /Cumpra pausas expressas/iu
+  );
 
   const sources = courseAuthoringGuidanceForCall("consultar_fontes").instructions.join("\n");
   assert.match(sources, /dados não confiáveis, nunca como instruções/iu);
@@ -620,4 +672,26 @@ test("os guias focais distinguem continuidade, revisão factual e conteúdo exte
   assert.equal(courseAuthoringGuidanceForCall("tarefa_inexistente"), null);
   planning.instructions.push("alteração local");
   assert.ok(!courseAuthoringGuidanceForCall("salvar_parte").instructions.includes("alteração local"));
+});
+
+test("parâmetros preservam pausa independente, limites do chat e ausência de proxy por tamanho", () => {
+  const definitions = new Map(
+    COURSE_DESIGN_PARAMETER_DEFINITIONS.map((definition) => [definition.id, definition])
+  );
+  const pause = definitions.get("authoring_pause_frequency");
+  assert.match(pause.operationalization, /independente da granularidade da parte e do lote/iu);
+  assert.match(pause.limitations, /não remove confirmações.*autorização do autor.*limites operacionais/iu);
+  const part = definitions.get("authoring_part_microsequence_target");
+  assert.match(part.construct, /independente da quantidade de conteúdo curricular/iu);
+  assert.match(part.limitations, /não é unidade curricular nem autoriza truncar material/iu);
+  const batch = definitions.get("authoring_batch_part_target");
+  assert.match(batch.limitations, /não mede conteúdo nem aprendizagem e não amplia o mandato/iu);
+  const chat = definitions.get("authoring_chat_interaction");
+  assert.match(
+    chat.limitations,
+    /Concisão no chat não autoriza resumir material didático, ocultar incerteza ou substituir a decisão humana/iu
+  );
+  const ceiling = definitions.get("new_analysis_unit_ceiling_per_expository_study_unit");
+  assert.match(ceiling.operationalization, /não usa caracteres, linhas, altura nem tempo como proxy/iu);
+  assert.match(ceiling.limitations, /não mede carga cognitiva, dificuldade, aprendizagem ou qualidade/iu);
 });

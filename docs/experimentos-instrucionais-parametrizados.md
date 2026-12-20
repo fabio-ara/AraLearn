@@ -69,11 +69,11 @@ os registros definidos para essa investigação.
    que devem permanecer constantes.
 4. Produza as unidades necessárias e confira o inventário de conhecimentos,
    suas relações e a prática em cada condição.
-5. Em **Dados de autoria**, examine configuração aplicada, extensão observada,
-   distribuição e componentes. Inspecione também a explicação e o conteúdo
-   efetivamente apresentado.
-6. Use **Exportar curso e análise** para conservar o conteúdo integral salvo e
-   a análise do escopo escolhido, incluindo os registros disponíveis de fontes,
+5. Pela tarefa `exportar_autoria` ou `comparar_cursos`, examine configuração
+   aplicada, extensão observada, distribuição e componentes. Inspecione também a
+   explicação e o conteúdo efetivamente apresentado.
+6. Use a exportação de `exportar_autoria` para conservar o conteúdo integral salvo
+   e a análise do escopo escolhido, incluindo os registros disponíveis de fontes,
    configuração aplicada e revisão.
 7. Preserve os documentos, as gravações de áudio e os demais arquivos usados:
    a exportação contém suas referências, sem incorporar os arquivos externos.

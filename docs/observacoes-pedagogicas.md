@@ -36,11 +36,11 @@ O texto fica disponível para quem escreveu e para o proprietário, que recebe a
 
 Retirar uma observação remove-a da consulta corrente, conforme as regras de [retenção e privacidade](privacidade.md). Se a questão continuar relevante depois de uma mudança no alvo, registre-a sobre o conteúdo atual.
 
-## Registrar durante a Autoria
+## Registrar pelo assistente conectado
 
-Em **Conteúdo**, a pessoa autora pode registrar uma observação na unidade focal ou escolher várias unidades e a explicação quando o mesmo apontamento se aplica a esses objetos.
+A pessoa proprietária pode manter uma observação autoral pelo assistente conectado, usando `registrar_observacao` e `editar_observacao`. A tarefa aceita a explicação, uma unidade ou um conjunto de alvos quando o mesmo apontamento se aplica a esses objetos. A referência devolvida identifica a entrada e suas incidências; o texto não altera o conteúdo do curso.
 
-Ao mostrar várias unidades, selecione uma ou mais. A caixa de observação aparece na própria tela, e o contador permite consultar os alvos escolhidos. Escreva e envie pelo ícone da caixa. Recolher a caixa conserva o texto. Antes de trocar ou limpar os alvos, conclua o registro quando houver rascunho ou envio pendente. A fila de cada unidade continua acessível pelo seu ícone, para consultar e editar observações existentes.
+Os canais [MCP](autoria-mcp.md) e [Actions/OpenAPI](autoria-actions.md) consultam a fila por `consultar_observacoes` e recuperam a base anterior com `preparar_revisao`. A pessoa também pode abrir a unidade no Estudo, examinar os vínculos e as fontes e editar diretamente os campos permitidos antes de pedir uma nova leitura.
 
 A seleção cria **uma única observação com vários alvos**. A central conta essa entrada uma vez, mesmo quando ela aparece em mais de um objeto. Cada alvo conserva sua própria pendência: a decisão sobre uma unidade se aplica àquela unidade, enquanto os demais alvos aguardam decisão. Incluir ou retirar um alvo muda o alcance do apontamento e conserva o conteúdo vigente, inclusive edições já salvas.
 
@@ -48,7 +48,7 @@ Escolha o alvo pelo lugar em que o problema precisa ser tratado. Um apontamento 
 
 ## Caixa de Observações
 
-A caixa autoral permite filtrar registros, abrir seus detalhes, consultar os alvos e comparar a base anterior com o conteúdo vigente. A contagem geral mostra o total de observações autorais pendentes do curso; o filtro apresenta o recorte selecionado. O papel da pessoa, a permissão e o estado do registro determinam as ações disponíveis. O link retorna ao objeto enquanto ele estiver acessível.
+As tarefas do assistente conectado permitem filtrar registros, abrir seus detalhes, consultar os alvos e comparar a base anterior com o conteúdo vigente. A consulta mostra o total de observações autorais pendentes do curso e o recorte selecionado. O papel da pessoa, a permissão e o estado do registro determinam as ações disponíveis. Os links `#/estudo/...` retornam ao objeto enquanto ele estiver acessível.
 
 Nas observações autorais, **aprovar** aceita o resultado apresentado nos alvos selecionados. **Encerrar sem alteração** registra que a pessoa considera aquela pendência encerrada sem outra mudança, por exemplo porque decidiu manter o conteúdo vigente. A decisão pode abranger parte dos alvos, observações selecionadas ou todas as pendências do recorte apresentado. Se uma observação mudar depois da leitura, será necessária nova conferência.
 
@@ -110,7 +110,7 @@ Após a decisão do último alvo, o texto operacional dispensável é removido. 
 
 ## Dados de autoria e pesquisa
 
-A área **Dados de autoria** apresenta contagens de observações criadas, abertas e resolvidas no escopo, quando esses estados são atribuíveis. Elas descrevem as contribuições e sua triagem. Interpretar a qualidade do material, a participação ou a aprendizagem exige dados e critérios próprios.
+As tarefas `exportar_autoria` e `comparar_cursos` apresentam contagens de observações criadas, abertas e resolvidas no escopo, quando esses estados são atribuíveis. Não há painel de dados de autoria na interface principal. Elas descrevem as contribuições e sua triagem. Interpretar a qualidade do material, a participação ou a aprendizagem exige dados e critérios próprios.
 
 Uma frequência maior de observações pode refletir mais problemas, maior disposição para contribuir ou uma tarefa diferente. A ausência de apontamentos também admite explicações distintas. Uma investigação precisa definir protocolo, consentimento, minimização e regras de interpretação adequados à pergunta. Consulte [Dados de autoria](analytics-instrucionais.md) e o [guia de investigação](guia-pesquisador.md).
 

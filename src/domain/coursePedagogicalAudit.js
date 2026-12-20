@@ -5,10 +5,9 @@ import { inspectCourseAudioReadiness } from "./courseMedia.js";
 import { CONTEXTUAL_STUDY_TOOLS } from "../resources/studySupport.js";
 import { responseAuthoredFeedback, responseFeedbackStates, responseFeedbackMessages, responseDefaultFeedback } from "../resources/sdk/responseFeedback.js";
 
-const LEGACY_PEDAGOGICAL_AUDIT_DIMENSIONS = Object.freeze([
-  "alignment", "evidence", "representation", "feedback", "sufficiency"
+export const PEDAGOGICAL_AUDIT_DIMENSIONS = Object.freeze([
+  "alignment", "evidence", "representation", "feedback", "sufficiency", "configuration"
 ]);
-export const PEDAGOGICAL_AUDIT_DIMENSIONS = Object.freeze([...LEGACY_PEDAGOGICAL_AUDIT_DIMENSIONS, "configuration"]);
 export function hasCurrentPedagogicalAudit(checks) {
   return Array.isArray(checks) && checks.length === PEDAGOGICAL_AUDIT_DIMENSIONS.length &&
     PEDAGOGICAL_AUDIT_DIMENSIONS.every(dimension => checks.some(check => check?.dimension === dimension));
@@ -75,38 +74,10 @@ function hostSupportLabels(content) {
   });
 }
 
-// Folhas que o envelope guarda para avaliar: não demonstram a apresentação. Em
-// lacuna por escolha os distratores podem aparecer como opções, mas isolados são
-// insuficientes como prova de ensino; a projeção acessível do pacote decide o
-// que aparece. Usado só no fallback de conteúdo/retorno sem projeção.
-const NON_PRESENTED_KEYS = new Set(["answer", "acceptedAnswers", "distractors", "answerIds",
-  "id", "targetInstanceId", "targetPath", "misconceptionId"]);
-
-// Percorre os campos de dados descartando as folhas de avaliação.
-function presentedDataStrings(value) {
-  if (typeof value === "string") return value.trim() ? [value] : [];
-  if (Array.isArray(value)) return value.flatMap(presentedDataStrings);
-  if (plain(value)) return Object.entries(value)
-    .filter(([key]) => !NON_PRESENTED_KEYS.has(key))
-    .flatMap(([, child]) => presentedDataStrings(child));
-  return [];
-}
-
-// Texto que o aluno efetivamente lê numa instância: a projeção acessível do
-// pacote e, sem ela, os campos de dados sem as folhas de avaliação.
+// Somente a apresentação definida pelo pacote pode fundamentar o parecer.
 function presentedInstance(instance, slot) {
   if (!plain(instance)) return [];
   const accessible = text(instance, slot);
-  if (accessible) return [accessible];
-  return presentedDataStrings(instance?.data ?? {});
-}
-
-// Projeção acessível estrita da resposta: sem projeção, nada é presumido
-// apresentado — enums de controle (modo, critério, kind, modo de resposta) não
-// podem entrar como material.
-function projectedResponse(response) {
-  if (!plain(response)) return [];
-  const accessible = text(response, "response");
   return accessible ? [accessible] : [];
 }
 
@@ -147,16 +118,18 @@ function presentedOrderingLabels(studyUnit) {
 // Resposta apresentada: pergunta e itens pela projeção acessível do pacote mais
 // os retornos por alternativa.
 function presentedResponse(response) {
-  return [...projectedResponse(response), ...responseReturns(response)];
+  return [...presentedInstance(response, "response"), ...responseReturns(response)];
 }
 
 // Apresentação de uma unidade: conteúdo já preparado (lacunas ainda ocultas),
 // resposta e retornos.
 function presentedStudyUnit(content) {
   if (!plain(content)) return [];
+  const response = content.response;
+  if (response && !RESOURCE_PACKAGE_REGISTRY.get(response.package, response.version)) return [];
   let visible;
   try { visible = RESOURCE_PACKAGE_REGISTRY.prepareStudyUnitForSemantics(content); }
-  catch { visible = content; }
+  catch { return []; }
   return [
     ...(Array.isArray(visible?.content) ? visible.content : []).flatMap(instance => presentedInstance(instance, "content")),
     ...(visible?.response ? presentedResponse(visible.response) : []),
@@ -175,8 +148,7 @@ function presentedExplanation(explanation) {
 
 // Escopo de evidência da leitura positiva: o texto do próprio alvo apresentado.
 // Títulos identificam; plano, declaração de autoria e a Explicação compartilhada
-// (alvo próprio) não demonstram a apresentação. Sem forma canônica de base,
-// devolve null e a leitura antiga permanece válida.
+// (alvo próprio) não demonstram a apresentação.
 export function pedagogicalAuditScopes(basis) {
   if (!plain(basis)) return null;
   const units = Array.isArray(basis.studyUnits) ? basis.studyUnits : null;
@@ -343,8 +315,7 @@ export function projectPedagogicalAudit(basis) {
   const percurso = basis.studyUnits.map((unit, index) => ({ unitId: unit.id,
     position: Number.isSafeInteger(unit.content?.position) ? unit.content.position : index + 1,
     title: unit.content?.title ?? "", mode: unit.application?.mode ?? unit.content?.role ?? null }));
-  // Inspect only the saved target/percurso. Dependencies and citations remain
-  // context; legacy-compatible materialization keeps its separate checks above.
+  // Dependências e citações dão contexto. O julgamento incide sobre o alvo salvo.
   const representations = [
     ...(basis.targetKind === "microsequence_explanation"
       ? representationIssues(basis.microsequence?.explanation, basis.targetKind, basis.targetId) : []),
@@ -357,7 +328,7 @@ export function projectPedagogicalAudit(basis) {
     : "";
   return { basis, units, percurso, representationIssues: representations, instruction:
     "Faça uma leitura crítica na ordem de percurso. Compare o objetivo e o que o público sabia com o material apresentado neste alvo. Em inicio e nas transições, localize a primeira inferência que exige adivinhação. Se duas interpretações plausíveis mudam a conclusão, explique o efeito em sufficiency ou representation. Preserve perguntas exploratórias compreensíveis. " +
-    "Em cada sufficient, cite uma passagem relevante que o aluno vê no alvo. Título, metadados, plano e rascunhos vazios não demonstram ensino. A consulta em basis.microsequence.explanation tem alvo próprio. Confira se ajuda a esclarecer a dúvida. Uma remissão pode orientar a consulta, mas uma regra só disponível ali ou no retorno não fundamenta uma aplicação anterior. " +
+    "Em cada sufficient, cite uma passagem relevante que o aluno vê no alvo. Título, metadados, plano e rascunhos vazios não demonstram ensino. Ao avaliar a Explicação, fundamente sufficiency no próprio capítulo em basis.microsequence.explanation e considere apenas os pré-requisitos declarados. Nas unidades, uma regra só disponível na Explicação ou no retorno não fundamenta uma aplicação anterior. " +
     practice +
     "Na consulta, examine evidence, feedback e configuration nas unidades da microssequência. Em configuration, compare design com o que de fato aparece no texto e na ordem do ensino, incluindo formas, oportunidades, variação e posição da prática. Julgue as escolhas automáticas no contexto, sem forçar alternância, formatos ou prática extra. Fixações e condições de pesquisa devem ser preservadas. Use not_applicable só quando o critério não se aplica. Realização relevante sem demonstração exige insufficient. " +
     "Em citations, verifique cada ocorrência com as âncoras selecionadas no mesmo vínculo. Não presuma correspondência pela ordem. Se houver só a página, confira a passagem na fonte ou registre a verificação pendente. Distinga falta de suporte de fonte ausente. Divergência ou suporte não demonstrado impedem declarar consistência. " +
@@ -384,6 +355,16 @@ export function requirePedagogicalAuditConsistency(report, basis) {
     throw Object.assign(new TypeError("A base de aplicação instrucional está ausente. Verifique ou reaplique as escolhas sobre o conteúdo atual antes de declarar consistência."),
       { code: "pedagogical_audit_unapplied_design" });
   }
+  // A prática se verifica nas unidades. A suficiência do capítulo exige evidência nele.
+  if (report.outcome === "consistent" && basis.targetKind === "microsequence_explanation") {
+    const check = report.checks.find(item => item.dimension === "sufficiency");
+    const chapter = presentedExplanation(basis.microsequence?.explanation).map(comparable);
+    if (check.result === "sufficient" && !check.evidence?.some(quote =>
+      chapter.some(text => text.includes(comparable(quote))))) {
+      throw Object.assign(new TypeError("Em sufficiency, cite o ensino na própria Explicação. Se faltar, registre a lacuna com needs_attention."),
+        { code: "invalid_pedagogical_audit" });
+    }
+  }
   const hasPractice = basis.studyUnits.some(unit => (basis.targetKind !== "study_unit" || unit.id === basis.targetId) && unit.content?.response);
   if (report.checks.some(check => check.result === "not_applicable" &&
       (["alignment", "representation", "sufficiency"].includes(check.dimension) ||
@@ -399,20 +380,20 @@ function strings(value) {
   return value && typeof value === "object" ? Object.values(value).flatMap(strings) : [];
 }
 
-export function normalizePedagogicalAudit(checks, basis = null, { allowLegacy = false } = {}) {
+export function normalizePedagogicalAudit(checks, basis = null) {
   const fail = message => { throw Object.assign(new TypeError(message), { code: "invalid_pedagogical_audit" }); };
-  const dimensions = allowLegacy && checks?.length === LEGACY_PEDAGOGICAL_AUDIT_DIMENSIONS.length
-    ? LEGACY_PEDAGOGICAL_AUDIT_DIMENSIONS : PEDAGOGICAL_AUDIT_DIMENSIONS;
+  const dimensions = PEDAGOGICAL_AUDIT_DIMENSIONS;
   if (!Array.isArray(checks) || checks.length !== dimensions.length ||
       new Set(checks.map(check => check?.dimension)).size !== checks.length) {
     fail("A inspeção deve examinar alinhamento, evidência, representação, feedback, suficiência e realização da configuração.");
   }
   const passages = basis === null ? null : strings(basis).map(comparable);
   const scopes = basis === null ? null : pedagogicalAuditScopes(basis);
-  const cites = (scope, check) => !scope.length ||
+  if (basis !== null && !scopes) fail("A auditoria exige a base do alvo e o material apresentado.");
+  const cites = (scope, check) =>
     check.evidence.some(quote => scope.some(passage => passage.includes(comparable(quote))));
   const citesOwnMaterial = check => !scopes ||
-    cites(CONTENT_JUDGMENT_DIMENSIONS.has(check.dimension) && scopes.material.length
+    cites(CONTENT_JUDGMENT_DIMENSIONS.has(check.dimension)
       ? scopes.material : scopes.own, check);
   return checks.map(check => {
     if (!check || typeof check !== "object" || Object.keys(check).sort().join() !== "dimension,evidence,reason,result" ||

@@ -9,7 +9,7 @@ import { chartPackage } from "../../src/resources/packages/chart/index.js";
 import { graphPackage } from "../../src/resources/packages/graph/index.js";
 import { annotatedTextPackage } from "../../src/resources/packages/annotated-text/index.js";
 import { tablePackage } from "../../src/resources/packages/table/index.js";
-import { applyExplanationTextFields } from "../../src/ui/CourseMicrosequenceReview.js";
+import { applyExplanationTextFields } from "../../src/ui/manualStudyUnitEdit.js";
 import { reconcileHumanExplanation } from "../../supabase/functions/_shared/aralearn-authoring/courseHumanMaterialization.js";
 
 const basis = value => createHash("sha256").update(canonicalAuthoringValue({ title: value.title, content: value.content })).digest("hex");

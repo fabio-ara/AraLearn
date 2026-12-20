@@ -36,6 +36,10 @@ function checkReading(reading) {
 // anterior obrigatória. A consulta facultativa tem leitura própria.
 export function validateLearnerReading(reading, target, targets, view, priorView = null, audience = null) {
   checkReading(reading);
+  if (target.targetKind === "microsequence_explanation" &&
+      (reading.origem === "percurso" || reading.origem === "sondagem")) {
+    invalid("Julgue a Explicação sem usar unidades. Use tela, pre_requisito ou lacuna.");
+  }
   const teaching = screen => [screen.conteudo.map(({ texto, enunciado, formula }) => [texto, enunciado, formula]),
     screen.atividade?.pergunta, screen.atividade?.enunciado];
   // Texto visível pode dar uma pista sem constituir ensino da regra.

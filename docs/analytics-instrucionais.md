@@ -1,7 +1,9 @@
 # Dados de autoria
 
-A área **Dados de autoria** permite inspecionar a distribuição do conteúdo e as
-intervenções registradas na autoria. Por exemplo, uma concentração de ideias
+Os registros de análise do AraLearn permitem inspecionar a distribuição do conteúdo e as
+intervenções registradas na autoria. Eles são consultados pelas tarefas
+\`exportar_autoria\` e \`comparar_cursos\` em um cliente conectado; não há painel
+**Dados de autoria** na interface principal. Por exemplo, uma concentração de ideias
 novas numa unidade pode indicar um ponto a reler: a explicação pode precisar
 de outra organização ou reunir relações que fazem sentido juntas. O número
 localiza o trecho; a leitura permite avaliar a decisão.
@@ -14,14 +16,16 @@ característica que o sistema consegue contar.
 
 ## Como consultar
 
-1. Abra um curso próprio em **Autoria**.
-2. Entre em **Dados de autoria**.
-3. A entrada mostra **Novidade declarada**, com distribuição por unidade.
-4. Use **Escolher dimensão e escopo** para mudar a propriedade observada ou
-   selecionar um recorte, do curso inteiro a uma unidade de estudo.
-5. Abra uma faixa da distribuição para inspecionar as unidades por seus títulos.
-6. **Abrir dados e definições** revela a configuração solicitada, os dados
-   aplicados e as intervenções explícitas.
+Pelo assistente conectado, use \`exportar_autoria\` com o curso e o recorte desejado.
+A tarefa devolve o conteúdo literal e a leitura quantitativa do estado salvo, além
+de links \`#/estudo/...\` para abrir no aplicativo os objetos relacionados. Percorra
+todas as continuações antes de considerar a leitura completa. Para confrontar dois
+cursos próprios, use \`comparar_cursos\`; o resultado descreve inventário,
+configuração e medidas, sem certificar equivalência pedagógica.
+
+As dimensões incluem **Novidade declarada** e outras propriedades do desenho, da
+prática, das fontes e das intervenções registradas. O escopo pode ir do curso inteiro
+a uma unidade de estudo, e os dados e definições explicam a origem de cada medida.
 
 O seletor identifica cada recorte pelo nome. Uma **microssequência** reúne
 unidades que desenvolvem um objetivo delimitado no percurso. Uma **parte**
@@ -174,9 +178,9 @@ o recorte de cada conhecimento registrado pela autoria.
 
 ## Comparar
 
-**Comparar cursos** revela uma seleção de cursos próprios e seus escopos. A
-leitura confirma a revisão dos dois cursos. Os resultados apresentam a mesma
-dimensão lado a lado; cada faixa abre as unidades correspondentes. O inventário
+A tarefa \`comparar_cursos\` recebe dois recortes de cursos próprios e confirma a
+revisão de ambos. Os resultados apresentam a mesma dimensão lado a lado e permitem
+relacionar as unidades correspondentes. O inventário
 planejado, a configuração solicitada e a aplicada podem ser consultados
 separadamente na folha de comparação.
 
@@ -192,9 +196,9 @@ como obterá esses dados.
 
 ## Exportar
 
-**Exportar curso e análise** salva um arquivo JSON, formato de dados organizado
+A tarefa \`exportar_autoria\` devolve um artefato JSON, formato de dados organizado
 em campos e listas, com o conteúdo integral do curso e a leitura quantitativa
-do escopo selecionado. Sob uma revisão identificada, o arquivo relaciona o
+do escopo selecionado. Sob uma revisão identificada, o artefato relaciona o
 planejamento e a configuração ao conteúdo, às fontes e às declarações de revisão
 disponíveis. A [referência técnica](dicionario-metricas-datasets.md#comparação-e-exportação)
 detalha os campos. Se a revisão mudar enquanto as entidades são lidas, a
@@ -210,7 +214,7 @@ criada; a pesquisa conserva separadamente os materiais e as condições necessá
 
 ## Limites de interpretação
 
-**Dados de autoria** caracteriza o desenho instrucional e as intervenções
+Os registros de análise caracterizam o desenho instrucional e as intervenções
 observáveis. Resultados sobre pessoas — como compreensão, retenção ou esforço —
 exigem participantes, instrumentos e análise definidos no protocolo da
 pesquisa. O [guia do pesquisador](guia-pesquisador.md) ajuda a relacionar cada

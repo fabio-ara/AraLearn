@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const styles = ["/styles-tokens.css", "/styles-shell-baseline.css", "/styles.css", "/course-authoring.css"];
+const styles = ["/styles-tokens.css", "/styles-shell-baseline.css", "/styles.css", "/study-edit.css"];
 async function mountFlow(page, { long = false, structure = null } = {}) {
   await page.goto("/");
   await page.setContent('<!doctype html><html lang="pt-BR"><head>' + styles.map((href) => `<link rel="stylesheet" href="${href}">`).join("") + '</head><body style="margin:0"><main style="width:100%;max-width:900px;margin:auto;padding:12px;box-sizing:border-box" id="fixture"></main></body></html>');

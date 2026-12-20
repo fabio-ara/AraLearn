@@ -26,8 +26,8 @@ test("os exemplos do corpus de avaliação ficam fora do guia de revisão", asyn
 test("rótulos públicos evitam capitalização artificial de substantivos comuns", async () => {
   const sources = await Promise.all([
     "../../src/study/CourseStudyScreen.js",
-    "../../src/ui/CourseInspectionSequence.js",
-    "../../src/ui/courseAuthoringViewModel.js"
+    "../../src/ui/renderHomeScreen.js",
+    "../../src/ui/courseSourcePages.js"
   ].map((path) => readFile(new URL(path, import.meta.url), "utf8")));
   const visibleSource = sources.join("\n");
 

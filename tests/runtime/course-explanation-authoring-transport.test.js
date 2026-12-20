@@ -22,6 +22,23 @@ class Store {
   async getCache(key) { return this.values.get(key) ?? null; }
   async putCache(key, value) { if (value == null) this.values.delete(key); else this.values.set(key, structuredClone(value)); }
   async deleteCachePrefix(prefix) { for (const key of this.values.keys()) if (key.startsWith(prefix)) this.values.delete(key); }
+  async updateCache(key, updater) {
+    const next = updater(this.values.has(key) ? structuredClone(this.values.get(key)) : null);
+    if (next == null) this.values.delete(key);
+    else this.values.set(key, structuredClone(next));
+    return next == null ? null : structuredClone(next);
+  }
+  async updateCachePrefix(prefix, updater) {
+    let updated = 0;
+    for (const key of [...this.values.keys()]) {
+      if (!key.startsWith(prefix)) continue;
+      const next = updater(structuredClone(this.values.get(key)), key);
+      updated += 1;
+      if (next == null) this.values.delete(key);
+      else this.values.set(key, structuredClone(next));
+    }
+    return updated;
+  }
 }
 function fixture() {
   const calls = [];
@@ -98,7 +115,7 @@ test("edição recusa versão divergente, recibo de IA e acesso de Estudo", asyn
   f.state.wrongOrigin = true;
   await assert.rejects(f.controller.saveMicrosequenceExplanation(intent), /confirmação/u);
   assert.ok(await f.controller.loadPendingMicrosequenceExplanationEdit(courseId, "ms-a"));
-  await assert.rejects(new CourseController({ api: f.api, store: f.store }).saveMicrosequenceExplanation(intent), /Autoria/u);
+  await assert.rejects(new CourseController({ api: f.api, store: f.store }).saveMicrosequenceExplanation(intent), /proprietário/u);
 });
 
 test("atribuição vazia nova pode avançar o curso sem fingir outra versão do texto", async () => {

@@ -26,13 +26,12 @@ import { renderUiIcon } from "./renderUiIcons.js";
 import { renderCourseContentInspection } from "./renderCourseContentInspection.js";
 import { downloadTextFile } from "./downloadTextFile.js";
 import { trapAuthoringConfirmationTab } from "./courseAuthoringConfirmation.js";
-import { buildCourseAuthoringRoute } from "./courseAuthoringRoute.js";
 import { publicErrorMessage } from "./publicErrorMessage.js";
 import {
   mergeCourseSourceCatalogPages,
   normalizeCourseSourceChange,
   normalizeCourseSourcesPage
-} from "./courseAuthoringViewModel.js";
+} from "./courseSourcePages.js";
 
 const CATALOG_PAGE_LIMIT = 10;
 const SOURCE_VISIBILITIES = Object.freeze({
@@ -1149,7 +1148,6 @@ export function createCourseSourcesPanel({
   initialSourceId = null,
   initialAnchorId = null,
   returnFocusSourceId = null,
-  onNavigate = null,
   documentValue = root?.ownerDocument || globalThis.document || null,
   downloadUrl = (url) => {
     const anchor = globalThis.document?.createElement?.("a");
@@ -1174,9 +1172,6 @@ export function createCourseSourcesPanel({
     initialSourceId, initialAnchorId
   };
   assertDependencies(root, controller, options);
-  if (onNavigate !== null && typeof onNavigate !== "function") {
-    throw new TypeError("A navegação contextual de fontes é inválida.");
-  }
   if (typeof downloadUrl !== "function") throw new TypeError("Abertura de anexo inválida.");
   if (typeof downloadJson !== "function" || typeof now !== "function") {
     throw new TypeError("Exportação de proveniência inválida.");
@@ -1492,9 +1487,7 @@ export function createCourseSourcesPanel({
     // Close the local dialog before the shell checks whether navigation would
     // leave an active editor. Actual drafts are handled by requestDetailClose.
     render();
-    if (state.mode === "catalog" && typeof onNavigate === "function") {
-      invokeSafely(onNavigate, buildCourseAuthoringRoute(state.courseId, { section: "sources" }), { sourceReturnFocusId: sourceId });
-    } else {
+    {
       const restore = () => sourceId
         ? focusByIdentity(state.detailReturnIdentity || { selector: '[data-source-action="open-source"]', datasetKey: "sourceId", datasetValue: sourceId })
         : focus('[data-source-action="add-source"]');
@@ -1615,24 +1608,6 @@ export function createCourseSourcesPanel({
         event.target?.matches?.(".course-source-target-overlay")) {
       requestTargetClose();
     }
-  }
-
-  function invokeSafely(callback, value, options) {
-    if (typeof callback !== "function") return false;
-    try {
-      Promise.resolve(callback(value, options)).catch(() => {});
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  function routeToSource(sourceId, anchorId = null) {
-    return buildCourseAuthoringRoute(state.courseId, {
-      section: "sources",
-      sourceId,
-      ...(anchorId ? { anchorId } : {})
-    });
   }
 
   function readOptions(readMode, values = {}, courseRevision = state.courseRevision) {
@@ -2698,11 +2673,7 @@ export function createCourseSourcesPanel({
       state.anchorEditor = null;
       const sourceId = String(node.dataset.sourceId || "");
       if (state.observationEditor?.sourceId !== sourceId) state.observationEditor = null;
-      if (state.mode === "catalog" && typeof onNavigate === "function") {
-        invokeSafely(onNavigate, routeToSource(sourceId));
-      } else {
-        void loadDetail(sourceId);
-      }
+      void loadDetail(sourceId);
     } else if (action === "close-detail") {
       requestDetailClose();
     } else if (action === "retry-detail" && state.selectedSourceId) {

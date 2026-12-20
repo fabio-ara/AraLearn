@@ -259,6 +259,7 @@ export class CourseStudyRepository {
     this.annotationsByCourseId = new Map();
     this.loadedCourseById = new Map();
     this.courseList = [];
+    this.studyHistory = [];
     this.reviewItems = [];
     this.reviewHasMore = false;
     this.reviewCursor = null;
@@ -307,14 +308,9 @@ export class CourseStudyRepository {
   }
 
   async #readStudyNavigation() {
-    try {
-      this.studyNavigation = normalizeStudyNavigation(
-        await this.cache.getCache(STUDY_NAVIGATION_CACHE_KEY)
-      );
-    } catch {
-      await this.cache.putCache(STUDY_NAVIGATION_CACHE_KEY, null);
-      this.studyNavigation = emptyStudyNavigation();
-    }
+    this.studyNavigation = normalizeStudyNavigation(
+      await this.cache.getCache(STUDY_NAVIGATION_CACHE_KEY)
+    );
     return this.studyNavigation;
   }
 
@@ -355,12 +351,7 @@ export class CourseStudyRepository {
       const previous = JSON.stringify(this.studyNavigation);
       let cacheChanged = false;
       const next = await this.cache.updateCache(STUDY_NAVIGATION_CACHE_KEY, (cached) => {
-        let current;
-        try {
-          current = normalizeStudyNavigation(cached);
-        } catch {
-          current = emptyStudyNavigation();
-        }
+        const current = normalizeStudyNavigation(cached);
         const positions = Object.fromEntries(Object.entries(current.positions)
           .filter(([courseId]) => allowed.has(courseId)));
         const selectedCourseId = allowed.has(current.selectedCourseId)
@@ -392,6 +383,7 @@ export class CourseStudyRepository {
     let cursor = null;
     let offline = false;
     let stale = false;
+    let studyHistory = [];
     for (let pageIndex = 0; pageIndex < MAX_LIST_PAGES; pageIndex += 1) {
       const page = cacheOnly
         ? await this.bridge.listCachedCourses({ limit: 50, cursor })
@@ -400,7 +392,10 @@ export class CourseStudyRepository {
       items.push(...page.items);
       offline ||= page.offline === true;
       stale ||= page.stale === true;
-      if (page.hasMore !== true) return { items, offline, stale };
+      if (pageIndex === 0 && !this.visitor && Array.isArray(page.studyHistory)) {
+        studyHistory = clone(page.studyHistory);
+      }
+      if (page.hasMore !== true) return { items, offline, stale, studyHistory };
       if (!page.nextCursor) throw new TypeError("A lista de cursos omitiu o cursor seguinte.");
       const cursorKey = JSON.stringify(page.nextCursor);
       if (cursors.has(cursorKey)) throw new TypeError("A lista de cursos repetiu o cursor.");
@@ -485,7 +480,9 @@ export class CourseStudyRepository {
   async refreshCourses({ explicit = false } = {}) {
     await this.refreshPendingCourseLifecycles();
     if (this.synchronizationMode === "manual" && !explicit) {
-      if (!this.courseList.length) this.courseList = (await this.#listAllCourses({ cacheOnly: true })).items;
+      const listed = await this.#listAllCourses({ cacheOnly: true });
+      if (!this.courseList.length) this.courseList = listed.items;
+      this.studyHistory = listed.studyHistory;
       const cached = await this.cache.getCache(REVIEW_PAGE_CACHE_KEY);
       this.reviewItems = Array.isArray(cached?.items) ? clone(cached.items) : [];
       this.reviewHasMore = cached?.hasMore === true;
@@ -494,6 +491,7 @@ export class CourseStudyRepository {
       return this.loadProject();
     }
     const listed = await this.#listAllCourses();
+    this.studyHistory = listed.studyHistory;
     this.listRuntimeStatus = {
       offline: listed.offline === true,
       stale: listed.stale === true,
@@ -574,16 +572,13 @@ export class CourseStudyRepository {
       this.reviewCursor = page.nextCursor;
       await this.#cacheReviewPage();
     } catch (error) {
-      if (!networkFailure(error)) throw error;
+      if (!(listed.offline || listed.stale) || !networkFailure(error)) throw error;
       const cached = await this.cache.getCache(REVIEW_PAGE_CACHE_KEY);
       this.reviewItems = Array.isArray(cached?.items) ? clone(cached.items) : [];
       this.reviewHasMore = cached?.hasMore === true;
       this.reviewCursor = this.reviewHasMore ? clone(cached?.nextCursor) : null;
     }
     this.reviewItems = this.reviewItems.filter((item) => retained.has(item?.courseId));
-    if (!(listed.offline || listed.stale)) {
-      await this.#cacheReviewPage();
-    }
     this.#rebuildProject();
     return this.loadProject();
   }
@@ -771,9 +766,12 @@ export class CourseStudyRepository {
     try {
       observed = await this.bridge.checkCourseAccess(courseId);
     } catch (error) {
-      if (!courseAccessRevoked(error)) return;
-      await this.#purgeRevokedCourses([courseId]);
-      throw error;
+      if (courseAccessRevoked(error)) {
+        await this.#purgeRevokedCourses([courseId]);
+        throw error;
+      }
+      if (!networkFailure(error)) throw error;
+      return;
     }
     const descriptor = this.courseList.find((item) => item.courseId === courseId);
     const revision = Number(observed?.revision);
@@ -819,6 +817,19 @@ export class CourseStudyRepository {
       if (!Number.isSafeInteger(resultRevision) || resultRevision < 1) {
         throw new TypeError("A versão do documento carregado é inválida.");
       }
+      // O curso pode ter mudado entre a leitura da lista e a leitura das entidades.
+      // Só o documento atual, com acesso confirmado, pode avançar a revisão da lista.
+      if (this.courseList.find((item) => item.courseId === courseId) !== descriptor ||
+          this.loadedCourseById.get(courseId) !== loaded) {
+        throw new Error("O acesso ou a versão do curso mudou. Abra o curso novamente.");
+      }
+      const current = result.offline !== true && result.stale !== true && result.readOnly !== true &&
+        result.retainedForReview !== true && result.cacheOnly !== true;
+      if (current && resultRevision > descriptor.revision && result.course?.courseId === courseId &&
+          result.course.revision === resultRevision && result.course.ownership === descriptor.ownership &&
+          typeof result.course.canEdit === "boolean") {
+        Object.assign(descriptor, clone(result.course));
+      }
       loaded = {
         revision: resultRevision,
         course: clone(course),
@@ -828,12 +839,12 @@ export class CourseStudyRepository {
         availableRevision: result.availableRevision ?? null,
         offline: result.offline === true,
         stale: result.stale === true || resultRevision !== descriptor.revision,
-        readOnly: result.readOnly === true || result.offline === true ||
-          resultRevision !== descriptor.revision
+        readOnly: result.readOnly === true || result.offline === true || result.stale === true ||
+          result.retainedForReview === true || resultRevision !== descriptor.revision
       };
       this.loadedCourseById.set(courseId, loaded);
-      if (!loaded.readOnly && result.course?.canEdit === true) {
-        descriptor.canEdit = true;
+      if (!loaded.readOnly && result.course?.courseId === courseId && result.course.revision === resultRevision) {
+        descriptor.canEdit = result.course.ownership === "owned" && result.course.canEdit === true;
       }
     }
     await this.refreshCourseOfflineAvailability(courseId);
@@ -1161,7 +1172,8 @@ export class CourseStudyRepository {
       title: item.title,
       revision: item.revision,
       ownership: item.ownership,
-      canEdit: !this.visitor && item.ownership === "owned" && item.canEdit === true,
+      canEdit: !this.visitor && item.ownership === "owned" && item.canEdit === true &&
+        !this.listRuntimeStatus.readOnly && this.loadedCourseById.get(item.courseId)?.readOnly !== true,
       canCopy: !this.visitor && item.canCopy === true,
       canObserve: !this.visitor && item.canObserve === true,
       ...(item.ownership === "owned" && item.copyOrigin ? { copyOrigin: clone(item.copyOrigin) } : {}),
@@ -1195,12 +1207,7 @@ export class CourseStudyRepository {
     return this.#enqueueStudyNavigation(async () => {
       const timestamp = nowIso(this.clock);
       const next = await this.cache.updateCache(STUDY_NAVIGATION_CACHE_KEY, (cached) => {
-        let current;
-        try {
-          current = normalizeStudyNavigation(cached);
-        } catch {
-          current = emptyStudyNavigation();
-        }
+        const current = normalizeStudyNavigation(cached);
         const positions = { ...current.positions };
         if (position !== null) {
           const entityPath = Array.isArray(position?.entityPath)
@@ -1243,12 +1250,7 @@ export class CourseStudyRepository {
       let cacheChanged = false;
       const previous = JSON.stringify(this.studyNavigation);
       const next = await this.cache.updateCache(STUDY_NAVIGATION_CACHE_KEY, (cached) => {
-        let current;
-        try {
-          current = normalizeStudyNavigation(cached);
-        } catch {
-          current = emptyStudyNavigation();
-        }
+        const current = normalizeStudyNavigation(cached);
         if (!Object.hasOwn(current.positions, courseId)) return current;
         if (hasExpectedPosition && JSON.stringify(current.positions[courseId]) !==
             JSON.stringify(normalizedExpected)) return current;
@@ -1273,13 +1275,11 @@ export class CourseStudyRepository {
     const courseId = this.resolveCourseContractKey(courseIdentity);
     const descriptor = this.courseList.find((item) => item.courseId === courseId);
     if (!descriptor) return false;
-    let available;
-    try {
-      available = typeof this.bridge.hasOfflineCourse === "function" &&
-        await this.bridge.hasOfflineCourse(courseId, { revision: descriptor.revision }) === true;
-    } catch {
-      available = false;
-    }
+    if (typeof this.bridge.hasOfflineCourse !== "function") return false;
+    const available = await this.bridge.hasOfflineCourse(
+      courseId,
+      { revision: descriptor.revision }
+    ) === true;
     if (available) this.offlineCourseRevisionById.set(courseId, descriptor.revision);
     else this.offlineCourseRevisionById.delete(courseId);
     return available;
@@ -1303,19 +1303,27 @@ export class CourseStudyRepository {
     });
   }
 
-  loadStudyDraftRecovery(sourceCourseId = null) {
-    if (this.visitor || typeof this.bridge.loadStudyDraftRecovery !== "function") {
-      return Promise.resolve(null);
+  async loadStudyDraftRecovery(sourceCourseId = null) {
+    if (this.visitor) return null;
+    if (typeof this.bridge.loadStudyDraftRecovery !== "function") {
+      throw new TypeError("A leitura de rascunhos recuperáveis não está disponível na ponte de Estudo.");
     }
     return this.bridge.loadStudyDraftRecovery(sourceCourseId);
   }
 
-  clearStudyDraftRecovery(sourceCourseId = null, expectedRequestId = null, expectedRecoveryId = null) {
-    return this.bridge.clearStudyDraftRecovery?.(sourceCourseId, expectedRequestId, expectedRecoveryId) ?? Promise.resolve(false);
+  async clearStudyDraftRecovery(sourceCourseId = null, expectedRequestId = null, expectedRecoveryId = null) {
+    if (this.visitor) return false;
+    if (typeof this.bridge.clearStudyDraftRecovery !== "function") {
+      throw new TypeError("O descarte de rascunhos recuperáveis não está disponível na ponte de Estudo.");
+    }
+    return this.bridge.clearStudyDraftRecovery(sourceCourseId, expectedRequestId, expectedRecoveryId);
   }
 
   async recoverStudyDraft(sourceCourseId = null, expectedRecoveryId = null) {
-    if (this.visitor || typeof this.bridge.recoverStudyDraft !== "function") return null;
+    if (this.visitor) return null;
+    if (typeof this.bridge.recoverStudyDraft !== "function") {
+      throw new TypeError("A recuperação de rascunhos não está disponível na ponte de Estudo.");
+    }
     const result = await this.bridge.recoverStudyDraft(sourceCourseId, expectedRecoveryId);
     if (result?.targetCourseId && result.status === "confirmed") {
       await this.loadCourseById(result.targetCourseId);
@@ -1460,6 +1468,10 @@ export class CourseStudyRepository {
       String(right.reviewMarkedAt).localeCompare(String(left.reviewMarkedAt)));
   }
 
+  loadStudyHistory() {
+    return this.visitor ? [] : clone(this.studyHistory);
+  }
+
   hasMoreReviewItems() {
     return this.reviewHasMore;
   }
@@ -1550,11 +1562,11 @@ export class CourseStudyRepository {
     return this.loadProject();
   }
 
-  loadCourseDesign(courseId, options = {}) {
-    if (this.visitor || typeof this.bridge.loadCourseDesign !== "function") {
-      throw new TypeError("Os ajustes de autoria exigem uma conta proprietária.");
+  loadAssistanceConfiguration(courseId, { scope }) {
+    if (this.visitor || typeof this.bridge.loadAssistanceConfiguration !== "function") {
+      throw new TypeError("A assistência de edição exige acesso de proprietário.");
     }
-    return this.bridge.loadCourseDesign(courseId, options);
+    return this.bridge.loadAssistanceConfiguration(courseId, { scope });
   }
 
   async checkAccess() {

@@ -449,7 +449,7 @@ test("Home escolhe um entre três Cursos e usa uma entrada única sem expor a ca
   await expect(page.getByRole("menuitem", { name: "Excluir este Curso" })).toBeHidden();
   await expect(lifecycleMenu).toBeFocused();
   await lifecycleMenu.click();
-  const studyArea = page.getByRole("button", { name: "Estudo", exact: true });
+  const studyArea = page.getByRole("button", { name: "Perfil", exact: true });
   await studyArea.click();
   await expect(page.getByRole("menuitem", { name: "Excluir este Curso" })).toBeHidden();
   await expect(studyArea).toBeFocused();

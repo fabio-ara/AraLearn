@@ -20,7 +20,8 @@ function basis(targetKind = "study_unit") {
       occurrences: [{ quote: "Passagem literal α 😀" }] }] }] };
 }
 const report = (outcome = "consistent") => ({ outcome, checks: PEDAGOGICAL_AUDIT_DIMENSIONS.map(dimension => ({
-  dimension, result: outcome === "needs_attention" && dimension === "representation" ? "insufficient" : "sufficient"
+  dimension, evidence: ["Necessidade identificada"],
+  result: outcome === "needs_attention" && dimension === "representation" ? "insufficient" : "sufficient"
 })) });
 
 test("BPMN da unidade inspecionada impede consistent em conteúdo e feedback", () => {

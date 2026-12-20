@@ -421,7 +421,7 @@ test("catálogo MCP e recursos Edge respeitam orçamentos locais de regressão",
     javascriptRuntimeMetrics("src/resources"),
     javascriptRuntimeMetrics("supabase/functions/_shared/aralearn/runtime/resources")
   ]);
-  assert.equal(COURSE_HUMAN_TASKS.length, 56);
+  assert.equal(COURSE_HUMAN_TASKS.length, 49);
   // Catálogo 11.1.0 acrescenta o pacote transacional de Fonte e o contrato de saída
   // sucesso+erro. Baseline medida: 157.148 bytes registry / 165.293 tools/list. São
   // budgets locais preventivos, arredondados ao próximo múltiplo de 8 KiB; o registry

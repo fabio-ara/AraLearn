@@ -142,8 +142,8 @@ test("helper Actions envia tarefa agrupada, conserva a direta e não modifica a 
   await chatGptAction(CONFIG, "retomar_curso", resume, TOKEN);
   assert.equal(calls[1].url, `${CONFIG.projectUrl}/functions/v1/aralearn-authoring-action/retomar_curso`);
   assert.deepEqual(calls[1].payload, resume);
-  await chatGptAction(CONFIG, "consultar_preferencias_autoria", undefined, TOKEN);
-  assert.deepEqual(calls[2].payload, { tarefa: "consultar_preferencias_autoria", argumentos: {} });
+  await chatGptAction(CONFIG, "consultar_acesso", undefined, TOKEN);
+  assert.deepEqual(calls[2].payload, { tarefa: "consultar_acesso", argumentos: {} });
 
   const appArguments = { courseId: "synthetic-course", operation: "read" };
   await courseAction(CONFIG, "getCourse", appArguments, TOKEN);
@@ -155,7 +155,7 @@ test("helper Actions envia tarefa agrupada, conserva a direta e não modifica a 
   assert.equal(calls.length, 4, "tarefa desconhecida não é enviada");
 });
 
-test("smoke Actions mede o envelope real e conserva 56 tarefas em 30 operações", async t => {
+test("smoke Actions mede o envelope real e conserva 49 tarefas em 28 operações", async t => {
   const calls = [], measurements = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
     calls.push({ url, ...options, payload: JSON.parse(options.body) });
@@ -169,10 +169,10 @@ test("smoke Actions mede o envelope real e conserva 56 tarefas em 30 operações
   for (const task of COURSE_HUMAN_TASKS) {
     assert.deepEqual(await client.call(task.name, args), { result: "resposta sintética" });
   }
-  assert.equal(COURSE_HUMAN_TASKS.length, 56);
+  assert.equal(COURSE_HUMAN_TASKS.length, 49);
   assert.deepEqual(measurements.map(item => item.task), COURSE_HUMAN_TASKS.map(task => task.name));
-  assert.equal(new Set(measurements.map(item => item.operationName)).size, 30);
-  assert.equal(measurements.filter(item => item.operationName !== item.task).length, 32);
+  assert.equal(new Set(measurements.map(item => item.operationName)).size, 28);
+  assert.equal(measurements.filter(item => item.operationName !== item.task).length, 25);
   for (const [index, item] of measurements.entries()) {
     const call = calls[index];
     assert.equal(call.url, `${CONFIG.projectUrl}/functions/v1/aralearn-authoring-action/${item.operationName}`);
@@ -207,10 +207,10 @@ test("smoke MCP conserva ferramentas semânticas e o protocolo sem envelope Acti
   const client = wireClient(CONFIG, "mcp", TOKEN, measurements);
   await client.initialize();
   assert.deepEqual(calls.map(call => call.payload.method), ["initialize", "tools/list"]);
-  const args = { preferencias: { foco: "conteudo" } };
-  assert.deepEqual(await client.call("salvar_preferencias_autoria", args), { result: "resposta sintética MCP" });
+  const args = { curso: "Curso", texto: "Explicar o resultado." };
+  assert.deepEqual(await client.call("registrar_observacao", args), { result: "resposta sintética MCP" });
   assert.deepEqual(calls[2].payload, { jsonrpc: "2.0", id: 3, method: "tools/call",
-    params: { name: "salvar_preferencias_autoria", arguments: args } });
+    params: { name: "registrar_observacao", arguments: args } });
   for (const [index, call] of calls.entries()) {
     assert.equal(call.url, `${CONFIG.projectUrl}/functions/v1/aralearn-authoring-mcp`);
     assert.equal(call.headers.Origin, LOCAL_APPLICATION_ORIGIN);
@@ -218,6 +218,6 @@ test("smoke MCP conserva ferramentas semânticas e o protocolo sem envelope Acti
     assert.equal(Object.hasOwn(measurements[index], "operationName"), false);
     assert.deepEqual(measurements[index].request, measurementSize(call.body));
   }
-  assert.equal(measurements[2].task, "salvar_preferencias_autoria");
+  assert.equal(measurements[2].task, "registrar_observacao");
   assert.equal(measurements[2].method, "tools/call");
 });

@@ -1,5 +1,5 @@
 .study-explanation-reading > .editor-head {
-  grid-template-columns: minmax(0, 1fr) var(--tap);
+  grid-template-columns: minmax(0, 1fr) max-content;
 }
 .study-explanation-reading > .editor-head > h2 { margin: 0; min-width: 0; }
 .study-explanation-reading > .editor-head > button { width: var(--tap); height: var(--tap); padding: 0; }

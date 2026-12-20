@@ -16,9 +16,9 @@ Para escolher um percurso de leitura por tarefa ou interesse, consulte o
 | [`docs/visao-do-produto.md`](visao-do-produto.md) | capítulo conceitual introdutório |
 | [`docs/estado-atual-e-roadmap.md`](estado-atual-e-roadmap.md) | referência das capacidades e dos limites vigentes |
 | [`docs/uso-do-app.md`](uso-do-app.md) | guia operacional transversal |
-| [`docs/configuracoes.md`](configuracoes.md) | preferências pessoais, conta e dados do dispositivo |
+| [`docs/configuracoes.md`](configuracoes.md) | conta, aparência, sincronização e dados do dispositivo |
 | [`docs/guia-estudante.md`](guia-estudante.md) | guia de estudo |
-| [`docs/guia-professor-autor.md`](guia-professor-autor.md) | guia de autoria |
+| [`docs/guia-professor-autor.md`](guia-professor-autor.md) | guia de criação, edição direta e revisão de cursos |
 | [`docs/guia-pesquisador.md`](guia-pesquisador.md) | guia de investigação |
 | [`docs/criar-cursos-pelo-chat.md`](criar-cursos-pelo-chat.md) | guia de autoria por conversa |
 | [`docs/solucao-de-problemas.md`](solucao-de-problemas.md) | guia de diagnóstico e recuperação |
@@ -41,7 +41,7 @@ Para escolher um percurso de leitura por tarefa ou interesse, consulte o
 | [`docs/observacoes-pedagogicas.md`](observacoes-pedagogicas.md) | como registrar uma dificuldade e acompanhar sua resposta ou correção |
 | [`docs/experimentos-instrucionais-parametrizados.md`](experimentos-instrucionais-parametrizados.md) | como comparar cursos produzidos sob condições de desenho diferentes |
 | [`docs/benchmark-footprint-editorial.md`](benchmark-footprint-editorial.md) | ensaio de extensão textual e ocupação visual, com medidas e hipóteses de uso |
-| [`docs/analytics-instrucionais.md`](analytics-instrucionais.md) | quais escolhas produziram cada unidade e como consultar ou comparar esses registros |
+| [`docs/analytics-instrucionais.md`](analytics-instrucionais.md) | registros de desenho e intervenções, consultados e exportados pelas tarefas autorizadas |
 | [`docs/dicionario-metricas-datasets.md`](dicionario-metricas-datasets.md) | significado, origem e limites de cada campo exportado sobre a autoria |
 | [`docs/revisao-de-literatura.md`](revisao-de-literatura.md) | literatura que fundamenta o desenho e delimita as hipóteses do projeto |
 | [`docs/quadro-teorico.md`](quadro-teorico.md) | conceitos e relações usados para formular perguntas de pesquisa |
@@ -68,9 +68,9 @@ Para escolher um percurso de leitura por tarefa ou interesse, consulte o
 | [`docs/autoria-mcp.md`](autoria-mcp.md) | como conectar uma aplicação de IA às tarefas do AraLearn pelo MCP |
 | [`docs/autoria-actions.md`](autoria-actions.md) | como configurar e usar o canal baseado em OpenAPI e Actions |
 | [`docs/fluxos-prompts-e-contratos.md`](fluxos-prompts-e-contratos.md) | como um pedido em linguagem natural se torna uma alteração estruturada e verificável |
-| [`docs/autoria-contextual.md`](autoria-contextual.md) | como escolher com segurança o conteúdo que será examinado ou alterado |
-| [`docs/parametros-de-autoria.md`](parametros-de-autoria.md) | como orientações futuras se distinguem das escolhas já aplicadas ao conteúdo |
-| [`docs/planejamento-contextual.md`](planejamento-contextual.md) | como consultar, alterar trechos e aprovar o mapa curricular |
+| [`docs/autoria-contextual.md`](autoria-contextual.md) | como referências, escopos e estados orientam as tarefas de criação pelos canais conectados |
+| [`docs/parametros-de-autoria.md`](parametros-de-autoria.md) | processo por tarefa, configuração do curso e ausência de perfis ou parâmetros manuais pessoais |
+| [`docs/planejamento-contextual.md`](planejamento-contextual.md) | como consultar, ajustar e aprovar o mapa curricular pelo assistente conectado |
 | [`docs/estrutura-curricular-por-referencia.md`](estrutura-curricular-por-referencia.md) | como localizar e mover, duplicar ou reordenar um ponto do currículo |
 | [`docs/sistema-visual.md`](sistema-visual.md) | como a interface se adapta às telas e mantém legibilidade, interação e acessibilidade |
 | [`docs/privacidade.md`](privacidade.md) | finalidade, acesso, retenção e exclusão dos dados |

@@ -14,8 +14,8 @@ const deviceStyles = styles.slice(
 );
 const deviceStatusStyles = styles.slice(styles.indexOf(".study-device-settings :is([data-study-sync-message]"));
 
-test("D001/P005/O002: Configurações autenticada distingue autoria e assistente", () => {
-  assert.match(main, /\["authoring", "edit", "Preferências de autoria"\]/u);
+test("D001/P005/O002: Configurações autenticada oferece conexão e preserva a conta", () => {
+  assert.doesNotMatch(main, /Preferências de autoria/u);
   assert.match(main, /\["assistant", "sparkles", "Conectar assistente"\]/u);
   assert.doesNotMatch(main, /\["authoring", "intent"/u);
   assert.doesNotMatch(main, /\["assistant", "intent"/u);

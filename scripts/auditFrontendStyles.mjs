@@ -70,14 +70,23 @@ async function read(path) {
 }
 
 export async function auditFrontendRepository() {
-  const [tokens, styles, baseline, packageRenderer, home, study, authoring] = await Promise.all([
+  for (const file of ["styles-tokens", "styles", "styles-shell-baseline", "study-dialogs", "study-edit", "study-references", "course-sharing"]) {
+    const css = await read(`../public/${file}.css`);
+    let inComment = false;
+    for (const marker of css.match(/\/\*|\*\//gu) || []) {
+      if (inComment === (marker === "/*")) throw new Error(`Comentário CSS inválido em ${file}.css.`);
+      inComment = !inComment;
+    }
+    if (inComment) throw new Error(`Comentário CSS sem fechamento em ${file}.css.`);
+  }
+  const [tokens, styles, baseline, packageRenderer, home, study, sharing] = await Promise.all([
     read("../public/styles-tokens.css"),
     read("../public/styles.css"),
     read("../public/styles-shell-baseline.css"),
     read("../src/render/renderPackageStudyUnit.js"),
     read("../src/ui/renderHomeScreen.js"),
     read("../src/study/CourseStudyScreen.js"),
-    read("../src/ui/CourseAuthoringSurface.js")
+    read("../src/ui/CourseSharingDialog.js")
   ]);
   const legacySubmissionSelectors = matches(
     styles,
@@ -93,7 +102,7 @@ export async function auditFrontendRepository() {
     styles: auditStyleText(styles),
     shellBaseline: auditStyleText(baseline),
     packageRenderer: auditUiSourceText(packageRenderer),
-    uiMarkup: auditUiSourceText([home, study, authoring].join("\n")),
+    uiMarkup: auditUiSourceText([home, study, sharing].join("\n")),
     runtimeStyles,
     legacySubmissionSelectors,
     sourceBytes: Object.freeze({

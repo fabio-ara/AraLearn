@@ -6,7 +6,7 @@ import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 
 import * as analyticsDomain from "../../src/domain/courseAuthoringAnalytics.js";
-import { parseCourseAuthoringRoute } from "../../src/ui/courseAuthoringRoute.js";
+import { parseStudyDestination } from "../../src/domain/courseStudyRoute.js";
 
 const {
   COURSE_AUTHORING_ANALYTICS_CONTRACT,
@@ -535,21 +535,9 @@ test("#273 assembler anexa somente deep link e confere Curso/escopo", () => {
     expectedCourseId: COURSE_ID,
     expectedQuery: { scope: { kind: "course", ref: null } }
   });
-  assert.equal(
-    assembled.deepLink,
-    `https://app.example/#/authoring/courses/${COURSE_ID}?section=research` +
-      "&analyticsScopeKind=course&analyticsRevision=9"
-  );
-  assert.deepEqual(parseCourseAuthoringRoute(new URL(assembled.deepLink).hash), {
-    courseId: COURSE_ID,
-    section: "research",
-    target: {
-      kind: "authoring_analytics",
-      id: null,
-      scopeKind: "course",
-      revision: 9
-    }
-  });
+  assert.equal(assembled.deepLink, `https://app.example/#/estudo/${COURSE_ID}?revisao=9`);
+  assert.deepEqual(parseStudyDestination(new URL(assembled.deepLink).hash),
+    { entityPath: [COURSE_ID], target: null, revision: 9 });
 
   const microScope = {
     kind: "didactic_microsequence",
@@ -563,18 +551,7 @@ test("#273 assembler anexa somente deep link e confere Curso/escopo", () => {
       scope: { kind: "didactic_microsequence", ref: "micro-dns" }
     }
   });
-  assert.equal(
-    micro.deepLink,
-    `https://app.example/#/authoring/courses/${COURSE_ID}?section=research` +
-      "&analyticsScopeKind=didactic_microsequence" +
-      "&analyticsScopeId=micro-dns&analyticsRevision=9"
-  );
-  assert.deepEqual(parseCourseAuthoringRoute(new URL(micro.deepLink).hash)?.target, {
-    kind: "authoring_analytics",
-    id: "micro-dns",
-    scopeKind: "didactic_microsequence",
-    revision: 9
-  });
+  assert.equal(micro.deepLink, assembled.deepLink);
 
   assert.throws(() => assembleCourseAuthoringAnalyticsPage(snapshot(), {
     publicAppUrl: "https://app.example",

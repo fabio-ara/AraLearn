@@ -4,13 +4,17 @@ import test from "node:test";
 
 import { RESOURCE_PACKAGE_REGISTRY } from "../../src/resources/packages/index.js";
 import { renderPackageStudyUnitBlocks } from "../../src/render/renderPackageStudyUnit.js";
+import { renderCourseStudyScreen } from "../../src/study/CourseStudyScreen.js";
 import {
+  applyExplanationTextFields,
   applyManualStudyUnitEdit,
   buildManualStudyUnitEditModel,
+  listExplanationEditableFields,
   listManualStudyUnitEditablePaths,
   listManualStudyUnitTargetIds,
   serializeManualEditableNode
 } from "../../src/ui/manualStudyUnitEdit.js";
+import { reconciledExplanationFixture } from "../helpers/reconciledExplanationFixture.js";
 
 const fixture = JSON.parse(fs.readFileSync(
   new URL("../fixtures/package/project-minimal.json", import.meta.url),
@@ -26,6 +30,109 @@ test("serialização de edição preserva notação e exclui somente os marcador
     element("SPAN", [element("BUTTON", [text("1")])], { sourceMarkerPlacement: "true" })]),
   text(" para 中文 e العربية; fonte 2 continua sendo conteúdo.")]);
   assert.equal(serializeManualEditableNode(field), "Use /ʃ/ e **quadro** para 中文 e العربية; fonte 2 continua sendo conteúdo.");
+});
+
+test("edição inline da Explicação preserva ids, caminhos aninhados e remove só a reconciliação alterada", () => {
+  const explanation = reconciledExplanationFixture([
+    { text: "Primeira passagem da base.", role: "preview" },
+    { text: "Segunda passagem da base.", role: "preview" }
+  ]);
+  const fields = listExplanationEditableFields(explanation);
+  assert.deepEqual(fields.map(({ targetId, path }) => `${targetId}:${path}`), [
+    "study_unit:title",
+    "content:support-0:text",
+    "content:support-1:text"
+  ]);
+  assert.deepEqual(applyExplanationTextFields(explanation, fields), explanation);
+  const retitled = applyExplanationTextFields(explanation, fields.map((field) =>
+    field.targetId === "study_unit" ? { ...field, value: "Título revisado da base" } : field));
+  assert.equal(retitled.title, "Título revisado da base");
+  assert.deepEqual(retitled.content.map(({ id }) => id), ["support-0", "support-1"]);
+  assert.equal(Object.hasOwn(retitled, "reconciliation"), false);
+  assert.deepEqual(explanation.content.map(({ id }) => id), ["support-0", "support-1"]);
+
+  const tableData = structuredClone(RESOURCE_PACKAGE_REGISTRY
+    .getAuthoringContract("aralearn.resource.table", "1.0.0").contract.example);
+  const tableExplanation = {
+    title: "Tabela da base",
+    content: [{ id: "table-base", package: "aralearn.resource.table", version: "1.0.0", data: tableData }]
+  };
+  const tableFields = listExplanationEditableFields(tableExplanation);
+  const rowField = tableFields.find(({ targetId, path }) =>
+    targetId === "content:table-base" && path === "rows[0][0]");
+  assert.ok(rowField);
+  const edited = applyExplanationTextFields(tableExplanation, tableFields.map((field) =>
+    field === rowField ? { ...field, value: "Início lento revisado" } : field));
+  assert.equal(edited.content[0].id, "table-base");
+  assert.equal(edited.content[0].data.rows[0][0], "Início lento revisado");
+  assert.equal(tableExplanation.content[0].data.rows[0][0], tableData.rows[0][0]);
+});
+
+test("entrada de edição no Estudo oferece lápis e realce sem pré-selecionar título nem teclado", () => {
+  const course = fixture.courses[0];
+  const moduleValue = course.modules[0];
+  const lesson = moduleValue.lessons[0];
+  const microsequence = lesson.microsequences[0];
+  const studyUnit = structuredClone(sourceStudyUnit);
+  const base = {
+    project: fixture,
+    view: "microsequence",
+    selection: {
+      courseId: course.id,
+      moduleId: moduleValue.id,
+      lessonId: lesson.id,
+      microsequenceId: microsequence.id,
+      studyUnitId: studyUnit.id,
+      studyUnitIndex: 0
+    },
+    course,
+    moduleValue,
+    lesson,
+    microsequence,
+    studyUnit,
+    microsequenceMode: "play",
+    progress: { version: 1, lessons: {} }
+  };
+  const manualEditor = {
+    enabled: true,
+    editing: true,
+    mode: "edit",
+    targetId: "",
+    draft: { pathValues: {} },
+    saving: false,
+    error: "",
+    status: "",
+    canUndo: false,
+    canRedo: false,
+    discardArmed: false,
+    assistance: { draft: null, saving: false, error: "", selection: null }
+  };
+  const editing = renderCourseStudyScreen({ ...base, manualEditor });
+  assert.match(editing, /data-action="study-manual-edit"[^>]*aria-label="Editar"[^>]*title="Editar texto desta unidade"/u);
+  assert.match(editing, /study-reader-screen is-manual-edit-mode/u);
+  assert.match(editing, /data-study-manual-hint[^>]*>Editar texto desta unidade</u);
+  assert.match(editing, /data-study-manual-target="study_unit"/u);
+  assert.doesNotMatch(editing, /data-study-manual-title/u);
+  assert.doesNotMatch(editing, /data-manual-edit-path=/u);
+  assert.doesNotMatch(editing, /data-study-unit-authoring-focus/u);
+
+  const contentTarget = `content:${studyUnit.content[0].id}`;
+  const selected = renderCourseStudyScreen({
+    ...base,
+    manualEditor: { ...manualEditor, targetId: contentTarget }
+  });
+  assert.match(selected, /data-manual-target-id="content:/u);
+  assert.match(selected, /data-package-manual-field-path="text"/u);
+  assert.match(selected, /data-study-manual-target="study_unit"/u);
+  assert.doesNotMatch(selected, /data-study-manual-title/u);
+  assert.doesNotMatch(selected, /data-study-manual-hint/u);
+
+  const titleSelected = renderCourseStudyScreen({
+    ...base,
+    manualEditor: { ...manualEditor, targetId: "study_unit" }
+  });
+  assert.match(titleSelected, /data-study-manual-title/u);
+  assert.doesNotMatch(titleSelected, /data-study-manual-target="study_unit"/u);
 });
 
 test("seleção para edição é neutra e preserva parágrafo e ferramenta válidos", () => {

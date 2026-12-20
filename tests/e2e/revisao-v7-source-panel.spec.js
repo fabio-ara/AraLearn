@@ -73,7 +73,7 @@ test("painel contextual mostra fonte existente e âncoras não demonstradas", as
   await expect(page.locator(".course-source-target-link")).toContainText("Fonte existente; as âncoras ainda não foram demonstradas");
   await expect(page.locator(".course-source-link-kind")).toHaveText("Fonte · obra");
   await expect(page.locator(".course-source-occurrence-summary")).toContainText("0 ocorrências");
-  await page.screenshot({ path: ".tmp/agent/revisao-v7/source-panel/source-panel-target-390.png", fullPage: true });
+  await page.screenshot({ path: test.info().outputPath("source-panel-target-390.png"), fullPage: true });
 });
 
 test("catálogo explicita carregamento parcial e oferece controle nomeado", async ({ page }) => {
@@ -82,5 +82,5 @@ test("catálogo explicita carregamento parcial e oferece controle nomeado", asyn
   await expect(page.locator(".course-source-catalog-summary")).toContainText("1+ fontes");
   await expect(page.locator(".course-source-catalog-summary")).toContainText("1 carregada; há mais fontes");
   await expect(page.getByRole("button", { name: "Carregar mais fontes", exact: true })).toBeVisible();
-  await page.screenshot({ path: ".tmp/agent/revisao-v7/source-panel/source-panel-catalog-progress-1280.png", fullPage: true });
+  await page.screenshot({ path: test.info().outputPath("source-panel-catalog-progress-1280.png"), fullPage: true });
 });

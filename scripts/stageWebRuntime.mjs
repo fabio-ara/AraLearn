@@ -349,7 +349,7 @@ async function validateArtifact(runtimeRoot) {
 
   const publishedContracts = artifactFiles.filter((filePath) => {
     const relativePath = normalizeArtifactPath(path.relative(runtimeRoot, filePath));
-    return ["styles.css", "course-authoring.css"].includes(path.posix.basename(relativePath))
+    return ["styles.css", "study-dialogs.css", "course-sharing.css", "study-edit.css"].includes(path.posix.basename(relativePath))
       || relativePath.endsWith("/src/ui/OAuthAuthorizationConsent.js")
       || relativePath === "src/ui/OAuthAuthorizationConsent.js";
   });

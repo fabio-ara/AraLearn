@@ -17,7 +17,7 @@ acervo; a sustentação de um trecho requer essa correspondência mais precisa.
 
 ## Registrar a obra e seu papel
 
-Em **Fontes**, o nome da explicação ou unidade aparece abaixo do cabeçalho para
+Em **Ações deste curso**, abra **Fontes e arquivos**. O nome da explicação ou unidade aparece abaixo do cabeçalho para
 identificar o texto em edição. **Referências deste texto** reúne seus vínculos;
 **Adicionar fonte** abre **Fontes do curso**, com o acervo em linhas bibliográficas,
 no estilo ABNT ou APA escolhido para o curso. Abrir uma referência leva à ficha da
@@ -45,7 +45,7 @@ No detalhe, **Registrar observação** permite apontar uma dúvida, contestar um
 
 Você pode escrever a referência ou pedir que o aplicativo a forme a partir dos dados conhecidos. A referência escrita pode atender a uma orientação institucional ou registrar um material com poucos dados disponíveis. O texto informado é preservado ao alternar modos e estilos.
 
-Em **Fontes → Estilo das referências**, escolha o estilo de formatação ABNT ou
+Em **Fontes e arquivos**, abra **Estilo das referências** e escolha o estilo de formatação ABNT ou
 APA para o curso. A troca reformata as referências geradas e preserva o texto
 das referências manuais, a identidade das fontes e seus vínculos com o conteúdo.
 
@@ -81,7 +81,7 @@ de tempo ou um elemento identificado, como uma figura. Ao criar uma âncora
 relacionada a um documento anexado, escolha o arquivo correspondente. Essa ligação
 conserva o arquivo correto mesmo quando seu endereço temporário de acesso muda.
 
-Na autoria, as citações aparecem no texto das unidades e das explicações. O
+Na criação e revisão, as citações aparecem no texto das unidades e das explicações. O
 número leva à referência no fim do texto, e a referência permite voltar à mesma
 ocorrência. Na unidade, o controle para editar as fontes fica junto das
 referências, no rodapé, inclusive quando ainda não há fonte ou explicação salva.
@@ -184,7 +184,7 @@ A fonte pode ter uma das seguintes opções:
 
 | Opção | O que aparece para quem estuda |
 | --- | --- |
-| **Não mostrar no estudo** | A fonte fica disponível somente na autoria. |
+| **Não mostrar no estudo** | A fonte fica disponível somente para o proprietário e os canais autorizados. |
 | **Mostrar citação** | Identificação e localização, sem endereço externo. |
 | **Mostrar citação e link** | A identificação pode oferecer também o endereço do material. |
 

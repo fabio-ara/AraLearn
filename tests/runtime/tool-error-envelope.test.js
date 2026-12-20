@@ -318,7 +318,7 @@ test("escrita incerta de inspeção declara a repetição da mesma referência e
   // A repetição guiada é idêntica e conserva a identidade; a orientação declara as
   // duas condições, porque o resultado depende de o recibo existir.
   assert.equal(projected.recovery.retryable, true);
-  assert.match(projected.recovery.steps.join(" "), /Com recibo da mesma tentativa, a repetição devolve o parecer salvo sem reavaliar a base/u);
+  assert.match(projected.recovery.steps.join(" "), /Com recibo da mesma tentativa, a repetição devolve o parecer salvo somente se a base e o parecer continuarem vigentes/u);
   assert.match(projected.recovery.steps.join(" "), /Sem recibo, a base é lida e validada antes de registrar/u);
   assert.deepEqual(projected.details, { requestId: "uncertain-inspection-01", operation: "course_ai_inspection", targetCourseId: TARGET_COURSE_ID });
 });

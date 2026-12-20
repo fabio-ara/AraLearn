@@ -37,15 +37,14 @@ export function openContentReviewReference(reference, principal, expectedPurpose
       atob(reference.replaceAll("-", "+").replaceAll("_", "/")), character => character.charCodeAt(0))));
   } catch { invalid(); }
   const keys = Object.keys(value || {}).sort().join(",");
-  if (!value || !["actor,basisHash,courseId,requestId,targetId,targetKind",
-    "actor,basisHash,courseId,purpose,requestId,targetId,targetKind"].includes(keys) ||
+  if (!value || keys !== "actor,basisHash,courseId,purpose,requestId,targetId,targetKind" ||
       value.actor !== principal?.actorId || !UUID.test(value.actor) || !UUID.test(value.courseId) ||
       !UUID.test(value.requestId) || !["microsequence_explanation", "study_unit"].includes(value.targetKind) ||
       typeof value.targetId !== "string" || !value.targetId.trim() || value.targetId.length > 300 || /\p{Cc}/u.test(value.targetId) ||
       !/^[a-f0-9]{64}$/u.test(value.basisHash) ||
-      Object.hasOwn(value, "purpose") && !PURPOSES.includes(value.purpose) ||
+      !PURPOSES.includes(value.purpose) ||
       expectedPurpose !== null && !PURPOSES.includes(expectedPurpose)) invalid();
-  if (value.purpose !== undefined && expectedPurpose !== null && value.purpose !== expectedPurpose) {
+  if (expectedPurpose !== null && value.purpose !== expectedPurpose) {
     invalidPurpose(expectedPurpose);
   }
   return value;

@@ -1,6 +1,6 @@
+import { preparedReadFixture } from "../support/preparedReadFixture.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defaultAuthoringProcessPreferences } from "../../src/domain/authoringProcessPreferences.js";
 import { COURSE_DESIGN_PARAMETER_DEFINITIONS } from "../../src/domain/courseDesignParameters.js";
 import { courseDesignFixture } from "../helpers/courseDesignFixture.js";
 
@@ -36,7 +36,7 @@ function coursePage(items = [{
   goal: "Explicar serviços em rede.",
   revision: 3,
   updatedAt: "2026-09-02T10:00:00Z",
-  deepLink: `${APP_URL}#/authoring/courses/${ACTOR_ID}?section=content`
+  deepLink: `${APP_URL}#/estudo/${ACTOR_ID}?revisao=3`
 }]) {
   return { items, hasMore: false, nextCursor: null };
 }
@@ -48,12 +48,12 @@ function adapterFixture(overrides = {}, scopes = ["authoring:read", "authoring:w
       assert.match(hash, /^[0-9a-f]{64}$/u);
       return { actorId: ACTOR_ID, authenticationKind: "action", scopes };
     },
+    async getCourseCreationGeneration() {
+      return null;
+    },
+    ...preparedReadFixture(),
     async listCourses() {
       return coursePage();
-    },
-    async getAuthoringProcessPreferences() {
-      return { contract: "aralearn.authoring-process-preferences.v1", revision: 0,
-        updatedAt: null, preferences: defaultAuthoringProcessPreferences() };
     },
     async getCourseDesign({ courseId, scopeKind }) {
       return courseDesignFixture({ courseId }, { scope: scopeKind, revision: 3 });
@@ -69,9 +69,10 @@ function adapterFixture(overrides = {}, scopes = ["authoring:read", "authoring:w
         courseId,
         title: "Redes para iniciantes",
         revision: 3,
-        deepLink: `${APP_URL}#/authoring/courses/${courseId}?section=content`
+        deepLink: `${APP_URL}#/estudo/${courseId}?revisao=3`
       };
     },
+    async getCourseReviewPlan(request) { return this.getCourseInstructionalPlan(request); },
     async getCourseInstructionalPlan() {
       return {
         courseRevision: 3,
@@ -143,16 +144,22 @@ function objectKeys(value) {
   return Object.entries(value).flatMap(([key, entry]) => [key, ...objectKeys(entry)]);
 }
 
-test("Actions conserva 56 tarefas em 30 operações e retira as rotas diretas substituídas", async () => {
+test("Actions conserva 49 tarefas em 28 operações e retira as rotas diretas substituídas", async () => {
   const operations = new Set(COURSE_HUMAN_TASKS.map(task => encodeCourseActionTaskRequest(task.name, {}).operationName));
-  assert.equal(COURSE_HUMAN_TASKS.length, 56);
-  assert.equal(operations.size, 30);
+  assert.equal(COURSE_HUMAN_TASKS.length, 49);
+  assert.equal(operations.size, 28);
   let authenticated = 0;
   const handler = createHandler({ async resolveActionPrincipal() { authenticated += 1; throw new Error("Não deve autenticar rota inexistente"); } });
   for (const task of Object.values(COURSE_ACTION_TASK_GROUPS).flat()) {
     const response = await handler(wireRequest(task));
     assert.equal(response.status, 404, task);
     assert.equal((await response.json()).error.code, "unknown_human_task", task);
+  }
+  for (const removed of ["perfis_de_autoria", "preferencias_de_autoria", "consultar_perfis",
+    "consultar_preferencias_autoria"]) {
+    const response = await handler(wireRequest(removed));
+    assert.equal(response.status, 404, removed);
+    assert.equal((await response.json()).error.code, "unknown_human_task", removed);
   }
   assert.equal(authenticated, 0);
 });
@@ -163,7 +170,7 @@ test("Actions rejeita tarefa externa ao grupo, cruzamento e campos extras antes 
   const valid = { tarefa: "consultar_acesso", argumentos: { curso: "Redes para iniciantes" } };
   for (const payload of [null, [], {}, { ...valid, sql: "SELECT 1" }, { tarefa: valid.tarefa },
     { tarefa: "criar_curso", argumentos: { titulo: "Novo curso" } },
-    { tarefa: "consultar_perfis", argumentos: {} },
+    { tarefa: "tarefa_inexistente", argumentos: {} },
     { tarefa: "definir_visibilidade", argumentos: valid.argumentos },
     { tarefa: "consultar_acesso", argumentos: { ...valid.argumentos, visibilidade: "public" } },
     { ...valid, argumentos: [] }]) {
@@ -201,20 +208,15 @@ test("Actions explica os argumentos canônicos quando a tarefa válida recebe ca
   assert.equal(authenticated, 0);
 });
 
-test("Actions lê perfis com objeto vazio e repertório com curso sem reparar envelopes incompletos", async () => {
-  let authenticated = 0, profileReads = 0;
+test("Actions exige repertório com curso e argumentos válidos sem reparar envelopes incompletos", async () => {
+  let authenticated = 0;
   const handler = createHandler({
     async resolveActionPrincipal() {
       authenticated += 1;
       return { actorId: ACTOR_ID, authenticationKind: "action", scopes: ["authoring:read"] };
-    },
-    async listAuthoringProfiles() { profileReads += 1; return { profiles: [] }; }
+    }
   });
   for (const [operationName, payload] of [
-    ["perfis_de_autoria", { tarefa: "consultar_perfis" }],
-    ["perfis_de_autoria", { tarefa: "consultar_perfis", argumentos: null }],
-    ["perfis_de_autoria", { tarefa: "consultar_perfis", argumentos: [] }],
-    ["perfis_de_autoria", { tarefa: "consultar_perfis", argumentos: { curso: "Redes para iniciantes" } }],
     ["desenho_instrucional", { tarefa: "consultar_repertorio_instrucional", argumentos: {} }],
     ["desenho_instrucional", { tarefa: "consultar_repertorio_instrucional",
       argumentos: { curso: "Redes para iniciantes", operacao: "criar" } }]
@@ -226,16 +228,11 @@ test("Actions lê perfis com objeto vazio e repertório com curso sem reparar en
         ? "missing_human_task_argument" : "invalid_action_task_binding");
   }
   assert.equal(authenticated, 0);
-  assert.equal(profileReads, 0);
-  const profiles = await handler(wireRequest("perfis_de_autoria", { tarefa: "consultar_perfis", argumentos: {} }));
-  assert.equal(profiles.status, 200);
-  assert.deepEqual((await profiles.json()).context.perfis, []);
   const repertoire = await handler(wireRequest("desenho_instrucional", {
     tarefa: "consultar_repertorio_instrucional", argumentos: { curso: "Redes para iniciantes" }
   }));
   assert.equal(repertoire.status, 200);
-  assert.equal(authenticated, 2);
-  assert.equal(profileReads, 1);
+  assert.equal(authenticated, 1);
 });
 
 test("#377 Actions identifica confirmação ausente sem declarar a tarefa indisponível", async () => {
@@ -320,15 +317,15 @@ test("#272 Action executa a tarefa humana e devolve resultado sem wrapper técni
   );
   const payload = await response.json();
   assert.match(payload.result, /Retomei o curso “Redes para iniciantes”/u);
-  assert.match(payload.deepLink, /section=planning/u);
+  assert.equal(payload.deepLink, `${APP_URL}#/estudo/${ACTOR_ID}?revisao=3`);
   assert.equal(payload.nextDecision, "Confira o planejamento antes de continuar.");
-  assert.equal(payload.context.preferenciasPessoais.foco, "full_cycle");
-  assert.equal(payload.context.processoCorrente.cadencia, "part");
-  assert.equal(typeof payload.context.referenciaProcesso, "string");
+  assert.deepEqual(payload.context.processoCorrente.pontosDeRevisao,
+    ["curricular_map", "explanation", "study_unit"]);
+  assert.match(payload.context.referenciaProcesso, /^mandato-v2:[a-f0-9]{64}$/u);
   assert.equal(Object.hasOwn(payload.context, "observations"), false);
   assert.deepEqual(Object.keys(payload).sort(), ["context", "deepLink", "links", "nextDecision", "result"]);
   assert.equal(payload.links[0].url, payload.deepLink);
-  assert.equal(payload.links[0].relation, "planning");
+  assert.equal(payload.links[0].relation, "content");
   assert.doesNotMatch(JSON.stringify({
     result: payload.result,
     context: payload.context
@@ -545,6 +542,7 @@ test("#272 referência ambígua e indisponibilidade devolvem retomadas diferente
     updatedAt: "2026-09-01T10:00:00Z"
   };
   const ambiguous = await createHandler({
+    ...preparedReadFixture(),
     async listCourses() {
       return coursePage([...coursePage().items, duplicate]);
     }
@@ -557,6 +555,7 @@ test("#272 referência ambígua e indisponibilidade devolvem retomadas diferente
   assert.doesNotMatch(ambiguousPayload.nextDecision, /ou a posição/iu);
 
   const unavailable = await createHandler({
+    ...preparedReadFixture(),
     async listCourses() {
       throw new AuthoringApiError(503, "course_service_unavailable", "Cursos indisponíveis.");
     }
@@ -572,6 +571,7 @@ test("#272 referência ambígua e indisponibilidade devolvem retomadas diferente
 
 test("Actions reduz falha transitória de leitura a impacto e retomada sem expor transporte", async () => {
   const response = await createHandler({
+    ...preparedReadFixture(),
     async listCourses() {
       throw new AuthoringApiError(
         503,
@@ -596,6 +596,7 @@ test("Actions reduz falha transitória de leitura a impacto e retomada sem expor
 
 test("Actions não apresenta falha interna como indisponibilidade temporária", async () => {
   const response = await createHandler({
+    ...preparedReadFixture(),
     async listCourses() {
       throw new Error("defeito sintético interno");
     }
@@ -661,11 +662,15 @@ test("Actions declara a recuperação da inspeção pela mesma referência e par
   const read = { contract: "aralearn.course-ai-inspection.v1", courseId: ACTOR_ID, courseRevision: 3,
     targetKind: "microsequence_explanation", targetId: "micro", basisHash: "a".repeat(64),
     pedagogicalBasis: { targetKind: "microsequence_explanation", targetId: "micro",
-      microsequence: { title: "Relações", goal: "Explicar relações" }, planItems: [], studyUnits: [], dependencies: [] },
+      microsequence: { title: "Relações", goal: "Explicar relações", explanation: {
+        title: "Relações", content: [{ id: "body", package: "aralearn.resource.paragraph", version: "1.0.0",
+          data: { text: "A explicação desenvolve a relação solicitada." } }], feedback: [] } },
+      planItems: [], studyUnits: [], dependencies: [] },
     inspection: { state: "unregistered", basisHash: "a".repeat(64) } };
   const parecer = { summary: "Base e relações examinadas.", outcome: "consistent", findings: [],
     checks: ["alignment", "evidence", "representation", "feedback", "sufficiency", "configuration"].map(dimension => ({
-      dimension, result: "sufficient", reason: "A explicação desenvolve a relação solicitada.", evidence: ["Relações"] })) };
+      dimension, result: "sufficient", reason: "A explicação desenvolve a relação solicitada.",
+      evidence: ["A explicação desenvolve a relação solicitada."] })) };
   const reference = await createContentReviewReference({ principal: { actorId: ACTOR_ID }, read });
   let writes = 0;
   const response = await createHandler({
@@ -680,7 +685,7 @@ test("Actions declara a recuperação da inspeção pela mesma referência e par
   assert.equal(payload.error.retryable, false);
   assert.match(payload.error.message, /mesma referência e o mesmo parecer/u);
   assert.match(payload.nextDecision, /Repita registrar_inspecao com a mesma referência e o mesmo parecer/u);
-  assert.match(payload.nextDecision, /com recibo, devolve o parecer salvo sem reavaliar a base/u);
+  assert.match(payload.nextDecision, /com recibo, devolve o parecer salvo somente se a base e o parecer continuarem vigentes/u);
   assert.match(payload.nextDecision, /sem recibo, a base é validada antes de registrar/u);
   assert.equal(payload.error.recovery.operation, "course_ai_inspection");
   assert.equal(payload.error.recovery.courseId, ACTOR_ID);
@@ -689,6 +694,7 @@ test("Actions declara a recuperação da inspeção pela mesma referência e par
 
 test("Actions não manda repetir incorporação de PDF com escrita incerta", async () => {
   const response = await createHandler({
+    ...preparedReadFixture(),
     async listCourses() {
       throw new AuthoringApiError(
         409,
@@ -710,6 +716,7 @@ test("Actions não manda repetir incorporação de PDF com escrita incerta", asy
 
 test("Actions apresenta falha de calibração sem narrar a maquinaria", async () => {
   const response = await createHandler({
+    ...preparedReadFixture(),
     async listCourses() {
       throw new AuthoringApiError(
         409,
@@ -905,21 +912,23 @@ test("#305 Actions aplica o teto à resposta serializada e devolve orientação 
     let description = "";
     // Inject an oversized adapter response on a non-paginated read to exercise
     // the last transport guard independently of normal bounded projections.
-    const handler = createHandler({ async listAuthoringProfiles() {
-      return { profiles: [{ name: `Perfil sintético ${description}`, preferences: [] }] };
+    const handler = createHandler({ async listCourseAccess({ courseId }) {
+      return { contract: "aralearn.course-people.v3", courseId,
+        people: [{ handle: `Pessoa sintética ${description}`, canCopy: false }] };
     } });
-    const empty = await handler(request("consultar_perfis"));
+    const accessRequest = () => request("consultar_acesso", { curso: "Redes para iniciantes" });
+    const empty = await handler(accessRequest());
     assert.equal(empty.status, 200);
     const emptyText = await empty.text();
     const available = 99_999 - emptyText.length;
     description = character.repeat(Math.floor(available / character.length)) + "x".repeat(available % character.length);
-    const exact = await handler(request("consultar_perfis"));
+    const exact = await handler(accessRequest());
     assert.equal(exact.status, 200);
     const exactText = await exact.text();
     assert.equal(exactText.length, 99_999);
-    assert.equal(JSON.parse(exactText).context.perfis[0].nome, `Perfil sintético ${description}`);
+    assert.equal(JSON.parse(exactText).context.pessoas[0].identificador, `Pessoa sintética ${description}`);
     description += "x";
-    const oversized = await handler(request("consultar_perfis"));
+    const oversized = await handler(accessRequest());
     assert.equal(oversized.status, 413);
     const payload = await oversized.json();
     assert.equal(payload.error.code, "action_response_too_large");
@@ -927,7 +936,7 @@ test("#305 Actions aplica o teto à resposta serializada e devolve orientação 
     assert.match(payload.nextDecision, /recorte|específica/u);
     assert.match(payload.nextDecision, /literal/u);
     assert.equal(Object.hasOwn(payload, "context"), false);
-    assert.doesNotMatch(JSON.stringify(payload), /Perfil sintético/u);
+    assert.doesNotMatch(JSON.stringify(payload), /Pessoa sintética/u);
   }
 });
 

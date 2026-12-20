@@ -19,8 +19,10 @@ const REQUIRED_FEATURES = Object.freeze([
   "paged-live-course-composition-v1",
   "direct-course-access-v1",
   "course-cas-idempotency-v1",
+  "course-creation-generation-v1",
   "course-business-conflicts-http-409-v1",
   "oauth-only-authoring-mcp",
+  "course-study-destinations-v1",
   "isolated-mcp-oauth-principal-v1",
   "package-library-v1",
   "package-contract-discovery-v1",
@@ -40,7 +42,6 @@ const REQUIRED_FEATURES = Object.freeze([
   "course-authoring-configuration-v3",
   "contextual-design-writer-edges-v1",
   "contextual-design-course-scope-applications-v1",
-  "authoring-preference-profiles-v1",
   "course-sources-v1",
   "course-source-roles-v1",
   "course-source-provenance-v1",
@@ -54,6 +55,7 @@ const REQUIRED_FEATURES = Object.freeze([
   "course-anchored-annotations-atomic-create-v1",
   "course-annotation-subject-classification-v1",
   "course-personal-state-v2",
+  "learner-study-history-v1",
   "course-authoring-analytics-v4",
   "course-independent-copy-v1",
   "course-authoring-comparison-v1",
@@ -94,17 +96,10 @@ const CANONICAL_RUNTIME_FILES = Object.freeze([
   "src/resources/kernel/studyUnitEnvelope.js",
   "src/supabase/CourseApiClient.js",
   "src/supabase/CourseController.js",
-  "src/ui/CourseAuthoringSurface.js",
-  "src/ui/CourseAnalyticsPanel.js",
-  "src/ui/downloadTextFile.js",
-  "src/ui/CourseDesignPanel.js",
-  "src/ui/CourseAuthoringProfiles.js",
-  "src/ui/courseDesignControls.js",
-  "src/ui/CourseInspectionSequence.js",
-  "src/ui/CourseObservationsPanel.js",
-  "src/ui/CourseSourcesPanel.js",
-  "src/ui/courseAuthoringRoute.js",
-  "src/ui/courseAuthoringViewModel.js",
+  "src/ui/CourseSharingDialog.js",
+  "src/ui/PrivateCourseDialog.js",
+  "src/domain/courseStudyRoute.js",
+  "src/study/studyExplanation.js",
   "src/ui/renderStudyUnitObservationSheet.js",
   "supabase/functions/_shared/aralearn-authoring/courseApiServer.js",
   "supabase/functions/_shared/aralearn-authoring/courseAuthoringState.js",
@@ -310,7 +305,7 @@ export async function validateRuntimeManifestRevision(
 async function validateManifest() {
   const manifest = JSON.parse(await read("supabase/runtime-manifest.json"));
   const required = [...REQUIRED_FEATURES];
-  if (manifest.schemaRevision !== "20261217000100" ||
+  if (manifest.schemaRevision !== "20261220014751" ||
       manifest.contractVersion !== 1 ||
       !Array.isArray(manifest.requiredFeatures) ||
       manifest.requiredFeatures.length !== required.length ||
@@ -460,6 +455,9 @@ async function validateManifest() {
   for (const removed of [
     "src/domain/courseAuditCycle.js",
     "src/domain/courseVariants.js",
+    "src/ui/CourseAuthoringSurface.js",
+    "src/ui/courseAuthoringRoute.js",
+    "src/ui/AuthoringProcessPreferencesSettings.js",
     "src/ui/CourseAuditPanel.js",
     "src/ui/CourseVariantsPanel.js",
     "supabase/functions/_shared/aralearn/runtime/domain/courseAuditCycle.js",
@@ -537,7 +535,7 @@ async function validateRuntimeFiles() {
   const main = entries.find(({ relativePath }) => relativePath === "public/main.js")?.source || "";
   for (const required of [
     "AuthSessionStore", "CourseLocalStore", "CourseApiClient", "CourseController",
-    "CourseStudyBridge", "CourseStudyRepository", "createCourseAuthoringSurface"
+    "CourseStudyBridge", "CourseStudyRepository", "createCourseSharingDialog", "createPrivateCourseDialog", "openProfile"
   ]) {
     if (!main.includes(required)) fail(`O entrypoint não usa ${required}.`);
   }
@@ -552,7 +550,6 @@ async function validateRuntimeFiles() {
     "p_complete: complete", "p_placements: normalizedPlacements",
     "get_course_content_review_for_actor_v1",
     "commit_course_observation_corrections_for_actor_v1",
-    "get_authoring_process_preferences_for_actor_v1",
     "get_owned_course_curricular_map_for_actor_v1"
   ]) {
     if (!adapter.includes(required)) {
@@ -592,9 +589,7 @@ async function validateEdgeAndMcp() {
     "vincular_repertorio_instrucional", "registrar_aplicacoes_instrucionais", "aplicar_configuracao_instrucional",
     "ajustar_orientacao", "ajustar_componentes", "alterar_curso", "excluir_curso", "salvar_ramo_curricular",
     "mover_ramo_curricular", "duplicar_ramo_curricular", "remover_ramo_curricular", "reordenar_unidades",
-    "consultar_preferencias_autoria", "salvar_preferencias_autoria",
     "copiar_curso", "comparar_cursos", "exportar_autoria",
-    "consultar_perfis", "salvar_perfil", "excluir_perfil", "prever_aplicacao_perfil", "aplicar_perfil",
     "retomar_curso", "consultar_planejamento", "preparar_materializacao",
     "consultar_configuracao", "consultar_observacoes", "preparar_revisao",
     "consultar_fontes", "consultar_componentes", "criar_curso", "aprovar_mapa_curricular", "salvar_mapa_curricular",
@@ -603,7 +598,7 @@ async function validateEdgeAndMcp() {
     "aplicar_correcoes", "retomar_correcao", "declarar_revisao", "manter_fonte", "incorporar_pdf_como_fonte", "guardar_audio", "consultar_audios"
   ];
   if (JSON.stringify(names) !== JSON.stringify(expected)) {
-    fail("O catálogo MCP não corresponde às 56 tarefas humanas contextuais esperadas.");
+    fail("O catálogo MCP não corresponde às 49 tarefas humanas contextuais esperadas.");
   }
   if (names.some((name) => /(?:Workspace|Trilha|Colecao|Coleção|Publicacao|Publicação)/u.test(name))) {
     fail("O MCP ainda expõe uma ferramenta do modelo substituído.");
@@ -652,7 +647,7 @@ async function main() {
   console.log(
     "Runtime de Curso validado: identidade viva única, composição paginada, acesso direto, " +
     "estado pessoal, perfil humano, acesso de Estudo, avatar privado, inspeção vertical, " +
-    "desenho parametrizado, Autoria visual e MCP."
+    "links de Estudo, edição direta e MCP."
   );
 }
 

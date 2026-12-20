@@ -118,7 +118,7 @@ test("upgrade do worker usa somente o shell corrente e não ressuscita módulo r
     };
     assert.equal(await read(currentPath), "current:./main.js");
     assert.equal(await read(retiredPath), "current:./index.html");
-    return [...stores.get("aralearn-shell-v2-0123456789abcdef0123")].sort();
+    return [...stores.get("aralearn-shell-v3-0123456789abcdef0123")].sort();
   }
   assert.deepEqual(await install({ upgrade: true }), await install({ upgrade: false }));
 });

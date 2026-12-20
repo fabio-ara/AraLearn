@@ -68,7 +68,7 @@ test("a ponte do Estudo delega lista, composição e limpeza a uma única cadeia
   ]);
 });
 
-test("informa indisponibilidade offline quando o controlador ainda não oferece a consulta", async () => {
+test("recusa consulta offline quando o controlador não oferece o contrato completo", async () => {
   const bridge = new CourseStudyBridge({
     controller: {
       async listCourses() { return { items: [], hasMore: false }; },
@@ -77,7 +77,13 @@ test("informa indisponibilidade offline quando o controlador ainda não oferece 
     }
   });
 
-  assert.equal(await bridge.hasOfflineCourse(COURSE_ID, { revision: 3 }), false);
+  await assert.rejects(
+    bridge.hasOfflineCourse(COURSE_ID, { revision: 3 }),
+    /não está disponível no controlador de Cursos/u
+  );
+  await assert.rejects(bridge.loadStudyDraftRecovery(), /não está disponível/u);
+  await assert.rejects(bridge.recoverStudyDraft(), /não está disponível/u);
+  await assert.rejects(bridge.clearStudyDraftRecovery(), /não está disponível/u);
 });
 
 test("recusa controlador parcial para não criar um segundo paginador", () => {

@@ -66,10 +66,14 @@ textarea {
 .auth-shell {
   width: 100%;
   flex: 1 1 100%;
-  min-height: 100vh;
-  min-height: 100dvh;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
   display: grid;
   place-items: stretch;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: auto;
 }
 
 .auth-card {
@@ -113,8 +117,11 @@ textarea {
 
 .auth-panel {
   width: min(100%, 360px);
+  min-width: 0;
+  max-width: 100%;
   display: grid;
   gap: 16px;
+  justify-self: center;
 }
 
 .handle-onboarding-title {
@@ -134,7 +141,42 @@ textarea {
   margin-left: auto;
 }
 
+.auth-brand-centered {
+  width: 100%;
+  min-height: var(--tap);
+  display: grid;
+  grid-template-columns: var(--tap) minmax(0, 1fr) var(--tap);
+  align-items: center;
+  gap: 8px;
+}
+
+.auth-brand-identity {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.auth-brand-identity > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auth-brand-slot {
+  width: var(--tap);
+  height: var(--tap);
+}
+
+.auth-brand-centered [data-auth-cancel] {
+  margin-left: 0;
+  justify-self: end;
+}
+
 .auth-form {
+  min-width: 0;
   display: grid;
   gap: 9px;
 }
@@ -156,6 +198,7 @@ textarea {
 
 .auth-field {
   display: block;
+  min-width: 0;
 }
 
 .auth-field > span {
@@ -176,7 +219,7 @@ textarea {
   outline: none;
   background: var(--input-surface);
   color: var(--text-primary);
-  font-size: 0.82rem;
+  font-size: var(--type-base);
 }
 
 .auth-field input:focus {
@@ -186,6 +229,7 @@ textarea {
 
 .auth-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
   margin-top: 3px;
@@ -1025,19 +1069,34 @@ button.account-settings-back[hidden] {
 
 .entity-summary-card {
   display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   gap: var(--space-copy);
   height: 160px;
   flex: 0 0 160px;
-  align-content: start;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  align-content: stretch;
+  overflow: hidden;
 }
 
 .entity-summary-card .card-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
   font-size: 1rem;
   font-weight: 700;
   line-height: 1.26;
   letter-spacing: 0.01em;
+}
+
+.entity-summary-main {
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: auto;
+  scrollbar-gutter: stable;
+  -webkit-overflow-scrolling: touch;
+  padding-right: 2px;
 }
 
 .entity-summary-card .card-subtitle {
@@ -1192,38 +1251,47 @@ button.account-settings-back[hidden] {
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  display: block;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "title title"
+    "main main"
+    "meta actions";
+  gap: 8px;
   position: relative;
-  padding: 10px 12px calc(var(--tap) + 18px);
-  min-height: 0;
-  height: 184px;
+  padding: 10px 12px;
+  min-height: 220px;
+  height: clamp(220px, 28dvh, 240px);
+  max-height: 240px;
 }
 
 .navigation-main {
   grid-area: main;
-  display: grid;
-  gap: 4px;
-  padding-right: 0;
+  display: block;
   min-width: 0;
   min-height: 0;
-  max-height: 100%;
-  height: 100%;
-  align-content: start;
+  padding-right: 2px;
+  overflow-x: hidden;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: auto;
+  scrollbar-gutter: stable;
+  -webkit-overflow-scrolling: touch;
 }
 
 .navigation-title-row {
+  grid-area: title;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
   min-width: 0;
 }
 
 .navigation-title-row .card-title {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -1249,7 +1317,7 @@ button.account-settings-back[hidden] {
 .navigation-list-card > .progress-meta {
   grid-area: meta;
   min-width: 0;
-  align-self: end;
+  align-self: center;
 }
 
 .navigation-actions {
@@ -1266,10 +1334,11 @@ button.account-settings-back[hidden] {
 }
 
 .navigation-list-card > .navigation-actions {
-  position: absolute;
-  right: 12px;
-  bottom: 10px;
-  height: var(--tap);
+  position: static;
+  min-height: 0;
+  height: auto;
+  justify-self: end;
+  align-self: end;
 }
 
 .navigation-actions .icon-ghost,
@@ -1279,6 +1348,12 @@ button.account-settings-back[hidden] {
   width: var(--tap);
   height: var(--tap);
   border-radius: 12px;
+}
+
+.navigation-main:focus-visible,
+.entity-summary-main:focus-visible {
+  border-radius: 6px;
+  outline-offset: -3px;
 }
 
 .courses-home-screen .card-title {
@@ -4064,6 +4139,20 @@ button.account-settings-back[hidden] {
   color: var(--status-danger);
 }
 .contextual-settings .account-device-data-actions button:not(:has(span)) { width: var(--tap); justify-content: center; }
+.contextual-settings .account-settings-view[data-settings-view="account"] .account-device-data-actions {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+}
+.contextual-settings .account-settings-view[data-settings-view="account"] .account-device-data-actions button {
+  flex: 0 0 var(--tap);
+  width: var(--tap);
+  min-width: var(--tap);
+  justify-content: center;
+  padding: 0;
+}
 
 .account-control-avatar {
   display: block;
@@ -5945,7 +6034,7 @@ button.account-settings-back[hidden] {
   background: var(--surface-sunken);
 }
 
-.home-product-switch > button {
+.home-product-switch > :is(button, span) {
   min-width: 0;
   min-height: var(--tap);
   display: inline-flex;
@@ -5963,7 +6052,8 @@ button.account-settings-back[hidden] {
   cursor: pointer;
 }
 
-.home-product-switch > button.is-active {
+.home-product-switch > .is-active {
+  cursor: default;
   border-color: var(--border-default);
   color: var(--action-primary-hover);
   background: var(--surface-raised);
@@ -6065,6 +6155,78 @@ body:has([role="dialog"], [role="alertdialog"]) .study-home-feedback-layer {
 
 .study-review-queue[open] > summary::after {
   transform: rotate(225deg) translate(-1px, -1px);
+}
+
+.study-history-receipts {
+  flex: 0 0 auto;
+}
+
+.study-history-list {
+  gap: 8px;
+  padding: 8px;
+}
+
+.study-history-course {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.study-history-course + .study-history-course {
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.study-history-course-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 3px 8px;
+  min-width: 0;
+}
+
+.study-history-course-title {
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: var(--type-sm);
+  font-weight: var(--weight-label);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.study-history-date {
+  flex: 0 0 auto;
+}
+
+.study-history-units {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.study-history-unit {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  overflow-wrap: anywhere;
+}
+
+.study-history-lesson,
+.study-history-cursor {
+  color: var(--text-secondary);
+  font-size: var(--type-xs);
+}
+
+.study-history-unit-title {
+  color: var(--text-primary);
+  font-size: var(--type-sm);
+  font-weight: var(--weight-label);
 }
 
 .study-review-empty {

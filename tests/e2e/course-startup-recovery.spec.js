@@ -19,7 +19,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/__startup_seed");
   await page.evaluate(async ({ name, rows }) => {
     await new Promise((resolve, reject) => {
-      const request = indexedDB.open(name, 2);
+      const request = indexedDB.open(name, 4);
       request.onupgradeneeded = () => request.result.createObjectStore("course_cache", { keyPath: "key" });
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {

@@ -27,7 +27,8 @@ pessoal de estudo são registros separados, pois a prática de um estudante não
 altera o material dos demais. A [persistência relacional](persistencia-relacional.md)
 detalha a organização do mapa, das partes de produção e do conteúdo.
 A [análise de autoria](analytics-instrucionais.md) calcula contagens a partir desses
-registros e as apresenta no painel **Dados de autoria**.
+registros e as devolve pelas tarefas autorizadas `exportar_autoria` e
+`comparar_cursos`.
 
 As [fontes](fontes-e-citacoes.md) identificam os materiais, as âncoras localizam
 passagens e as atribuições registram o uso no conteúdo. Cada objeto possui uma única
@@ -169,7 +170,7 @@ próprios. Uma leitura incompleta, repetida ou de outra revisão impede apresent
 exportação como completa. Importar o documento de conteúdo não reaplica a declaração
 de revisão da origem.
 
-Na autoria, o endereço de serviço (endpoint) de fontes aceita
+No serviço de criação de cursos, o endereço de serviço (endpoint) de fontes aceita
 `microsequence_explanation` para catálogo contextual, obra, âncora e atribuição. As
 ocorrências apontam para trechos literais da explicação; resposta e feedback pertencem
 às unidades. A versão da microssequência é obtida na revisão inspecionada, inclusive

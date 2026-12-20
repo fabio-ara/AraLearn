@@ -93,7 +93,7 @@ test("falha fica no indicador; explicação revelada fecha sem bloquear a troca 
       const panel = document.querySelector(".study-runtime-status-popover").getBoundingClientRect();
       return { panel: { x: panel.x, right: panel.right, y: panel.y, bottom: panel.bottom },
         switchBottom: menu.getBoundingClientRect().bottom,
-        buttons: [...menu.querySelectorAll("button")].map(button => {
+        buttons: [...menu.querySelectorAll("button, [aria-current=page]")].map(button => {
           const r = button.getBoundingClientRect();
           return button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
         }),
@@ -130,9 +130,9 @@ test("falha fica no indicador; explicação revelada fecha sem bloquear a troca 
       await page.screenshot({ path: testInfo.outputPath("sync-error-indicator-390-light.png") });
     }
     await control.click();
-    await page.locator('[data-action="open-authoring"]').click();
+    await page.locator('[data-action="open-profile"]').click();
     await expect(details).toBeHidden();
-    expect(await page.evaluate(() => window.statusActions)).toEqual(["synchronize-study", "open-authoring"]);
+    expect(await page.evaluate(() => window.statusActions)).toEqual(["synchronize-study", "open-profile"]);
   }
   expect(measurements.find(item => item.theme === "dark").background)
     .not.toBe(measurements.find(item => item.theme === "light").background);

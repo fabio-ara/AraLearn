@@ -171,8 +171,6 @@ const sharedInputSchemas = {
   HumanSourceRoles: sourceMetadataSchema.properties.papeisSugeridos,
   HumanBibliographicText: sourceMetadataSchema.properties.bibliografia.properties.doi,
   HumanResourceInstance: studyUnitContentSchema.properties.content.items,
-  HumanParameterName: actionTools.find(({ name }) => name === "salvar_perfil")
-    .inputSchema.properties.automaticos.items
 };
 for (const [name, value] of Object.entries(sharedInputSchemas)) {
   const schema = structuredClone(value);
@@ -231,10 +229,6 @@ function inputSchemaWithSharedContent(tool) {
     schema.properties.unidades.items.properties.configuracao.properties.parametros = {
       $ref: DESIGN_PARAMETERS_REF
     };
-  }
-  if (tool.name === "salvar_perfil") {
-    schema.properties.parametros = { $ref: DESIGN_PARAMETERS_REF,
-      description: schema.properties.parametros.description };
   }
   if (tool.name === "ajustar_configuracao") {
     schema.properties.parametros.properties = Object.fromEntries(

@@ -150,6 +150,35 @@ A camada de execução de MCP e Actions gera esses controles. A interface e o
 assistente identificam o conteúdo por título, posição e escopo e apresentam à pessoa
 o efeito esperado da operação.
 
+### Histórico do estudante
+
+Quando o proprietário exclui um curso público, o progresso de cada outro estudante passa para `private.learner_study_history` na mesma transação da exclusão. A relação pertence ao estudante, com os dados de progresso, os títulos legíveis, a revisão pessoal e as datas originais. Ela não guarda o material didático e não concede acesso ao curso. O banco bloqueia a operação quando não consegue relacionar cada conclusão a uma unidade legível da lição indicada. A lista `list_courses_v1` devolve os títulos e a última posição por lição em `studyHistory` apenas à pessoa autenticada que realizou o estudo.
+
+### Validade de uma criação ou cópia
+
+A exclusão de um curso pode remover o recibo que identificava sua criação.
+Se uma fila repetir o pedido, a falta desse recibo por si só não distingue
+uma intenção antiga de uma nova. Quando há uma suspensão explícita das
+criações, o banco registra em `private.course_creation_fences` uma geração
+por titular e o instante de reabertura. Essa linha não contém conteúdo de curso.
+A instalação inicia com a tabela vazia.
+
+Na preparação de uma intenção nova, o aplicativo consulta
+`GET /v1/course-creation`. O servidor identifica a conta pela sessão autenticada.
+O cliente conserva a geração junto com o pedido, inclusive ao reconectar.
+Uma retomada preserva o valor original. Obter outro identificador de pedido
+ou renovar a credencial não atualiza a geração. Em uma conta protegida,
+MCP e Actions preparam a criação e aguardam confirmação da pessoa antes da escrita.
+A cópia também vincula a confirmação à geração da conta.
+
+Os dois escritores do banco conferem a geração sob o mesmo bloqueio transacional
+por titular, antes da consulta aos recibos. A suspensão ou reabertura exige
+o bloqueio exclusivo correspondente. Uma suspensão impede a escrita (HTTP 409).
+Após a reabertura, uma solicitação antiga perde a validade (410) e uma sessão
+anterior não pode preparar uma nova criação (403). O instante da autorização de
+Actions acompanha as renovações. As demais contas continuam com criação direta.
+O mecanismo não apaga dados nem altera o acesso de leitura ou o estudo offline.
+
 ## Cópia independente
 
 Copiar exige propriedade da origem ou a permissão explícita `canCopy` no acesso
@@ -195,16 +224,16 @@ assistidas passam pela mesma validação e apresentação antes de serem salvas.
 Somente o proprietário edita o original. Criar uma cópia é uma ação própria, com
 as permissões descritas em [Cópia independente](#cópia-independente).
 
-Na autoria, o armazenamento local conserva a continuidade do trabalho. Ele guarda a
+No Estudo, o armazenamento local conserva a continuidade do trabalho. Ele guarda a
 lista e o cabeçalho do curso, seu planejamento e sua hierarquia, além das páginas
-recentes de Conteúdo e da posição de retomada. Sem confirmação remota, esses dados
+recentes e da posição de retomada. Sem confirmação remota, esses dados
 aparecem como uma cópia possivelmente desatualizada e servem à consulta. Quando muda
 a revisão do servidor, o aplicativo invalida o que foi derivado da anterior antes
 de fazer nova leitura.
 
 Depois da confirmação de uma edição manual ou assistida, o aplicativo guarda uma
 cópia fiel da unidade salva e recompõe o curso antes de substituir a leitura local.
-Progresso, observações e posição são preservados. Estudo e Conteúdo podem apresentar
+Progresso, observações e posição são preservados. O Estudo pode apresentar
 essa revisão sem rede como confirmada, ainda com sincronização pendente. Uma consulta
 que encontra a mesma revisão encerra a pendência; uma revisão posterior substitui a
 cópia. Sair da conta, limpar o curso ou perder acesso remove esse estado de
@@ -306,7 +335,8 @@ permissões do curso.
 
 ## Análise de autoria corrente
 
-O painel **Dados de autoria** é derivado sob demanda do estado salvo. Sua fonte reúne a
+As leituras de dados de autoria, solicitadas pelas tarefas `exportar_autoria` e
+`comparar_cursos`, são derivadas sob demanda do estado salvo. Sua fonte reúne a
 estrutura, o desenho aplicado, as fontes, as observações, os parâmetros definidos e a
 origem corrente da criação ou da última revisão das unidades. Os dados de interação
 têm outra finalidade e permanecem separados dessa análise de autoria.

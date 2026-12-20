@@ -1,4 +1,4 @@
-const CACHE_PREFIX = "aralearn-shell-v2-";
+const CACHE_PREFIX = "aralearn-shell-v3-";
 const OBSOLETE_CACHE_PREFIXES = ["aralearn-shell-"];
 const CACHE_NAME = `${CACHE_PREFIX}__ARALEARN_CACHE_REVISION__`;
 const SHELL = [
@@ -9,7 +9,11 @@ const SHELL = [
   "./styles-tokens.css",
   "./styles-shell-baseline.css",
   "./styles.css",
-  "./course-authoring.css",
+  "./study-dialogs.css",
+  "./course-sharing.css",
+  "./study-edit.css",
+  "./study-references.css",
+  "./assets/brand/aralearn-mark-monochrome.svg",
   "./vendor/vega.min.js",
   "./vendor/vega-interpreter.js",
   "./vendor/vega-lite.min.js",

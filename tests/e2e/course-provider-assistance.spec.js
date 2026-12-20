@@ -281,6 +281,7 @@ test("rascunho de assistência conserva revisão original, bloqueia refresh e ma
     const unit = microsequence.studyUnits[0];
     const state = { revision: 1, version: 1, ownership: "owned", writes: [], refreshes: 0 };
     const repository = {
+      loadAssistanceConfiguration: async () => structuredClone(globalThis.__courseAssistanceConfiguration),
       loadProgress: () => ({ version: 1, lessons: {} }), loadStudyNavigation: () => null,
       loadCourseSummaries: () => [{ courseId: course.id, title: course.title, revision: state.revision,
         ownership: state.ownership, canEdit: state.ownership === "owned", canObserve: true }],
@@ -292,7 +293,7 @@ test("rascunho de assistência conserva revisão original, bloqueia refresh e ma
       refreshPersonalState: async () => { state.refreshes += 1; return structuredClone(project); }
     };
     const app = createCourseStudyApplication({
-      loadAssistanceConfiguration: async () => structuredClone(globalThis.__courseAssistanceConfiguration), root: document.querySelector("main"), repository,
+      root: document.querySelector("main"), repository,
       initialProject: project, providerAssistanceSession: globalThis.__courseAssistanceSession,
       onSaveManualEdit: async (value) => {
         state.writes.push(value);

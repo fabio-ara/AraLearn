@@ -30,8 +30,11 @@ Os canais têm credenciais e sessões próprias. Uma **credencial** permite ao s
 A assistência interna utiliza adaptadores, as partes do código que convertem o pedido para o formato de cada provedor. Os três adaptadores implementados são os listados acima. Nas conversas externas, a separação entre tarefas de autoria e modelos favorece o uso de clientes diferentes, cuja compatibilidade depende dos recursos e da autenticação disponíveis.
 
 O catálogo conversacional cobre o ciclo dos cursos e sua disponibilização a
-outras pessoas. Dados do perfil e da conta são cuidados pela interface
-autenticada. Os guias de [MCP](autoria-mcp.md) e [Actions](autoria-actions.md)
+outras pessoas. O MCP publica 49 ferramentas, e Actions reúne as mesmas tarefas
+em 28 operações. Cada tarefa recebe seu processo e seu mandato no próprio
+pedido; não há perfis nem parâmetros manuais pessoais de autoria salvos na
+conta. Dados de identificação pública e da foto continuam em **Configurações →
+Conta**. Os guias de [MCP](autoria-mcp.md) e [Actions](autoria-actions.md)
 detalham a configuração e o alcance de cada canal.
 
 ## A sessão de assistência por IA
@@ -161,10 +164,12 @@ definido.
 
 ## MCP e Actions
 
-MCP e Actions expõem as mesmas tarefas do catálogo compartilhado. O assistente
-consulta o estado salvo, prepara o trabalho autorizado e o grava por operações
-que distinguem leitura e escrita. A produção das unidades de estudo a partir
-do planejamento é chamada de materialização.
+MCP e Actions expõem as mesmas 49 tarefas do catálogo compartilhado: 49
+ferramentas no MCP e 28 operações em Actions. O assistente consulta o estado
+salvo, prepara o trabalho autorizado e o grava por operações que distinguem
+leitura e escrita. A produção das unidades de estudo a partir do planejamento é
+chamada de materialização. O proprietário também pode editar diretamente os
+textos de uma unidade ou da explicação no **Estudo**.
 
 O assistente localiza objetos por título, posição ou referência humana. O serviço identifica o item e verifica se ele mudou desde a leitura. Essa conferência protege a gravação sem exigir que a pessoa autora construa identificadores internos ou versões do banco.
 
@@ -187,7 +192,7 @@ decisão humana sobre conteúdo já salvo. Uma autorização de continuidade val
 até o limite combinado; a declaração de inspeção depende de a pessoa examinar
 o resultado e expressar essa decisão.
 
-A configuração também distingue o que se deseja do que foi realizado. A **intenção corrente** orienta o próximo trabalho; a **configuração aplicada** registra as escolhas usadas na produção de uma unidade. No automático, o assistente escolhe valores conforme conteúdo e público e registra o motivo. Fixações da autoria e condições de pesquisa prevalecem. O [desenho instrucional parametrizado](desenho-instrucional-parametrizado.md) explica a relação entre essas escolhas.
+A configuração também distingue o que se deseja do que foi realizado. A **intenção corrente** orienta o próximo trabalho; a **configuração aplicada** registra as escolhas usadas na produção de uma unidade. No automático, o assistente escolhe valores conforme conteúdo e público e registra o motivo. Valores fixados no curso e condições de pesquisa prevalecem. O [desenho instrucional parametrizado](desenho-instrucional-parametrizado.md) explica a relação entre essas escolhas e o [processo por tarefa](parametros-de-autoria.md) descreve o mandato de cada chamada.
 
 Na assistência interna, o aplicativo lê a configuração do recorte na mesma versão do conteúdo original. Ele não preenche valores pendentes nem resolve por conta própria a herança, isto é, a escolha vinda de um nível mais amplo do curso. Se a versão mudou, pede sincronização e reabertura para que conteúdo e configuração sejam examinados juntos. Um conflito de configuração precisa ser resolvido antes da proposta de edição.
 

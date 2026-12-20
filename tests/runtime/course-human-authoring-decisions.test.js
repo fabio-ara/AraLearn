@@ -1,3 +1,4 @@
+import { preparedReadFixture } from "../support/preparedReadFixture.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { executeHumanCourseTask } from "../../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js";
@@ -12,11 +13,13 @@ const annotationId = "30000000-0000-4000-8000-000000000003";
 const principal = { actorId, authenticationKind: "action", scopes: ["authoring:read", "authoring:write"] };
 const report = { summary: "Base e relações examinadas.", outcome: "consistent", findings: [],
   checks: ["alignment", "evidence", "representation", "feedback", "sufficiency", "configuration"].map(dimension => ({
-    dimension, result: "sufficient", reason: "A explicação desenvolve a relação solicitada.", evidence: ["Relações"] })) };
+    dimension, result: "sufficient", reason: "A explicação desenvolve a relação solicitada.", evidence: ["O nome identifica o destino."] })) };
 const initial = () => ({ contract: "aralearn.course-ai-inspection.v1", courseId, courseRevision: 5,
   targetKind: "microsequence_explanation", targetId: "micro", basisHash: "a".repeat(64),
   pedagogicalBasis: { targetKind: "microsequence_explanation", targetId: "micro",
-    microsequence: { title: "Relações", goal: "Explicar relações" }, planItems: [], studyUnits: [], dependencies: [] },
+    microsequence: { title: "Relações", goal: "Explicar relações",
+      explanation: { content: [{ id: "p", package: "aralearn.resource.paragraph", version: "1.0.0",
+        data: { text: "O nome identifica o destino." } }] } }, planItems: [], studyUnits: [], dependencies: [] },
   inspection: { state: "pending", basisHash: "a".repeat(64) } });
 const reviewRead = () => ({ contract: "aralearn.course-content-review.v1", courseId, courseRevision: 5,
   targetKind: "microsequence_explanation", targetId: "micro", entityVersion: 1, basisHash: "a".repeat(64),
@@ -37,10 +40,10 @@ test("referências carimbam finalidade, mantêm requestId e validam estritamente
   assert.equal(openContentReviewReference(review, principal).purpose, "human_review");
   assert.equal(openContentReviewReference(inspection, principal).requestId, requestId);
   assert.equal(openContentReviewReference(review, principal).requestId, requestId);
-  assert.equal(openContentReviewReference(legacyReference(inspection), principal).purpose, undefined,
-    "referências prévias sem finalidade continuam legíveis");
-  assert.equal(openContentReviewReference(legacyReference(inspection), principal, "ai_inspection").requestId, requestId);
-  assert.equal(openContentReviewReference(legacyReference(review), principal, "human_review").requestId, requestId);
+  for (const value of [inspection, review]) {
+    assert.throws(() => openContentReviewReference(legacyReference(value), principal),
+      { code: "invalid_content_review_reference" });
+  }
   const pageReview = await createContentReviewReference({ principal, read: reviewRead() });
   assert.equal(pageReview, await createContentReviewReference({ principal, read: reviewRead() }),
     "a paginação continua produzindo a mesma referência para a mesma base");
@@ -86,7 +89,7 @@ test("finalidade trocada recusa 422 antes de recibos, leituras e escritas e apon
   assert.deepEqual(calls, [], "a finalidade é conferida antes do recibo e das leituras/escritas caras");
 });
 
-test("parecer de cinco dimensões só pode recuperar recibo exato, nunca gravar como nova inspeção", async () => {
+test("parecer de cinco dimensões é recusado antes de consultar o recibo ou gravar", async () => {
   const before = initial();
   const reference = await createContentReviewReference({ principal, read: before });
   const legacy = { ...report, checks: report.checks.filter(check => check.dimension !== "configuration") };
@@ -96,17 +99,7 @@ test("parecer de cinco dimensões só pode recuperar recibo exato, nunca gravar 
     recordCourseContentInspection: async input => { writes++; return { ...before, inspection: { state: "current",
       basisHash: before.basisHash, inspectedAt: "2026-09-28T00:00:00Z", report: input.report } }; } };
   await assert.rejects(execute(adapter, "registrar_inspecao", { referencia: reference, parecer: legacy }),
-    { code: "pedagogical_audit_configuration_required" });
-  assert.equal(writes, 0);
-  adapter.getCourseContentInspection = async () => { throw new Error("Replay não relê base posterior"); };
-  adapter.getCourseContentInspectionReceipt = async input => {
-    assert.deepEqual(input.report, legacy);
-    assert.equal(input.expectedBasisHash, before.basisHash);
-    return { ...before, idempotent: true, changed: true, contract: "aralearn.course-ai-inspection-change.v1",
-      inspection: { state: "current", basisHash: before.basisHash, inspectedAt: "2026-09-28T00:00:00Z", report: legacy } };
-  };
-  const replay = await execute(adapter, "registrar_inspecao", { referencia: reference, parecer: legacy });
-  assert.deepEqual(replay.context.inspecaoIA.report, legacy);
+    { code: "invalid_pedagogical_audit" });
   assert.equal(writes, 0);
 });
 
@@ -119,6 +112,8 @@ test("comparação focal preserva bases literais e continuações sem carregar o
   const calls = [];
   const adapter = { publicAppUrl: "https://example.org", listCourses: async () => ({ items: [{ courseId, title: "Curso" }], hasMore: false }),
     getCourse: async () => ({ courseId, title: "Curso", revision: 5 }),
+    ...preparedReadFixture(),
+    async getCourseReviewPlan() { assert.fail("comparação não recompõe o plano"); },
     async getCourseObservationComparison(request) { calls.push(request); return structuredClone(comparison); } };
   let continuation; let json = ""; let pages = 0;
   do {
@@ -156,7 +151,7 @@ test("parecer vincula a base lida e reconcilia resposta perdida sem editar ou re
   assert.equal(calls[0].expectedBasisHash, "a".repeat(64));
   assert.equal(output.context.inspecaoIA.state, "current");
   assert.deepEqual(output.links[0].target, { kind: "microsequence_explanation", id: "micro" });
-  assert.match(output.deepLink, /explanationId=micro/u);
+  assert.match(output.deepLink, /alvo=microsequence_explanation&id=micro/u);
   assert.equal(Object.hasOwn(calls[0], "reviewed"), false);
   assert.equal(Object.hasOwn(calls[0], "content"), false);
 });
@@ -181,7 +176,7 @@ test("recibo ausente com base alterada recusa o conflito sem gravar", async () =
 
 test("escrita incerta de inspeção recupera pela mesma referência e parecer, sem reler nem duplicar", async () => {
   const before = initial();
-  const reference = legacyReference(await createContentReviewReference({ principal, read: before }));
+  const reference = await createContentReviewReference({ principal, read: before });
   const requestId = openContentReviewReference(reference, principal).requestId;
   const attempts = []; let reads = 0; let receipt = null; let receiptCalls = 0;
   const saved = () => ({ contract: "aralearn.course-ai-inspection-change.v1", changed: true, idempotent: true,
@@ -203,7 +198,7 @@ test("escrita incerta de inspeção recupera pela mesma referência e parecer, s
   assert.equal(failure.code, "course_write_uncertain");
   assert.deepEqual(failure.details, { requestId, targetCourseId: courseId, operation: "course_ai_inspection" });
   assert.match(failure.message, /mesma referência e o mesmo parecer/u);
-  assert.match(failure.message, /com recibo, ele devolve o parecer salvo sem reavaliar a base/u);
+  assert.match(failure.message, /com recibo, ele devolve o parecer salvo somente se a base e o parecer continuarem vigentes/u);
   assert.match(failure.message, /sem recibo, a base é validada antes de registrar/u);
   assert.equal(attempts.length, 1);
   // A leitura inicial e a releitura de reconciliação da escrita incerta; nenhuma
@@ -282,7 +277,9 @@ test("recibo ausente com base vigente grava uma única inspeção e o replay seg
 test("registrar_inspecao recusa consistência quando a base aplicada está nula", async () => {
   const read = { ...initial(), targetKind: "study_unit", targetId: "unit-a",
     pedagogicalBasis: { targetKind: "study_unit", targetId: "unit-a",
-      microsequence: { title: "Relações", goal: "Explicar relações" }, planItems: [],
+      microsequence: { title: "Relações", goal: "Explicar relações",
+      explanation: { content: [{ id: "p", package: "aralearn.resource.paragraph", version: "1.0.0",
+        data: { text: "O nome identifica o destino." } }] } }, planItems: [],
       studyUnits: [{ id: "unit-a", content: { id: "unit-a", position: 1, title: "Relações", role: "theory",
         topics: [], content: [{ id: "p", package: "aralearn.resource.paragraph", version: "1.0.0",
           data: { text: "A explicação apresenta a relação entre nomes e endereços." } }], response: null, feedback: [] }, application: null }],
@@ -356,7 +353,7 @@ test("decisão explícita encaminha somente alvos inspecionados e respectivas ba
   assert.deepEqual(calls[0].command, { type: "decide_anchored_annotation", annotationId,
     expectedAnnotationVersion: 3, expectedTargetSetVersion: 2, targets: reference.targets, decision: "approve", reason: null });
   assert.equal(output.context.alvosDecididos, 1);
-  assert.equal(output.links[0].relation, "observations");
+  assert.deepEqual(output.links, []);
   await assert.rejects(execute(adapter, "decidir_observacao", { curso: "Curso", referencia: reference,
     decisao: "encerrar_sem_alteracao", confirmado: true }), error => error.status === 422);
   assert.equal(calls.length, 1);

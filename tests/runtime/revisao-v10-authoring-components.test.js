@@ -14,9 +14,8 @@ import {
 import { courseAuthoringGuidanceForCall } from
   "../../supabase/functions/_shared/aralearn-authoring/courseKnowledge.js";
 import { courseDesignFixture } from "../helpers/courseDesignFixture.js";
-import { defaultAuthoringProcessPreferences, resolveAuthoringProcessPreferences } from
-  "../../src/domain/authoringProcessPreferences.js";
-import { createAuthoringProcessReference } from
+import { preparedReadFixture } from "../support/preparedReadFixture.js";
+import { resolveCourseMandate } from
   "../../supabase/functions/_shared/aralearn-authoring/courseAuthoringProcessReference.js";
 
 const PRINCIPAL = Object.freeze({
@@ -75,23 +74,16 @@ function autonomousDraftPlan() {
   };
 }
 
-function autonomousPartAdapter(plan, { reviewPoints = defaultAuthoringProcessPreferences().reviewPoints, mutateDesign = null } = {}) {
+async function autonomousPartAdapter(plan, { mutateDesign = null } = {}) {
   const state = { plan: structuredClone(plan), courseRevision: plan.courseRevision };
-  const account = {
-    contract: "aralearn.authoring-process-preferences.v1",
-    revision: 4,
-    updatedAt: "2026-09-26T00:00:00Z",
-    preferences: { ...defaultAuthoringProcessPreferences(), reviewPoints }
-  };
   const design = courseDesignFixture({ courseId: COURSE_ID }, { scope: "course", revision: 7 });
-  const resolution = resolveAuthoringProcessPreferences({ account, courseDesign: design });
-  const processo = createAuthoringProcessReference(PRINCIPAL, resolution);
+  const { referenciaProcesso: processo } = await resolveCourseMandate({ principal: PRINCIPAL, courseDesign: design,
+    processReference: null, autonomous: true });
   mutateDesign?.(design);
   const saved = [];
-  const globalPreferenceWrites = [];
   const approvals = [];
   const course = () => ({ courseId: COURSE_ID, title: "Curso autônomo", revision: state.courseRevision,
-    deepLink: "https://app.example/#/authoring/courses/test" });
+    deepLink: "https://app.example/#/estudo/" + COURSE_ID });
   const mapEntities = () => state.plan.plan.curriculum.modules.flatMap(module => [
     { entityType: "module", entityId: module.id, parentId: null, content: { title: module.title, goal: module.objective } },
     ...module.lessons.flatMap(lesson => [
@@ -103,14 +95,13 @@ function autonomousPartAdapter(plan, { reviewPoints = defaultAuthoringProcessPre
     ])
   ]);
   return {
-    saved, globalPreferenceWrites, approvals, processo,
+    saved, approvals, processo,
+    ...preparedReadFixture(),
     async listCourses() {
       return { items: [{ ...course() }], hasMore: false, nextCursor: null };
     },
     async getCourse() { return course(); },
     async getCourseInstructionalPlan() { return { ...structuredClone(state.plan), courseRevision: state.courseRevision }; },
-    async getAuthoringProcessPreferences() { return structuredClone(account); },
-    async saveAuthoringProcessPreferences(input) { globalPreferenceWrites.push(structuredClone(input)); },
     async approveCourseCurricularMap(input) {
       approvals.push(structuredClone(input));
       return { idempotent: false, courseId: COURSE_ID, courseRevision: state.courseRevision };
@@ -311,7 +302,7 @@ test("executor rejeita continuação inválida ou recorte alterado", async () =>
 
 test("mandato automático planeja lote em mapa rascunho sem fabricar aprovação humana", async () => {
   const plan = autonomousDraftPlan();
-  const adapter = autonomousPartAdapter(plan, { reviewPoints: [] });
+  const adapter = await autonomousPartAdapter(plan);
   const output = await executeHumanCourseTask({
     adapter,
     principal: PRINCIPAL,
@@ -332,7 +323,7 @@ test("mandato automático planeja lote em mapa rascunho sem fabricar aprovação
 });
 
 test("retomada autônoma emite snapshot local e atravessa salvar_parte e preparo de rascunho", async () => {
-  const adapter = autonomousPartAdapter(autonomousDraftPlan());
+  const adapter = await autonomousPartAdapter(autonomousDraftPlan());
   const resumed = await executeHumanCourseTask({ adapter, principal: PRINCIPAL, name: "retomar_curso",
     rawArguments: { titulo: "Curso autônomo", autonomo: true } });
   assert.deepEqual(resumed.context.processoCorrente.pontosDeRevisao, []);
@@ -341,9 +332,7 @@ test("retomada autônoma emite snapshot local e atravessa salvar_parte e preparo
   assert.equal(resumed.context.mapaCurricular.situacao, "rascunho");
   assert.equal(Object.hasOwn(resumed.context, "observations"), false);
   assert.equal(Object.hasOwn(resumed.context, "referenciaParaAprovar"), false);
-  assert.equal(adapter.globalPreferenceWrites.length, 0);
-  assert.deepEqual(resumed.context.preferenciasPessoais.pontosDeRevisao,
-    defaultAuthoringProcessPreferences().reviewPoints);
+  assert.equal(Object.hasOwn(resumed.context, "preferenciasPessoais"), false);
   const processo = resumed.context.referenciaProcesso;
   const saved = await executeHumanCourseTask({ adapter, principal: PRINCIPAL, name: "salvar_parte",
     rawArguments: { curso: "Curso autônomo", titulo: "Lote inicial", intencao: "Relacionar processo e transporte.",
@@ -356,7 +345,6 @@ test("retomada autônoma emite snapshot local e atravessa salvar_parte e preparo
   assert.equal(prepared.context.preflight.blockers.some(({ code }) => code === "human_materialization_map_approval_required"), false);
   assert.equal((await adapter.getCourseContentReview({ courseId: COURSE_ID,
     targetKind: "microsequence_explanation", targetId: MICROSEQUENCE_ID })).contentReview.state, "unregistered");
-  assert.equal(adapter.globalPreferenceWrites.length, 0);
 });
 
 test("autonomia explícita rejeita processo simultâneo e continuações preservam o booleano", async () => {
@@ -367,7 +355,7 @@ test("autonomia explícita rejeita processo simultâneo e continuações preserv
       role: "support"
     }))
   ]);
-  const adapter = autonomousPartAdapter(plan);
+  const adapter = await autonomousPartAdapter(plan);
   const first = await executeHumanCourseTask({ adapter, principal: PRINCIPAL, name: "retomar_curso",
     rawArguments: { titulo: "Curso autônomo", autonomo: true, microssequencia: "Sockets" } });
   assert.equal(first.context.temMais, true);
@@ -385,16 +373,19 @@ test("autonomia explícita rejeita processo simultâneo e continuações preserv
   assert.ok(pages > 1);
   const context = JSON.parse(fragments.join(""));
   assert.deepEqual(context.observations.items, []);
-  assert.deepEqual(context.preferenciasPessoais.pontosDeRevisao,
-    defaultAuthoringProcessPreferences().reviewPoints);
+  assert.equal(Object.hasOwn(context, "preferenciasPessoais"), false);
   assert.deepEqual(context.processoCorrente.pontosDeRevisao, []);
   assert.equal(typeof context.referenciaProcesso, "string");
-  assert.equal(context.preferenciasMudaram, false);
   await assert.rejects(() => executeHumanCourseTask({ adapter, principal: PRINCIPAL, name: "retomar_curso",
     rawArguments: { titulo: "Curso autônomo", autonomo: true, microssequencia: "Sockets",
       processo: context.referenciaProcesso } }), error => error.code === "invalid_human_task_argument");
 
-  const otherAdapter = autonomousPartAdapter(autonomousDraftPlan());
+  const otherAdapter = await autonomousPartAdapter(autonomousDraftPlan());
+  const readOtherDesign = otherAdapter.getCourseDesign.bind(otherAdapter);
+  otherAdapter.getCourseDesign = async request => {
+    const design = await readOtherDesign(request);
+    return JSON.parse(JSON.stringify(design).replaceAll(COURSE_ID, OTHER_COURSE_ID));
+  };
   otherAdapter.listCourses = async () => ({ items: [{ courseId: OTHER_COURSE_ID, title: "Outro curso", revision: 7 }],
     hasMore: false, nextCursor: null });
   otherAdapter.getCourse = async () => ({ courseId: OTHER_COURSE_ID, title: "Outro curso", revision: 7 });
@@ -406,9 +397,7 @@ test("autonomia explícita rejeita processo simultâneo e continuações preserv
 
 test("mandato padrão mantém aprovação curricular obrigatória e conflito da referência bloqueia", async () => {
   const plan = autonomousDraftPlan();
-  const defaultAdapter = autonomousPartAdapter(plan, {
-    reviewPoints: defaultAuthoringProcessPreferences().reviewPoints
-  });
+  const defaultAdapter = await autonomousPartAdapter(plan);
   const draftError = await executeHumanCourseTask({
     adapter: defaultAdapter,
     principal: PRINCIPAL,
@@ -430,7 +419,7 @@ test("mandato padrão mantém aprovação curricular obrigatória e conflito da 
 
   const absentPlan = autonomousDraftPlan();
   absentPlan.plan.curriculumMapStatus = "absent";
-  const absentAdapter = autonomousPartAdapter(absentPlan);
+  const absentAdapter = await autonomousPartAdapter(absentPlan);
   const absentError = await executeHumanCourseTask({ adapter: absentAdapter, principal: PRINCIPAL, name: "salvar_parte",
     rawArguments: { curso: "Curso autônomo", titulo: "Lote sem mapa", intencao: "Relacionar processo e transporte.",
       microssequencias: ["Sockets"], progressao: ["Explicar a relação."] } }).then(() => null, error => error);
@@ -440,8 +429,7 @@ test("mandato padrão mantém aprovação curricular obrigatória e conflito da 
   assert.doesNotMatch(absentError.message, /aprove/iu);
   assert.equal(absentAdapter.saved.length, 0);
 
-  const adapter = autonomousPartAdapter(plan, {
-    reviewPoints: defaultAuthoringProcessPreferences().reviewPoints,
+  const adapter = await autonomousPartAdapter(plan, {
     mutateDesign: design => {
       const parameter = design.parameters.find(({ parameterId }) => parameterId === "authoring_part_microsequence_target");
       parameter.effectiveAssignment = {
@@ -466,12 +454,12 @@ test("mandato padrão mantém aprovação curricular obrigatória e conflito da 
       progressao: ["Explicar a relação", "Praticar a aplicação"],
       processo: adapter.processo
     }
-  }), error => error.code === "authoring_process_conflict");
+  }), error => error.code === "invalid_authoring_process_reference");
   assert.equal(adapter.saved.length, 0);
 });
 
 test("autonomia explícita na produção dispensa a referência sem aprovar o mapa", async () => {
-  const adapter = autonomousPartAdapter(autonomousDraftPlan());
+  const adapter = await autonomousPartAdapter(autonomousDraftPlan());
   const saved = await executeHumanCourseTask({ adapter, principal: PRINCIPAL, name: "salvar_parte",
     rawArguments: { curso: "Curso autônomo", titulo: "Lote autônomo", intencao: "Relacionar processo e transporte.",
       microssequencias: ["Sockets"], progressao: ["Explicar a relação."], autonomo: true } });
@@ -485,13 +473,10 @@ test("autonomia explícita na produção dispensa a referência sem aprovar o ma
   assert.equal(prepared.context.preflight.state, "ready", JSON.stringify(prepared.context.preflight.blockers));
   assert.equal(prepared.context.preflight.blockers.some(({ code }) => code === "human_materialization_map_approval_required"), false);
   assert.equal(adapter.approvals.length, 0, "autonomia não registra aprovação humana");
-  assert.equal(adapter.globalPreferenceWrites.length, 0, "autonomia não altera as preferências da conta");
-  assert.deepEqual((await adapter.getAuthoringProcessPreferences()).preferences.reviewPoints,
-    defaultAuthoringProcessPreferences().reviewPoints);
 });
 
 test("autonomia explícita recusa processo simultâneo nas operações de produção", async () => {
-  const adapter = autonomousPartAdapter(autonomousDraftPlan());
+  const adapter = await autonomousPartAdapter(autonomousDraftPlan());
   const cases = [
     ["salvar_parte", { curso: "Curso autônomo", titulo: "Lote", intencao: "Relacionar.",
       microssequencias: ["Sockets"], progressao: ["Explicar."] }],
@@ -508,7 +493,7 @@ test("autonomia explícita recusa processo simultâneo nas operações de produ�
 });
 
 test("autonomia explícita preserva condição fixada e ainda exige conciliação de conflito", async () => {
-  const fixed = autonomousPartAdapter(autonomousDraftPlan(), { mutateDesign: design => {
+  const fixed = await autonomousPartAdapter(autonomousDraftPlan(), { mutateDesign: design => {
     const parameter = design.parameters.find(({ parameterId }) => parameterId === "authoring_part_microsequence_target");
     parameter.effectiveAssignment = { mode: "fixed", value: 2, origin: "author",
       reason: "Condição fixada pela autoria.", sourceScope: { kind: "course", ref: COURSE_ID }, inherited: false };
@@ -523,7 +508,7 @@ test("autonomia explícita preserva condição fixada e ainda exige conciliaçã
   assert.equal(saved.context.exigeConciliacao, false);
   assert.equal(fixed.saved.length, 1);
 
-  const conflicted = autonomousPartAdapter(autonomousDraftPlan(), { mutateDesign: design => {
+  const conflicted = await autonomousPartAdapter(autonomousDraftPlan(), { mutateDesign: design => {
     design.parameters.find(({ parameterId }) => parameterId === "authoring_part_microsequence_target")
       .conflicts = [{
         fixedScope: { kind: "course", ref: COURSE_ID },
@@ -545,7 +530,7 @@ test("autonomia explícita preserva condição fixada e ainda exige conciliaçã
 });
 
 test("bloqueio da primeira Parte discrimina mapa ausente de rascunho sem exigir aprovação incondicional", async () => {
-  const draft = autonomousPartAdapter(autonomousDraftPlan());
+  const draft = await autonomousPartAdapter(autonomousDraftPlan());
   const draftError = await executeHumanCourseTask({ adapter: draft, principal: PRINCIPAL, name: "materializar_parte",
     rawArguments: { curso: "Curso autônomo", microssequencia: "Sockets", unidades: [autonomousCandidate()] } })
     .then(() => null, error => error);
@@ -557,7 +542,7 @@ test("bloqueio da primeira Parte discrimina mapa ausente de rascunho sem exigir 
 
   const absentPlan = autonomousDraftPlan();
   absentPlan.plan.curriculumMapStatus = "absent";
-  const absent = autonomousPartAdapter(absentPlan);
+  const absent = await autonomousPartAdapter(absentPlan);
   const absentError = await executeHumanCourseTask({ adapter: absent, principal: PRINCIPAL, name: "materializar_parte",
     rawArguments: { curso: "Curso autônomo", microssequencia: "Sockets", unidades: [autonomousCandidate()] } })
     .then(() => null, error => error);

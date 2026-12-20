@@ -14,8 +14,6 @@ import { renderUiIcon } from "../ui/renderUiIcons.js";
 import { downloadTextFile } from "../ui/downloadTextFile.js";
 import { serializeStudyDraftSnapshot } from "../persistence/studyDraftRecovery.js";
 import { publicErrorMessage } from "../ui/publicErrorMessage.js";
-import { parseCourseAuthoringRoute } from "../ui/courseAuthoringRoute.js";
-import { trapAuthoringConfirmationTab } from "../ui/courseAuthoringConfirmation.js";
 import { courseSourceOccurrenceTextTargets, resolveCourseSourceOccurrences } from "../domain/courseSourceOccurrences.js";
 import { formatCourseSourceReference } from "../domain/courseSourceReference.js";
 import { placeStudyCitationMarkers } from "./studyCitations.js";
@@ -47,7 +45,7 @@ import {
   selectionForModule,
   studyUnitPathKey
 } from "./CourseStudyNavigation.js";
-import { renderCourseStudyScreen, renderStudyDraftRecovery, renderAuthoringEditorExitConfirmation } from "./CourseStudyScreen.js";
+import { renderCourseStudyScreen, renderStudyDraftRecovery } from "./CourseStudyScreen.js";
 
 function clone(value) {
   return value == null ? value : structuredClone(value);
@@ -99,10 +97,9 @@ export function createCourseStudyApplication({
   repository,
   initialProject,
   onViewChange = () => {},
-  onAuthoringContextReturn = null,
   onSaveManualEdit = null,
+  onSaveExplanation = null,
   onSaveAssistedStructure = null,
-  loadAssistanceConfiguration = null,
   providerAssistanceSession = null,
   visitor = false,
   downloadRecovery = downloadTextFile,
@@ -126,9 +123,11 @@ export function createCourseStudyApplication({
   }
   if (typeof downloadCitationPdf !== "function") throw new TypeError("Download de fonte inválido.");
   if (typeof downloadRecovery !== "function") throw new TypeError("Exportação de rascunho inválida.");
-  if (onAuthoringContextReturn !== null && typeof onAuthoringContextReturn !== "function") throw new TypeError("Retorno contextual de Autoria inválido.");
   if (onSaveManualEdit !== null && typeof onSaveManualEdit !== "function") {
     throw new TypeError("Gravação contextual de unidade de estudo inválida.");
+  }
+  if (onSaveExplanation !== null && typeof onSaveExplanation !== "function") {
+    throw new TypeError("Gravação da explicação inválida.");
   }
   if (onSaveAssistedStructure !== null && typeof onSaveAssistedStructure !== "function") {
     throw new TypeError("Gravação estrutural assistida inválida.");
@@ -150,9 +149,6 @@ export function createCourseStudyApplication({
     ? initialNavigation.selectedCourseId
     : initialProject.courses[0]?.id || null;
   const state = {
-    authoringContext: null,
-    authoringExitConfirmation: false,
-    authoringExitReturnState: null,
     structuralUnknown: false,
     project: clone(initialProject),
     view: "courses",
@@ -267,14 +263,23 @@ export function createCourseStudyApplication({
     // Mesma reconciliação da leitura da unidade: a folha reabre com o conteúdo e as
     // fontes da revisão recarregada, em vez de exigir sair, sincronizar e reabrir.
     reconcileCitationsRevision: (courseId) => reconcileCitationsRevision(courseId),
-    getContext: () => repository.loadExplanationContext?.(canonicalReference(state.selection)) || {
-      courseId: state.selection.courseId, microsequenceId: state.selection.microsequenceId,
-      explanation: context().microsequence?.explanation || null,
-      contentReview: context().microsequence?.contentReview || { state: "unregistered" }
+    getContext: () => {
+      const reference = canonicalReference(state.selection);
+      const explanationContext = repository.loadExplanationContext?.(reference) || {
+        courseId: state.selection.courseId, microsequenceId: state.selection.microsequenceId,
+        explanation: context().microsequence?.explanation || null,
+        contentReview: context().microsequence?.contentReview || { state: "unregistered" }
+      };
+      const revision = Number(explanationContext.courseRevision ?? coursePermission(state.selection.courseId)?.revision);
+      return Number.isSafeInteger(revision) && revision >= 1
+        ? { ...explanationContext, courseRevision: revision }
+        : explanationContext;
     },
     canOpen: () => !destroyed && !state.manualEditing && !state.assistanceSelection &&
-      state.view === "microsequence" && state.microsequenceMode === "play",
-    canAuthorSources: () => coursePermission().ownership === "owned" && coursePermission().canEdit === true,
+      state.view === "microsequence" && Boolean(context().studyUnit),
+    canEditExplanation: () => !visitor && coursePermission().ownership === "owned" && coursePermission().canEdit === true,
+    onSaveExplanation,
+    applySavedExplanation: (saved, receipt) => applySavedExplanation(saved, receipt),
     onOpen: () => { studyTools.close(); closeObservationSheet(); },
     downloadPdf: downloadCitationPdf
   });
@@ -353,13 +358,25 @@ export function createCourseStudyApplication({
     return `${courseId}\u0000${studyUnitId}`;
   }
 
+  function applySavedExplanation(explanation, receipt) {
+    const current = context();
+    if (!current.microsequence) return false;
+    current.microsequence.explanation = clone(explanation);
+    const revision = Number(receipt?.courseRevision ?? receipt?.revision);
+    if (Number.isSafeInteger(revision) && revision >= 1 && current.course?.id) {
+      state.manualCourseRevisionByCourse[current.course.id] = revision;
+    }
+    return true;
+  }
+
   // Edição autoral em curso: recarregar o Curso aqui descartaria o rascunho, então a
   // reconciliação de leitura cede lugar ao conflito explícito até a edição terminar.
   function studyEditInProgress() {
     return Boolean(
       state.manualEditing || state.manualSaving || manualDraftChanged() ||
       state.structuralEditing || state.structuralSaving || state.assistanceDraft ||
-      state.assistanceSaving || state.assistanceLoading || providerAssistance?.opened
+      state.assistanceSaving || state.assistanceLoading || providerAssistance?.opened ||
+      explanation.isEditing?.() === true
     );
   }
 
@@ -478,7 +495,6 @@ export function createCourseStudyApplication({
   }
 
   function persistStudyNavigation({ includePosition = true } = {}) {
-    if (state.authoringContext) return;
     const courseId = state.selection?.courseId;
     if (!courseId || typeof repository.saveStudyNavigation !== "function") return;
     void repository.saveStudyNavigation({
@@ -491,7 +507,6 @@ export function createCourseStudyApplication({
   }
 
   function syncAccountControl() {
-    if (state.authoringContext) return;
     root.querySelectorAll("[data-action='open-settings']").forEach((node) => {
       const avatarUrl = String(state.accountProfile?.avatarUrl || "").trim();
       node.innerHTML = avatarUrl
@@ -1112,20 +1127,17 @@ export function createCourseStudyApplication({
     }
   }
 
-  async function openCanonicalEntityPath(entityPath, { editing = false, authoringContext = null } = {}) {
+  async function openCanonicalEntityPath(entityPath, { editing = false, loadedRevision = null } = {}) {
     if (!Array.isArray(entityPath) || entityPath.length < 1 || entityPath.length > 5 ||
         entityPath.some((identity) => typeof identity !== "string" || !identity)) {
       return false;
     }
-    if (state.manualEditing || state.manualSaving || state.structuralEditing ||
-        state.structuralSaving || providerAssistance?.opened) return false;
-    const previousNavigation = navigationSnapshot();
-    const previousHistory = clone(state.navigationHistory);
-    const returnRoute = authoringContext && parseCourseAuthoringRoute(authoringContext.returnRoute);
-    if (authoringContext && (!editing || !onAuthoringContextReturn || returnRoute?.courseId !== entityPath[0])) return false;
-    if (!await ensureCourseLoaded(entityPath[0])) return false;
-    const permission = coursePermission(entityPath[0]);
-    if (authoringContext && (visitor || permission?.ownership !== "owned" || permission.canEdit !== true)) return false;
+    if (studyEditInProgress()) return false;
+    if (loadedRevision !== null) {
+      if (repository.loadedCourseById.get(entityPath[0])?.revision !== loadedRevision) return false;
+      state.project = clone(repository.loadProject());
+      rebaseManualCompositionOverrides();
+    } else if (!await ensureCourseLoaded(entityPath[0])) return false;
     let selection = selectionForCourse(state.project, entityPath[0]);
     let view = "course";
     let microsequenceMode = "play";
@@ -1148,10 +1160,6 @@ export function createCourseStudyApplication({
       microsequenceMode = "play";
     }
     if (!selection) return false;
-    state.authoringContext = authoringContext ? {
-      returnRoute: authoringContext.returnRoute, courseId: entityPath[0],
-      previousNavigation, previousHistory
-    } : null;
     state.navigationHistory = [];
     state.selection = selection;
     state.view = view;
@@ -1159,16 +1167,7 @@ export function createCourseStudyApplication({
     resetStudyUnitInteraction();
     persistStudyNavigation();
     if (editing) {
-      const opened = entityPath.length === 5 ? beginManualEdit() : beginStructuralEdit();
-      if (!opened && state.authoringContext) {
-        state.authoringContext = null;
-        state.selection = previousNavigation.selection;
-        state.view = previousNavigation.view;
-        state.microsequenceMode = previousNavigation.microsequenceMode;
-        state.navigationHistory = previousHistory;
-        render({ preserveFocus: false, captureDraft: false });
-      }
-      return opened;
+      return entityPath.length === 5 ? beginManualEdit() : beginStructuralEdit();
     }
     queueStudyFocus("[data-study-destination-heading]");
     render({ preserveFocus: false });
@@ -1398,27 +1397,28 @@ export function createCourseStudyApplication({
     }
   }
 
-  function beginManualEdit(targetId = "study_unit", {
+  function beginManualEdit(targetId = "", {
     pathValues = {},
     origin = "manual",
-    restoreFocus = true,
+    restoreFocus = null,
     status = ""
   } = {}) {
+    const requestedTarget = String(targetId || "");
     const studyUnit = context().studyUnit;
     if (!manualEditCapability() || state.manualSaving || !studyUnit) return false;
-    if (targetId !== "study_unit" &&
-        !listManualStudyUnitTargetIds(studyUnit).includes(targetId)) return false;
+    if (requestedTarget && requestedTarget !== "study_unit" &&
+        !listManualStudyUnitTargetIds(studyUnit).includes(requestedTarget)) return false;
     const composition = manualCompositionContext();
     state.assistanceSelection = null;
     state.assistanceActiveScope = "";
     state.manualEditing = true;
-    state.manualTargetId = targetId;
+    state.manualTargetId = requestedTarget;
     state.manualDraft = { pathValues: clone(pathValues) };
     state.manualComposition = clone(composition);
     state.manualOrigin = origin;
     state.manualError = "";
     state.manualStatus = status;
-    state.manualRestoreFocus = restoreFocus;
+    state.manualRestoreFocus = restoreFocus == null ? Boolean(requestedTarget) : Boolean(restoreFocus);
     state.feedbackOpen = false;
     explanation.close({ restore: false });
     queueStudyFocus("[data-action='study-manual-edit']");
@@ -1506,8 +1506,10 @@ export function createCourseStudyApplication({
         ? `${course.title || "O curso"} foi excluído.`
         : `Seu acesso a ${course.title || "o curso"} foi encerrado.`);
       if (state.view === "courses") {
-        if (state.selection.courseId) persistStudyNavigation({ includePosition: false });
-        queueStudyFocus(state.selection.courseId ? "[data-field='home-course-select']" : "[data-action='open-authoring']");
+        if (state.selection.courseId) {
+          persistStudyNavigation({ includePosition: false });
+          queueStudyFocus("[data-field='home-course-select']");
+        }
       }
       render({ preserveFocus: state.view !== "courses" });
       return true;
@@ -1605,7 +1607,7 @@ export function createCourseStudyApplication({
     state.structuralSelectedChildId = structuralTarget().children[0]?.id || "";
     state.structuralError = "";
     state.structuralUnknown = false;
-    queueStudyFocus(state.authoringContext ? "[data-study-structure-field='title']" : "[data-action='study-level-edit']");
+    queueStudyFocus("[data-action='study-level-edit']");
     render({ preserveFocus: false, captureDraft: false });
     return true;
   }
@@ -1615,9 +1617,7 @@ export function createCourseStudyApplication({
     focusSelector = "[data-action='study-level-edit']"
   } = {}) {
     if (!state.structuralEditing || state.structuralSaving) return false;
-    if (state.authoringContext && state.structuralUnknown) return requestAuthoringContextExit();
     resetStructuralEditor({ restoreBaseline: true });
-    if (state.authoringContext) return finishAuthoringContext("cancelled");
     state.manualStatus = status;
     queueStudyFocus(focusSelector);
     render({ preserveFocus: false, captureDraft: false });
@@ -1717,7 +1717,6 @@ export function createCourseStudyApplication({
     );
     if (!change.changed && !metadataChanged) {
       resetStructuralEditor();
-      if (state.authoringContext) return finishAuthoringContext("saved");
       state.manualStatus = "Nenhuma alteração para salvar.";
       render({ preserveFocus: false, captureDraft: false });
       return true;
@@ -1750,7 +1749,6 @@ export function createCourseStudyApplication({
         state.manualCourseRevisionByCourse[selection.courseId] = nextRevision;
       }
       resetStructuralEditor();
-      if (state.authoringContext) return finishAuthoringContext("saved");
       state.manualStatus = "Edição salva.";
       queueStudyFocus("[data-action='study-level-edit']");
       render({ preserveFocus: false, captureDraft: false });
@@ -1913,12 +1911,11 @@ export function createCourseStudyApplication({
       const configurationScope = { kind: scope, ref: scope === "study_unit"
         ? baselineSelection.studyUnitId : scope === "didactic_microsequence"
           ? baselineSelection.microsequenceId : baselineSelection.lessonId };
-      const loadConfiguration = loadAssistanceConfiguration || (({ courseId, scope: targetScope }) =>
-        repository.loadCourseDesign(courseId, { scope: targetScope }));
+      if (typeof repository.loadAssistanceConfiguration !== "function") {
+        throw new TypeError("A configuração da assistência não está disponível neste dispositivo.");
+      }
       state.assistanceLoading = true;
-      const configuration = await loadConfiguration({
-        courseId: baselineSelection.courseId, scope: configurationScope
-      });
+      const configuration = await repository.loadAssistanceConfiguration(baselineSelection.courseId, { scope: configurationScope });
       if (destroyed || JSON.stringify(state.selection) !== JSON.stringify(baselineSelection) ||
           !assistanceCapability(scope)) return false;
       if (configuration?.courseId !== baselineComposition.courseId ||
@@ -1986,7 +1983,7 @@ export function createCourseStudyApplication({
 
   function selectManualTarget(targetId) {
     const studyUnit = context().studyUnit;
-    if (!state.manualEditing || !studyUnit || state.manualSaving ||
+    if (!targetId || !state.manualEditing || !studyUnit || state.manualSaving ||
         targetId === state.manualTargetId) return false;
     if (state.manualUnknownSignature) {
       state.manualDiscardArmed = true;
@@ -2023,7 +2020,6 @@ export function createCourseStudyApplication({
       return false;
     }
     resetManualEditorState({ status });
-    if (state.authoringContext) return finishAuthoringContext("cancelled", { discardedUnknown: confirmUnknownDiscard });
     if (focus) queueStudyFocus(focusSelector);
     render({ preserveFocus: false });
     return true;
@@ -2137,6 +2133,12 @@ export function createCourseStudyApplication({
 
   async function saveManualEdit() {
     if (!manualEditCapability() || !state.manualEditing || state.manualSaving) return false;
+    if (!state.manualTargetId) {
+      resetManualEditorState({ status: "Nenhuma alteração para salvar." });
+      queueStudyFocus("[data-action='study-manual-edit']");
+      render({ preserveFocus: false, captureDraft: false });
+      return true;
+    }
     const current = context().studyUnit;
     captureManualDraft();
     let edited;
@@ -2149,10 +2151,6 @@ export function createCourseStudyApplication({
       return false;
     }
     if (JSON.stringify(current) === JSON.stringify(edited)) {
-      if (state.authoringContext) {
-        resetManualEditorState();
-        return finishAuthoringContext("saved");
-      }
       await cancelManualEdit({ status: "Nenhuma alteração para salvar." });
       return true;
     }
@@ -2204,7 +2202,6 @@ export function createCourseStudyApplication({
       resetCitations();
       const responseKey = currentResponseEntry(saved)?.blockKey;
       if (responseKey) delete state.responseByBlockKey[responseKey];
-      if (state.authoringContext) return finishAuthoringContext("saved");
       queueStudyFocus("[data-action='study-manual-edit']");
       render({ preserveFocus: false, captureDraft: false });
       return true;
@@ -2354,61 +2351,9 @@ export function createCourseStudyApplication({
     return opened;
   }
 
-  function finishAuthoringContext(reason, { discardedUnknown = false } = {}) {
-    const authoring = state.authoringContext;
-    if (!authoring) return false;
-    state.authoringContext = null;
-    state.authoringExitConfirmation = false;
-    state.authoringExitReturnState = null;
-    state.structuralUnknown = false;
-    const retained = retainContext(state.project, authoring.previousNavigation.selection, authoring.previousNavigation.view);
-    state.selection = retained.selection;
-    state.view = retained.view;
-    state.microsequenceMode = authoring.previousNavigation.microsequenceMode;
-    state.navigationHistory = authoring.previousHistory;
-    onAuthoringContextReturn({ returnRoute: authoring.returnRoute, courseId: authoring.courseId, reason, discardedUnknown });
-    render({ preserveFocus: false, captureDraft: false });
-    return true;
-  }
-
-  function requestAuthoringContextExit() {
-    if (!state.authoringContext) return false;
-    if (state.manualSaving || state.structuralSaving) return true;
-    const changed = state.manualUnknownSignature || state.structuralUnknown || manualDraftChanged() ||
-      state.structuralEditing && JSON.stringify(state.structuralBaselineProject) !== JSON.stringify(state.project);
-    if (changed) {
-      state.authoringExitReturnState = captureRenderState(root);
-      state.authoringExitConfirmation = true;
-      queueStudyFocus("[data-action='cancel-authoring-exit']");
-      render({ preserveFocus: false });
-      return true;
-    }
-    resetStructuralEditor({ restoreBaseline: true });
-    resetManualEditorState();
-    return finishAuthoringContext("cancelled");
-  }
-
-  function cancelAuthoringContextExit() {
-    const preserved = state.authoringExitReturnState;
-    state.authoringExitConfirmation = false;
-    state.authoringExitReturnState = null;
-    render({ preserveFocus: false, captureDraft: false });
-    if (preserved) restoreRenderState(root, preserved, { restoreFocus: true, restorePageScroll: true });
-  }
-
-  function confirmAuthoringContextExit() {
-    if (!state.authoringContext || !state.authoringExitConfirmation || state.manualSaving || state.structuralSaving) return;
-    const discardedUnknown = Boolean(state.manualUnknownSignature || state.structuralUnknown);
-    resetStructuralEditor({ restoreBaseline: true });
-    resetManualEditorState();
-    finishAuthoringContext("cancelled", { discardedUnknown });
-  }
-
   function goBack() {
     if (explanation.handleBack()) return true;
     if (providerAssistance?.handleBack?.()) return true;
-    if (state.authoringExitConfirmation) { cancelAuthoringContextExit(); return true; }
-    if (state.authoringContext) return requestAuthoringContextExit();
     if (state.assistanceDraft) {
       state.assistanceError = "Salve ou descarte a proposta antes de sair do alvo.";
       render();
@@ -2438,7 +2383,6 @@ export function createCourseStudyApplication({
   }
 
   function goHome() {
-    if (state.authoringContext) return requestAuthoringContextExit();
     if (providerAssistance?.opened) return false;
     if (state.assistanceDraft) {
       state.assistanceError = "Salve ou descarte a proposta antes de ir para a Home.";
@@ -2484,6 +2428,9 @@ export function createCourseStudyApplication({
 
   async function stepStudyUnit(delta) {
     if (state.advancePending) return false;
+    if (state.manualEditing || state.manualSaving || state.structuralEditing || state.structuralSaving) {
+      return false;
+    }
     if (state.assistanceDraft) {
       state.assistanceError = "Salve ou descarte a proposta antes de mudar de unidade de estudo.";
       render();
@@ -2749,22 +2696,6 @@ export function createCourseStudyApplication({
   }
 
   function bindActions() {
-    root.querySelectorAll("[data-action='authoring-context-back']").forEach(node => node.addEventListener("click", requestAuthoringContextExit));
-    root.querySelector("[data-action='cancel-authoring-exit']")?.addEventListener("click", cancelAuthoringContextExit);
-    root.querySelector("[data-action='confirm-authoring-exit']")?.addEventListener("click", confirmAuthoringContextExit);
-    root.querySelector("[data-authoring-editor-exit]")?.addEventListener("keydown", event => {
-      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancelAuthoringContextExit(); }
-      else trapAuthoringConfirmationTab({ event, root, confirmationSelector: "[data-authoring-editor-exit]" });
-    });
-    const authoringMenu = state.authoringContext && root.querySelector(".course-authoring-task-menu");
-    authoringMenu?.addEventListener("keydown", event => {
-      if (event.key !== "Escape") return;
-      event.preventDefault(); event.stopPropagation(); authoringMenu.open = false;
-      authoringMenu.querySelector("summary")?.focus({ preventScroll: true });
-    });
-    authoringMenu?.addEventListener("focusout", () => globalThis.queueMicrotask?.(() => {
-      if (!authoringMenu.contains(root.ownerDocument?.activeElement)) authoringMenu.open = false;
-    }));
     root.querySelector("[data-action='go-back']")?.addEventListener("click", goBack);
     root.querySelector("[data-action='go-home']")?.addEventListener("click", goHome);
     root.querySelector("[data-action='study-level-edit']")?.addEventListener(
@@ -2939,9 +2870,9 @@ export function createCourseStudyApplication({
       node.addEventListener("click", () => root.dispatchEvent(new CustomEvent(
         "aralearn:open-settings", { bubbles: true }
       ))));
-    root.querySelectorAll("[data-action='open-authoring']").forEach((node) =>
+    root.querySelectorAll("[data-action='open-profile']").forEach((node) =>
       node.addEventListener("click", () => root.dispatchEvent(new CustomEvent(
-        "aralearn:open-authoring", { bubbles: true }
+        "aralearn:open-profile", { bubbles: true }
       ))));
     root.querySelector("[data-field='home-course-select']")?.addEventListener(
       "change",
@@ -3194,7 +3125,6 @@ export function createCourseStudyApplication({
     const currentStudyUnitId = current.studyUnit?.id || "";
     const currentCourseId = current.course?.id || "";
     const manualEditor = {
-      authoringContext: state.authoringContext ? { courseTitle: current.course?.title || "Curso" } : null,
       enabled: manualEnabled,
       editing: manualEnabled && state.manualEditing,
       mode: providerAssistance?.opened || state.assistanceSelection?.scope === "study_unit"
@@ -3254,7 +3184,6 @@ export function createCourseStudyApplication({
           ? "Lição"
           : "Microssequência didática";
     const structuralEditor = {
-      authoringContext: state.authoringContext ? { courseTitle: current.course?.title || "Curso" } : null,
       enabled: structuralEnabled,
       editing: structuralEnabled && state.structuralEditing,
       saving: state.structuralSaving,
@@ -3276,7 +3205,7 @@ export function createCourseStudyApplication({
     manualInlineController = null;
     studyTools.beforeRender();
     explanation.beforeRender();
-    root.innerHTML = `<div class="app-shell${state.authoringContext ? ' course-authoring-context-shell' : ''}">` + renderCourseStudyScreen({
+    root.innerHTML = `<div class="app-shell">` + renderCourseStudyScreen({
       project: state.project,
       view: state.view,
       selection: state.selection,
@@ -3291,6 +3220,7 @@ export function createCourseStudyApplication({
       reviewHasMore: repository.hasMoreReviewItems?.() === true,
       reviewQueueOpen: state.reviewQueueOpen,
       reviewUndo: state.reviewUndo,
+      studyHistory: repository.loadStudyHistory?.() ?? null,
       runtimeStatus,
       coursePermissionsById: byCourseId,
       selectedCourseId: state.selection.courseId,
@@ -3307,7 +3237,6 @@ export function createCourseStudyApplication({
       citationsLoading: state.citationsLoading,
       citations: state.citations,
       citationsError: state.citationsError,
-      canAuthorSources: currentPermission.ownership === "owned" && currentPermission.canEdit === true,
       manualEditor,
       assistance,
       structuralEditor
@@ -3322,11 +3251,9 @@ export function createCourseStudyApplication({
       saving: state.observationSaving,
       loading: state.observationLoading,
       stale: state.observationStale
-    }) : "") + (state.authoringExitConfirmation ? renderAuthoringEditorExitConfirmation({
-      unknown: Boolean(state.manualUnknownSignature || state.structuralUnknown)
     }) : "") + "</div>";
     const studyScreen = root.querySelector(".app-shell > .screen");
-    if ((state.observationSheetOpen || state.authoringExitConfirmation) && studyScreen) {
+    if (state.observationSheetOpen && studyScreen) {
       studyScreen.inert = true;
       studyScreen.setAttribute("aria-hidden", "true");
     }
@@ -3375,7 +3302,7 @@ export function createCourseStudyApplication({
       if (!nextProject || !Array.isArray(nextProject.courses)) {
         throw new TypeError("Documento de cursos inválido.");
       }
-      if (state.manualEditing || state.structuralEditing) return false;
+      if (studyEditInProgress()) return false;
       resetCitations();
       render();
       const previousSelection = clone(state.selection);
@@ -3418,15 +3345,10 @@ export function createCourseStudyApplication({
     openEntityPath(entityPath, options) {
       return openCanonicalEntityPath(entityPath, options);
     },
-    focusAuthoringContext() {
-      if (!state.authoringContext) return false;
-      const selector = state.structuralEditing ? "[data-study-structure-field='title']"
-        : state.manualTargetId === "study_unit" ? "[data-study-manual-title]"
-          : ".runtime-resource-edit-target.is-inline-editing [contenteditable='true']";
-      const target = root.querySelector(selector) || root.querySelector("[data-action='authoring-context-back']");
-      target?.focus?.({ preventScroll: true });
-      return Boolean(target);
+    openExplanation(options) {
+      return explanation.open(options);
     },
+    goHome,
     getNavigationPosition() {
       return clone(currentNavigationPosition());
     },
@@ -3471,9 +3393,7 @@ export function createCourseStudyApplication({
       render({ preserveFocus: true, captureDraft: true });
     },
     async refreshPersonalState(options) {
-      if (state.manualEditing || state.manualSaving || state.structuralEditing ||
-          state.structuralSaving || state.assistanceDraft || state.assistanceSaving || state.assistanceLoading ||
-          providerAssistance?.opened || manualDraftChanged()) return false;
+      if (studyEditInProgress()) return false;
       const previousSelection = clone(state.selection);
       const previousView = state.view;
       const previousStudyUnit = clone(context().studyUnit);

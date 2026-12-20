@@ -50,29 +50,37 @@ test("#271 fixture expande alvos anotados para o percurso pedagogicamente afetad
 });
 
 test("#271 guidance conduz Observações abertas até reparo contextual e reinspeção", () => {
-  const inspectionText = courseAuthoringGuidanceForCall("consultar_observacoes")
-    .instructions.join(" ");
-  const reviewText = courseAuthoringGuidanceForCall("preparar_revisao")
-    .instructions.join(" ");
-  const decisionText = courseAuthoringGuidanceForCall("decidir_observacao")
-    .instructions.join(" ");
+  const inspection = courseAuthoringGuidanceForCall("consultar_observacoes");
+  const registration = courseAuthoringGuidanceForCall("registrar_observacao");
+  const editing = courseAuthoringGuidanceForCall("editar_observacao");
+  const review = courseAuthoringGuidanceForCall("preparar_revisao");
+  const decision = courseAuthoringGuidanceForCall("decidir_observacao");
+  const inspectionText = inspection.instructions.join(" ");
+  const reviewText = review.instructions.join(" ");
+  const decisionText = decision.instructions.join(" ");
   const sourceText = courseAuthoringGuidanceForCall("consultar_fontes")
     .instructions.join(" ");
   const componentText = courseAuthoringGuidanceForCall("consultar_componentes")
     .instructions.join(" ");
-  assert.match(inspectionText, /fila autoral da Explicação e das unidades/iu);
-  assert.match(inspectionText, /identidade única e vários alvos/iu);
-  assert.match(inspectionText, /aberta ou considerada continua pendente depois da correção vigente, até decisão humana explícita sobre suas incidências/iu);
-  assert.match(inspectionText, /observações distintas.*todas as páginas.*sem multiplicar por alvo/iu);
+  assert.equal(inspection.phase, "inspection");
+  assert.equal(registration.phase, "inspection");
+  assert.equal(editing.phase, "inspection");
+  assert.deepEqual(registration.instructions, inspection.instructions);
+  assert.deepEqual(editing.instructions, inspection.instructions);
+  assert.equal(review.phase, "linguistic_didactic_review");
+  assert.equal(decision.phase, "review_repair");
+  assert.match(inspectionText, /cada observação uma vez.*vários alvos/iu);
+  assert.match(inspectionText, /todas as páginas.*aberta ou considerada.*pendente.*decisão humana por incidência/iu);
+  assert.match(inspectionText, /A correção não equivale à aprovação/iu);
+  assert.match(inspectionText, /editar_observacao.*referência e a versão exata.*alteração concorrente.*reler.*conciliar/iu);
   assert.match(decisionText, /versões exatas.*confirmar persistência.*não aprova nem elimina observações/iu);
   assert.match(decisionText, /decidir_observacao.*autorização humana inequívoca.*versões e alvos apresentados/iu);
   assert.match(decisionText, /Aprovação parcial conserva as demais incidências/iu);
-  assert.match(inspectionText, /sem entidade de lote de inspeção/iu);
   assert.match(inspectionText, /progressão, pré-requisitos, transições, exemplos ou prática/iu);
   // Resposta perdida na inspeção recupera pela própria operação, com o recibo
   // conferido antes da leitura da base.
   assert.match(decisionText, /Após resposta perdida, repita registrar_inspecao com a referência e o parecer originais/u);
-  assert.match(decisionText, /com recibo, a repetição devolve o parecer salvo sem reavaliar a base/u);
+  assert.match(decisionText, /com recibo, a repetição devolve o parecer salvo somente se a base e o parecer continuarem vigentes/u);
   assert.match(decisionText, /sem recibo, a base lida é validada antes de registrar/u);
   assert.match(decisionText, /retomar_correcao não se aplica à inspeção/u);
   assert.match(decisionText, /Base alterada é conflito, não escrita incerta/u);
@@ -134,6 +142,67 @@ test("#271 MCP e Actions preservam consulta, revisão, Observação e correção
   assert.equal(values.aplicar_correcoes.correcoes.length, 4);
 });
 
+test("#271 contratos preservam alvos múltiplos, versões e inspeção sem lote", () => {
+  const observationSchema = COURSE_HUMAN_TASKS.find(({ name }) =>
+    name === "registrar_observacao"
+  ).inputSchema;
+  const validateObservation = new Ajv2020({ strict: false }).compile(observationSchema);
+  const observation = fixture.openObservations.map(({ targetStudyUnitId }) => targetStudyUnitId);
+  assert.equal(validateObservation({
+    curso: "Redes para iniciantes",
+    unidades: observation,
+    texto: "O exemplo contradiz a condição ensinada."
+  }), true);
+  assert.equal(validateObservation({
+    curso: "Redes para iniciantes",
+    unidades: [observation[0], observation[0]],
+    texto: "Alvo repetido."
+  }), false, "uma observação não deve duplicar o mesmo alvo");
+  assert.equal(validateObservation({
+    curso: "Redes para iniciantes",
+    texto: "Sem alvo."
+  }), false);
+
+  const editSchema = COURSE_HUMAN_TASKS.find(({ name }) =>
+    name === "editar_observacao"
+  ).inputSchema;
+  const validateEdit = new Ajv2020({ strict: false }).compile(editSchema);
+  const observationReference = {
+    annotationId: fixture.openObservations[0].annotationId,
+    annotationVersion: 1,
+    targetKind: "study_unit",
+    targetId: observation[0]
+  };
+  assert.equal(validateEdit({
+    curso: "Redes para iniciantes",
+    observacao: observationReference,
+    texto: "Texto revisto."
+  }), true);
+  assert.equal(validateEdit({
+    curso: "Redes para iniciantes",
+    observacao: { ...observationReference, annotationVersion: 0 },
+    texto: "Texto revisto."
+  }), false, "a edição exige versão positiva da observação");
+
+  const inspectionSchema = COURSE_HUMAN_TASKS.find(({ name }) =>
+    name === "registrar_inspecao"
+  ).inputSchema;
+  const validateInspection = new Ajv2020({ strict: false }).compile(inspectionSchema);
+  const inspectionReport = {
+    referencia: "referencia-inspecao",
+    parecer: {
+      outcome: "needs_attention",
+      findings: [{
+        dimension: "alignment",
+        reason: "A condição de roteamento precisa ser ensinada antes da prática."
+      }]
+    }
+  };
+  assert.equal(validateInspection(inspectionReport), true);
+  assert.equal(validateInspection({ ...inspectionReport, batchId: "lote-1" }), false,
+    "a inspeção não aceita entidade de lote");
+});
+
 test("#271 Fontes, componentes e parâmetro seguinte permanecem casos focais", () => {
   const values = {
     consultar_fontes: {
@@ -164,15 +233,20 @@ test("#271 Fontes, componentes e parâmetro seguinte permanecem casos focais", (
   assert.equal(fixture.parameterChange.appliesTo, "next_generation_or_revision");
 });
 
-test("orientação de planejamento não esconde conceitos fundamentais em AnalysisUnit larga", () => {
+test("orientação de planejamento preserva conceitos novos e relações em recorte amplo", () => {
   const planning = courseAuthoringGuidanceForCall("consultar_planejamento")
     .instructions.join(" ");
   const materialization = courseAuthoringGuidanceForCall("preparar_materializacao")
     .instructions.join(" ");
 
-  assert.match(planning, /dois conceitos novos.*relação.*três unidades de análise/iu);
-  assert.match(planning, /conceitos fundamentais ainda não estabelecidos/iu);
-  assert.match(materialization, /mesmo quando fundamental.*alicerçar outra novidade/iu);
+  assert.match(planning, /Conte cada ideia ou relação ainda desconhecida/iu);
+  assert.match(planning, /inclusive as que um único título reúne/iu);
+  assert.match(planning, /Respeite o teto por unidade/iu);
+  assert.match(planning, /Quando duas noções novas precisam ser relacionadas.*ensinar também a relação/iu);
+  assert.match(planning, /Confira o que o aluno já pode usar/iu);
+  assert.match(materialization, /Use o que as unidades anteriores ensinaram/iu);
+  assert.match(materialization, /Se surgir outra dificuldade, desenvolva-a na próxima unidade/iu);
+  assert.match(materialization, /A prática verifica o que já foi ensinado/iu);
 });
 
 test("#271 OpenAPI usa somente as tarefas humanas e o resultado curto", () => {

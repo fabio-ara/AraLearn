@@ -37,7 +37,7 @@ function courseAdapter({ courses, plan = null, units = [], sources = [] }) {
         courseId: options.courseId,
         title: listed.title,
         revision: 7,
-        deepLink: `#/authoring/courses/${options.courseId}?section=content`
+        deepLink: `#/estudo/${options.courseId}?revisao=7`
       };
     },
     async getCourseInstructionalPlan(options) {
@@ -83,7 +83,7 @@ test("#272 resolve Curso por título humano normalizado e pagina sem aceitar ID 
     id: COURSE_A,
     title: "Cálculo Básico",
     revision: 7,
-    deepLink: `#/authoring/courses/${COURSE_A}?section=content`
+    deepLink: `#/estudo/${COURSE_A}?revisao=7`
   });
   assert.equal(adapter.calls.filter(([name]) => name === "listCourses").length, 2);
   assert.deepEqual(adapter.calls.find(([name]) => name === "getCourse")[1], {

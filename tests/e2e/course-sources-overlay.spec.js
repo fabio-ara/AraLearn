@@ -7,7 +7,7 @@ async function mountSources(page, { theme = "light", mode = "catalog", initialAn
   await page.goto("/");
   await page.evaluate(async ({ theme, mode, initialAnchorId, fileAccess, retired, deferredTarget, deferredUpload }) => {
     document.documentElement.dataset.colorMode = theme;
-    document.body.innerHTML = '<div id="app-root"><main class="course-authoring-root"><section class="course-authoring-surface" data-section="sources"><div data-sources-host></div></section></main></div>';
+    document.body.innerHTML = '<div id="app-root"><dialog open class="study-course-files"><div data-sources-host></div></dialog></div>';
     const { createCourseSourcesPanel } = await import("/src/ui/CourseSourcesPanel.js");
     const { createEmptyCourseSourceBibliographicMetadata } = await import("/src/domain/courseSources.js");
     const courseId = "e3060000-0000-4000-8000-000000000021";
@@ -568,7 +568,7 @@ for (const width of [390, 430]) test(`Upload documento conserva rascunho e geome
     const selectors = [".course-sources-panel > header", "[data-source-bibliography-settings]", "[data-source-detail-dialog]"];
     return selectors.map(selector => {
       const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect();
-      return { x, y, width, height };
+      return { selector, x, y, width, height };
     });
   });
   const idleGeometry = await stableGeometry();
@@ -586,7 +586,8 @@ for (const width of [390, 430]) test(`Upload documento conserva rascunho e geome
   const assertGeometry = async () => {
     const current = await stableGeometry();
     for (let index = 0; index < current.length; index += 1) {
-      for (const key of ["x", "y", "width", "height"]) expect(Math.abs(current[index][key] - idleGeometry[index][key])).toBeLessThanOrEqual(1);
+      for (const key of ["x", "y", "width", "height"]) expect(Math.abs(current[index][key] - idleGeometry[index][key]),
+        `${current[index].selector} ${key} mudou de ${idleGeometry[index][key]} para ${current[index][key]}`).toBeLessThanOrEqual(1);
     }
     const box = await excerpt.boundingBox();
     for (const key of ["x", "y", "width", "height"]) expect(Math.abs(box[key] - excerptBox[key])).toBeLessThanOrEqual(1);

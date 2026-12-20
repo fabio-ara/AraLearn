@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 const runtimeConfig = 'globalThis.__ARALEARN_ENV__ = { supabaseUrl: "https://project.supabase.test", supabasePublishableKey: "sb_publishable_test" };';
-const approvedGroups = ['Conta', 'Aparência', 'Sincronização e dados deste dispositivo', 'Preferências de autoria', 'Conectar assistente'];
+const approvedGroups = ['Conta', 'Aparência', 'Sincronização e dados deste dispositivo', 'Conectar assistente'];
 
 async function bootstrap(page) {
   await page.route('**/runtime-config.js', route => route.fulfill({ contentType: 'application/javascript', body: runtimeConfig }));
@@ -63,41 +63,13 @@ async function mountAssistant(page, { authenticated = true } = {}) {
   }, { authenticated });
 }
 
-async function mountPreferences(page) {
-  await bootstrap(page);
-  await page.evaluate(async () => {
-    document.body.innerHTML = '<div id="app-root"><section class="account-settings-overlay contextual-settings">' +
-      '<div class="account-settings-sheet courses-home-screen" role="dialog" aria-modal="true" aria-labelledby="panel-title" tabindex="-1">' +
-      '<header class="account-settings-header"><div class="account-settings-title-row">' +
-      '<h1 class="account-settings-title" id="panel-title">Preferências de autoria</h1></div></header>' +
-      '<div class="account-settings-content"><div id="preferences-root"></div></div></div></section></div>';
-    const domain = await import('/src/domain/authoringProcessPreferences.js');
-    const { mountAuthoringProcessPreferencesSettings } = await import('/src/ui/AuthoringProcessPreferencesSettings.js');
-    window.settingsHarness = { writes: [], read: { contract: domain.AUTHORING_PROCESS_PREFERENCES_CONTRACT,
-      revision: 0, preferences: domain.defaultAuthoringProcessPreferences(), updatedAt: null } };
-    const client = {
-      getAuthoringProcessPreferences: async () => structuredClone(window.settingsHarness.read),
-      async saveAuthoringProcessPreferences(command) {
-        window.settingsHarness.writes.push(structuredClone(command));
-        window.settingsHarness.read = { contract: domain.AUTHORING_PROCESS_PREFERENCES_CONTRACT,
-          revision: command.expectedRevision + 1, preferences: structuredClone(command.preferences), updatedAt: '2026-09-24T12:00:00.000Z' };
-        return { ...window.settingsHarness.read, contract: domain.AUTHORING_PROCESS_CHANGE_CONTRACT,
-          requestId: command.requestId, changed: true, idempotent: false };
-      }
-    };
-    window.preferences = mountAuthoringProcessPreferencesSettings(document.querySelector('#preferences-root'), { client });
-    window.preferences.open();
-    await document.fonts.ready;
-  });
-}
-
 test('P004/P005/O002: grupos aprovados permanecem e os dois destinos têm ícones distintos', async ({ page }, info) => {
   await mountVisitor(page);
   const rows = page.locator('[data-visitor-view="main"] [data-visitor-open-view]');
   await expect(rows).toHaveText(approvedGroups);
-  const authoringIcon = await rows.nth(3).locator('svg').first().innerHTML();
-  const assistantIcon = await rows.nth(4).locator('svg').first().innerHTML();
-  expect(authoringIcon === assistantIcon).toBe(false);
+  const deviceIcon = await rows.nth(2).locator('svg').first().innerHTML();
+  const assistantIcon = await rows.nth(3).locator('svg').first().innerHTML();
+  expect(deviceIcon === assistantIcon).toBe(false);
   await expect(rows.nth(3).locator('svg').first()).toHaveAttribute('aria-hidden', 'true');
   await rows.nth(2).click();
   await page.keyboard.press('Escape');
@@ -112,10 +84,6 @@ test('D001/O035: ações do visitante são icon-only, nomeadas e ainda funcionai
   await expectIconOnly(signIn, 'Entrar ou criar conta', { icons: 2 });
   await signIn.click();
   expect(await page.evaluate(() => window.settingsHarness.signInCalls)).toBe(1);
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Preferências de autoria', exact: true }).click();
-  await expectIconOnly(page.locator('[data-visitor-view="authoring"] [data-visitor-signin]'),
-    'Entrar para definir preferências de autoria', { icons: 2 });
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Sincronização e dados deste dispositivo', exact: true }).click();
   await expectIconOnly(page.locator('[data-visitor-clear-device]'), 'Remover dados sem conta deste dispositivo');
@@ -193,26 +161,6 @@ test('D001: o visitante sem conta vê a entrada de conexão icon-only e dispara 
   await page.locator('[data-openapi-login]').click();
   expect(await page.evaluate(() => window.settingsHarness.signInCalls)).toBe(1);
   expect(await page.evaluate(() => window.settingsHarness.connectionRequests.length)).toBe(0);
-});
-
-test('O039: salvar e recarregar preferências distinguem ícone, agrupamento e efeito', async ({ page }, info) => {
-  await mountPreferences(page);
-  const save = page.locator('[data-process-save]');
-  const reload = page.locator('[data-process-reload]');
-  await expectIconOnly(save, 'Salvar preferências de autoria');
-  await expectIconOnly(reload, 'Recarregar preferências salvas, mantendo alterações não salvas');
-  const saveIcon = await save.locator('svg').innerHTML();
-  const reloadIcon = await reload.locator('svg').innerHTML();
-  expect(saveIcon === reloadIcon).toBe(false);
-  await expect(page.locator('.authoring-process-actions')).toHaveAttribute('role', 'group');
-  await expect(page.locator('.authoring-process-actions')).toHaveAttribute('aria-label', 'Ações das preferências de autoria');
-  await expect(save).toBeDisabled();
-  await page.locator('[data-process-pause]').selectOption('each_batch');
-  await expect(save).toBeEnabled();
-  await reload.click();
-  await expect(page.locator('[data-process-status]')).toContainText('Rascunho mantido');
-  await expect(page.locator('[data-process-pause]')).toHaveValue('each_batch');
-  await page.screenshot({ path: info.outputPath('configuracoes-preferencias.png'), fullPage: true });
 });
 
 test('D002: o foco restaurado no painel do assistente não fica fora da rolagem', async ({ page }) => {

@@ -1,8 +1,12 @@
 import { COURSE_ANCHORED_ANNOTATION_CATEGORIES, courseObservationTargets } from
   "../domain/courseAnchoredAnnotations.js";
 import { renderUiIcon } from "./renderUiIcons.js";
-import { filterAuthoringObservations } from "./courseAuthoringObservationQueue.js";
 import { renderPackageStudyUnitBlocks } from "../render/renderPackageStudyUnit.js";
+
+export function filterAuthoringObservations(items, { target = "", category = "" } = {}) {
+  return items.filter(item => (!category || (item.category || "none") === category) &&
+    (!target || courseObservationTargets(item).some(t => `${t.kind}:${t.id}` === target)));
+}
 
 export const STUDY_UNIT_OBSERVATION_MAX_SCALARS = 2_000;
 export const STUDY_UNIT_OBSERVATION_MAX_BYTES = 16 * 1_024;

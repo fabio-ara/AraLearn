@@ -21,7 +21,7 @@ const boundedText = (value, limit) => typeof value === "string" && Boolean(value
 
 // The report is the producer's semantic judgment, never a server certification.
 export function normalizeCourseContentInspectionReport(value) {
-  exact(value, ["summary", "outcome", "findings"], ["checks"]);
+  exact(value, ["summary", "outcome", "findings", "checks"]);
   if (!boundedText(value.summary, 2000) || !OUTCOMES.has(value.outcome) ||
       !Array.isArray(value.findings) || value.findings.length > 20 ||
       value.findings.some(item => !boundedText(item, 1000))) fail();
@@ -31,15 +31,11 @@ export function normalizeCourseContentInspectionReport(value) {
   if (value.outcome === "consistent" && value.findings.length) {
     fail("findings registra pendências. consistent exige findings: []; registre observações positivas em summary ou em checks[].reason. Se houver pendências, preserve-as e reveja outcome.");
   }
-  // A five-dimension checks list is historical integrity, not a current judgment:
-  // the database keeps those reports readable while hasCurrentPedagogicalAudit and
-  // isCourseContentInspectionSatisfied still require all six dimensions, and writes
-  // never accept five (requirePedagogicalAuditConsistency demands configuration).
-  const checks = value.checks === undefined ? null : normalizePedagogicalAudit(value.checks, null, { allowLegacy: true });
-  if (checks?.some(check => check.result === "insufficient") && value.outcome !== "needs_attention") {
+  const checks = normalizePedagogicalAudit(value.checks);
+  if (checks.some(check => check.result === "insufficient") && value.outcome !== "needs_attention") {
     fail("Um check insufficient exige outcome: needs_attention e pendências em findings. Preserve as insuficiências constatadas ao reconciliar o parecer.");
   }
-  return { summary: value.summary, outcome: value.outcome, findings: [...value.findings], ...(checks ? { checks } : {}) };
+  return { summary: value.summary, outcome: value.outcome, findings: [...value.findings], checks };
 }
 
 export function isCourseContentInspectionSatisfied(inspection) {

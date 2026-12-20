@@ -1,11 +1,15 @@
 import { UUID_PATTERN } from "../domain/identifiers.js";
-import { upgradeStudyDraftRecoveries } from "./studyDraftRecovery.js";
-import { upgradeCachedCourseContentV7 } from "./courseContentUpgradeV7.js";
-import { upgradeCachedCourseCacheV10 } from "./courseCacheUpgradeV10.js";
 
 const DATABASE_PREFIX = "aralearn-course-v1";
 const DATABASE_VERSION = 4;
 const CACHE_STORE = "course_cache";
+const CACHE_INCOMPATIBLE_CODE = "course_local_cache_incompatible";
+
+function cacheCompatibilityError(message, cause = null) {
+  const error = new Error(message, cause ? { cause } : undefined);
+  error.code = CACHE_INCOMPATIBLE_CODE;
+  return error;
+}
 
 function requestPromise(request) {
   return new Promise((resolve, reject) => {
@@ -55,33 +59,60 @@ export class CourseLocalStore {
     }
     const name = databaseName(userId, visitor);
     return new Promise((resolve, reject) => {
+      let incompatibleError = null;
       const request = indexedDb.open(name, DATABASE_VERSION);
       request.onupgradeneeded = (event) => {
         const database = request.result;
+        const oldVersion = Number(event.oldVersion) || 0;
+        if (oldVersion !== 0) {
+          incompatibleError = cacheCompatibilityError(
+            "O cache local de Cursos pertence a uma versão anterior incompatível com este aplicativo. " +
+            "Os dados foram preservados; atualize o aplicativo ou faça uma cópia antes de continuar."
+          );
+          request.transaction.abort();
+          return;
+        }
         if (!database.objectStoreNames.contains(CACHE_STORE)) {
           database.createObjectStore(CACHE_STORE, { keyPath: "key" });
         }
-        const oldVersion = Number(event.oldVersion) || 0;
-        if (oldVersion === 0) return;
-        const store = request.transaction.objectStore(CACHE_STORE);
-        const upgradeContentRuntime = () => {
-          if (oldVersion < 3) upgradeCachedCourseContentV7(store);
-        };
-        const upgradeCachedCourseCache = () =>
-          upgradeCachedCourseCacheV10(store, upgradeContentRuntime);
-        if (oldVersion === 1) upgradeStudyDraftRecoveries(store, upgradeCachedCourseCache);
-        else upgradeCachedCourseCache();
       };
-      request.onerror = () => reject(new Error(
-        "Não foi possível abrir ou atualizar os dados locais. Eles foram preservados; feche as outras abas e tente abrir o aplicativo novamente.",
-        { cause: request.error }
+      request.onerror = () => {
+        if (incompatibleError) {
+          reject(incompatibleError);
+          return;
+        }
+        if (request.error?.name === "VersionError") {
+          reject(cacheCompatibilityError(
+            "O cache local de Cursos pertence a uma versão mais nova, incompatível com este aplicativo. " +
+            "Os dados foram preservados.",
+            request.error
+          ));
+          return;
+        }
+        reject(new Error(
+          "Não foi possível abrir os dados locais. Eles foram preservados; feche as outras abas e tente abrir o aplicativo novamente.",
+          { cause: request.error }
+        ));
+      };
+      request.onblocked = () => reject(new Error(
+        "O cache de Cursos está aberto em outra versão do aplicativo. Feche a outra aba; os dados foram preservados."
       ));
-      request.onblocked = () => reject(new Error("O cache de Cursos está aberto em outra versão do aplicativo."));
-      request.onsuccess = () => resolve(new CourseLocalStore({
-        indexedDb,
-        database: request.result,
-        name
-      }));
+      request.onsuccess = () => {
+        const database = request.result;
+        if (!database.objectStoreNames.contains(CACHE_STORE)) {
+          database.close();
+          reject(cacheCompatibilityError(
+            "O cache local de Cursos está sem o armazenamento esperado por esta versão. " +
+            "Os dados foram preservados."
+          ));
+          return;
+        }
+        resolve(new CourseLocalStore({
+          indexedDb,
+          database,
+          name
+        }));
+      };
     });
   }
 

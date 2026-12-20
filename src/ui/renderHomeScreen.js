@@ -176,6 +176,15 @@ function renderCoursePreview({
     renderUiIcon("more", "home-tab-icon") + '</button>' +
     '<div class="home-course-lifecycle-menu" id="home-course-actions-menu" popover="auto" role="menu"' +
     ' aria-label="Ações deste curso">' +
+    (owned && !offline ? '<button type="button" role="menuitem" data-action="share-course" data-course-id="' +
+      escapeHtml(entityId(course)) + '" popovertarget="home-course-actions-menu" popovertargetaction="hide"' +
+      ' title="Compartilhar curso" aria-label="Compartilhar curso">' +
+      renderUiIcon("account-add", "home-tab-icon") + '</button>' +
+      ["sources", "audio"].map((kind, index) => {
+        const label = index ? "Áudio do curso" : "Fontes e arquivos";
+        return `<button type="button" role="menuitem" data-course-files="${kind}" data-course-id="${escapeHtml(entityId(course))}"
+          popovertarget="home-course-actions-menu" popovertargetaction="hide" title="${label}" aria-label="${label}">${renderUiIcon(index ? "audio" : "folder", "home-tab-icon")}</button>`;
+      }).join("") : "") +
     (canCopy && !offline
       ? '<button type="button" role="menuitem" data-action="copy-course" data-course-id="' +
         escapeHtml(entityId(course)) + '" popovertarget="home-course-actions-menu" popovertargetaction="hide"' +
@@ -255,6 +264,43 @@ function renderReviewQueue(
         ' aria-label="Mostrar mais" title="Mostrar mais">' +
         renderUiIcon("add", "home-tab-icon") + '</button>'
       : "") + "</div></details>"
+  );
+}
+
+function formatStudyHistoryDate(value) {
+  if (typeof value !== "string" || !value.trim()) return "";
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return value.trim();
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit", month: "long", year: "numeric"
+  }).format(date);
+}
+
+function renderStudyHistory(studyHistory, visitor) {
+  if (visitor || !Array.isArray(studyHistory) || !studyHistory.length) return "";
+  return (
+    '<details class="study-review-queue clean-card study-history-receipts">' +
+    '<summary aria-label="Comprovantes de estudo: ' + studyHistory.length +
+    (studyHistory.length === 1 ? ' comprovante' : ' comprovantes') + '">' +
+    '<span>' + renderUiIcon("study", "home-tab-icon") + '</span>' +
+    '<strong>Comprovantes de estudo</strong>' +
+    '<span class="muted tiny">' + String(studyHistory.length) + '</span></summary>' +
+    '<div class="study-review-list study-history-list">' +
+    studyHistory.map((entry) =>
+      '<article class="study-history-course">' +
+      '<div class="study-history-course-heading">' +
+      '<h3 class="study-history-course-title">' + escapeHtml(entry?.title ?? "") + '</h3>' +
+      '<time class="study-history-date muted tiny" datetime="' + escapeHtml(entry?.updatedAt ?? "") + '">' +
+      escapeHtml(formatStudyHistoryDate(entry?.updatedAt)) + '</time></div>' +
+      '<ul class="study-history-units">' +
+      (Array.isArray(entry?.units) ? entry.units : []).map((unit) =>
+        '<li class="study-history-unit" data-cursor="' + String(unit?.cursor === true) + '">' +
+        '<span class="study-history-lesson">' + escapeHtml(unit?.lesson ?? "") + '</span>' +
+        '<span class="study-history-unit-title">' + escapeHtml(unit?.title ?? "") + '</span>' +
+        (unit?.cursor === true ? '<span class="study-history-cursor">Última posição desta lição</span>' : "") +
+        '</li>').join("") +
+      '</ul></article>').join("") +
+    '</div></details>'
   );
 }
 
@@ -345,14 +391,15 @@ export function renderRuntimeStatusControl(status = {}, {
       : "") + '</div>';
 }
 
-function renderTopbar(runtimeStatus) {
+export function renderHomeTopbar(runtimeStatus) {
   return (
     '<header class="topbar home-topbar">' +
     '<div class="topbar-space"></div>' +
     '<h1 class="topbar-title"><span class="brand-title">' +
-    '<img class="brand-mark" src="assets/brand/aralearn-mark-monochrome.svg" alt="" aria-hidden="true">' +
+    // Mesmo desenho do favicon. A atualização da barra pode ocorrer sem rede.
+    '<svg class="brand-mark" viewBox="0 0 108 108" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M24 28H84"/><path d="M40 22V34M66 22V34"/><path d="M24 42H84"/><path d="M54 36V48"/><path d="M30 56H78"/><path d="M40 56C40 72 34 82 24 88"/><path d="M52 56V88"/><path d="M66 56V78C66 85 70 88 76 88H82V78"/></g></svg>' +
     '<span class="brand-text">AraLearn</span></span></h1>' +
-    '<div class="lesson-top-actions">' + renderRuntimeStatusControl(runtimeStatus) +
+    '<div class="lesson-top-actions">' + (runtimeStatus ? renderRuntimeStatusControl(runtimeStatus) : "") +
     '<button class="icon-ghost" type="button" data-action="open-settings"' +
     ' title="Configurações" aria-label="Configurações" aria-haspopup="dialog">' +
     renderUiIcon("account", "home-tab-icon") + "</button></div></header>"
@@ -365,6 +412,7 @@ export function renderHomeScreen({
   reviewItems = [],
   reviewHasMore = false,
   reviewQueueOpen = false,
+  studyHistory = null,
   runtimeStatus = {},
   selectedCourseId = null,
   homeLoadingCourseId = "",
@@ -383,6 +431,7 @@ export function renderHomeScreen({
   const selected = presentations.find((item) => entityId(item.course) === selectedCourseId) ||
     presentations[0] || null;
   const labels = optionLabels(presentations);
+  const studyHistoryMarkup = renderStudyHistory(studyHistory, visitor);
   const selectedId = selected ? entityId(selected.course) : "";
   const loading = Boolean(selectedId && homeLoadingCourseId === selectedId);
   const topbarRuntimeStatus = selected
@@ -410,13 +459,9 @@ export function renderHomeScreen({
     : '<section class="clean-card home-course-selector-empty"><h2 class="card-title">' + (visitor ? "Cursos públicos" : "Seus cursos") + '</h2>' +
       '<p class="empty-state-copy">' + (visitor ? "Nenhum curso público está disponível para estudo." : "Nenhum curso está disponível para estudo nesta conta.") + '</p></section>';
   return (
-    '<section class="screen">' + renderTopbar(topbarRuntimeStatus) +
+    '<section class="screen">' + renderHomeTopbar(topbarRuntimeStatus) +
     '<main class="screen-content courses-home-screen navigation-screen">' +
-    '<nav class="home-product-switch" aria-label="Área principal">' +
-    '<button class="is-active" type="button" aria-current="page" title="Estudo" aria-label="Estudo">' +
-    renderUiIcon("study", "home-tab-icon") + '</button>' +
-    '<button type="button" data-action="' + (visitor ? "request-auth" : "open-authoring") + '" title="' + (visitor ? "Entrar para autoria" : "Abrir Autoria") + '" aria-label="Autoria">' +
-    renderUiIcon("edit", "home-tab-icon") + '</button></nav>' +
+    renderAreaNavigation(false) +
     '<div class="study-home-feedback-layer">' +
     (homeNotice ? '<div class="study-home-feedback is-notice" role="status"><span>' +
       escapeHtml(homeNotice) + "</span>" + (reviewUndo
@@ -427,7 +472,23 @@ export function renderHomeScreen({
       escapeHtml(homeError) + "</p>" : "") +
     "</div>" +
     selectMarkup +
+    (visitor ? "" : '<button type="button" class="icon-ghost" data-action="create-private-course" title="Criar curso privado" aria-label="Criar curso privado">' +
+      renderUiIcon("add", "home-tab-icon") + '</button>') +
     renderReviewQueue(reviewItems, reviewHasMore, selectedId, reviewQueueOpen) +
+    studyHistoryMarkup +
     "</main></section>"
   );
+}
+
+export function renderAreaNavigation(profile) {
+  const choice = (name, icon, active, action) => {
+    const label = 'aria-label="' + name + '" title="' + name + '"';
+    const symbol = renderUiIcon(icon, "home-tab-icon");
+    return active
+      ? '<span class="is-active" role="img" aria-current="page" ' + label + '>' + symbol + '</span>'
+      : '<button type="button" data-action="' + action + '" ' + label + '>' + symbol + '</button>';
+  };
+  return '<nav class="home-product-switch" aria-label="Área principal">' +
+    choice("Estudo", "study", !profile, "open-study") +
+    choice("Perfil", "tags", profile, "open-profile") + "</nav>";
 }

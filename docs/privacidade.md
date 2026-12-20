@@ -369,8 +369,8 @@ e conter dados pessoais presentes nele. O parecer acompanha a autoria e tem um
 registro separado da declaração de revisão humana.
 
 A [análise de autoria](analytics-instrucionais.md) deriva indicadores da configuração,
-do desenho aplicado e das intervenções que o estado corrente permite atribuir. Em
-**Dados de autoria**, a ação **Exportar curso e análise** reúne o conteúdo integral do
+do desenho aplicado e das intervenções que o estado corrente permite atribuir. A tarefa
+`exportar_autoria`, disponível em MCP e Actions, reúne o conteúdo integral do
 curso, o inventário de fontes e arquivos, os parâmetros, as declarações de revisão e as
 contagens. Os bytes dos anexos, o estado pessoal de estudo e os textos de observações
 ficam fora desse arquivo.
@@ -518,7 +518,7 @@ de uma autorização própria.
 
 ### Conceder acesso ao estudo
 
-Em um curso próprio, abra **Pessoas e acesso**, pesquise o `@identificador`, selecione a
+Em um curso próprio, abra **Ações deste curso**, opção **Compartilhar curso**, pesquise o `@identificador`, selecione a
 pessoa e confirme. A concessão confirmada aparece na lista; uma limitação informa a
 espera necessária. A pessoa passa a ver o curso em Estudo e pode registrar observações.
 Se a concessão incluir permissão de cópia, pode criar um curso próprio independente;
@@ -526,7 +526,7 @@ a propriedade do original permanece inalterada.
 
 ### Revogar acesso ao estudo
 
-Em **Pessoas e acesso**, escolha a conta e confirme a revogação. O servidor encerra a
+Em **Ações deste curso**, opção **Compartilhar curso**, escolha a conta e confirme a revogação. O servidor encerra a
 autorização e preserva o estado pessoal para uma eventual nova concessão.
 
 ### Excluir a própria conta

@@ -6,7 +6,7 @@ import { decodeHumanReadContinuation, paginatePreparedHumanReadLiteral,
   preparePersistedHumanReadWindow } from './courseHumanReadContext.js';
 
 // Bump when a change to the literal/projection makes old prepared reads invalid.
-const REPRESENTATION = 'aralearn.prepared-human-read.v1';
+const REPRESENTATION = 'aralearn.prepared-human-read.v2';
 const PERSISTED_TASK_METADATA = '__aralearnPreparedTask';
 const FINAL_REFERENCE = '__aralearnFinalReference';
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
@@ -49,23 +49,16 @@ function preparedReadUnavailable() {
 // Called before the expensive handler. A resumed page needs one bounded RPC,
 // even with a new adapter/process. The cursor never grants access by itself.
 export async function openPreparedHumanRead({ adapter, principal, name, args, deadlineAt }) {
-  const state = args.continuacao === undefined ? null : decodeHumanReadContinuation(args.continuacao);
   const minimal = minimalMaterializationContinuation(name, args);
+  const state = args.continuacao === undefined ? null : decodeHumanReadContinuation(args.continuacao);
   // Recovery reads only the persisted write receipt; do not probe prepared-read
   // capabilities or load editorial context in this mode.
   if (name === 'preparar_materializacao' && args.recuperacao !== undefined) return null;
   if (!eligible(name, args)) return null;
   const supportsPreparedRead = typeof adapter?.getPreparedHumanReadStamp === 'function' &&
     typeof adapter?.savePreparedHumanRead === 'function' && typeof adapter?.readPreparedHumanRead === 'function';
-  if (minimal && !supportsPreparedRead) preparedReadUnavailable();
-  if (!supportsPreparedRead) return null;
-  if (minimal && state?.s === undefined) changed();
-  // A legacy full-argument cursor remains on the old in-memory path. Only a
-  // cursor carrying a persisted read may omit the candidate safely.
-  if (name === 'preparar_materializacao' && state && state.s === undefined) return null;
-  // Existing learner-pass cursors have no persisted id. Keep their original
-  // query and digest checks until the last fragment.
-  if (args.percurso === true && state && state.s === undefined) return null;
+  if (!supportsPreparedRead) preparedReadUnavailable();
+  if (state && state.s === undefined && !(state.o === 0 && state.h === null && state.p && !minimal)) changed();
   let hash;
   if (state?.s !== undefined) {
     if (!UUID.test(state.s) || Object.keys(state).sort().join(',') !== 'c,h,o,p,q,r,s' ||
@@ -85,7 +78,7 @@ export async function openPreparedHumanRead({ adapter, principal, name, args, de
     if (!read || read.readId !== state.s || read.courseId !== state.c || read.revision !== state.r ||
         read.digest !== state.h || read.queryHash !== state.q || read.page !== state.p) changed();
     const persistedTask = read.envelope?.[PERSISTED_TASK_METADATA];
-    if ((persistedTask !== undefined && persistedTask !== name) || minimal && persistedTask !== name) changed();
+    if (persistedTask !== name) changed();
     const { [PERSISTED_TASK_METADATA]: ignoredTask, [FINAL_REFERENCE]: reference, ...publicEnvelope } = read.envelope ?? {};
     void ignoredTask;
     const context = await paginatePreparedHumanReadLiteral(preparePersistedHumanReadWindow(read),

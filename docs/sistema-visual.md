@@ -83,179 +83,45 @@ escolha de tema, e a verificação examina contraste e legibilidade nos dois mod
 
 ## Estrutura do produto
 
-A entrada de **Autoria** é **Meus cursos**. A lista apresenta as informações
-necessárias para reconhecer os cursos próprios e obtém o conteúdo completo
-quando ele é aberto. Cursos compartilhados aparecem em **Estudo**. Ao voltar,
-a pessoa retorna à lista e ao ponto de navegação anterior.
+A interface principal é **Estudo**. No alto da tela inicial, o seletor de área apresenta **Estudo** e **Perfil**. **Perfil** é uma página reservada, sem campos nem coleta de dados: a pessoa pode estudar sem preenchê-lo. O identificador público e a foto opcional continuam em **Configurações → Conta** e servem ao compartilhamento.
 
-O curso organiza o conteúdo em níveis. Dentro de uma lição, uma
-**microssequência didática** reúne unidades que desenvolvem um objetivo
-específico. A autoria pode agrupar microssequências em **partes** para produzir
-e inspecionar o material; esses conjuntos de trabalho preservam a hierarquia
-curricular. O [modelo didático](modelo-didatico.md) explica essas relações.
+O curso reúne módulos, lições, microssequências didáticas e unidades de estudo. A explicação compartilhada desenvolve o assunto e suas fontes, enquanto as unidades organizam ensino e prática. O [modelo didático](modelo-didatico.md) explica essas relações.
 
-### Autoria e edição
+Na prévia do curso selecionado, **Ações deste curso** abre um menu compacto. Conforme propriedade, conexão e progresso, ele reúne **Compartilhar curso**, **Fontes e arquivos**, **Áudio do curso**, **Copiar curso**, **Zerar progresso** e a ação de excluir um curso próprio, sair de um compartilhado ou remover a cópia local de um público. O diálogo informa o alcance antes de confirmar. A lista de cursos destaca a relação de acesso sem acrescentar sufixos ao título.
 
-O curso próprio abre diretamente em **Conteúdo**. A barra mantém atalhos por
-ícone para **Conteúdo** e **Planejamento**. **Parâmetros**, **Fontes**,
-**Áudio**, **Revisão**, **Dados de autoria** e **Pessoas e acesso** ficam no menu
-compacto. Esses nomes identificam as tarefas disponíveis no curso.
+### Edição direta e assistência
 
-A barra superior reúne voltar, título do objeto, indicador de sincronização e
-menu de tarefas. O indicador usa a mesma linguagem em **Estudo** e **Autoria**,
-conserva sua geometria e comunica a mudança pelo ícone e pelo nome acessível.
-Uma ação junto do conteúdo pode levar diretamente à tarefa e ao objeto
-necessários, mantendo a navegação principal.
+O proprietário encontra **Visualizar**, **Editar** e **Assistência por IA** no contexto da unidade. A edição direta realça apenas os campos textuais permitidos pelo componente e preserva título, fontes e vínculos. **Desfazer** e **Refazer** atuam no rascunho; **Salvar edição** valida e grava; **Cancelar** restaura o estado anterior. A barra de edição conserva alvo, foco e geometria estável.
 
-Celular e computador usam a mesma composição de até 430 px, centralizada em
-telas maiores. A autoria possui uma área principal de rolagem vertical;
-tabelas e comparações largas usam rolagem horizontal própria.
+Nos níveis de curso, módulo, lição e microssequência, **Editar** permite alterar título, objetivo e ordem dos elementos filhos. Na explicação, **Editar explicação** altera o título e os campos textuais disponíveis no próprio painel; **Salvar explicação** e **Cancelar edição** ficam no cabeçalho e as ferramentas de consulta são desabilitadas durante a edição.
 
-As ações das telas principais usam ícones com nome acessível, indicação de
-estado e dica também alcançável por toque. Menus e ajustes revelados usam o
-texto necessário à decisão. Edição, reordenação e exclusão aparecem ao abrir os
-controles do objeto. **Planejamento** conserva o objetivo e a parte em trabalho
-visíveis; detalhes de organização são abertos quando necessários, preservando
-espaço para o mapa e o conteúdo.
+**Assistência por IA** abre uma sobreposição sobre a unidade, microssequência ou lição. A pessoa escolhe OpenAI, Gemini ou DeepSeek, informa a chave mantida somente na memória da sessão e pode discutir, **Preparar prévia**, **Aplicar ao rascunho**, **Salvar proposta** ou **Descartar rascunho**. O [capítulo de assistência](assistencia-por-ia.md) descreve o contexto enviado.
 
-Em **Conteúdo**, observações e mudanças de parâmetros permanecem ligadas ao
-objeto inspecionado e aparecem como estado do curso. Uma aplicação de conversa
-conectada por MCP ou Actions pode consultar esses registros e propor mudanças.
-Esses canais permitem solicitar operações autorizadas ao AraLearn, conforme a
-[documentação das integrações](assistencia-por-ia.md). A pessoa orienta a
-produção, inspeciona o resultado e decide o que aplicar; a execução respeita o
-alcance da autorização já dada. As alterações salvas pelo assistente podem ser
-consultadas no próprio curso.
-
-Na unidade, **Visualizar**, **Editar** e **Assistência por IA** usam o mesmo
-mecanismo de apresentação e o mesmo conteúdo. A edição realça somente os textos
-que o componente permite alterar. A assistência abre uma sobreposição de até
-430 px e mantém a conversa em primeiro plano. A pessoa pode discutir o assunto
-ou pedir **Preparar prévia** para examinar uma alteração. A configuração do
-serviço e os detalhes aparecem progressivamente. **Aplicar ao rascunho** leva a
-prévia à edição; **Salvar proposta** grava o resultado no curso.
-
-A sobreposição permite escolher entre OpenAI, Gemini e DeepSeek e informar uma
-chave mantida somente na memória da sessão. O capítulo de
-[assistência por IA](assistencia-por-ia.md) descreve os serviços, o contexto
-enviado e as condições de uso. A conversa pode continuar para reformular a
-proposta antes de aceitá-la. A edição manual permanece disponível, inclusive
-para código ou terminal extensos.
-
-A edição pertence ao proprietário, inclusive em **Estudo**. Quem recebe acesso
-pode estudar e registrar observações. Uma tentativa de edição por outra pessoa
-informa a exigência de propriedade e mantém o curso original. Criar uma cópia é
-uma tarefa explícita, sujeita a permissão própria: o resultado é outro curso,
-independente, com seu novo proprietário e sem transportar concessões de acesso
-ou estado pessoal.
+Não há uma área de Autoria no aplicativo. O assistente externo conectado por MCP ou Actions consulta e altera o mesmo curso pelos canais autorizados; a declaração de revisão, a inspeção e as decisões sobre observações possuem tarefas próprias.
 
 ### Atualização e preservação de rascunhos
 
-No modo automático, o retorno de outra guia ou janela provoca a releitura dos
-dados gerais do curso e da área visível. No modo manual, a sincronização do
-conteúdo já aberto e do estado de estudo aguarda o acionamento da nuvem.
-Verificações de acesso e gravações autorais explicitamente solicitadas continuam
-ativas. O cabeçalho também oferece uma ação de atualização para quando o
-navegador não comunicar a mudança de foco.
+No modo automático, retornar a outra aba ou recuperar a conexão provoca a releitura dos dados gerais e da área visível. No modo manual, a sincronização do estudo aguarda o acionamento da nuvem. Verificações de acesso e gravações explicitamente solicitadas continuam ativas. O indicador de nuvem comunica atualização, pendência, falha, ausência de conexão ou conflito.
 
-Durante a releitura, o conteúdo confirmado permanece apresentado e conserva sua
-posição. O indicador comunica o andamento até a substituição dos dados
-pertinentes. O painel ativo e o ponto de leitura são preservados.
-
-Uma confirmação ou um formulário ativo adia essa releitura até que a pessoa
-conclua ou cancele o rascunho. Os campos preenchidos permanecem disponíveis, e a
-nuvem indica a atualização pendente. Um conflito material exige explicar a
-diferença a resolver; o adiamento habitual é comunicado pelo indicador.
-
-A mesma regra vale quando a interface precisa reconstruir uma área após
-validação, atualização ou falha de rede. **Parâmetros**, **Fontes**,
-**Observações**, **Conteúdo** e **Dados de autoria** conservam valores, detalhes
-abertos e foco. Quando o resultado de um envio é incerto, uma nova tentativa
-sem edição conserva o pedido original para conferir seu efeito. Cancelar ou
-descartar encerra explicitamente esse estado transitório. A
-[persistência e sincronização](persistencia-relacional.md) explica como a
-recuperação distingue uma gravação confirmada de outra ainda incerta.
+Durante a releitura, o conteúdo confirmado conserva posição e dimensões. O painel ativo, o ponto de leitura e o foco permanecem. Uma edição direta, uma explicação aberta ou um diálogo com alterações pendentes adiam a substituição para conservar o trabalho local. Em caso de resposta incerta, uma nova tentativa mantém o mesmo pedido para confirmar seu efeito antes de iniciar outro.
 
 ### Estudo e retomada
 
-**Estudo** conserva navegação própria, com foco na unidade atual, na prática e
-na retomada. **Voltar** restaura a origem real, a rolagem e o foco; **Home**
-oferece a saída global. O acesso direto ao nível acima aparece como ação
-contextual quando o percurso exige esse caminho.
+**Estudo** conserva navegação própria, com foco na unidade atual, na prática e na retomada. **Voltar** restaura a origem real, a rolagem e o foco; **Home** oferece a saída global. Links `#/estudo/<curso>[/<módulo>/<lição>/<microssequência>/<unidade>]` identificam o objeto. Os parâmetros opcionais `alvo`, `id` e `revisao` levam a uma unidade, a uma explicação ou à versão indicada.
 
-Um curso compartilhado aparece em **Estudo**. Uma cópia independente,
-explicitamente criada com a permissão correspondente, aparece em **Autoria**
-para seu novo proprietário. A relação de acesso é comunicada pelo estado e
-pelos controles disponíveis, mesmo quando os cartões têm aparência semelhante.
+Um endereço inválido, indisponível ou sem autorização mostra erro e oferece voltar ao início de Estudo, sem selecionar outro curso. A entrada pela autenticação preserva o destino; o cancelamento só mantém um curso público confirmado.
 
-Na entrada, um seletor pesquisável, tecnicamente um *combobox*, escolhe o curso
-mostrado na prévia detalhada. Objetivo e relação de acesso identificam o curso;
-progresso e disponibilidade local informam as condições de retomada. **Abrir**
-inicia a navegação pela lista de módulos. Uma posição salva aparece como
-informação para continuar o percurso. Identificadores e versões técnicas ficam
-no diagnóstico. A composição mantém uma coluna de até 430 px, inclusive numa
-tela de 1280 px.
+Na entrada, o seletor **Curso** mostra a prévia com objetivo, progresso, módulos, lições e disponibilidade local. **Abrir** inicia a navegação; uma posição salva permite retomar o percurso. A fila **Rever** lista as unidades marcadas e permite abrir ou remover cada item, com **Desfazer**.
 
-## Sequência curricular em Conteúdo
+## Cartões e listas
 
-Em **Conteúdo**, a inspeção percorre uma sequência curricular com limites
-explícitos. Ela reutiliza a apresentação de **Estudo**, com atividades inativas
-para conferência das respostas, e mostra posição, hierarquia e limites do
-recorte. A pessoa autora pode restringir a sequência por um trecho da
-hierarquia, do curso à microssequência, ou por uma parte de autoria.
+Os cartões de módulo, lição, microssequência e unidade mantêm título e rodapé estáveis. Apenas o texto da descrição rola dentro da área própria, sem conter o toque encadeado da página. A altura útil varia entre 220 e 240 px conforme a altura da tela, e a descrição vazia não cria região focável.
 
-A [explicação](explicacao-e-revisao-humana.md), conteúdo que desenvolve o assunto
-da microssequência, abre em uma sobreposição para consulta e inspeção junto de
-suas fontes. Ela conserva sua própria declaração de revisão, separada das
-unidades. Fechar a leitura devolve o foco à origem. A sobreposição reutiliza o
-tratamento de texto, componentes e referências das unidades de estudo.
+O cartão de resumo mantém o título fixo e torna apenas o corpo descritivo rolável. O toque que alcança o fim da descrição continua para a área principal de leitura. Um resumo sem descrição não recebe foco de região vazia.
 
-Em **Estudo**, **Fontes da unidade** abre as referências específicas do item
-atual; **Explicação** apresenta o conteúdo explicativo e suas referências. Os
-dois controles conservam o contexto da unidade.
+## Sobreposições e diálogos
 
-A leitura abre uma unidade por vez. **Mostrar várias unidades** permite
-compará-las numa sequência vertical; a seleção para observação em lote tem
-controles próprios. Os dados chegam em páginas de doze unidades por padrão, e
-a interface mantém no máximo trinta e seis no documento apresentado pelo
-navegador. O carregamento acontece nas duas direções.
-
-Ao atualizar uma unidade, mudar de recorte, perder a conexão ou abrir o mesmo
-curso em outra aba, a interface preserva a identidade da unidade e sua distância
-em relação ao topo fixo. Um endereço direto inclui a unidade inicial. O
-marcador usado para buscar a página seguinte, chamado **cursor de paginação**,
-organiza a consulta aos dados; a posição curricular continua sendo determinada
-pela estrutura do curso.
-
-O seletor hierárquico fecha por clique externo e pela tecla `Esc`. O retorno
-restaura o ponto conhecido. Estados vazio, parcial, carregando, sem conexão e
-erro ocupam o espaço do conteúdo e oferecem uma ação compatível, mantendo a
-navegação global acessível.
-
-## Revisão, Fontes e Dados de autoria
-
-**Revisão** parte das observações abertas e da unidade em exame. Seleção em lote
-aparece quando a ação exige vários alvos. Detalhes e decisões ficam próximos do
-conteúdo. A pessoa inspeciona cada alvo e decide quais observações foram
-atendidas, conforme o [processo de revisão](observacoes-pedagogicas.md).
-
-**Fontes** apresenta primeiro os dados que ajudam a reconhecer o material. O
-detalhe revela disponibilidade, papel e **âncoras**, localizações como páginas
-ou seções da obra. O [registro de fontes](fontes-e-citacoes.md) relaciona essas
-localizações às citações no curso. O envio de um documento em formato PDF
-mostra progresso, recuperação de falhas e uso da cota. Ao repetir um envio, a
-verificação do conteúdo permite reconhecer o arquivo já recebido. A opção de
-baixar aparece quando o servidor confirma um vínculo ativo e o acesso da pessoa
-ao curso.
-
-**Dados de autoria** apresenta uma dimensão por vez, inicialmente **Novidade
-declarada**. A pessoa escolhe a dimensão e o recorte, pode abrir os dados e suas
-definições e chegar às unidades de uma distribuição. A comparação mantém os
-dois cursos identificados. **Exportar curso e análise** abre uma confirmação do
-conteúdo incluído no arquivo. A leitura conserva uma coluna principal e
-identifica dados ausentes separadamente de quantidades conhecidas. A
-[análise de autoria](analytics-instrucionais.md) desenvolve a interpretação
-dessas informações.
+Os diálogos de **Compartilhar curso**, **Fontes e arquivos**, **Áudio do curso** e **Criar curso privado** mantêm a mesma largura da coluna, cabeçalho estável, rolagem interna e foco contido. **Voltar**, **Fechar** e Escape seguem a ordem da sobreposição e devolvem o foco ao acionador. No Android, essa ordem antecede o retorno do percurso e o encerramento do aplicativo.
 
 ## Tipografia, espaço e forma
 
@@ -314,33 +180,32 @@ detalhes conserva a posição dos cartões vizinhos. Nas listas de navegação, 
 ações ocupam um rodapé interno estável, separado da descrição; parágrafos e
 tabelas dentro do leitor recebem a altura necessária ao conteúdo.
 
-Voltar, sincronização e menu mantêm suas posições em **Estudo** e **Autoria**,
+Voltar, sincronização e configurações mantêm suas posições em **Estudo**,
 inclusive com barras de rolagem de computador e durante a edição. Avisos novos
 preservam esse alinhamento. Confirmações de sucesso são fecháveis e breves;
 erros ou respostas incertas mantêm um sinal no menu. A explicação e a ação de
 recuperação podem ser abertas a partir dele, conservando o rodapé acessível.
 
-A edição aberta por **Conteúdo** mantém o cabeçalho e a navegação da autoria em
-toda a hierarquia. O mecanismo de edição é compartilhado com **Estudo**, mas
-essa entrada retorna à inspeção ao salvar ou cancelar, preservando posição e
-foco. Voltar com um rascunho ou uma gravação incerta exige decidir se o estado
-deve ser mantido ou descartado. Descartar a recuperação conserva eventuais
-dados já salvos no servidor. Essa edição mantém separado o percurso pessoal de
-estudo.
+A edição direta aberta na unidade ou na explicação mantém o cabeçalho e a
+navegação de **Estudo** em toda a hierarquia. Salvar ou cancelar devolve a
+posição e o foco ao contexto editado. Voltar com um rascunho ou uma gravação
+incerta exige decidir se o estado deve ser mantido ou descartado. Descartar a
+recuperação conserva eventuais dados já salvos no servidor e mantém separado o
+percurso de estudo.
 
 Nos níveis estruturais, **Cancelar** e **Salvar** ficam lado a lado no rodapé,
-fora da área de rolagem, independentemente da quantidade de texto. **Meus
-cursos** usa o mesmo alinhamento de voltar, nuvem e menu. Criar e atualizar ficam
-no menu; falhas de leitura e criação permanecem acessíveis pelo indicador,
-conservando busca e cartões em suas posições. A recuperação de uma criação
-incerta mantém o pedido original até a confirmação ou o descarte explícito.
+fora da área de rolagem, independentemente da quantidade de texto. Na tela
+inicial de Estudo, o cabeçalho alinha voltar, nuvem e configurações, enquanto
+**Ações deste curso** e **Criar curso privado** permanecem acessíveis na prévia.
+Falhas de leitura e criação preservam a seleção e os cartões; a recuperação de
+uma criação incerta mantém o pedido original até a confirmação ou o descarte.
 
-**Fontes** conserva o catálogo como área principal. A fonte selecionada abre um
-painel sobreposto de altura estável, com título curto e dados completos em
-detalhes revelados. Referência, arquivos, âncoras e observações mantêm seus dados
-e ações; fechar retorna ao foco de origem. **Pessoas e acesso** revela as
-permissões de leitura e cópia nos ajustes, mantendo ações individuais por ícone
-e autorização explícita para a criação de cópias independentes.
+**Fontes e arquivos** abre em um diálogo sobreposto de altura estável, com título
+curto e dados completos em detalhes revelados. Referência, arquivos, âncoras e
+observações mantêm seus dados e ações; fechar retorna ao foco de origem.
+**Compartilhar curso** revela visibilidade, permissões de leitura e cópia,
+manutenção de ações individuais por ícone e autorização explícita para cópias
+independentes.
 
 Espaços derivam de uma escala previsível; cantos e sombras indicam agrupamento
 ou sobreposição funcional. Metadados podem ser menores que a prosa, mas
@@ -455,8 +320,8 @@ conteúdo varia ou cresce, ele rola internamente, preservando barra superior,
 validação, edição e estado mantêm posição, dimensões, rolagem e foco dos
 elementos cuja função permanece igual.
 
-**Configurações** aplica essa regra às áreas de conta, aparência, sincronização
-e preferências de autoria. Os detalhes conservam a altura do painel e a
+**Configurações** aplica essa regra às áreas de conta, aparência, sincronização,
+conexão do assistente e manutenção administrativa. Os detalhes conservam a altura do painel e a
 rolagem interna; **Voltar** ocupa o espaço reservado, mantendo o alinhamento de
 título e **Fechar**.
 
@@ -479,9 +344,9 @@ acessíveis, alternativas a gestos e preferência de movimento reduzido.
 
 As larguras de referência são 360, 390 e 430 px no celular e 1280 px no
 computador, nos modos claro e escuro. Em cada combinação, confira a coluna
-centralizada de até 430 px e o acesso ao último conteúdo. Na autoria, a rolagem
-vertical fica na área principal. No estudo, a leitura rola no interior da
-unidade e mantém seus controles disponíveis. Tabelas e diagramas podem usar
+centralizada de até 430 px e o acesso ao último conteúdo. No Estudo, a rolagem
+vertical fica na área principal; na unidade, a leitura rola no interior do
+cartão e mantém seus controles disponíveis. Tabelas e diagramas podem usar
 rolagem ou enquadramento próprios.
 
 A avaliação procura conteúdo recortado, controles inacessíveis e deslocamentos

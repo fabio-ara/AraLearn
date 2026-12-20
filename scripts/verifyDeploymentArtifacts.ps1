@@ -45,7 +45,8 @@ $requiredRuntimeModules = @(
   'src/study/coursestudyscreen.js',
   'src/supabase/courseapiclient.js',
   'src/supabase/coursecontroller.js',
-  'src/ui/courseauthoringsurface.js',
+  'src/ui/coursesharingdialog.js',
+  'src/domain/coursestudyroute.js',
   'src/ui/oauthauthorizationconsent.js'
 )
 
@@ -101,7 +102,7 @@ function Test-ArtifactPathForLegacy {
 
   $normalized = $Path.Replace('\', '/').ToLowerInvariant()
   if (
-    $normalized -match '(^|/)(?:authoringapiclient|personalintegrationclient|personalintegrationspanel|interventionscopeguard)\.js$' -or
+    $normalized -match '(^|/)(?:courseauthoringsurface|courseauthoringroute|authoringprocesspreferencessettings|authoringapiclient|personalintegrationclient|personalintegrationspanel|interventionscopeguard)\.js$' -or
     $normalized -match '(^|/)src/assist/(?:bottomupassistance(?:runtime|scope)|cardassistance(?:catalog|ledger|localstate|navigation|operations|scope)|contextualauthoringsync|integratedcoursesync)\.js$' -or
     $normalized -match '(^|/)src/(?:persistence/workspacedesignofflinestore|supabase/(?:authoringworkspaceclient|learningspaces|remotecoursecatalog)|ui/(?:authoringworkspacesurface|learningspacespanel|lessoneditorapp|renderlessonscreen))\.js$' -or
     $normalized -match '(^|/)docs/downloads/authoring(/|$)' -or

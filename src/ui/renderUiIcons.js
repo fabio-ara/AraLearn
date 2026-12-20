@@ -255,6 +255,16 @@ export function renderUiIcon(iconName, className = "ui-icon") {
     );
   }
 
+  if (iconName === "sign-out-clear") {
+    return (
+      '<svg class="' + classes + '" viewBox="0 0 16 16" aria-hidden="true" focusable="false">' +
+      '<path d="M9.4 2.5h2.8v7.4H9.4M6.5 4L3.8 6.2l2.7 2.2M9.7 6.2H3.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"></path>' +
+      '<path d="M9.5 12.1l2.2-2 1.4 1.5-2.2 2z" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"></path>' +
+      '<path d="M8.2 14h5.3" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"></path>' +
+      "</svg>"
+    );
+  }
+
   if (iconName === "account-add") {
     return (
       '<svg class="' + classes + '" viewBox="0 0 16 16" aria-hidden="true" focusable="false">' +

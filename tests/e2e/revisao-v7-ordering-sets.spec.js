@@ -2,7 +2,6 @@ import { expect, test } from "@playwright/test";
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const evidenceRoot = resolve(".tmp/agent/revisao-v7/ordering-sets");
 
 const fallbackSet = {
   kind: "venn",
@@ -106,6 +105,7 @@ function assertMarkerGeometry(root) {
 
 for (const width of [390, 1280]) {
   test(`D026/O067/O053: ordering e conjuntos em Unidade e Explicação (${width}px)`, async ({ page }) => {
+    const evidenceRoot = test.info().outputPath("ordering-sets");
     mkdirSync(evidenceRoot, { recursive: true });
     await mount(page, width);
     const unit = page.locator(".card-sheet-content");

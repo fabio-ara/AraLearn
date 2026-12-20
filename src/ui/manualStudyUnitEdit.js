@@ -1,6 +1,7 @@
 
 import { validateStudyUnitEnvelope } from "../resources/kernel/studyUnitEnvelope.js";
 import { RESOURCE_PACKAGE_REGISTRY } from "../resources/packages/index.js";
+import { normalizeMicrosequenceExplanation } from "../domain/courseExplanation.js";
 import { requireCoursePracticeAuthoring } from "../domain/coursePracticeAuthoring.js";
 import { requireBpmnAuthoring } from "../resources/packages/bpmn-process/semantics.js";
 import { reconcileGapResponseAnswerEdit } from "../resources/packages/gap-response/authoring.js";
@@ -179,7 +180,7 @@ export function applyManualStudyUnitEdit(studyUnit = {}, targetId = "study_unit"
     throw new Error("A edição deixou a unidade de estudo incompleta ou inválida.");
   }
   requireCoursePracticeAuthoring(nextStudyUnit, studyUnit);
-  requireBpmnAuthoring(nextStudyUnit, studyUnit);
+  requireBpmnAuthoring(nextStudyUnit);
   return nextStudyUnit;
 }
 
@@ -189,4 +190,44 @@ export function activateManualStudyUnitEdit(container, draftValues = null) {
 
 export function readManualStudyUnitEditPathValues(container) {
   return readManualInlineFieldValues(container);
+}
+
+function explanationUnit(explanation, id = "explanation") {
+  const content = normalizeMicrosequenceExplanation(explanation);
+  return {
+    id,
+    position: 1,
+    title: content.title,
+    content: content.content,
+    role: "theory",
+    response: null,
+    feedback: [],
+    topics: []
+  };
+}
+
+export function listExplanationEditableFields(explanation) {
+  const unit = explanationUnit(explanation);
+  return ["study_unit", ...listManualStudyUnitTargetIds(unit)].flatMap((targetId) =>
+    listManualStudyUnitEditablePaths(unit, targetId)
+      .map((field) => ({ ...field, targetId }))
+  );
+}
+
+export function applyExplanationTextFields(explanation, fields = []) {
+  let unit = explanationUnit(explanation);
+  for (const targetId of new Set(fields.map((field) => field.targetId))) {
+    unit = applyManualStudyUnitEdit(unit, targetId, {
+      pathValues: Object.fromEntries(fields
+        .filter((field) => field.targetId === targetId)
+        .map((field) => [field.path, field.value]))
+    });
+  }
+  const candidate = { ...explanation, title: unit.title, content: unit.content };
+  if (JSON.stringify({ title: candidate.title, content: candidate.content }) !==
+      JSON.stringify({ title: explanation.title, content: explanation.content })) {
+    // A declaração de reconciliação pertence ao documento exato que a originou.
+    delete candidate.reconciliation;
+  }
+  return normalizeMicrosequenceExplanation(candidate);
 }

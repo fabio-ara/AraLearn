@@ -1,8 +1,8 @@
+import { preparedReadFixture } from "../support/preparedReadFixture.js";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { executeHumanCourseTask } from '../../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js';
 import { openContentReviewReference } from '../../supabase/functions/_shared/aralearn-authoring/courseContentReviewReference.js';
-import { defaultAuthoringProcessPreferences } from '../../src/domain/authoringProcessPreferences.js';
 import { normalizeCourseAnchoredAnnotationReadOptions } from '../../src/domain/courseAnchoredAnnotations.js';
 import { courseDesignFixture } from '../helpers/courseDesignFixture.js';
 import { COURSE_DESIGN_PARAMETER_DEFINITIONS } from '../../src/domain/courseDesignParameters.js';
@@ -28,11 +28,11 @@ function harness({large=false}={}) {
     targetKind:'microsequence_explanation',targetId:'micro',entityVersion:1,basisHash:'a'.repeat(64),
     contentReview:reviewed ? {state:'current',reviewedAt:'2026-09-09T00:00:00Z'} : {state:'draft'},reviewPolicy:'saved'});
   const adapter={publicAppUrl:'https://app.example',
-    async getAuthoringProcessPreferences(){events.push('preferences');return {contract:'aralearn.authoring-process-preferences.v1',
-      revision:1,updatedAt:'2026-09-09T00:00:00Z',preferences:{...defaultAuthoringProcessPreferences(),focus:'content',cadence:'batch'}};},
     async getCourseDesign(){events.push('design');return {...courseDesignFixture({courseId,moduleId:'module',lessonId:'lesson',microsequenceId:'micro',studyUnitId:'unit'}),courseRevision:revision};},
+    ...preparedReadFixture(),
     async listCourses(){return{items:[{courseId,title:'Curso'}],hasMore:false};},
     async getCourse(){return{courseId,title:'Curso',revision};},
+    async getCourseReviewPlan(request) { return this.getCourseInstructionalPlan(request); },
     async getCourseInstructionalPlan(){return{courseId,courseRevision:revision,plan:{version:1,title:'Curso',objective:'Aprender',
       curriculumMapStatus:'draft',audience:'Iniciantes',declaredPrerequisites:[],curriculumScopeItems:[],parts:[],
       curriculum:{modules:[{id:'module',position:0,title:'Módulo',objective:'Objetivo',lessons:[{id:'lesson',position:0,
@@ -63,12 +63,12 @@ const execute=(adapter,name,args,who=principal)=>executeHumanCourseTask({adapter
 test('retomada focal inclui preferências atuais, condições, base e pendências sem modificar o curso',async()=>{
   const {adapter,events}=harness();
   const output=await execute(adapter,'retomar_curso',{titulo:'Curso',microssequencia:'Relações'});
-  assert.equal(output.context.processoCorrente.foco,'content');
-  assert.equal(output.context.processoCorrente.cadencia,'batch');
+  assert.equal(Object.hasOwn(output.context,'preferenciasPessoais'),false);
+  assert.ok(output.context.processoCorrente.pontosDeRevisao.includes('curricular_map'));
   assert.deepEqual(output.context.observations.items[0].referenciaObservacao,reference);
   assert.equal(output.context.explicacoes[0].revisao,'Rascunho');
-  assert.match(output.nextDecision,/explicação/u);
-  assert.ok(events.includes('preferences')&&events.includes('design'));
+  assert.match(output.nextDecision,/planejamento|mapa/u);
+  assert.ok(!events.includes('preferences')&&events.includes('design'));
   assert.equal(events.some(value=>Array.isArray(value)&&value[0]==='write'),false);
 });
 test('retomada e preparação leem marcas já salvas no app sem redeclarar revisão',async()=>{
@@ -97,13 +97,9 @@ test('processo combinado conserva preferências do fluxo e informa mudança pess
   const {adapter}=harness();const args={titulo:'Curso',microssequencia:'Relações'};
   const first=await execute(adapter,'retomar_curso',args);const processo=first.context.referenciaProcesso;
   assert.equal(typeof processo,'string');
-  const get=adapter.getAuthoringProcessPreferences;
-  adapter.getAuthoringProcessPreferences=async()=>{const value=await get();return{...value,revision:2,
-    preferences:{...value.preferences,focus:'full_cycle',cadence:'microsequence'}};};
   const continued=await execute(adapter,'retomar_curso',{...args,processo});
-  assert.equal(continued.context.processoCorrente.foco,'content');assert.equal(continued.context.processoCorrente.cadencia,'batch');
-  assert.equal(continued.context.preferenciasMudaram,true);assert.equal(continued.context.referenciaProcesso,processo);
-  const fresh=await execute(adapter,'retomar_curso',args);assert.equal(fresh.context.processoCorrente.foco,'full_cycle');
+  assert.deepEqual(continued.context.processoCorrente,first.context.processoCorrente);
+  assert.equal(continued.context.referenciaProcesso,processo);
   await assert.rejects(execute(adapter,'retomar_curso',{...args,processo},{...principal,actorId:courseId}),
     error=>error.code==='invalid_authoring_process_reference');
   await assert.rejects(execute(adapter,'retomar_curso',{...args,processo:'arbitrario'}),

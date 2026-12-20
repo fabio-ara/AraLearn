@@ -424,12 +424,12 @@ apenas por seus casos bem-sucedidos.
 
 ## Governança dos dados de autoria
 
-A área **Dados de autoria** resume propriedades observáveis do curso atual, como
-a distribuição das unidades e as intervenções humanas registradas. Somente a
-pessoa proprietária pode consultá-la. A tela quantitativa omite o texto das
-observações, a identidade da conta e a conversa usada na autoria. Quando a
-pessoa escolhe **Exportar curso e análise**, o arquivo inclui também o conteúdo
-salvo e os registros disponíveis de fontes, configuração aplicada e revisão.
+As tarefas `exportar_autoria` e `comparar_cursos`, disponíveis a proprietários
+pelos canais conectados, resumem propriedades observáveis do curso atual, como
+a distribuição das unidades e as intervenções humanas registradas. O resultado
+omite o texto das observações, a identidade da conta e a conversa usada na
+autoria. A exportação inclui também o conteúdo salvo e os registros disponíveis
+de fontes, configuração aplicada e revisão.
 Esse alcance está detalhado na
 [referência da exportação](dicionario-metricas-datasets.md#comparação-e-exportação).
 

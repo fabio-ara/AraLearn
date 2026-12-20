@@ -191,7 +191,7 @@ a explicação alcança suas unidades e as dependências registradas. Relações
 relevantes ainda não registradas precisam ser identificadas pela pessoa ao
 examinar o alcance da correção.
 
-Preferências pessoais, planejamento de produção futura, tema visual, posição
+Configuração de desenho, planejamento de produção futura, tema visual, posição
 de leitura e progresso não alteram o conteúdo aplicado. Uma gravação
 materialmente idêntica conserva a impressão. Se o texto mudar e depois voltar
 à mesma base material, volta a corresponder à impressão. Enquanto disponíveis,
@@ -231,7 +231,7 @@ e é atualizada por recortes coerentes. O modo manual de sincronização permane
 manual; sem conexão, não é possível confirmar revisão ou autorização remotas
 atuais nem ampliar os direitos sobre arquivos.
 
-## Pessoas e acesso
+## Pessoas e concessões de acesso
 
 Uma concessão precisa continuar ligada à mesma pessoa mesmo que ela altere o nome pelo
 qual é encontrada. Por isso, o perfil separa a identidade estável do identificador
@@ -291,13 +291,11 @@ de autoria e pesquisa não são substituídas pela calibração automática.
 Conflitos com condições de pesquisa definidas em níveis superiores bloqueiam a escrita
 incompatível e a produção até serem resolvidos.
 
-Perfis de autoria pertencem à conta. Criar, consultar, editar ou excluir um
-perfil usa a revisão corrente; mudanças recebem um recibo para
-repetição do mesmo pedido. A prévia e a aplicação verificam as revisões do curso
-e do perfil. Aplicar copia preferências de catálogo, conserva exceções por
-padrão e remove somente exceções selecionadas que não sejam de pesquisa.
-Reaplicar valores equivalentes não aumenta a revisão; conteúdo e registros de desenho aplicado
-existentes ficam preservados. A cópia não mantém referência viva ao perfil.
+A conta não conserva perfis nem parâmetros manuais pessoais de autoria. Cada
+tarefa de retomada ou produção recebe o campo `processo` com a referência do
+mandato corrente calculado a partir da conta, do curso e das condições atuais, ou
+`autonomo: true` para autorizar a produção com o mapa em rascunho. A configuração de
+desenho continua pertencendo ao curso e aos seus escopos.
 
 Uma unidade de estudo produzida guarda dois registros. O primeiro é uma
 cópia do desenho aplicado naquele momento, ou *snapshot*; o segundo descreve
@@ -522,7 +520,7 @@ examinada mesmo quando o texto permanece igual.
 a identidade da tentativa, do alvo e da base; o servidor confere acesso e
 correspondência antes de gravar.
 Uma resposta perdida se recupera repetindo a mesma referência e o mesmo parecer:
-com recibo, a repetição devolve o parecer salvo sem reavaliar a base; sem recibo,
+com recibo, a repetição devolve o parecer salvo somente se a base e o parecer continuarem vigentes; sem recibo,
 a base é validada antes de registrar, e uma base alterada recusa sem gravar.
 
 `preparar_revisao(resumo: true)` é uma triagem não formal, paginada e compacta
@@ -581,7 +579,7 @@ inspeção ou exportação.
 - dados ausentes;
 - link opcional para abrir o recorte correspondente.
 
-**Exportar curso e análise** baixa um arquivo JSON no formato
+A tarefa `exportar_autoria` devolve um arquivo JSON no formato
 `aralearn.course-authoring-export.v2`. Ele reúne `course`, `scope`, `analytics`
 e `artifact`: a análise mantém o escopo selecionado, enquanto
 `artifact.document` contém o curso integral, inclusive as explicações salvas.
@@ -621,10 +619,17 @@ contas, sem enviar estado pessoal à nuvem nem registrar observações.
 
 ## Catálogo humano de Autoria
 
-MCP e Actions compartilham o catálogo `aralearn.human-authoring-tasks`, definido
-em [courseHumanTasks.js](../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js).
-A fonte canônica identifica a versão corrente e classifica cada tarefa como
-leitura ou escrita.
+MCP e Actions compartilham o catálogo `aralearn.human-authoring-tasks`, versão
+**12.1.0**, definido em
+[courseHumanTasks.js](../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js).
+O catálogo contém **49 tarefas**, classificadas como leitura ou escrita, sem perfis
+nem preferências pessoais de autoria. A fonte canônica identifica a versão e o hash
+do catálogo.
+
+Em conta protegida, `criar_curso` e `copiar_curso` preparam a intenção e só
+executam na chamada seguinte com a confirmação vinculada à conta autenticada, à
+geração corrente do servidor e à intenção. Sessão e ator não são aceitos nos
+argumentos das tarefas; a geração é obtida pelo servidor.
 
 Cada definição contém:
 
@@ -640,7 +645,7 @@ contexto pode acompanhar a continuação das chamadas sem virar texto do chat.
 
 ## Projeção MCP
 
-[MCP](autoria-mcp.md) permite descobrir e chamar as tarefas de autoria.
+[MCP](autoria-mcp.md) permite descobrir e chamar as 49 ferramentas de autoria.
 `tools/list` publica o catálogo permitido pelo escopo OAuth, isto é, pelas
 operações autorizadas para o cliente.
 `tools/call` valida o argumento antes do caso de uso e devolve texto breve mais
@@ -656,8 +661,8 @@ ferramentas antigas.
 
 ## Projeção Actions
 
-O gerador `buildChatGptActionOpenApi.mjs` projeta as 56 tarefas do catálogo em
-30 operações HTTP, ou formas de pedido ao serviço: seis grupos com argumentos
+O gerador `buildChatGptActionOpenApi.mjs` projeta as **49 tarefas** do catálogo em
+**28 operações HTTP**, ou formas de pedido ao serviço: quatro grupos com argumentos
 validados e 24 operações diretas. O mapeamento
 `courseActionBindings.js` vincula `tarefa` e `argumentos` nos grupos e conserva
 os argumentos na raiz das operações diretas. A validação e os casos de uso

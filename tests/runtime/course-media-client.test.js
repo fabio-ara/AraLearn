@@ -35,7 +35,8 @@ test("áudio do apoio atravessa cliente/controller na rota comum com alvo e revi
         signedUrl: `https://example.test/storage/v1/object/sign/course-media/${id}/${media.contentHash}.wav?token=fixture`,
         expiresAt: "2026-09-08T00:00:00.000Z" });
     }, visitor);
-    const controller = new CourseController({ api, store: { getCache: async () => null, putCache: async () => {}, deleteCachePrefix: async () => {} } });
+    const controller = new CourseController({ api, store: { getCache: async () => null, putCache: async () => {}, updateCache: async (_, modify) => modify(null),
+    updateCachePrefix: async (_, modify) => modify([]), deleteCachePrefix: async () => {} } });
     const target = { courseId: id, expectedRevision: 1, targetKind: "microsequence_explanation", targetId: "micro-a", contentHash: media.contentHash };
     const result = await controller.getCourseMediaDownload(target);
     assert.equal(result.targetId, "micro-a");
@@ -95,7 +96,8 @@ test("configuração usa CAS e recibo ligados à operação, sem aceitar segredo
 
 test("controller exige autoria e invalida derivados após confirmação sem apagar fila pessoal", async () => {
   const deleted = [];
-  const store = { getCache: async () => null, putCache: async () => {}, deleteCachePrefix: async key => deleted.push(key) };
+  const store = { getCache: async () => null, putCache: async () => {}, updateCache: async (_, modify) => modify(null),
+    updateCachePrefix: async (_, modify) => modify([]), deleteCachePrefix: async key => deleted.push(key) };
   const api = { listCourses: async () => [], getCourse: async () => ({}), uploadCourseAudio: async () => receipt() };
   const reader = new CourseController({ api, store });
   await assert.rejects(reader.uploadCourseAudio({ ...request, file }), /Autoria/u);

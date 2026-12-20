@@ -463,9 +463,9 @@ ou conteúdo exige análise de comparabilidade ou novo episódio.
 
 <a id="evidência-exportada-por-analytics"></a>
 
-## Evidência exportada por Dados de autoria
+## Evidência exportada pelos dados de autoria
 
-Ao usar a [exportação de curso e análise](analytics-instrucionais.md#exportar),
+Ao usar a tarefa `exportar_autoria` descrita na [análise de autoria](analytics-instrucionais.md#exportar),
 registre o contrato, o curso, sua revisão, o escopo escolhido e a data. Preserve
 também as definições das distribuições, as bases de contagem e os denominadores
 das proporções utilizadas, inclusive seus dados ausentes. O arquivo reúne o
