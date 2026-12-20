@@ -8,7 +8,7 @@ import {
   COURSE_HUMAN_TASKS
 } from "../../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js";
 import {
-  courseAuthoringGuidanceForCall
+  courseAuthoringGuidanceForCall, SCOPE_GUIDANCE, UNIT_WRITING_GUIDANCE
 } from "../../supabase/functions/_shared/aralearn-authoring/courseKnowledge.js";
 const fixture = JSON.parse(await fs.readFile(new URL(
   "../fixtures/contextual-review-repair.v1.json",
@@ -221,18 +221,15 @@ test("#271 Fontes, componentes e parâmetro seguinte permanecem casos focais", (
 });
 
 test("orientação de planejamento preserva conceitos novos e relações em recorte amplo", () => {
-  const planning = courseAuthoringGuidanceForCall("consultar_planejamento")
-    .instructions.join(" ");
-  const materialization = courseAuthoringGuidanceForCall("preparar_materializacao")
-    .instructions.join(" ");
-
-  assert.match(planning, /Conte cada ideia ou relação ainda desconhecida/iu);
-  assert.match(planning, /inclusive as que um único título reúne/iu);
-  assert.match(planning, /Respeite o teto por unidade/iu);
-  assert.match(planning, /Quando duas noções novas precisam ser relacionadas.*ensinar também a relação/iu);
-  assert.match(planning, /Confira o que o aluno já pode usar/iu);
-  assert.match(materialization, /Use o que as unidades anteriores ensinaram/iu);
-  assert.match(materialization, /Se surgir outra dificuldade, desenvolva-a na próxima unidade/iu);
+  for (const call of ["consultar_planejamento", "retomar_curso", "salvar_mapa_curricular"]) {
+    const guide = courseAuthoringGuidanceForCall(call);
+    assert.ok(guide.instructions.includes(SCOPE_GUIDANCE), call);
+  }
+  const prep = courseAuthoringGuidanceForCall("preparar_materializacao");
+  const delivery = courseAuthoringGuidanceForCall("materializar_parte");
+  assert.deepEqual(prep.instructions, delivery.instructions);
+  assert.ok(prep.instructions.includes(UNIT_WRITING_GUIDANCE));
+  const materialization = prep.instructions.join(" ");
   assert.match(materialization, /A prática verifica o que já foi ensinado/iu);
 });
 

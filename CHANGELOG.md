@@ -7,6 +7,18 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.143] - 2026-12-20
+
+### Alterado
+
+- Ao preparar um curso, o assistente passa a verificar o que o estudante pode concluir em cada percurso e a procurar outras interpretações dos mesmos dados. A prática pede uma decisão em uma situação nova, com comentários depois da tentativa.
+- Uma unidade pode desenvolver em conjunto ideias que dependem uma da outra ou dividir a explicação em etapas. O assistente recebe orientações para retomar o dado necessário e preservar o que já estava claro.
+
+### Corrigido
+
+- O limite calculado para uma versão anterior da unidade podia impedir a ampliação do texto. O ajuste preserva os limites definidos pelo autor ou pela pesquisa.
+- Ao reorganizar unidades, o assistente pode mover uma citação para a passagem correspondente sem manter uma cópia no lugar antigo.
+
 ## [0.0.142] - 2026-12-20
 
 ### Alterado

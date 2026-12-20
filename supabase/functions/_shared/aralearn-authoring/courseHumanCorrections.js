@@ -5,7 +5,7 @@ import {
   executeTrustedCourseWrite,
   resolveHumanCourseContext
 } from "./courseHumanTaskExecutor.js";
-import { resolveHumanSourceLinks, reconcileHumanExplanation, EXPLANATION_SOURCE_OCCURRENCE_OPTIONS }
+import { resolveHumanSourceLinks, preserveMatchingSourceIdentities, reconcileHumanExplanation, EXPLANATION_SOURCE_OCCURRENCE_OPTIONS }
   from "./courseHumanMaterialization.js";
 import { requireCourseSourceEvidence } from "../aralearn/runtime/domain/courseSources.js";
 import { requireCoursePracticeAuthoring } from "../aralearn/runtime/domain/coursePracticeAuthoring.js";
@@ -390,49 +390,6 @@ function withoutSourceLinkSelectors(requested) {
     const rest = { ...entry };
     delete rest.vinculo;
     return rest;
-  });
-}
-
-function preserveMatchingSourceIdentities(links, currentLinks, requestedSources) {
-  const binding = (link) => canonicalAuthoringValue({ sourceId: link.sourceId,
-    relation: link.relation, anchors: link.anchors.map(({ anchorId }) => anchorId).sort() });
-  const occurrence = (entry) => {
-    const value = { ...entry };
-    delete value.occurrenceId;
-    return canonicalAuthoringValue(value);
-  };
-  const reuse = (link, previous, index) => {
-    const usedOccurrences = new Set();
-    return { ...link, linkId: previous.linkId,
-      occurrences: requestedSources[index].ocorrencias === undefined
-        ? structuredClone(previous.occurrences) : link.occurrences.map((value) => {
-          const existing = previous.occurrences.find((candidate) =>
-            !usedOccurrences.has(candidate.occurrenceId) && occurrence(candidate) === occurrence(value));
-          if (!existing) return value;
-          usedOccurrences.add(existing.occurrenceId);
-          return { ...value, occurrenceId: existing.occurrenceId };
-        }) };
-  };
-  const used = new Set();
-  return links.map((link, index) => {
-    // Seletor explícito da correção: posição atual do vínculo, com fonte coerente
-    // e uso único. Sem seletor, o guard de ambiguidade abaixo permanece.
-    if (requestedSources[index].vinculo !== undefined) {
-      const selected = currentLinks[requestedSources[index].vinculo - 1];
-      if (!selected || selected.sourceId !== link.sourceId || used.has(selected.linkId)) {
-        fail("ambiguous_human_source_link", "O vínculo indicado não identifica uma posição única e coerente desta fonte; releia os vínculos antes de salvar.");
-      }
-      used.add(selected.linkId);
-      return reuse(link, selected, index);
-    }
-    const matches = currentLinks.filter((current) => binding(current) === binding(link));
-    if (matches.length > 1 || matches.length === 1 && used.has(matches[0].linkId)) {
-      fail("ambiguous_human_source_link", "A correção não identifica um único vínculo da fonte; inspecione os vínculos antes de salvar.");
-    }
-    const previous = matches[0];
-    if (!previous) return link;
-    used.add(previous.linkId);
-    return reuse(link, previous, index);
   });
 }
 

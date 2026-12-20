@@ -11,11 +11,11 @@ import { AuthoringApiError } from "./errors.js";
 
 function readingGuide(screen, isReference) {
   const focus = isReference
-    ? "Comece por esta consulta sem usar as unidades. Que teoria o capítulo desenvolve além do exemplo? O que justifica a conclusão e até onde ela vale? Se um termo, dado ou conclusão depender de outra tela, localize a primeira lacuna."
+    ? "Comece por esta consulta sem usar as unidades. O que se pode generalizar e em que condições? Explique com uma passagem do capítulo. Que passo ficou sem apoio?"
     : screen.atividade
-      ? "Com a Explicação fechada, tente responder e justificar com o que já aprendeu. O cabeçalho, o título ou outra pista permitem acertar por cópia ou inversão? Distinga valor e formato se pertinente."
-      : "Com a Explicação fechada, o que se entende até aqui? Se a pergunta ficar em aberto, dá para saber o que se pede e a que cada termo se refere?";
-  return focus + " Registre a hipótese inicial, mesmo incerta. Se duas leituras mudarem a conclusão, registre ambas em interpretacao. " +
+      ? "Com a Explicação fechada, resolva e justifique antes de ver a resposta. Os dados permitem outra solução? Basta copiar ou inverter uma pista do título ou das opções? Distinga valor e formato se pertinente."
+      : "Com a Explicação fechada, explique o que aprendeu e por quê. Onde precisou adivinhar um referente ou uma premissa? Se couber, imagine outra situação com os mesmos dados.";
+  return focus + " Registre sua leitura inicial em interpretacao, inclusive a dúvida ou duas leituras que mudem a resposta. " +
     "Use registrar_inspecao com referencia (copie sem editar) e leitura. Envie trecho literal (até 300 caracteres), interpretacao e premissa (até 600 cada) e origem. " +
     (isReference
       ? "Use tela para o que o próprio capítulo ensina. "
@@ -33,10 +33,9 @@ export const inspectionReportGuide = "Em parecer, envie summary não vazio, outc
   "Cada dimension uma vez (" + PEDAGOGICAL_AUDIT_DIMENSIONS.join(", ") + "). " +
   "Julgue sempre alignment, representation e sufficiency e, com prática, evidence e feedback. Cite a tarefa e o retorno da mesma prática nos respectivos critérios e a suficiência do capítulo nele próprio.";
 
-const comparisonGuide = "Em registrar_inspecao, cite leitura.trecho no confronto. Compare a solução e cada retorno. Confira na fonte se a paráfrase preserva condições e alcance. " +
-  "Após conferir os seis critérios, declare o conjunto em parecer {outcome:\"consistent\", verified:true, evidence:[trechos]}. " +
-  "Com prática, cite tarefa e retorno da mesma prática. Na Explicação, cite também o capítulo. Sem prática, pode usar só leitura.trecho omitindo evidence. " +
-  "Para lacunas, use {outcome:\"needs_attention\", findings:[{dimension, reason, evidence?}]}.";
+const comparisonGuide = "Em registrar_inspecao, cite leitura.trecho no confronto. Compare a interpretação com a solução e cada retorno. Onde se ensinou a premissa? A fonte a sustenta? O capítulo aprofunda o que as unidades ensinam? " +
+  "Julgue os seis critérios. Em parecer use {outcome:\"consistent\",verified:true,evidence:[trechos]} ou {outcome:\"needs_attention\",findings:[{dimension,reason,evidence?}]}. " +
+  "Cite tarefa e retorno da mesma prática. Na Explicação cite o capítulo. Sem prática, pode omitir evidence.";
 
 const next = {
   leitura: "Continue preparar_revisao no mesmo recorte com percurso:true, sem auditoria. Registre a leitura de cada tela antes de avançar.",
@@ -132,7 +131,7 @@ export async function prepareLearnerPass({ adapter, principal, args, resolved, d
   } else if (status.etapa === "correcao") {
     context.falha = { leitura: target.reading, parecer: inspection.report, alvo: target.targetKind === "study_unit"
       ? basis.studyUnits.find(unit => unit.id === target.targetId)?.content?.title : basis.microsequence.title };
-    decision = "Repare a primeira causa dentro do mandato. Preserve decisões humanas e o que já se entendia. Confira na fonte se a revisão mantém os referentes, as hipóteses e os limites da afirmação. Reteste o caso e uma variação que possa mudar a resposta. Confira os retornos e reinicie o percurso. Não repita a mesma inspeção sem progresso.";
+    decision = "Repare a primeira causa dentro do mandato. Preserve decisões humanas e o que já se entendia. Confira na fonte se a revisão mantém os referentes, as hipóteses e os limites da afirmação. Reteste o caso, uma variação que mude a resposta e o que já funcionava. Confira os retornos e reinicie o percurso. Não repita a mesma inspeção sem progresso.";
   } else {
     context.leitura = target.reading;
     if (target.reading.origem === "sondagem") {
@@ -143,7 +142,7 @@ export async function prepareLearnerPass({ adapter, principal, args, resolved, d
     context.alvo = target.targetKind === "study_unit" ? { unidade: basis.studyUnits.findIndex(unit => unit.id === target.targetId) + 1 }
       : { consulta: true };
     decision = EDITORIAL_REVIEW_GUIDANCE + " " + comparisonGuide;
-    if (target.reading.origem === "pre_requisito") decision += " A descrição completa do público confirma a premissa? Se contradiz o mapa, registre a lacuna.";
+    if (target.reading.origem === "pre_requisito") decision += " O público confirma a premissa? Se contradiz o mapa, registre a lacuna.";
   }
   const literal = project(context);
   const page = await paginateHumanReadContext(literal, { state });

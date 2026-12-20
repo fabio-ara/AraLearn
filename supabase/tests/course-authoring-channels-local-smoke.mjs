@@ -489,6 +489,30 @@ export async function runLocalAuthoringChannels(environment = process.env) {
         firstLotContentSha256: digest(firstLot), firstLotSourceLinksSha256: digest(firstSourceLinks) });
     }
     const review = await verifySavedPass(client, title, fixture);
+    // Exercita a composição SQL depois da revisão, sem preparar dados por fora do MCP.
+    const { microssequencia, unidades } = fixture.lots[0].materialization;
+    const revision = async () => (await completeRead(client, "retomar_curso",
+      { titulo: title, microssequencia, autonomo: true })).context.revisaoDoCurso;
+    const first = (await adapter.listCourseStudyUnits({ principal, courseId,
+      expectedRevision: await revision(), scopeKind: "course", limit: 1 })).items[0].studyUnit;
+    assert.equal(first.title, unidades[0].conteudo.title);
+    const readLinks = async () => (await adapter.getCourseSources({ principal, courseId,
+      expectedRevision: await revision(), mode: "target", sourceId: null, targetKind: "study_unit",
+      targetId: first.id, cursor: null, limit: 1 })).items[0].sourceLinks;
+    const initialLinks = await readLinks();
+    assert.equal(initialLinks.length, 1);
+    const unit = { ...structuredClone(unidades[0]), unidade: first.id };
+    delete unit.configuracao;
+    const replace = () => materializeChannelPart(client, { materialization: {
+      curso: title, microssequencia, unidades: [unit] } });
+    await replace();
+    assert.deepEqual(await readLinks(), initialLinks);
+    delete unit.fontes;
+    await replace();
+    assert.deepEqual(await readLinks(), initialLinks);
+    unit.fontes = [];
+    await replace();
+    assert.deepEqual(await readLinks(), []);
     results.push({ protocol: "mcp", lots, firstLotPreserved: true, independentExportMatches: true, review });
   } catch (error) { primaryError = error; }
   const cleanupErrors = [];

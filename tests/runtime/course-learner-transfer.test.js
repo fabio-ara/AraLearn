@@ -360,3 +360,37 @@ test("sondagem exige tentativa configurada antes da explicação e retomada post
     })
   ), error => error.code === "invalid_pedagogical_audit" && /própria Explicação|capítulo/iu.test(error.message));
 });
+
+test("um total registrado admite duas histórias e a lacuna assumida impede parecer positivo", () => {
+  const text = "O boletim informa o total de 14 acessos no dia.";
+  const content = contentUnit("Visitantes", [["linha", text]], {
+    feedback: [paragraph("resposta", "Neste exemplo, cada pessoa acessou uma única vez.")]
+  });
+  const id = "acessos";
+  const view = projected(id, content);
+  const first = target(1, { targetId: id });
+  const reading = {
+    trecho: "14 acessos", origem: "lacuna",
+    interpretacao: "Uma pessoa poderia acessar 14 vezes ou 14 pessoas poderiam acessar uma vez cada.",
+    premissa: "Para contar 14 pessoas eu teria de saber que cada uma acessou uma única vez."
+  };
+  const report = reportFor(text);
+  for (const check of report.checks) {
+    check.reason = "sufficiency" === check.dimension
+      ? "A relação de um acesso por visitante precisa estar no enunciado para sustentar essa resposta."
+      : "O boletim conta acessos e a interpretação precisa explicar como se passa dos acessos aos visitantes.";
+  }
+  assert.doesNotMatch(JSON.stringify(view.screen), /única vez/u);
+  assert.doesNotThrow(() => validateLearnerReading(reading, first, [first], view));
+  expectInvalidPass(() => validateLearnerReport(report,
+    "Os 14 acessos não informam quantas pessoas distintas entraram.", reading, basisFor(id, content)), /lacuna/iu);
+
+  const fixed = contentUnit("Visitantes", [["linha", text], ["limite", "Cada visitante acessou uma única vez."]]);
+  const revised = { ...reading, origem: "tela", trecho: "Cada visitante acessou uma única vez.",
+    premissa: "Cada visitante gerou um só acesso.", interpretacao: "Houve 14 visitantes." };
+  assert.doesNotThrow(() => validateLearnerReading(revised, first, [first], projected(id, fixed)));
+  report.checks.find(c => c.dimension === "sufficiency").evidence = [text, revised.trecho];
+  assert.doesNotThrow(() => validateLearnerReport(report,
+    "Cada visitante acessou uma única vez. Os 14 acessos correspondem a 14 visitantes.",
+    revised, basisFor(id, fixed)));
+});

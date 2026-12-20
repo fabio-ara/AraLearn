@@ -21,6 +21,10 @@ v10](revisao-v10-estudo-implementacao.md) situa a publicação da versão 0.0.10
 Outros termos recorrentes estão no
 [glossário técnico](glossario-tecnico.md).
 
+## 20261220225000 — seleção de fontes na substituição de unidades
+
+A materialização encaminha a seleção explícita de fontes ao mesmo escritor que aplica as correções. Isso permite retirar o vínculo antigo e ancorar a passagem na nova unidade na mesma transação. Sem o sinal de substituição, a função conserva os vínculos omitidos. A atualização altera a função e o manifesto sem regravar conteúdos, permissões ou progresso.
+
 ## 20261220120100 — retirada da integração de autoria por Actions
 
 A integração de autoria externa passa a usar somente o OAuth do MCP. A migração

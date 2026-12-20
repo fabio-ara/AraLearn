@@ -10,6 +10,8 @@ No AraLearn, as ferramentas permitem criar cursos, planejar o percurso, produzir
 
 A Explicação apresenta o assunto como um capítulo autônomo. As unidades ensinam o programa mesmo quando a Explicação fica fechada. O assistente lê cada tela antes de consultar a solução, compara a paráfrase com a passagem da fonte e localiza a primeira premissa que o estudante teria de adivinhar.
 
+Na revisão, o assistente considera outra situação compatível com os mesmos dados. Se a resposta mudar, ele identifica a condição que falta, limita a conclusão ou explica a incerteza que o estudante precisa reconhecer. Depois aplica a relação em um caso novo e confere se a tarefa e cada comentário ainda fazem sentido. Um parecer consistente registra o julgamento de quem leu o material. A aprendizagem do estudante exige evidência própria.
+
 No percurso de revisão, a confirmação curta reúne uma conclusão no confronto. Quando há prática, o assistente inclui em `evidence` trechos da tarefa e do retorno da mesma prática. Para avaliar a Explicação, inclui também uma passagem do capítulo. Uma lacuna exige registrar o problema, corrigir a origem e reler. Quando o mapa e a descrição do público divergem, o assistente deve indicar o conflito e verificar o que as unidades já ensinaram.
 
 ## Tarefas disponíveis
@@ -115,7 +117,13 @@ A gravação coordenada das unidades e dos registros de produção é chamada de
 
 Práticas novas exigem resposta que o aplicativo consiga avaliar e retorno explicativo utilizável sem conexão. As explicações existentes são reutilizadas; `explicacoes` recebe somente bases criadas ou alteradas na chamada. `salvar_explicacoes` desenvolve a base e suas fontes antes das unidades, inclusive com o mapa em rascunho.
 
+Para desdobrar uma unidade, mantenha o identificador da primeira e inclua a segunda na posição seguinte, no mesmo lote. Retome o dado necessário e atualize a introdução e o uso de cada ideia. Confira também as práticas posteriores. O progresso continua associado às identidades já estudadas. A nova unidade começa pendente.
+
+Na unidade substituída, omitir `fontes` conserva os vínculos e exige que as ocorrências continuem localizáveis. Uma lista explícita substitui a seleção inteira. Use `[]` para retirar todas as fontes daquela unidade. Se uma passagem mudar de unidade, atualize as duas seleções e indique o novo trecho. Em `salvar_explicacoes`, reenvie a seleção completa do capítulo, inclusive os vínculos que permanecem.
+
 ## Configuração para uso e pesquisa
+
+Ao editar uma unidade sem indicar outro limite, o assistente pode ampliar o teto automático calculado para as ideias que ela introduzia. O cálculo preserva escolhas vigentes, valores herdados, limites explícitos e formas de explicação exigidas. Para mudar uma configuração automática deliberadamente, use `aplicar_configuracao_instrucional` com a aplicação correspondente. Se o limite continuar pertinente, distribua o ensino em mais de uma unidade.
 
 As escolhas de configuração pertencem ao curso e aos escopos admitidos. `consultar_configuracao` e `ajustar_configuracao` trabalham com parâmetros pedagógicos, alvos editoriais e direção editorial; valores fixados e condições de pesquisa prevalecem sobre escolhas automáticas. A [resolução dos parâmetros](autoria-contextual.md#parâmetros-origem-e-persistência) distingue intenção atual, configuração aplicada e ausência de perfis pessoais.
 
@@ -179,8 +187,8 @@ Quando cliente e servidor usam descrições de campos diferentes, um argumento o
 
 ### Implantação, conferência e reversão
 
-1. Confira a revisão de origem, o backup e o manifesto. Na atualização da 0.0.141 para a 0.0.142, `20261220120000_inspection_claims.sql` vincula a inspeção ao conteúdo avaliado e `20261220120100_remove_authoring_actions.sql` retira as credenciais e rotinas exclusivas de Actions.
-2. Desative a função de Actions no projeto de destino e remova a configuração exclusiva dela. Aplique as migrações e implante `aralearn-course-api` e `aralearn-authoring-mcp` da mesma revisão. Siga a [ordem de publicação](implantacao.md) para conferir os serviços, a web e o Android.
+1. Confira a revisão de origem, o backup e o manifesto. Na atualização da 0.0.142 para a 0.0.143, `20261220225000_materialization_source_selection.sql` permite substituir os vínculos ao reorganizar uma unidade.
+2. Aplique a migração e implante `aralearn-course-api` e `aralearn-authoring-mcp` da mesma revisão. Siga a [ordem de publicação](implantacao.md) para conferir os serviços, a web e o Android.
 3. Atualize a conexão no cliente e confira o catálogo `13.0.0` e as 49 ferramentas MCP em uma conversa nova.
 4. Em ambiente isolado, crie um curso curto, leia o percurso, registre uma inspeção, aplique uma correção autorizada e confira o resultado no Estudo pelo `deepLink`. Interrompa uma continuação e confirme a retomada sem duplicar efeitos.
 5. Se for necessário reverter, suspenda a escrita afetada e restaure uma versão dos serviços e da interface compatível com o manifesto instalado. Mantenha a validação dos pareceres, a proteção contra reenvio e os dados de estudo. Revalide o acesso e a leitura antes de reabrir a escrita.
