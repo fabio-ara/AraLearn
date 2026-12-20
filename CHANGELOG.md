@@ -18,7 +18,7 @@ explica os termos usados na implementação atual.
 
 ### Corrigido
 
-- Ao atualizar o Android, quem usava o aplicativo sem entrar na conta pode abrir o Estudo e manter o tema escolhido. O aplicativo informa quando precisa separar os dados de visitante de uma versão incompatível.
+- Ao atualizar o Android, quem tinha apenas o catálogo e a navegação de visitante de uma versão incompatível pode abrir o Estudo e manter o tema escolhido. O aplicativo avisa quando separa esses dados.
 - O aviso de resposta incorreta fica mais direto e mantém o comentário da alternativa. Um link de estudo inválido ou sem acesso informa o problema sem abrir outro curso.
 
 ## [0.0.140] - 2026-12-19

@@ -43,8 +43,10 @@ for (const version of [1, 3, 5]) test(`IndexedDB preserva a versão incompatíve
 test("atualizar como visitante abre o Estudo e preserva o compartimento incompatível sem usá-lo", async ({ page }) => {
   const name = "aralearn-course-v1-visitor";
   const rows = [
-    { key: "course.v1.study-navigation", value: { courseId: USER } },
-    { key: "pending", value: { requestId: "nao-reenviar" } }
+    { key: "course.v1.accessible-course-ids", value: { courseIds: [USER] } },
+    { key: "course.v1.list::start", value: { data: { items: [{ courseId: USER }] } } },
+    { key: "course.v1.review-page", value: { items: [] } },
+    { key: "course.v1.study-navigation", value: { selectedCourseId: USER } }
   ];
   await page.evaluate(({ name, rows }) => new Promise((resolve, reject) => {
     const request = indexedDB.open(name, 2);
@@ -87,8 +89,9 @@ test("atualizar como visitante abre o Estudo e preserva o compartimento incompat
     const current = await read("course_cache");
     const preserved = await read("incompatible_visitor_cache");
     db.close();
-    return { preserved, currentContainsPending: current.some(row => row.key === "pending") };
-  }, name)).toEqual({ preserved: rows, currentContainsPending: false });
+    return { preserved, current: JSON.stringify(current) };
+  }, name)).toEqual({ preserved: rows, current: expect.not.stringContaining(USER) });
+  expect(await page.evaluate(() => location.hash)).not.toContain(USER);
   expect(attempts).toEqual([]);
 });
 
