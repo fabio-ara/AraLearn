@@ -60,11 +60,18 @@ export class CourseLocalStore {
     const name = databaseName(userId, visitor);
     return new Promise((resolve, reject) => {
       let incompatibleError = null;
+      let separatedVisitorCache = false;
       const request = indexedDb.open(name, DATABASE_VERSION);
       request.onupgradeneeded = (event) => {
         const database = request.result;
         const oldVersion = Number(event.oldVersion) || 0;
-        if (oldVersion !== 0) {
+        if (oldVersion !== 0 && visitor === true && database.objectStoreNames.length === 1 &&
+            database.objectStoreNames.contains(CACHE_STORE)) {
+          // A troca de nome e a criação abaixo são uma única transação.
+          // Nenhum registro incompatível é lido, copiado ou enviado à conta.
+          request.transaction.objectStore(CACHE_STORE).name = "incompatible_visitor_cache";
+          separatedVisitorCache = true;
+        } else if (oldVersion !== 0) {
           incompatibleError = cacheCompatibilityError(
             "O cache local de Cursos pertence a uma versão anterior incompatível com este aplicativo. " +
             "Os dados foram preservados; atualize o aplicativo ou faça uma cópia antes de continuar."
@@ -110,7 +117,8 @@ export class CourseLocalStore {
         resolve(new CourseLocalStore({
           indexedDb,
           database,
-          name
+          name,
+          separatedVisitorCache
         }));
       };
     });
@@ -123,10 +131,11 @@ export class CourseLocalStore {
     return databaseDeletionPromise(indexedDb.deleteDatabase(databaseName(userId, visitor)));
   }
 
-  constructor({ indexedDb, database, name }) {
+  constructor({ indexedDb, database, name, separatedVisitorCache = false }) {
     this.indexedDb = indexedDb;
     this.database = database;
     this.name = name;
+    this.separatedVisitorCache = separatedVisitorCache;
     this.invalidated = false;
     this.invalidationListeners = new Set();
     database.onversionchange = () => {

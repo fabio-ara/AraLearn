@@ -241,6 +241,8 @@ function renderStartupFailure(root, error) {
     error?.name === "TypeError" && /fetch|network|load failed/iu.test(String(error?.message || ""));
   const message = localFailure
     ? "Não foi possível abrir seus cursos neste dispositivo."
+    : code === "course_local_cache_incompatible"
+      ? "Os dados locais são incompatíveis com esta versão. Eles ficaram preservados neste dispositivo."
     : !remoteFailure
       ? "Não foi possível abrir o aplicativo agora. Tente novamente. Os dados locais foram preservados."
       : globalThis.navigator?.onLine === false
@@ -1357,6 +1359,9 @@ async function renderApplication(root, config, authClient, { visitor = false } =
     root: editorRoot,
     repository,
     initialProject: project,
+    initialHomeNotice: courseLocalStore.separatedVisitorCache
+      ? "Os dados de visitante de uma versão incompatível ficaram preservados neste dispositivo. O Estudo começa sem usar esses dados."
+      : "",
     visitor,
     onSaveManualEdit: visitor ? null : saveStudyManualEdit,
     onSaveExplanation: visitor ? null : async (value) => {

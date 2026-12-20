@@ -40,6 +40,58 @@ for (const version of [1, 3, 5]) test(`IndexedDB preserva a versão incompatíve
     rows: [{ key: "draft", value: { text: "rascunho local" } }, { key: "pending", value: { requestId: "pendente" } }] });
 });
 
+test("atualizar como visitante abre o Estudo e preserva o compartimento incompatível sem usá-lo", async ({ page }) => {
+  const name = "aralearn-course-v1-visitor";
+  const rows = [
+    { key: "course.v1.study-navigation", value: { courseId: USER } },
+    { key: "pending", value: { requestId: "nao-reenviar" } }
+  ];
+  await page.evaluate(({ name, rows }) => new Promise((resolve, reject) => {
+    const request = indexedDB.open(name, 2);
+    request.onupgradeneeded = () => {
+      const cache = request.result.createObjectStore("course_cache", { keyPath: "key" });
+      for (const row of rows) cache.put(row);
+    };
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => { request.result.close(); resolve(); };
+  }), { name, rows });
+  const attempts = [];
+  await page.route("**/rest/v1/rpc/**", route => {
+    const url = route.request().url();
+    if (!url.endsWith("/list_courses_v1")) attempts.push(url);
+    return route.fulfill({ json: { contract: "aralearn.course-list.v2", items: [], hasMore: false, nextCursor: null } });
+  });
+  await page.goto("/");
+  const settings = page.getByRole("button", { name: "Configurações", exact: true });
+  await expect(settings).toBeVisible();
+  const notice = page.getByText(/dados de visitante.*incompatível/iu);
+  await expect(notice).toBeVisible();
+  await settings.click();
+  await expect(notice).toBeHidden();
+  await page.getByRole("button", { name: "Aparência", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Tema escuro", exact: true })).toBeVisible();
+  await page.reload();
+  await expect(settings).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  expect(await page.evaluate(async name => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(name);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const read = store => new Promise((resolve, reject) => {
+      const request = db.transaction(store).objectStore(store).getAll();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const current = await read("course_cache");
+    const preserved = await read("incompatible_visitor_cache");
+    db.close();
+    return { preserved, currentContainsPending: current.some(row => row.key === "pending") };
+  }, name)).toEqual({ preserved: rows, currentContainsPending: false });
+  expect(attempts).toEqual([]);
+});
+
 test("duas abas atualizam o cache corrente sem perder gravações e recusam a versão vencida", async ({ page, context }) => {
   const peer = await context.newPage();
   await peer.route("**/cache-test", route => route.fulfill({ contentType: "text/html", body: "<title>Segunda aba</title>" }));
