@@ -83,8 +83,8 @@ test("o inventário exato cobre os onze casos correntes, incluindo áudio e cóp
   ]));
   const learnerPass = inventory.objects.filter(({ object }) => object.includes("course_learner_pass"));
   assert.equal(learnerPass.length, 20);
-  assert.equal(inventory.objects.length - learnerPass.length, 809);
-  assert.equal(inventory.objects.length, 829);
+  assert.equal(inventory.objects.length - learnerPass.length, 816);
+  assert.equal(inventory.objects.length, 836);
   assert.equal(assignments.get("rls:private.course_learner_passes=enabled"), "course-authoring-experience");
   assert.equal(assignments.get("rls:private.course_learner_pass_basis_cache=enabled"), "course-authoring-experience");
   assert.deepEqual(counts, {
@@ -96,7 +96,7 @@ test("o inventário exato cobre os onze casos correntes, incluindo áudio e cóp
     "current-data-lifecycle": 20,
     "person-profile-and-course-access": 43,
     "didactic-component-runtime": 1,
-    "course-shared-transports": 122,
+    "course-shared-transports": 129,
     "course-audio-media": 60,
     "course-independent-copy": 11
   });
@@ -109,6 +109,16 @@ test("o inventário exato cobre os onze casos correntes, incluindo áudio e cóp
     new Set(currentCaseIds)
   );
   assert.equal(assignments.get("table:public.courses"), "course-authoring-experience");
+  assert.equal(assignments.get("function:public.create_course_for_actor_v1(p_actor_id uuid, p_title text, p_objective text, p_request_id text, p_session_id uuid, p_creation_generation uuid)"), "course-authoring-experience");
+  for (const object of [
+    "table:private.course_creation_fences",
+    "rls:private.course_creation_fences=enabled",
+    "constraint:private.course_creation_fences/course_creation_fences_actor_id_fkey[foreign_key]",
+    "constraint:private.course_creation_fences/course_creation_fences_pkey[primary_key]",
+    "index:private.course_creation_fences/course_creation_fences_pkey",
+    "function:private.course_creation_generation_v1(p_actor_id uuid, p_session_id uuid, p_creation_generation uuid, p_preparing boolean)",
+    "function:public.get_course_creation_generation_for_actor_v1(p_actor_id uuid, p_session_id uuid)"
+  ]) assert.equal(assignments.get(object), "course-shared-transports", object);
   assert.equal(
     assignments.get(
       "function:public.discover_course_part_materialization_receipts_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_authoring_part_id uuid, p_limit integer, p_cursor text)"
@@ -146,7 +156,7 @@ test("o inventário exato cobre os onze casos correntes, incluindo áudio e cóp
   ]) assert.equal(assignments.get(object), "course-authoring-experience", object);
   assert.equal(assignments.get("function:public.get_course_explanation_citations_v1(p_course_id uuid, p_expected_revision bigint, p_microsequence_id text)"), "course-source-provenance");
   assert.equal(assignments.get("table:private.course_media"), "course-audio-media");
-  assert.equal(assignments.get("function:public.copy_course_for_actor_v1(p_actor_id uuid, p_source_course_id uuid, p_expected_source_revision bigint, p_title text, p_confirmed boolean, p_request_id text, p_requested_at timestamp with time zone)"), "course-independent-copy");
+  assert.equal(assignments.get("function:public.copy_course_for_actor_v1(p_actor_id uuid, p_source_course_id uuid, p_expected_source_revision bigint, p_title text, p_confirmed boolean, p_request_id text, p_requested_at timestamp with time zone, p_session_id uuid, p_creation_generation uuid)"), "course-independent-copy");
   assert.equal(
     assignments.get("table:private.course_sources"),
     "course-source-provenance"
@@ -273,7 +283,7 @@ test("o inventário de 20261219 retira parâmetros pessoais e exige as três ver
   for (const object of added) assert.equal(objects.has(object), true, object);
   assert.equal(removed.length, 28);
   for (const object of removed) assert.equal(objects.has(object), false, object);
-  assert.equal(inventory.objects.length, 829);
+  assert.equal(inventory.objects.length, 836);
 });
 
 test("o workflow compara o inventário completo logo após reconstruir o banco", async () => {
