@@ -93,7 +93,10 @@ jobs:
           tests/runtime/chatgpt-action-human-schema.test.js
           tests/runtime/course-human-read-context.test.js
           tests/runtime/course-local-action-binding.test.js
-          tests/runtime/course-microsequence-review.test.js
+          tests/runtime/course-content-review.test.js
+          tests/runtime/course-content-inspection.test.js
+          tests/runtime/course-human-contextual-review.test.js
+          tests/runtime/study-history-receipts.test.js
 
   web:
     name: Testar web

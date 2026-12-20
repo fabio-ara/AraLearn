@@ -31,7 +31,7 @@ export const inspectionReportGuide = "Em parecer, envie summary não vazio, outc
   "Julgue sempre alignment, representation e sufficiency e, com prática, evidence e feedback.";
 
 const comparisonGuide = "Em registrar_inspecao, cite leitura.trecho no confronto e explique o que a solução, as fontes e cada retorno confirmam ou corrigem. " +
-  "Confira na passagem citada o que ocorreu, o que se registrou e o que se pode concluir. Os verbos distinguem hipóteses de fatos? O texto responde às próprias perguntas e o retorno explica o raciocínio? Após verificar objetivo, evidência, representação, feedback, suficiência e configuração, use parecer {outcome:\"consistent\", verified:true} " +
+  "Confira cada citação na fonte. O registro sustenta a conclusão? O retorno explica o raciocínio? Após verificar objetivo, evidência, representação, feedback, suficiência e configuração, use parecer {outcome:\"consistent\", verified:true} " +
   "ou {outcome:\"needs_attention\", findings:[{dimension, reason, evidence?}]}. Localize cada problema e seu efeito. A evidência pode reutilizar o trecho lido.";
 
 const next = {
