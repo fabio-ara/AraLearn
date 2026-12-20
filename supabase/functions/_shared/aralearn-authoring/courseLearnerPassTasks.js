@@ -11,9 +11,9 @@ import { AuthoringApiError } from "./errors.js";
 
 function readingGuide(screen, isReference) {
   const focus = isReference
-    ? "Comece por esta consulta sem usar as unidades. O que o texto explica por si? Se um termo, dado ou conclusão depender de outra tela, localize a primeira lacuna."
+    ? "Comece por esta consulta sem usar as unidades. Que teoria o capítulo desenvolve além do exemplo? O que justifica a conclusão e até onde ela vale? Se um termo, dado ou conclusão depender de outra tela, localize a primeira lacuna."
     : screen.atividade
-      ? "Tente responder. O cabeçalho, o título ou outra pista permitem acertar por cópia ou inversão? Distinga valor e formato se pertinente."
+      ? "Com a Explicação fechada, tente responder e justificar com o que já aprendeu. O cabeçalho, o título ou outra pista permitem acertar por cópia ou inversão? Distinga valor e formato se pertinente."
       : "Com a Explicação fechada, o que se entende até aqui? Se a pergunta ficar em aberto, dá para saber o que se pede e a que cada termo se refere?";
   return focus + " Registre a hipótese inicial, mesmo incerta. Se duas leituras mudarem a conclusão, registre ambas em interpretacao. " +
     "Use registrar_inspecao com referencia (copie sem editar) e leitura. Envie trecho literal (até 300 caracteres), interpretacao e premissa (até 600 cada) e origem. " +
@@ -31,7 +31,7 @@ export const inspectionReportGuide = "Em parecer, envie summary não vazio, outc
   "Julgue sempre alignment, representation e sufficiency e, com prática, evidence e feedback.";
 
 const comparisonGuide = "Em registrar_inspecao, cite leitura.trecho no confronto e explique o que a solução, as fontes e cada retorno confirmam ou corrigem. " +
-  "Após verificar objetivo, evidência, representação, feedback, suficiência e configuração, use parecer {outcome:\"consistent\", verified:true} " +
+  "Confira na passagem citada o que ocorreu, o que se registrou e o que se pode concluir. Os verbos distinguem hipóteses de fatos? O texto responde às próprias perguntas e o retorno explica o raciocínio? Após verificar objetivo, evidência, representação, feedback, suficiência e configuração, use parecer {outcome:\"consistent\", verified:true} " +
   "ou {outcome:\"needs_attention\", findings:[{dimension, reason, evidence?}]}. Localize cada problema e seu efeito. A evidência pode reutilizar o trecho lido.";
 
 const next = {
