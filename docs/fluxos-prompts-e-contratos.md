@@ -32,19 +32,16 @@ regras verificáveis de acesso, formato e gravação; avaliar a clareza, a
 progressão e a sustentação pelas fontes continua exigindo julgamento pedagógico
 e inspeção humana.
 
-## Uma autoridade, três entradas
+## Uma autoridade, duas entradas
 
-O curso salvo no servidor é compartilhado pelas três formas de acesso. A
-interface oferece campos e controles. O [Model Context Protocol (MCP)](autoria-mcp.md)
-permite a clientes de IA descobrir e chamar ferramentas. [Actions](autoria-actions.md)
-é a forma de acesso do cliente externo atualmente usado para esses testes;
-suas operações são descritas em OpenAPI, um formato de especificação de APIs.
-Uma API é uma interface pela qual programas enviam pedidos a outros programas.
+O curso salvo no servidor é compartilhado entre a interface e o MCP. A interface
+oferece campos e controles. O [Model Context Protocol (MCP)](autoria-mcp.md)
+permite a clientes de IA descobrir e chamar ferramentas.
 
-Cada entrada chega às mesmas regras de autoria. O canal muda a forma de enviar
-o pedido, mas o curso, os direitos de acesso e o significado da alteração
-permanecem. A configuração específica de cada cliente está nos respectivos
-guias de canal.
+As duas entradas chegam às mesmas regras de autoria. O meio de transporte muda
+a forma de enviar o pedido, mas o curso, os direitos de acesso e o significado
+da alteração permanecem. A configuração específica do cliente está no
+[guia do MCP](autoria-mcp.md).
 
 ## Tarefas conversacionais
 
@@ -108,7 +105,7 @@ ramos e salvo como rascunho. A pessoa inspeciona a hierarquia completa, com suas
 dependências e a cobertura dos conteúdos obrigatórios, e declara a aprovação da
 versão que examinou.
 
-Para construir um mapa extenso nos canais, `salvar_mapa_curricular` recebe primeiro público, pré-requisitos e todos os itens de escopo, com `modulos: []`. Esse início só é aceito enquanto o mapa não contém módulos. Em seguida, `salvar_ramo_curricular` acrescenta cada módulo, suas lições e suas microssequências, em ordem de dependência. Em Actions, essa tarefa está no grupo `estrutura_curricular`. Dependências, cobertura e fontes previstas usam as referências humanas do planejamento salvo.
+Para construir um mapa extenso, `salvar_mapa_curricular` recebe primeiro público, pré-requisitos e todos os itens de escopo, com `modulos: []`. Esse início só é aceito enquanto o mapa não contém módulos. Em seguida, `salvar_ramo_curricular` acrescenta cada módulo, suas lições e suas microssequências, em ordem de dependência. Dependências, cobertura e fontes previstas usam as referências humanas do planejamento salvo.
 
 Ao concluir `materializar_parte`, o link de resultado abre Conteúdo com o recorte
 da parte produzida. A expressão “revisar a parte” na conversa conserva esse
@@ -122,7 +119,7 @@ A resposta de `salvar_mapa_curricular` confirma a persistência com
 assistente usa `consultar_planejamento` com `curso` e `resumo: true` para
 recuperar a situação e a referência vigentes antes de decidir se falta alguma
 escrita. A aprovação ocorre depois da inspeção do mapa, mediante decisão
-explícita da pessoa sobre aquela versão. MCP e Actions usam o mesmo comportamento.
+explícita da pessoa sobre aquela versão. O MCP usa esse mesmo comportamento.
 
 A explicação pode ser desenvolvida numa microssequência existente enquanto o
 mapa ainda está em rascunho e antes de haver unidades. A base e suas fontes podem
@@ -194,7 +191,7 @@ a revisão do texto e inclui a verificação da atividade se houver uma resposta
 a avaliar. Para gravar sem essa consulta, envie `revisaoDoCurso` com as unidades em `materializar_parte`. Se consultou a projeção, use a `preparationReference` exata com o mesmo candidato. A escrita confere a base nos dois caminhos. Conclusão sem unidades e recuperação somente leitura não exigem
 preparação.
 
-O contrato de autoria corrente é o catálogo **12.1.0**, com 49 tarefas no MCP e 28 operações em Actions. `materializar_parte`
+O contrato de autoria corrente é o catálogo **13.0.0**, com 49 tarefas publicadas como ferramentas no MCP. `materializar_parte`
 recebe o foco de **uma microssequência** e somente unidades novas ou
 explicitamente alteradas desse foco. A parte é resolvida pelo servidor; ela
 continua sendo agrupamento operacional, não alvo pedagógico. IDs de instâncias,
@@ -278,7 +275,7 @@ função, acompanhados de justificativa. Valores fixados pela autoria e condiç�
 de pesquisa prevalecem. O registro aplicado conserva as escolhas daquela
 produção, mesmo se a intenção para trabalho futuro mudar. Os
 [parâmetros](desenho-instrucional-parametrizado.md) e seus
-[campos técnicos](aralearn-contract.md#campos-de-configuração-nos-canais)
+[campos técnicos](aralearn-contract.md#campos-de-configuração-no-mcp)
 permitem inspecionar essa relação.
 
 O teto de novidades limita quantos recortes de conhecimento uma unidade
@@ -465,8 +462,7 @@ Quando a pessoa pede “crie um curso público”, o curso ainda nasce privado. 
 conclui o pedido com `definir_visibilidade` e confirma por `consultar_acesso` que o
 estado persistido é público antes de anunciar sucesso. Publicar sem outra escolha
 disponibiliza os arquivos por padrão; uma restrição explícita pode ser indicada no
-curso, e as exceções de fonte e arquivo permanecem. Em Actions, essas tarefas usam
-o grupo `acesso_do_curso`, cada uma com seus próprios argumentos.
+curso, e as exceções de fonte e arquivo permanecem.
 
 Se o conteúdo novo ou alterado contém `audio`, a materialização, o
 compartilhamento e a publicação exigem que cada faixa seja um arquivo ativo,

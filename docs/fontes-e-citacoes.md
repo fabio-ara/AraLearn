@@ -159,7 +159,7 @@ abre o arquivo autorizado; uma localização vinculada ao arquivo oferece també
 **Citar esta fonte no texto** inicia a seleção necessária para vinculá-la à
 explicação ou unidade.
 
-Em uma conversa conectada, envie o arquivo e peça expressamente que seja guardado como fonte. As instruções de envio estão nos guias de [MCP](autoria-mcp.md) e [Actions/OpenAPI](autoria-actions.md).
+Em uma conversa conectada, envie o arquivo e peça expressamente que seja guardado como fonte. As instruções de envio estão no guia de [MCP](autoria-mcp.md).
 
 Se uma fonte relevante exigir um documento ainda indisponível, o assistente pode
 sugerir obras ou alternativas e pedir à pessoa autora um arquivo ao qual tenha
@@ -184,7 +184,7 @@ A fonte pode ter uma das seguintes opções:
 
 | Opção | O que aparece para quem estuda |
 | --- | --- |
-| **Não mostrar no estudo** | A fonte fica disponível somente para o proprietário e os canais autorizados. |
+| **Não mostrar no estudo** | A fonte fica disponível somente para o proprietário e para o MCP autorizado. |
 | **Mostrar citação** | Identificação e localização, sem endereço externo. |
 | **Mostrar citação e link** | A identificação pode oferecer também o endereço do material. |
 
@@ -233,9 +233,9 @@ Uma microssequência sem explicação salva mantém o acesso às referências j�
 
 As referências consultadas podem continuar legíveis sem rede na mesma versão guardada do curso. As que ainda precisam ser obtidas aparecem como indisponíveis localmente. Atualizações e perda de acesso seguem as [regras de persistência](persistencia-relacional.md).
 
-## Autoria nos canais conectados
+## Autoria no MCP
 
-Os canais de conversa usam o mesmo cadastro e os mesmos vínculos da interface. A consulta precisa identificar a obra correta, sobretudo quando há títulos repetidos ou ausentes. Um título indisponível, uma fonte retirada e uma falha de acesso são situações diferentes.
+O MCP usa o mesmo cadastro e os mesmos vínculos da interface. A consulta precisa identificar a obra correta, sobretudo quando há títulos repetidos ou ausentes. Um título indisponível, uma fonte retirada e uma falha de acesso são situações diferentes.
 
 Uma explicação pode receber vínculos próprios depois de ter seu conteúdo produzido. As fontes previstas no mapa conservam outro papel: indicam o material que se pretende usar. Depois da produção, a inspeção confere sua relação com o texto salvo. Alterar fonte, âncora ou arquivo utilizado pode exigir nova revisão dos conteúdos dependentes.
 
@@ -254,10 +254,9 @@ A posição do vínculo identifica seu lugar na consulta atual. Para escolher a
 obra, use a referência da fonte devolvida pelo catálogo. Fichas e âncoras são
 relidas na mesma revisão do curso, com continuações quando necessário. O
 servidor calcula na leitura se a ocorrência continua localizada no texto.
-Os contratos dos canais estão em [Autoria por MCP](autoria-mcp.md) e
-[Autoria por Actions](autoria-actions.md).
+O contrato está em [Autoria por MCP](autoria-mcp.md).
 
-O fluxo é o mesmo em Actions e MCP: consultar a fonte e suas âncoras, selecionar
+O fluxo no MCP é: consultar a fonte e suas âncoras, selecionar
 as passagens no vínculo e registrar as ocorrências no conteúdo. Essa seleção
 pode acompanhar as fontes de `salvar_explicacoes` ou os vínculos de
 `manter_fonte`. Ao terminar, releia os vínculos para conferir os dois destinos.

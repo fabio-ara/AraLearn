@@ -18,9 +18,12 @@ function readingGuide(screen, isReference) {
   return focus + " Registre a hipótese inicial, mesmo incerta. Se duas leituras mudarem a conclusão, registre ambas em interpretacao. " +
     "Use registrar_inspecao com referencia (copie sem editar) e leitura. Envie trecho literal (até 300 caracteres), interpretacao e premissa (até 600 cada) e origem. " +
     (isReference
-      ? "Use tela para o que a Explicação fornece, pre_requisito para o repertório declarado (cite em apoio, até 300 caracteres) e lacuna para o que falta."
-      : "Em tela com atividade, cite a regra em apoio. Em percurso, cite o ensino em apoio e dê a posicao anterior. Em pre_requisito, cite o repertório declarado em apoio. " +
-        "Em sondagem deliberada, dê a posicao da retomada. Se faltar uma premissa necessária, use lacuna. Apoio tem até 300 caracteres e posicao é global, a partir de 1.");
+      ? "Use tela para o que o próprio capítulo ensina. "
+      : "Em tela com atividade, cite a regra em apoio. Em percurso, cite o ensino em apoio e dê a posicao anterior. " +
+        "Em sondagem, dê a posicao da retomada. A contagem é global e começa em 1. ") +
+    "Use pre_requisito apenas para o que o mapa declara em preRequisitos e o público não contradiz. " +
+    "Cite em apoio o trecho da declaração e considere suas condições. Se houver conflito, localize ensino anterior admissível ou registre lacuna. " +
+    "Se faltar a premissa, use lacuna. Apoio tem até 300 caracteres.";
 }
 
 export const inspectionReportGuide = "Em parecer, envie summary não vazio, outcome (consistent, needs_attention ou human_preference_retained), " +
@@ -28,11 +31,12 @@ export const inspectionReportGuide = "Em parecer, envie summary não vazio, outc
   "insufficient exige needs_attention, que exige pendências. Em checks, envie seis objetos com dimension, " +
   "result (sufficient, insufficient ou not_applicable), reason (1 a 1000 caracteres) e evidence (1 a 6 trechos da base de 1 a 500 caracteres cada). " +
   "Cada dimension uma vez (" + PEDAGOGICAL_AUDIT_DIMENSIONS.join(", ") + "). " +
-  "Julgue sempre alignment, representation e sufficiency e, com prática, evidence e feedback.";
+  "Julgue sempre alignment, representation e sufficiency e, com prática, evidence e feedback. Cite a tarefa e o retorno da mesma prática nos respectivos critérios e a suficiência do capítulo nele próprio.";
 
-const comparisonGuide = "Em registrar_inspecao, cite leitura.trecho no confronto e explique o que a solução, as fontes e cada retorno confirmam ou corrigem. " +
-  "Confira cada citação na fonte. O registro sustenta a conclusão? O retorno explica o raciocínio? Após verificar objetivo, evidência, representação, feedback, suficiência e configuração, use parecer {outcome:\"consistent\", verified:true} " +
-  "ou {outcome:\"needs_attention\", findings:[{dimension, reason, evidence?}]}. Localize cada problema e seu efeito. A evidência pode reutilizar o trecho lido.";
+const comparisonGuide = "Em registrar_inspecao, cite leitura.trecho no confronto. Compare a solução e cada retorno. Confira na fonte se a paráfrase preserva condições e alcance. " +
+  "Após conferir os seis critérios, declare o conjunto em parecer {outcome:\"consistent\", verified:true, evidence:[trechos]}. " +
+  "Com prática, cite tarefa e retorno da mesma prática. Na Explicação, cite também o capítulo. Sem prática, pode usar só leitura.trecho omitindo evidence. " +
+  "Para lacunas, use {outcome:\"needs_attention\", findings:[{dimension, reason, evidence?}]}.";
 
 const next = {
   leitura: "Continue preparar_revisao no mesmo recorte com percurso:true, sem auditoria. Registre a leitura de cada tela antes de avançar.",
@@ -119,6 +123,8 @@ export async function prepareLearnerPass({ adapter, principal, args, resolved, d
   if (status.etapa === "leitura") {
     const { screen, limitations } = projectLearnerView(basis);
     context.tela = screen;
+    if (typeof basis.audience === "string" && basis.audience.trim()) context.publico = basis.audience;
+    if (basis.declaredPrerequisites?.length) context.preRequisitos = basis.declaredPrerequisites;
     context.consultaFacultativa = target.targetKind === "microsequence_explanation";
     if (limitations.length) context.limitacoes = limitations;
     decision = limitations.length ? "A apresentação não pôde ser reproduzida integralmente. Mantenha a revisão pendente e informe o limite."
@@ -126,7 +132,7 @@ export async function prepareLearnerPass({ adapter, principal, args, resolved, d
   } else if (status.etapa === "correcao") {
     context.falha = { leitura: target.reading, parecer: inspection.report, alvo: target.targetKind === "study_unit"
       ? basis.studyUnits.find(unit => unit.id === target.targetId)?.content?.title : basis.microsequence.title };
-    decision = "Corrija a origem dentro do mandato e reinicie o percurso. Preserve decisões humanas e o que já funciona. Evite ampliar a tarefa para corrigir uma pista. Não repita a mesma inspeção sem progresso.";
+    decision = "Repare a primeira causa dentro do mandato. Preserve decisões humanas e o que já se entendia. Confira na fonte se a revisão mantém os referentes, as hipóteses e os limites da afirmação. Reteste o caso e uma variação que possa mudar a resposta. Confira os retornos e reinicie o percurso. Não repita a mesma inspeção sem progresso.";
   } else {
     context.leitura = target.reading;
     if (target.reading.origem === "sondagem") {
@@ -137,6 +143,7 @@ export async function prepareLearnerPass({ adapter, principal, args, resolved, d
     context.alvo = target.targetKind === "study_unit" ? { unidade: basis.studyUnits.findIndex(unit => unit.id === target.targetId) + 1 }
       : { consulta: true };
     decision = EDITORIAL_REVIEW_GUIDANCE + " " + comparisonGuide;
+    if (target.reading.origem === "pre_requisito") decision += " A descrição completa do público confirma a premissa? Se contradiz o mapa, registre a lacuna.";
   }
   const literal = project(context);
   const page = await paginateHumanReadContext(literal, { state });
@@ -194,7 +201,7 @@ export async function registerLearnerPass({ adapter, principal, args, deadlineAt
       && args.leitura.posicao < target.ordinal ? snapshot.targets[args.leitura.posicao - 1] : null;
     const priorView = prior?.targetKind === "study_unit"
       ? projectLearnerView((await readBasis(input, prior, snapshot)).pedagogicalBasis) : null;
-    validateLearnerReading(args.leitura, target, snapshot.targets, projectLearnerView(basis), priorView, basis.audience);
+    validateLearnerReading(args.leitura, target, snapshot.targets, projectLearnerView(basis), priorView, basis.declaredPrerequisites);
     const saved = await adapter.recordCourseLearnerPass({ ...write, basisHash, reading: args.leitura });
     return registered(await current(input), saved.idempotent);
   }

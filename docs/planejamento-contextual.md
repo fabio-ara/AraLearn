@@ -1,6 +1,6 @@
 # Planejamento e decisões no objeto corrente
 
-O planejamento de um curso fica salvo no AraLearn como um mapa curricular em níveis, do curso às microssequências e unidades. Ele pode ser consultado, construído e ajustado pelo assistente conectado por MCP ou Actions. Não há mais uma tela separada de **Planejamento** no aplicativo; o Estudo abre o conteúdo salvo e os links devolvidos pelas tarefas.
+O planejamento de um curso fica salvo no AraLearn como um mapa curricular em níveis, do curso às microssequências e unidades. Ele pode ser consultado, construído e ajustado pelo assistente conectado por MCP. Não há mais uma tela separada de **Planejamento** no aplicativo; o Estudo abre o conteúdo salvo e os links devolvidos pelas tarefas.
 
 O [modelo didático](modelo-didatico.md) explica os níveis e as relações da organização curricular. As **partes** agrupam microssequências para coordenar a produção e permanecem separadas da hierarquia curricular. O laço entre planejamento, autorização e produção é descrito no [guia da pessoa autora](guia-professor-autor.md#aprovar-o-mapa-curricular).
 
@@ -28,4 +28,4 @@ Depois de uma alteração por conversa, abra o link `#/estudo/...` devolvido no 
 
 ## Verificação
 
-Os [testes das tarefas estruturais](../tests/runtime/course-human-structure-tasks.test.js) examinam a criação e a movimentação de ramos; os [testes do servidor de Actions](../tests/runtime/course-action-server.test.js) conferem o catálogo e as operações. Os [testes de execução de tarefas](../tests/runtime/course-human-task-executor.test.js) e os [testes do MCP](../tests/runtime/course-human-mcp.test.js) verificam referências, autorização, continuação e recuperação de respostas incertas. Esses testes usam dados controlados; a [verificação local dos canais](prova-local-canais-autoria.md) exercita o serviço completo.
+Os [testes das tarefas estruturais](../tests/runtime/course-human-structure-tasks.test.js) examinam a criação e a movimentação de ramos. Os [testes de execução de tarefas](../tests/runtime/course-human-task-executor.test.js) e os [testes do MCP](../tests/runtime/course-human-mcp.test.js) verificam referências, autorização, continuação e recuperação de respostas incertas. Esses testes usam dados controlados; a [verificação local do MCP](prova-local-canais-autoria.md) exercita o serviço completo.

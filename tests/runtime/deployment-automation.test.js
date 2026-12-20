@@ -291,22 +291,21 @@ test("executor de implantação verifica cada comando nativo antes de avançar",
   assert.match(source, /As etapas seguintes não foram executadas/u);
   assert.match(source, /Resolve-AraLearnDenoCommand/u);
   assert.match(source, /aralearn-authoring-mcp\.test\.ts/u);
-  assert.match(source, /aralearn-authoring-action\/index\.ts/u);
+  assert.match(source, /aralearn-course-api\/index\.ts/u);
+  assert.doesNotMatch(source, /aralearn-authoring-action/u);
   assert.match(source, /deno\.json/u);
   assert.doesNotMatch(source, /\b(?:npm\.cmd|gradlew\.bat)[^\r\n]*;[^\r\n]*/u);
 });
 
-test("implantação publica MCP OAuth, API de Curso e Actions sob os gates do contrato", () => {
+test("implantação publica somente MCP OAuth e API de Curso sob os gates do contrato", () => {
   const source = fs.readFileSync(path.join(repositoryRoot, "scripts", "deploySupabase.ps1"), "utf8");
-  const actionIndex = fs.readFileSync(path.join(
-    repositoryRoot, "supabase", "functions", "aralearn-authoring-action", "index.ts"
-  ), "utf8");
   assert.match(source, /DeployAuthoringFunctions/u);
   assert.match(source, /functions deploy aralearn-authoring-mcp/u);
   assert.match(source, /functions deploy aralearn-course-api/u);
-  assert.match(source, /functions deploy aralearn-authoring-action/u);
-  assert.match(source, /buildChatGptActionOpenApi\.mjs --check/u);
-  assert.match(source, /chatgpt-action-human-schema\.test\.js/u);
+  assert.doesNotMatch(
+    source,
+    /aralearn-authoring-action|buildChatGptActionOpenApi|chatgpt-action-human-schema|course-action-server|ARALEARN_AUTHORING_ACTION|chatgpt[.]com|chat[.]openai[.]com/iu
+  );
   assert.match(source, /course-authoring-contract-runtime\.test\.js/u);
   assert.match(source, /course-human-task-executor\.test\.js/u);
   assert.match(source, /course-human-materialization\.test\.js/u);
@@ -325,67 +324,44 @@ test("implantação publica MCP OAuth, API de Curso e Actions sob os gates do co
     source,
     /@\(\$RequiredApplicationOrigins\)\s*\+\s*@\(\$AllowedOrigin\)/u
   );
+  assert.match(source, /ARALEARN_AUTHORING_MCP_ALLOWED_ORIGINS=\$origins/u);
   assert.match(source, /ARALEARN_COURSE_API_ALLOWED_ORIGINS=\$origins/u);
-  assert.match(source, /ARALEARN_AUTHORING_ACTION_ALLOWED_ORIGINS=\$actionOrigins/u);
-  const requiredActionOrigins = source.match(
-    /\$RequiredActionOrigins\s*=\s*@\(([\s\S]*?)\r?\n\)/u
-  )?.[1];
-  assert.ok(requiredActionOrigins);
-  assert.deepEqual([...requiredActionOrigins.matchAll(/'([^']+)'/gu)].map((match) => match[1]), [
-    "https://chatgpt.com",
-    "https://chat.openai.com"
-  ]);
-  const fallbackActionOrigins = actionIndex.match(
-    /Deno\.env\.get\("ARALEARN_AUTHORING_ACTION_ALLOWED_ORIGINS"\) \|\| \[([\s\S]*?)\]\.join\(","\)/u
-  )?.[1];
-  assert.ok(fallbackActionOrigins);
-  assert.deepEqual([...fallbackActionOrigins.matchAll(/"([^"]+)"/gu)].map((match) => match[1]), [
-    "https://chatgpt.com",
-    "https://chat.openai.com",
-    "http://127.0.0.1:4182",
-    "http://localhost:4182",
-    "https://fabio-ara.github.io",
-    "https://appassets.androidplatform.net"
-  ]);
-  assert.doesNotMatch(requiredActionOrigins, /[*]/u);
-  assert.match(source, /foreach \(\$actionOrigin in \$RequiredActionOrigins\)/u);
-  assert.match(source, /Origin = \$actionOrigin/u);
   assert.match(source, /runHostedMcpOAuthSmoke\.mjs/u);
   assert.match(source, /Invoke-WebRequest[\s\S]+aralearn-course-api\/v1\/courses/u);
-  assert.match(source, /Invoke-WebRequest[\s\S]+aralearn-authoring-action\/retomar_curso/u);
-  assert.match(source, /X-AraLearn-Authoring-Contract/u);
   assert.match(source, /Access-Control-Allow-Origin/u);
   assert.doesNotMatch(source, /ARALEARN_AUTHORING_ALLOWED_ORIGINS=/u);
   assert.doesNotMatch(source, /secrets unset/u);
+  const contractGate = source.indexOf("course-authoring-contract-runtime.test.js");
+  const deployMcp = source.indexOf("functions deploy aralearn-authoring-mcp");
+  const deployCourseApi = source.indexOf("functions deploy aralearn-course-api");
+  const coursePreflight = source.indexOf("Invoke-WebRequest");
+  const hostedMcpSmoke = source.indexOf("runHostedMcpOAuthSmoke.mjs");
+  const finalMessage = source.indexOf("As duas funções foram atualizadas");
   assert.ok(
-    source.indexOf("buildChatGptActionOpenApi.mjs --check") <
-      source.indexOf("chatgpt-action-human-schema.test.js") &&
-    source.indexOf("chatgpt-action-human-schema.test.js") <
-      source.indexOf("functions deploy aralearn-authoring-mcp") &&
-    source.indexOf("ARALEARN_AUTHORING_MCP_ALLOWED_ORIGINS=$origins") <
-      source.indexOf("functions deploy aralearn-authoring-mcp") &&
-    source.indexOf("functions deploy aralearn-authoring-mcp") <
-      source.indexOf("functions deploy aralearn-course-api") &&
-    source.indexOf("functions deploy aralearn-course-api") <
-      source.indexOf("functions deploy aralearn-authoring-action") &&
-    source.indexOf("functions deploy aralearn-authoring-action") <
-      source.indexOf("X-AraLearn-Authoring-Contract") &&
-    source.indexOf("X-AraLearn-Authoring-Contract") <
-      source.indexOf("runHostedMcpOAuthSmoke.mjs")
+    contractGate >= 0 &&
+    contractGate < deployMcp &&
+    source.indexOf("ARALEARN_AUTHORING_MCP_ALLOWED_ORIGINS=$origins") < deployMcp &&
+    deployMcp < deployCourseApi &&
+    deployCourseApi < coursePreflight &&
+    coursePreflight < hostedMcpSmoke &&
+    hostedMcpSmoke < finalMessage
   );
   assert.doesNotMatch(source, /if \(\$AllowedOrigin\.Count -gt 0\)/u);
   assert.doesNotMatch(source, /--env-file|Set-Content|Out-File/u);
 });
 
-test("scripts focais de MCP e Actions incluem o contrato público comum", () => {
+test("scripts focais de MCP incluem o contrato público comum sem o canal Actions", () => {
   const contract = packageManifest.scripts["test:authoring:contract"];
   assert.match(contract, /^node --test/u);
-  assert.match(contract, /chatgpt-action-human-schema\.test\.js/u);
+  assert.doesNotMatch(contract, /chatgpt-action-human-schema|course-action-server/u);
+  assert.match(contract, /course-human-mcp-schema\.test\.js/u);
   assert.match(contract, /course-authoring-contract-runtime\.test\.js/u);
   assert.match(contract, /course-human-task-executor\.test\.js/u);
   assert.match(contract, /course-human-materialization\.test\.js/u);
   assert.match(packageManifest.scripts["test:authoring:mcp"], /^npm run test:authoring:contract &&/u);
-  assert.match(packageManifest.scripts["test:authoring:actions"], /^npm run test:authoring:contract &&/u);
+  assert.equal(packageManifest.scripts["test:authoring:actions"], undefined);
+  assert.equal(packageManifest.scripts["actions:openapi"], undefined);
+  assert.equal(packageManifest.scripts["actions:openapi:check"], undefined);
 });
 
 test("gate de banco local cerca os oito inventários e delega integração ao runner único", () => {
@@ -393,7 +369,8 @@ test("gate de banco local cerca os oito inventários e delega integração ao ru
   assert.match(source, /param\(\[switch\]\$DatabaseOnly\)/u);
   assert.match(source, /\$uri\.Host -notin @\('localhost', '127\.0\.0\.1'\)/u);
   assert.match(source, /--local/u);
-  assert.match(source, /'aralearn-authoring-mcp', 'aralearn-course-api', 'aralearn-authoring-action'/u);
+  assert.match(source, /'aralearn-authoring-mcp', 'aralearn-course-api'/u);
+  assert.doesNotMatch(source, /aralearn-authoring-action/u);
   assert.match(source, /Resolve-AraLearnDenoCommand/u);
   assert.match(source, /aralearn-authoring-mcp\.test\.ts/u);
   assert.match(source, /supabase@2\.115\.0', 'test', 'db'/u);
@@ -511,7 +488,7 @@ if ($failed) { exit 1 }
     };
     const database = execute("success");
     assert.equal(database.exitCode, 0);
-    assert.deepEqual(database.calls, ["status", "deno:test", "deno:check", "deno:check", "deno:check",
+    assert.deepEqual(database.calls, ["status", "deno:test", "deno:check", "deno:check",
       "pgtap", "inventory", "parity", "lint", "concurrency"]);
     const complete = execute("success", false);
     assert.equal(complete.exitCode, 0);
@@ -609,7 +586,12 @@ test("validator canônico cerca RPCs e observações pessoais removidos", () => 
     path.join(repositoryRoot, "supabase", "runtime-manifest.json"),
     "utf8"
   ));
-  assert.equal(manifest.schemaRevision, "20261220014751");
+  assert.equal(manifest.schemaRevision, "20261220120100");
+  assert.equal(manifest.requiredFeatures.includes("gpt-actions-openapi-v1"), false);
+  assert.doesNotMatch(
+    source,
+    /gpt-actions-openapi-v1|actionOAuthServer|courseActionServer|bind_real_chatgpt_action_callback/iu
+  );
   assert.equal(manifest.requiredFeatures.includes("configuration-realization-inspection-v1"), true);
   assert.equal(manifest.requiredFeatures.includes("object-content-review-v1"), true);
   assert.equal(manifest.requiredFeatures.includes("independent-review-access-v1"), true);
@@ -696,8 +678,8 @@ test("manifesto estático acompanha a última migration que avança o runtime", 
   ));
   const latest = await latestRuntimeManifestMigration(migrationsDirectory);
   assert.deepEqual(latest, {
-    fileName: "20261220014751_preserve_learner_progress.sql",
-    revision: "20261220014751"
+    fileName: "20261220120100_remove_authoring_actions.sql",
+    revision: "20261220120100"
   });
   await validateRuntimeManifestRevision(manifest, migrationsDirectory);
 
@@ -919,6 +901,7 @@ test("montagem publicável usa providers oficiais sem relay nem ponte nativa", (
   const stageSource = fs.readFileSync(path.join(repositoryRoot, "scripts/stageWebRuntime.mjs"), "utf8");
   const publicRuntime = fs.readFileSync(path.join(repositoryRoot, "public/runtime-config.js"), "utf8");
   assert.doesNotMatch(`${stageSource}\n${publicRuntime}`, /nativeAssistBridge|127\.0\.0\.1:4183|10\.0\.2\.2:4183/u);
+  assert.doesNotMatch(stageSource, /ACTIONS_OPENAPI_PATH|aralearn-chatgpt-action-openapi\.yaml/u);
   assert.match(`${stageSource}\n${publicRuntime}`, /api\.openai\.com/u);
   assert.match(`${stageSource}\n${publicRuntime}`, /generativelanguage\.googleapis\.com/u);
   assert.match(`${stageSource}\n${publicRuntime}`, /api\.deepseek\.com/u);
@@ -936,6 +919,12 @@ test("verificação bloqueia segredo, catálogo embarcado e CSP ampla sem imprim
     fs.writeFileSync(path.join(temporaryRoot, "application.js"), `const credential = "${serviceToken}";`, "utf8");
     fs.writeFileSync(path.join(temporaryRoot, "provider.js"), `const credential = "${providerToken}";`, "utf8");
     fs.writeFileSync(path.join(temporaryRoot, "catalog-courses.json"), "{}", "utf8");
+    fs.mkdirSync(path.join(temporaryRoot, "docs", "downloads"), { recursive: true });
+    fs.writeFileSync(
+      path.join(temporaryRoot, "docs", "downloads", "aralearn-chatgpt-action-openapi.yaml"),
+      "openapi: 3.1.0\n",
+      "utf8"
+    );
     fs.writeFileSync(
       path.join(temporaryRoot, "index.html"),
       "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"connect-src 'self' https:;\">\n",
@@ -949,6 +938,7 @@ test("verificação bloqueia segredo, catálogo embarcado e CSP ampla sem imprim
     assert.ok(codes.has("secret.service-role-jwt"));
     assert.ok(codes.has("secret.language-provider"));
     assert.ok(codes.has("artifact.catalog"));
+    assert.ok(codes.has("artifact.legacy-module"));
     assert.ok(codes.has("csp.wildcard"));
     assert.doesNotMatch(result.stdout, new RegExp(serviceToken.replaceAll(".", "\\.")));
     assert.doesNotMatch(result.stdout, new RegExp(providerToken));
@@ -1239,7 +1229,15 @@ test("preflight único prepara o PR e só candidata pronta inicia os jobs aplic�
   assert.match(supabase, /name: Testar Supabase local/u);
   assert.match(
     supabase,
-    /deno check --config supabase\/functions\/deno\.json supabase\/functions\/aralearn-authoring-action\/index\.ts/u
+    /deno check --config supabase\/functions\/deno\.json supabase\/functions\/aralearn-authoring-mcp\/index\.ts/u
+  );
+  assert.match(
+    supabase,
+    /deno check --config supabase\/functions\/deno\.json supabase\/functions\/aralearn-course-api\/index\.ts/u
+  );
+  assert.doesNotMatch(
+    source,
+    /aralearn-authoring-action|course-action-server|chatgpt-action-human-schema|course-local-action-binding|buildChatGptActionOpenApi/u
   );
   assert.match(supabase, /name: Encerrar stack Supabase\s*\n\s*if: \$\{\{ always\(\) \}\}/u);
 });
@@ -1402,10 +1400,10 @@ test("verificação inspeciona o runtime aninhado e bloqueia a API estática", {
   }
 });
 
-test("verificação preserva o callback OAuth canônico de Actions", {
+test("verificação bloqueia resíduo do callback OAuth legado de Actions", {
   skip: !powerShellAvailable
 }, () => {
-  const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aralearn-apk-actions-oauth-"));
+  const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aralearn-apk-legacy-action-oauth-"));
   try {
     const apkPath = packApk(
       temporaryRoot,
@@ -1420,7 +1418,10 @@ test("verificação preserva o callback OAuth canônico de Actions", {
       ["-ArtifactPath", apkPath, "-AsJson"],
       writeAndroidToolMocks(temporaryRoot)
     );
-    assert.equal(result.status, 0, result.stderr || result.stdout);
+    assert.notEqual(result.status, 0);
+    assert.ok(
+      parseJsonOutput(result).issues.some((issue) => issue.code === "artifact.legacy-action-channel")
+    );
   } finally {
     fs.rmSync(temporaryRoot, { recursive: true, force: true });
   }

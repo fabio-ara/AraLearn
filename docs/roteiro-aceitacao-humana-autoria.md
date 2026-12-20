@@ -23,15 +23,12 @@ apoio ao conjunto. A declaração registra a inspeção daquele conteúdo, confo
 
 Quem conduz a sessão prepara o ambiente e observa escolhas, dúvidas e
 resultados. As tarefas não exigem que o participante aprenda os mecanismos de
-comunicação. Para registrar a condição técnica, porém, o avaliador distingue
+comunicação. Para registrar a condição técnica, porém, o avaliador identifica o
 [MCP](autoria-mcp.md), protocolo de descoberta e chamada de ferramentas por um
-cliente de IA, de [Actions](autoria-actions.md), canal que recebe pedidos para
-operações descritas no formato OpenAPI.
+cliente de IA.
 
-O ensaio MCP usa um cliente compatível com o catálogo corrente. O ensaio de
-Actions utiliza o arquivo corrente efetivamente importado no cliente específico.
-Essas verificações são separadas: um contrato correto no servidor não comprova
-que todos os clientes o utilizarão da mesma forma.
+O ensaio usa um cliente compatível com o catálogo corrente. Um contrato correto
+no servidor não comprova que todos os clientes o utilizarão da mesma forma.
 
 ## Preparação
 
@@ -50,7 +47,7 @@ O avaliador configura uma escolha de desenho no curso e deixa outras a cargo do 
 
 Antes de começar, o avaliador confirma acesso, salvamento e funcionamento das
 ações essenciais. Durante a sessão, pede à pessoa que diga o que procura, o que
-espera encontrar e por que escolheu uma ação. Explicações sobre MCP, Actions ou
+espera encontrar e por que escolheu uma ação. Explicações sobre MCP ou
 rotinas internas ficam fora das instruções das tarefas: a observação trata da
 compreensão da autoria, não do domínio dessas tecnologias.
 
@@ -222,7 +219,7 @@ com versão, ambiente, ações e limites observados.
 | J13 — ferramentas | Idiomas, notações e múltiplos itens são preservados; áudio e calculadora mantêm acessibilidade e informam indisponibilidade ou custo quando pertinente. |
 | J14 — sincronizar | Modo manual suspende trocas automáticas de estudo e conteúdo. A ação explícita de sincronizar conserva rascunhos e resolve conflitos. |
 | J15 — copiar e comparar | A cópia autorizada conserva conteúdo, mapa, repertório, configuração e fontes; acesso, progresso e observações pessoais permanecem na origem. As tarefas de comparação e exportação usam os mesmos objetos e denominadores. |
-| J16 — retomar pelos canais | A mesma intenção respeita autorização e efeitos em MCP e Actions. Conteúdo literal e referências de retomada permitem conferir o resultado. |
+| J16 — retomar pelo MCP | A mesma intenção respeita autorização e efeitos no MCP. Conteúdo literal e referências de retomada permitem conferir o resultado. |
 | J17 — entregar | A versão verificada corresponde à configuração e aos artefatos disponíveis; os resultados identificam o alcance das verificações técnicas. |
 
 A entrada principal é **Estudo**, com o seletor **Estudo / Perfil** e o menu **Ações deste curso**. O Perfil é reservado e sem coleta; não há uma área separada de Autoria. O leitor apresenta uma unidade focal, com edição direta e explicação no mesmo percurso. A apresentação mantém
@@ -278,11 +275,11 @@ arquivos preservados. Acervo anterior, conteúdo preparado offline, modo manual,
 falha do serviço e fonte sem acesso são situações distintas. Os detalhes de
 hash, migração e recuperação estão no [contrato de revisão](aralearn-contract.md#revisão-do-conteúdo).
 
-## Medição e prova dos canais
+## Medição e prova do MCP
 
-A medição técnica registra MCP e Actions separadamente, em conversas novas.
-Cada registro identifica revisão do artefato, data, cliente, escopo autorizado
-e resultado. A [prova local dos canais](prova-local-canais-autoria.md) verifica
+A medição técnica registra a conversa pelo MCP, em uma conversa nova. Cada
+registro identifica revisão do artefato, data, cliente, escopo autorizado e
+resultado. A [prova local do MCP](prova-local-canais-autoria.md) verifica
 comunicação e persistência com um programa de teste. As conversas nos clientes
 reais examinam também o catálogo disponível e as ferramentas escolhidas pelo
 assistente.
@@ -295,12 +292,11 @@ assistente.
 | comportamento | Chamadas, falhas, recuperações e perguntas relevantes são relacionadas aos efeitos salvos. |
 | limites | O registro distingue regra oficial, restrição do servidor, orçamento local de tamanho e aceitação observada no cliente. |
 
-Os [limites de Actions](autoria-actions.md#limites-verificados-e-orçamentos-locais)
-e as [instruções do cliente MCP](autoria-mcp.md#instruções-e-limites-do-cliente)
+As [instruções do cliente MCP](autoria-mcp.md#instruções-e-limites-do-cliente)
 identificam suas fontes. A recomendação de tornar os primeiros 512 caracteres
-das instruções autossuficientes orienta a apresentação ao cliente específico
-ali documentado. A verificação registra também o tamanho integral das
-instruções e o comportamento observado na conversa.
+das instruções autossuficientes orienta a apresentação ao cliente específico.
+A verificação registra também o tamanho integral das instruções e o comportamento
+observado na conversa.
 
 Uma fonte ou revisão com várias páginas exercita a continuação. O conteúdo
 precisa ser recuperado integralmente, com posições UTF-16 contíguas. Uma mudança

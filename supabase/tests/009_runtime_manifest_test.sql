@@ -7,7 +7,7 @@ select plan(35);
 select has_function('public','get_aralearn_runtime_manifest',array[]::text[],
   'o banco expõe o manifesto final');
 select is(public.get_aralearn_runtime_manifest()->>'schemaRevision',
-  '20261220014751','o manifesto identifica as capacidades correntes em ordem canônica');
+  '20261220120100','o manifesto identifica as capacidades correntes em ordem canônica');
 select is(has_function_privilege('authenticated','public.record_course_learner_pass_for_actor_v1(uuid,uuid,bigint,text,text,text,text,jsonb,jsonb,text)','EXECUTE'),
   false,'o perfil autenticado não grava leituras fora da validação Edge');
 select is(has_function_privilege('anon','public.get_course_learner_pass_for_actor_v1(uuid,uuid,text,text)','EXECUTE'),
@@ -22,7 +22,7 @@ select is(private.course_component_catalog_v1()->>'schemaFingerprint',
   'a projeção SQL acompanha a impressão regenerada do contrato de pacotes');
 select is(public.get_aralearn_runtime_manifest()->>'contractVersion','1',
   'o contrato do manifesto permanece estável');
-select is(jsonb_array_length(public.get_aralearn_runtime_manifest()->'features'),67,
+select is(jsonb_array_length(public.get_aralearn_runtime_manifest()->'features'),66,
   'o manifesto contém somente capacidades correntes');
 select ok(public.get_aralearn_runtime_manifest()->'features' ?
   'course-export-annotation-version-fence-v1',
@@ -106,25 +106,13 @@ select ok(
 );
 
 select ok(
-  pg_get_functiondef(
-    'public.link_authoring_action_oauth_client_v4(uuid,uuid,text)'::regprocedure
-  ) not like '%format(''https://chatgpt.com/aip/%'
-  and pg_get_functiondef(
-    'public.create_authoring_action_oauth_authorization_v4(uuid,text,text,text)'::regprocedure
-  ) like '%chat[.]openai[.]com%'
-  and pg_get_functiondef(
-    'public.create_authoring_action_oauth_authorization_v4(uuid,text,text,text)'::regprocedure
-  ) like '%chatgpt%'
-  and pg_get_functiondef(
-    'public.create_authoring_action_oauth_authorization_v4(uuid,text,text,text)'::regprocedure
-  ) like '%any(v_client.redirect_uris)%'
-  and pg_get_functiondef(
-    'public.exchange_authoring_action_oauth_code_v4(uuid,text,text,text,text,text,uuid)'::regprocedure
-  ) like '%v_authorization.redirect_uri <> p_redirect_uri%'
-  and pg_get_functiondef(
-    'public.exchange_authoring_action_oauth_code_v4(uuid,text,text,text,text,text,uuid)'::regprocedure
-  ) like '%cardinality(v_client.redirect_uris) = 0%',
-  'OAuth vincula o callback real e aceita somente os dois hosts oficiais');
+  not exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+    where n.nspname in ('public','private') and p.proname like '%authoring_action_oauth%')
+  and exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+    where n.nspname='public' and p.proname='aralearn_mcp_access_token_hook')
+  and pg_get_functiondef('private.course_creation_generation_v1(uuid,uuid,uuid,boolean)'::regprocedure) like '%auth.sessions%'
+  and pg_get_functiondef('private.course_creation_generation_v1(uuid,uuid,uuid,boolean)'::regprocedure) not like '%authoring_action_oauth%',
+  'a autorização de criação mantém a barreira de sessão e não aceita concessões do canal removido');
 
 select ok(
   strpos(pg_get_functiondef(
@@ -146,19 +134,13 @@ select ok(
   ) like '%claim_course_source_pdf_delete_for_actor_v1%',
   'ingestão conserva CAS/replay e remoção física pode ser retomada com lock');
 
-select is((select count(*) from pg_constraint constraint_value
-  join pg_class relation on relation.oid=constraint_value.conrelid
-  join pg_namespace namespace_value on namespace_value.oid=relation.relnamespace
-  where namespace_value.nspname='private'
-    and constraint_value.conname in(
-      'authoring_action_oauth_clients_redirects',
-      'authoring_action_oauth_clients_link_state'
-    )
-    and (
-      constraint_value.conname='authoring_action_oauth_clients_link_state'
-      or pg_get_constraintdef(constraint_value.oid) like '%chat.openai.com%'
-    )),2::bigint,
-  'constraints aceitam vínculo vazio ou os dois aliases do mesmo callback');
+select ok(
+  not exists(select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname='private' and c.relname like 'authoring_action_oauth_%')
+  and not ((public.get_aralearn_runtime_manifest()->'features') ? 'gpt-actions-openapi-v1')
+  and (public.get_aralearn_runtime_manifest()->'features') ? 'oauth-only-authoring-mcp'
+  and not (private.inventory_current_data_orphans_v1(1) ? 'legacyOAuth'),
+  'o inventário e o manifesto mantêm apenas o canal de autoria MCP');
 
 select is(array(
   select name from unnest(array[

@@ -6,9 +6,15 @@ Um assistente externo descobre as operações oferecidas pelo AraLearn antes de 
 
 No AraLearn, as ferramentas permitem criar cursos, planejar o percurso, produzir e corrigir explicações e unidades, tratar fontes, áudios, observações e acesso. O curso permanece salvo no AraLearn e pode ser aberto em **Estudo** pelo link devolvido pela tarefa. A pessoa pode editar diretamente textos de unidades e da explicação no próprio Estudo, além de usar [Assistência por IA](assistencia-por-ia.md) no aplicativo.
 
+## Como o assistente verifica o ensino
+
+A Explicação apresenta o assunto como um capítulo autônomo. As unidades ensinam o programa mesmo quando a Explicação fica fechada. O assistente lê cada tela antes de consultar a solução, compara a paráfrase com a passagem da fonte e localiza a primeira premissa que o estudante teria de adivinhar.
+
+No percurso de revisão, a confirmação curta reúne uma conclusão no confronto. Quando há prática, o assistente inclui em `evidence` trechos da tarefa e do retorno da mesma prática. Para avaliar a Explicação, inclui também uma passagem do capítulo. Uma lacuna exige registrar o problema, corrigir a origem e reler. Quando o mapa e a descrição do público divergem, o assistente deve indicar o conflito e verificar o que as unidades já ensinaram.
+
 ## Tarefas disponíveis
 
-O catálogo público `aralearn.human-authoring-tasks`, na versão **12.1.0** do código local, está definido em [courseHumanTasks.js](../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js) e contém **49 ferramentas**. O ambiente publicado mantém a versão do catálogo efetivamente implantada até que a mesma revisão seja promovida. O protocolo MCP anunciado pelo servidor é `2025-11-25`. Cada definição reúne nome, argumentos e resultado; os schemas estruturados são gerados dessa fonte.
+O catálogo público `aralearn.human-authoring-tasks`, na versão **13.0.0** do código local, está definido em [courseHumanTasks.js](../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js) e contém **49 ferramentas**. O ambiente publicado mantém a versão do catálogo efetivamente implantada até que a mesma revisão seja promovida. O protocolo MCP anunciado pelo servidor é `2025-11-25`. Cada definição reúne nome, argumentos e resultado; os schemas estruturados são gerados dessa fonte.
 
 `consultar_componentes` aceita `{}` para descobrir o catálogo em páginas de oito. A primeira consulta dispensa `continuacao`; quando a decisão exige a lista completa, o cliente segue `temMais` e `continuacao` até a última página. Operações extensas também retornam continuações, que devem ser percorridas antes de considerar a leitura completa.
 
@@ -89,7 +95,7 @@ Para guardar um anexo da conversa, o servidor recebe um endereço temporário e 
 
 `incorporar_pdf_como_fonte` aceita documentos PDF de até 20 MiB, isto é, 20 × 1.048.576 bytes. O documento é guardado quando existe a intenção de mantê-lo como fonte. `guardar_audio` aceita WAV PCM ou MP3 de até 20 MiB e mantém o arquivo na biblioteca do curso, sem sintetizar nem transcrever. Documentos e áudios compartilham a cota de 64 MiB por curso.
 
-Publicar, compartilhar ou materializar áudio exige uma faixa ativa com tipo, tamanho e hash conferidos. A [composição nos canais de autoria](ferramentas-calculo-e-consulta.md#composição-nos-canais-de-autoria) relaciona essas referências aos componentes.
+Publicar, compartilhar ou materializar áudio exige uma faixa ativa com tipo, tamanho e hash conferidos. A [composição pelo MCP](ferramentas-calculo-e-consulta.md#composição-no-mcp) relaciona essas referências aos componentes.
 
 ## Fluxo de conversa
 
@@ -143,7 +149,7 @@ Erros informam código, mensagem, diagnóstico limitado e `recovery` quando apli
 
 A exclusão de um curso exige confirmação e um resultado verificável do serviço. Se o cliente não apresentar o retorno da ferramenta, a ação permanece incerta. Conferir o recibo e o estado salvo distingue a exclusão concluída de uma tentativa interrompida.
 
-A conferência do curso e dos arquivos usa o acesso do proprietário e conserva a confirmação original. Uma recusa explícita deve ser respeitada e não autoriza repetir a exclusão por outro canal. A exclusão também existe no menu **Ações deste curso** e em [Actions](autoria-actions.md), com seus controles próprios. Antes de iniciar outro pedido, é necessário resolver a incerteza sobre a tentativa anterior.
+A conferência do curso e dos arquivos usa o acesso do proprietário e conserva a confirmação original. Uma recusa explícita deve ser respeitada e não autoriza repetir a exclusão por outro pedido. A exclusão também existe no menu **Ações deste curso**, com seus controles próprios. Antes de iniciar outro pedido, é necessário resolver a incerteza sobre a tentativa anterior.
 
 ## Confirmação da criação
 
@@ -161,23 +167,23 @@ O endereço hospedado do servidor é:
 
 `https://jrfkphuhcseqmratijjr.supabase.co/functions/v1/aralearn-authoring-mcp`
 
-A atualização do catálogo depende do cliente externo. No ChatGPT, use **Refresh** na conexão AraLearn, revise as ferramentas correntes, abra uma conversa nova e retome um curso pelo título. Use **Reconnect** somente se a autorização estiver expirada, revogada ou vinculada à conta errada. Login no site, OAuth do MCP e OAuth de Actions são sessões independentes.
+A atualização do catálogo depende do cliente externo. No ChatGPT, use **Refresh** na conexão AraLearn, revise as ferramentas correntes, abra uma conversa nova e retome um curso pelo título. Use **Reconnect** somente se a autorização estiver expirada, revogada ou vinculada à conta errada. Login no site e OAuth do MCP são sessões independentes.
 
 ## Instruções e limites do cliente
 
 A orientação central permanece em [courseKnowledge.js](../supabase/functions/_shared/aralearn-authoring/courseKnowledge.js). Os primeiros parágrafos contêm as regras essenciais; guias por fase acrescentam apenas o contexto pertinente. A OpenAI recomenda concentrar nos primeiros 512 caracteres os detalhes mais importantes das instruções do servidor.
 
-Os orçamentos locais controlam o volume do catálogo, e a aceitação pelo cliente é verificada com o artefato carregado e uma conversa nova. O [roteiro de aceitação](roteiro-aceitacao-humana-autoria.md#medição-e-prova-dos-canais) separa medidas mecânicas, estimativas e observação do cliente real.
+Os orçamentos locais controlam o volume do catálogo, e a aceitação pelo cliente é verificada com o artefato carregado e uma conversa nova. O [roteiro de aceitação](roteiro-aceitacao-humana-autoria.md#medição-e-prova-do-mcp) separa medidas mecânicas, estimativas e observação do cliente real.
 
 Quando cliente e servidor usam descrições de campos diferentes, um argumento obrigatório pode aparecer no erro do cliente como “propriedade adicional”. Compare o catálogo servido com o importado para localizar a divergência, sem registrar dados sensíveis.
 
 ### Implantação, conferência e reversão
 
-1. Em ambiente autorizado, valide a revisão de origem, o backup e o manifesto de compatibilidade antes de aplicar as migrações.
-2. Sincronize o runtime Edge, execute os testes dos canais e confira o OpenAPI. Implante juntos MCP e Actions com o mesmo código compartilhado e atualize a versão publicada do aplicativo web e do Android.
-3. Atualize a conexão e reimporte o OpenAPI em Actions. Confira o catálogo `12.1.0`, as 49 ferramentas MCP e as 28 operações de Actions em uma conversa nova.
-4. Em conta descartável, crie um curso curto, leia o percurso, registre uma inspeção, aplique uma correção autorizada e confira o resultado no Estudo pelo `deepLink`. Interrompa uma continuação e confirme a retomada sem duplicar efeitos.
-5. Para reverter, restaure os serviços, a interface e o OpenAPI da mesma versão anterior, atualize os clientes e preserve os dados privados necessários à recuperação. Confira a compatibilidade com o manifesto do banco instalado.
+1. Confira a revisão de origem, o backup e o manifesto. Na atualização da 0.0.141 para a 0.0.142, `20261220120000_inspection_claims.sql` vincula a inspeção ao conteúdo avaliado e `20261220120100_remove_authoring_actions.sql` retira as credenciais e rotinas exclusivas de Actions.
+2. Desative a função de Actions no projeto de destino e remova a configuração exclusiva dela. Aplique as migrações e implante `aralearn-course-api` e `aralearn-authoring-mcp` da mesma revisão. Siga a [ordem de publicação](implantacao.md) para conferir os serviços, a web e o Android.
+3. Atualize a conexão no cliente e confira o catálogo `13.0.0` e as 49 ferramentas MCP em uma conversa nova.
+4. Em ambiente isolado, crie um curso curto, leia o percurso, registre uma inspeção, aplique uma correção autorizada e confira o resultado no Estudo pelo `deepLink`. Interrompa uma continuação e confirme a retomada sem duplicar efeitos.
+5. Se for necessário reverter, suspenda a escrita afetada e restaure uma versão dos serviços e da interface compatível com o manifesto instalado. Mantenha a validação dos pareceres, a proteção contra reenvio e os dados de estudo. Revalide o acesso e a leitura antes de reabrir a escrita.
 
 ## Verificação local
 
@@ -187,7 +193,7 @@ deno test --config supabase/functions/deno.json `
   supabase/functions/tests/aralearn-authoring-mcp.test.ts
 ```
 
-O comando de MCP já executa o contrato compartilhado. Essas verificações percorrem o catálogo, a resolução do alvo, a autorização e a paridade com Actions. A jornada em cliente real acontece depois da publicação deliberada.
+O comando de MCP já executa o contrato compartilhado. Essas verificações percorrem o catálogo, a resolução do alvo e a autorização. A jornada em cliente real acontece depois da publicação deliberada.
 
 ## Referências técnicas
 

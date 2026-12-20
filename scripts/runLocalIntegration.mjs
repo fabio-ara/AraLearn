@@ -119,27 +119,23 @@ async function probeFunctions(projectUrl, fetchImpl) {
     }
   };
   const base = `${projectUrl}/functions/v1`;
-  const [api, mcp, actions] = await Promise.all([
+  const [api, mcp] = await Promise.all([
     request(`${base}/aralearn-course-api/v1/courses`, { headers: { Origin: "http://127.0.0.1:4182" } }),
-    request(`${base}/aralearn-authoring-mcp/.well-known/oauth-protected-resource`),
-    // Kong local pode responder OPTIONS sem encaminhá-lo ao handler. GET é
-    // recusado sem escrita pelo próprio canal e devolve sua identidade efetiva.
-    request(`${base}/aralearn-authoring-action/retomar_curso`, { headers: { Origin: "https://chatgpt.com" } })
+    request(`${base}/aralearn-authoring-mcp/.well-known/oauth-protected-resource`)
   ]);
   let resource;
   try { resource = JSON.parse(mcp.body).resource; } catch { /* endpoint ainda não está pronto */ }
   const apiReady = api.status === 401 && api.body.includes('"authentication_required"') &&
     api.headers.get("content-type")?.includes("application/json");
-  const mcpReady = mcp.status === 200 && resource === `${base}/aralearn-authoring-mcp`;
+  const mcpResourceMatches = resource === `${base}/aralearn-authoring-mcp`;
   const mcpContract = mcp.headers.get("x-aralearn-authoring-contract");
-  const contractsMatch = Boolean(mcpContract) && actions.headers.get("x-aralearn-authoring-contract") === mcpContract;
-  const actionsReady = actions.status === 405 && actions.body.includes('"method_not_allowed"') &&
-    actions.headers.get("content-type")?.includes("application/json") && contractsMatch;
-  return { ready: Boolean(apiReady && mcpReady && actionsReady), active: Boolean(apiReady || mcpReady || actionsReady),
-    details: { api_status: api.status, mcp_status: mcp.status, actions_status: actions.status,
-      api_ready: Boolean(apiReady), actions_ready: Boolean(actionsReady),
-      mcp_resource_matches: mcpReady, channel_contracts_match: contractsMatch, timeout_ms: PROBE_TIMEOUT_MS,
-      requests: { api: api.diagnostic, mcp: mcp.diagnostic, actions: actions.diagnostic } } };
+  const mcpReady = mcp.status === 200 && mcpResourceMatches && Boolean(mcpContract);
+  return { ready: Boolean(apiReady && mcpReady), active: Boolean(apiReady || mcpReady),
+    details: { api_status: api.status, mcp_status: mcp.status,
+      api_ready: Boolean(apiReady), mcp_ready: Boolean(mcpReady),
+      mcp_resource_matches: mcpResourceMatches, mcp_contract_present: Boolean(mcpContract),
+      timeout_ms: PROBE_TIMEOUT_MS,
+      requests: { api: api.diagnostic, mcp: mcp.diagnostic } } };
 }
 
 function parseStatus(source) {
@@ -357,14 +353,14 @@ export async function runLocalIntegration({
         throw new Error("O Edge Runtime persistente não comprovou o bind somente leitura deste checkout.");
       }
       // Ler somente esta configuração pública, sem extrair credenciais do
-      // container. O callback de Actions pode usar outra porta local que a UI.
+      // container. A origem pública do runtime pode usar outra porta local que a UI.
       const publicAppEntry = await read("docker", ["inspect", "--format",
         '{{range .Config.Env}}{{if eq (index (split . "=") 0) "ARALEARN_PUBLIC_APP_URL"}}{{println .}}{{end}}{{end}}',
         "supabase_edge_runtime_aralearn"]);
       const publicAppUrl = new URL(publicAppEntry ? publicAppEntry.slice("ARALEARN_PUBLIC_APP_URL=".length) : "http://127.0.0.1:4182");
       if (publicAppUrl.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(publicAppUrl.hostname) ||
           publicAppUrl.username || publicAppUrl.password || publicAppUrl.pathname !== "/" || publicAppUrl.search || publicAppUrl.hash) {
-        throw new Error("O callback do runtime persistente precisa corresponder a uma aplicação local.");
+        throw new Error("A origem pública do runtime persistente precisa corresponder a uma aplicação local.");
       }
       localEnvironment.ARALEARN_LOCAL_APPLICATION_ORIGIN = publicAppUrl.origin;
       persistentFingerprint = await edgeFingerprint(cwd);
@@ -401,7 +397,7 @@ export async function runLocalIntegration({
       ready = (external || existing || functions.serving()) && readiness.ready;
       if (!ready) await pause(500);
     } while (!ready && Date.now() < deadline);
-    if (!ready) throw new Error("API, MCP e Actions locais não confirmaram prontidão.");
+    if (!ready) throw new Error("API e MCP locais não confirmaram prontidão.");
 
     async function stage(name, args, extraEnvironment, verify) {
       let interrupted = Boolean(signal?.aborted), processAlive = alive(), readiness = null;
@@ -414,7 +410,7 @@ export async function runLocalIntegration({
       report.readiness = readiness?.details ?? null;
       report.availability = { stage: name, reason, signal_aborted: interrupted, process_alive: processAlive };
       if (reason) {
-        const cause = interrupted ? "Integração interrompida" : !processAlive ? "Processo das Edge Functions encerrado" : "API, MCP ou Actions sem prontidão";
+        const cause = interrupted ? "Integração interrompida" : !processAlive ? "Processo das Edge Functions encerrado" : "API ou MCP sem prontidão";
         throw new Error(`${cause} antes da etapa ${name}; consulte availability/readiness no relatório local.`);
       }
       const row = report.stages.find(stage => stage.name === name);

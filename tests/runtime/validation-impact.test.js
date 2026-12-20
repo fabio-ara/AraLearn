@@ -44,14 +44,19 @@ test("migration exige banco, contratos e jornadas reais separadas dos E2E comuns
   assert.ok(!result.e2eFiles.some(file => result.realE2eFiles.includes(file)));
 });
 
-test("OpenAPI e documentos dos canais exercitam o contrato compartilhado", () => {
-  for (const file of ["docs/downloads/aralearn-chatgpt-action-openapi.yaml", "docs/autoria-mcp.md"]) {
-    const result = classifyValidationImpact([file]);
-    assert.equal(result.docsOnly, false, file);
-    assert.ok(result.categories.includes("contracts"), file);
-    assert.equal(result.requires.supabase, true, file);
-    assert.ok(result.runtimeFiles.includes("tests/runtime/chatgpt-action-human-schema.test.js"), file);
-    assert.ok(result.runtimeFiles.includes("tests/runtime/course-human-mcp.test.js"), file);
+test("MCP exercita o contrato compartilhado e caminhos legados de Actions ampliam o gate", () => {
+  const mcp = classifyValidationImpact(["docs/autoria-mcp.md"]);
+  assert.equal(mcp.docsOnly, false);
+  assert.ok(mcp.categories.includes("contracts"));
+  assert.equal(mcp.requires.supabase, true);
+  assert.ok(mcp.runtimeFiles.includes("tests/runtime/course-human-mcp.test.js"));
+  for (const legacyPath of [
+    "docs/downloads/aralearn-chatgpt-action-openapi.yaml",
+    "scripts/buildChatGptActionOpenApi.mjs"
+  ]) {
+    const legacy = classifyValidationImpact([legacyPath]);
+    assert.equal(legacy.docsOnly, false, legacyPath);
+    assert.deepEqual(legacy.requires, { web: true, contracts: true, supabase: true, android: true }, legacyPath);
   }
 });
 
@@ -161,8 +166,7 @@ test("inventário reconhece opt-in novo pelo contrato, não por nome, e falha se
 test("metadados de versão são semânticos e qualquer outro campo mantém impacto", () => {
   const cases = [
     ["package.json", { version: "1", scripts: { test: "node test.js" }, dependencies: { a: "1" } }, value => { value.version = "2"; }],
-    ["package-lock.json", { version: "1", packages: { "": { version: "1" }, "node_modules/a": { version: "1" } } }, value => { value.version = "2"; value.packages[""].version = "2"; }],
-    ["docs/downloads/aralearn-chatgpt-action-openapi.yaml", { info: { version: "1" }, paths: {} }, value => { value.info.version = "2"; }]
+    ["package-lock.json", { version: "1", packages: { "": { version: "1" }, "node_modules/a": { version: "1" } } }, value => { value.version = "2"; value.packages[""].version = "2"; }]
   ];
   for (const [file, before, bump] of cases) {
     const after = structuredClone(before);
@@ -172,6 +176,14 @@ test("metadados de versão são semânticos e qualquer outro campo mantém impac
     assert.equal(isReleaseMetadataOnly(file, JSON.stringify(before), JSON.stringify(after)), false);
     assert.equal(isReleaseMetadataOnly(file, null, JSON.stringify(after)), false);
   }
+  assert.equal(
+    isReleaseMetadataOnly(
+      "docs/downloads/aralearn-chatgpt-action-openapi.yaml",
+      '{"info":{"version":"1"},"paths":{}}',
+      '{"info":{"version":"2"},"paths":{}}'
+    ),
+    false
+  );
   assert.equal(isReleaseMetadataOnly("package-lock.json", '{"version":"1","packages":{"":{"version":"1"},"a":{"version":"1"}}}',
     '{"version":"2","packages":{"":{"version":"2"},"a":{"version":"2"}}}'), false);
   const androidBefore = 'defaultConfig {\n  versionCode = 219\n  versionName = "0.0.73"\n}\n';

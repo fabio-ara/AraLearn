@@ -101,9 +101,7 @@ seus dados. Essa estrutura, com tabelas, relações e funções, é chamada de e
 Para uma aplicação externa de inteligência artificial (IA) executar tarefas de autoria,
 o AraLearn precisa identificar a pessoa e o acesso que ela autorizou. OAuth permite conceder esse acesso
 sem entregar a senha da pessoa à aplicação. A [autoria por MCP](autoria-mcp.md) usa o
-servidor OAuth do Supabase. O [canal Actions](autoria-actions.md) recebe pedidos
-descritos em OpenAPI, formato que especifica as operações aceitas por uma interface
-de programação (API), e possui seu próprio fluxo de autorização.
+servidor OAuth do Supabase.
 
 Antes de aplicar as migrações, configure no painel do Supabase:
 
@@ -121,11 +119,10 @@ Antes de aplicar as migrações, configure no painel do Supabase:
 5. anúncio de PKCE S256 na descoberta OAuth. Esse mecanismo vincula a troca do código
    de autorização ao verificador guardado pelo cliente que iniciou o login.
 
-Os itens 3 a 5 configuram a autorização para o MCP. A função
-`aralearn-authoring-action` implementa o OAuth de Actions com clientes registrados
-pela conta AraLearn e identificados também por um segredo, chamados clientes
-confidenciais. Esse fluxo não reutiliza o cadastro dinâmico nem o token do MCP.
-A [referência do Supabase](supabase.md) detalha a separação das credenciais.
+Os itens 3 a 5 configuram a autorização para o MCP, com cadastro dinâmico de
+clientes, token JWT e PKCE. A versão 0.0.142 retira a integração de autoria por
+Actions pela migração `20261220120100_remove_authoring_actions.sql`. A
+[referência do Supabase](supabase.md) detalha as credenciais do MCP.
 
 No [GitHub Actions](https://docs.github.com/en/actions), serviço que executa as
 automações do repositório, cadastre a URL do projeto e a chave publicável como
@@ -183,8 +180,8 @@ de navegador; os testes focais afetados indiretamente são escolhidos durante o
 desenvolvimento. A CI usa a
 mesma classificação para decidir quais trabalhos de web, Android e Supabase executar.
 
-O classificador compara semanticamente alterações que tratam apenas da versão em npm,
-OpenAPI e Android. Alterações de dependências, configuração ou orquestração conservam
+O classificador compara semanticamente alterações que tratam apenas da versão em npm
+e Android. Alterações de dependências, configuração ou orquestração conservam
 um alcance amplo, assim como caminhos desconhecidos e classificações inconclusivas.
 “Documentação pura” designa os caminhos reconhecidos por esse classificador:
 documentos de contratos, arquivos em `.github/` e o README Android, por exemplo,
@@ -279,7 +276,7 @@ pwsh -NoProfile -File .\scripts\deploySupabase.ps1 `
   -ProjectUrl https://<project-ref>.supabase.co
 ```
 
-Revise o destino e a simulação. Para aplicar migrações e publicar as três funções
+Revise o destino e a simulação. Para aplicar migrações e publicar as duas funções
 remotas, chamadas Edge Functions:
 
 ```powershell
@@ -293,8 +290,7 @@ O script só prossegue depois da confirmação literal `APLICAR`. Ele executa `d
 seed ou reset, repete a lista, executa o analisador do banco, configura origens e publica:
 
 - `aralearn-authoring-mcp`;
-- `aralearn-course-api`;
-- `aralearn-authoring-action`.
+- `aralearn-course-api`.
 
 Uma origem reúne protocolo, domínio e porta de um endereço. As origens mínimas da
 aplicação são o servidor local, GitHub Pages e
@@ -311,18 +307,11 @@ pwsh -NoProfile -File .\scripts\deploySupabase.ps1 `
 
 `PublicAppUrl` define o endereço de retorno e navegação; `AllowedOrigin` acrescenta
 a origem à política CORS, que permite ao navegador ler as respostas de outro serviço.
-Actions admite também as origens `https://chatgpt.com` e `https://chat.openai.com`.
 O script testa os pedidos preliminares usados pelo navegador para consultar essa
-permissão, chamados de *preflight*, na API de cursos e em cada origem oficial de
-Actions. Também confere OAuth, inicialização e descoberta de ferramentas do MCP
+permissão, chamados de *preflight*, na API de cursos e nas origens permitidas.
+Também confere OAuth, inicialização e descoberta de ferramentas do MCP
 hospedado. O acesso autenticado a documentos anexados é exercitado pela prova de
 integração da implantação, separada desse script.
-
-O endereço de retorno de Actions após a autorização (*callback*) precisa usar HTTPS,
-um desses dois domínios e o formato `/aip/g-.../oauth/callback`. O redirecionamento
-efetivamente apresentado pelo cliente é registrado e precisa coincidir nas etapas
-seguintes do OAuth; o caminho não é
-reconstruído a partir de outro identificador do GPT.
 
 O [manifesto do serviço](../supabase/runtime-manifest.json) identifica a revisão e as
 capacidades exigidas pela interface. Compare-o com o histórico de migrações do banco
@@ -335,8 +324,8 @@ existentes altera dados úteis: requer backup atual, restauração e ensaio de
 preservação antes da aplicação hospedada. Referências ambíguas precisam impedir o
 reparo, preservando conteúdo, fontes, arquivos, observações e permissões.
 
-O documento OpenAPI precisa ser reimportado no cliente de Actions quando seu conteúdo
-muda; uma correção interna do vínculo OAuth não exige essa reimportação.
+Quando o catálogo de ferramentas muda, a conexão MCP do cliente precisa ser
+atualizada e uma conversa nova deve ser aberta.
 
 ```powershell
 npm.cmd run deployment:verify-hosted
@@ -348,9 +337,8 @@ dependa da nova revisão.
 ## Publicar o site
 
 `npm run pages:build` gera o diretório `.pages` a partir das mesmas fontes validadas.
-Ele contém HTML, CSS, módulos JavaScript, o manifesto de recursos, a configuração
-pública e o documento OpenAPI de Actions. Dados de cursos e credenciais secretas
-permanecem fora do artefato.
+Ele contém HTML, CSS, módulos JavaScript, o manifesto de recursos e a configuração
+pública. Dados de cursos e credenciais secretas permanecem fora do artefato.
 
 A automação (*workflow*) [`pages.yml`](../.github/workflows/pages.yml) coordena a
 publicação em três fases. Nesse fluxo, promoção é a passagem de uma versão validada para
@@ -536,8 +524,8 @@ atualização do cliente leva essa capacidade à sessão da pessoa.
 
 O backend é aplicado pelo procedimento autorizado de `deploySupabase.ps1`, sem
 introduzir credencial administrativa nos trabalhos de geração dos artefatos. A promoção
-registra e reconfere o esquema, conjunto de recursos, contratos de MCP/Actions e
-fronteira OAuth do verificador hospedado. Essa prova não calcula o hash de todos os
+registra e reconfere o esquema, conjunto de recursos, contrato do MCP e fronteira
+OAuth do verificador hospedado. Essa prova não calcula o hash de todos os
 bytes das Edge Functions nem substitui a prova da API de cursos e dos clientes reais.
 Essas verificações, a preservação dos dados e sua possibilidade de recuperação fazem
 parte da implantação hospedada e precisam estar concluídas antes de anunciar a entrega.

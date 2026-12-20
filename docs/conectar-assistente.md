@@ -16,7 +16,7 @@ Entrar no site identifica sua conta no AraLearn. Autorizar o assistente concede 
 
 ## No ChatGPT
 
-Siga o [manual ilustrado de configuração do ChatGPT](chatgpt.md). Ele apresenta o formulário MCP, as opções de autorização, a seleção na conversa e o teste de leitura. Também descreve o caminho **Actions/OpenAPI** para quem utiliza um GPT que pode editar. Nesse canal, a OpenAPI descreve as operações oferecidas pelo AraLearn, e Actions permite ao GPT utilizá-las. O manual informa as condições de disponibilidade.
+Siga o [manual ilustrado de configuração do ChatGPT](chatgpt.md). Ele apresenta o formulário MCP, as opções de autorização, a seleção na conversa e o teste de leitura, além das condições de disponibilidade.
 
 Na conexão MCP, o registro do aplicativo cliente é feito automaticamente. Você fornece o endereço e autoriza o acesso à conta pelo aplicativo escolhido. O manual apresenta essa instalação por endereço nas configurações do ChatGPT.
 
@@ -36,4 +36,4 @@ O mesmo endereço pode ser usado por clientes compatíveis com MCP remoto e a au
 
 Após uma atualização das ferramentas, use a atualização da conexão oferecida pelo cliente e abra uma conversa nova. Refazer login é necessário quando a autorização expira, é revogada ou está associada à conta errada. Se uma leitura informar mudança de contexto, siga seu diagnóstico e retome o recorte atualizado antes da gravação.
 
-O canal de [Actions/OpenAPI](autoria-actions.md) também está disponível. Seu cadastro OAuth segue um procedimento próprio, distinto da descoberta e autorização do MCP. O [manual ilustrado](chatgpt.md#actions-em-um-gpt-personalizado) apresenta a configuração pela interface. Os detalhes do protocolo estão em [Autoria pelo MCP](autoria-mcp.md).
+Os detalhes do protocolo estão em [Autoria pelo MCP](autoria-mcp.md).

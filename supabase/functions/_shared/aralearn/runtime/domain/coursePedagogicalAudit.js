@@ -1,5 +1,6 @@
 import { RESOURCE_PACKAGE_REGISTRY } from "../resources/packages/index.js";
 import { inspectBpmnSemantics } from "../resources/packages/bpmn-process/semantics.js";
+import { courseSourceOccurrenceResolves, listCourseSourceOccurrenceTargets } from "./courseSourceOccurrences.js";
 import { learnerBlockText } from "./courseLearnerView.js";
 import { inspectCourseAudioReadiness } from "./courseMedia.js";
 import { CONTEXTUAL_STUDY_TOOLS } from "../resources/studySupport.js";
@@ -48,13 +49,6 @@ const plain = value => Boolean(value) && typeof value === "object" && !Array.isA
 
 const calculationOperation = value =>
   /\b(?:calcul|somar|somando|subtra|multiplic|divid|divis|potenc|raiz|porcent|percentu)\w*/u.test(folded(value));
-
-// O material que o aluno vê (conteúdos, resposta, feedback e passagens citadas)
-// nunca se confunde com a declaração de autoria (plano, aplicação, objetivo).
-function citationStrings(citations) {
-  return (Array.isArray(citations) ? citations : [])
-    .flatMap(citation => strings(citation?.links ?? []));
-}
 
 // Apoios/ferramentas declarados no conteúdo apresentado (ex.: calculadora).
 function supportLabels(content) {
@@ -115,70 +109,49 @@ function presentedOrderingLabels(studyUnit) {
   } catch { return []; }
 }
 
-// Resposta apresentada: pergunta e itens pela projeção acessível do pacote mais
-// os retornos por alternativa.
-function presentedResponse(response) {
-  return [...presentedInstance(response, "response"), ...responseReturns(response)];
-}
-
-// Apresentação de uma unidade: conteúdo já preparado (lacunas ainda ocultas),
-// resposta e retornos.
+// A operação é observada antes da resposta. O retorno autoral só aparece
+// depois. Conserve a identidade de cada prática até confrontar os dois juízos.
 function presentedStudyUnit(content) {
-  if (!plain(content)) return [];
+  if (!plain(content)) return null;
   const response = content.response;
-  if (response && !RESOURCE_PACKAGE_REGISTRY.get(response.package, response.version)) return [];
+  if (response && !RESOURCE_PACKAGE_REGISTRY.get(response.package, response.version)) return null;
   let visible;
   try { visible = RESOURCE_PACKAGE_REGISTRY.prepareStudyUnitForSemantics(content); }
-  catch { return []; }
-  return [
-    ...(Array.isArray(visible?.content) ? visible.content : []).flatMap(instance => presentedInstance(instance, "content")),
-    ...(visible?.response ? presentedResponse(visible.response) : []),
-    ...(Array.isArray(visible?.feedback) ? visible.feedback : []).flatMap(instance => presentedInstance(instance, "feedback")),
+  catch { return null; }
+  const before = [
+    ...(visible.content ?? []).flatMap(instance => presentedInstance(instance, "content")),
+    ...presentedInstance(visible.response, "response"),
     ...presentedOrderingLabels(content)
-  ];
+  ].map(comparable);
+  const after = response ? [
+    ...responseReturns(response),
+    ...(content.feedback ?? []).flatMap(instance => presentedInstance(instance, "feedback"))
+  ].map(comparable) : [];
+  return { before, after, practice: Boolean(response) };
 }
 
-// Apresentação da Explicação compartilhada: alvo próprio, mas ainda assim
-// delimitado ao texto apresentado (a prosa, não o envelope dos recursos).
-function presentedExplanation(explanation) {
-  if (!plain(explanation)) return [];
-  return ["content", "feedback"].flatMap(slot =>
-    (Array.isArray(explanation[slot]) ? explanation[slot] : []).flatMap(instance => presentedInstance(instance, slot)));
-}
-
-// Escopo de evidência da leitura positiva: o texto do próprio alvo apresentado.
-// Títulos identificam; plano, declaração de autoria e a Explicação compartilhada
-// (alvo próprio) não demonstram a apresentação.
 export function pedagogicalAuditScopes(basis) {
-  if (!plain(basis)) return null;
-  const units = Array.isArray(basis.studyUnits) ? basis.studyUnits : null;
-  const microsequence = plain(basis.microsequence) ? basis.microsequence : null;
-  if (units === null && microsequence === null) return null;
-  const targetKind = basis.targetKind;
-  const targetId = basis.targetId;
-  const explanation = microsequence?.explanation;
-  const unitMaterial = unit => (plain(unit) ? presentedStudyUnit(unit.content ?? {}) : []);
-  // material = o texto apresentado neste alvo (conteúdo, resposta, feedback).
-  // identity = títulos do foco, da Explicação e das Unidades: identificam.
-  const material = targetKind === "microsequence_explanation"
-    ? [...presentedExplanation(explanation), ...(units ?? []).flatMap(unitMaterial)]
-    : targetKind === "study_unit"
-      ? (units ?? []).filter(unit => unit?.id === targetId).flatMap(unitMaterial)
-      : [];
-  const identity = [
-    ...(typeof microsequence?.title === "string" ? [microsequence.title] : []),
-    ...(typeof explanation?.title === "string" ? [explanation.title] : []),
-    ...(units ?? []).map(unit => (unit?.content?.title ?? unit?.title ?? null)).filter(title => typeof title === "string")
-  ];
-  const passages = [...material, ...identity,
-    ...citationStrings((basis.citations ?? []).filter(citation => citation?.targetKind === targetKind))]
-    .filter(value => typeof value === "string" && value.trim()).map(comparable);
-  return { material: material.map(comparable), own: passages };
+  if (!plain(basis) || !Array.isArray(basis.studyUnits)) return null;
+  const chapter = basis.targetKind === "microsequence_explanation";
+  const units = basis.studyUnits.filter(unit => chapter || unit.id === basis.targetId)
+    .map(unit => presentedStudyUnit(unit.content)).filter(Boolean);
+  const own = chapter
+    ? (basis.microsequence?.explanation?.content ?? []).flatMap(block => presentedInstance(block, "content")).map(comparable)
+    : units.flatMap(unit => unit.before);
+  const material = units.flatMap(unit => [...unit.before, ...unit.after]);
+  if (chapter) material.push(...own);
+  const practices = units.filter(unit => unit.practice);
+  return { material, own, practices, chapter };
 }
 
-// Dimensões que julgam o que o aluno lê exigem evidência do material do alvo;
-// títulos sozinhos (identidade) não demonstram suficiência nem continuidade.
-const CONTENT_JUDGMENT_DIMENSIONS = new Set(["alignment", "evidence", "representation", "feedback", "sufficiency"]);
+const cites = (scope, quotes) => quotes.some(quote => scope.some(passage => passage.includes(comparable(quote))));
+
+function supportsJudgment({ material, own, practices, chapter }, { dimension, evidence }) {
+  if (dimension === "sufficiency" || (dimension === "alignment" && chapter)) return cites(own, evidence);
+  if (practices.length && dimension === "evidence") return practices.some(unit => cites(unit.before, evidence));
+  if (practices.length && dimension === "feedback") return practices.some(unit => cites(unit.after, evidence));
+  return cites(material, evidence);
+}
 
 // The server verifies contradictions it can observe. The report below is input
 // for a separate semantic review, not a score or a certification of learning.
@@ -330,12 +303,37 @@ export function projectPedagogicalAudit(basis) {
     "Faça uma leitura crítica na ordem de percurso. Compare o objetivo e o que o público sabia com o material apresentado neste alvo. Em inicio e nas transições, localize a primeira inferência que exige adivinhação. Se duas interpretações plausíveis mudam a conclusão, explique o efeito em sufficiency ou representation. Preserve perguntas exploratórias compreensíveis. " +
     "Em cada sufficient, cite uma passagem relevante que o aluno vê no alvo. Título, metadados, plano e rascunhos vazios não demonstram ensino. Ao avaliar a Explicação, fundamente sufficiency no próprio capítulo em basis.microsequence.explanation e considere apenas os pré-requisitos declarados. Nas unidades, uma regra só disponível na Explicação ou no retorno não fundamenta uma aplicação anterior. " +
     practice +
-    "Na consulta, examine evidence, feedback e configuration nas unidades da microssequência. Em configuration, compare design com o que de fato aparece no texto e na ordem do ensino, incluindo formas, oportunidades, variação e posição da prática. Julgue as escolhas automáticas no contexto, sem forçar alternância, formatos ou prática extra. Fixações e condições de pesquisa devem ser preservadas. Use not_applicable só quando o critério não se aplica. Realização relevante sem demonstração exige insufficient. " +
-    "Em citations, verifique cada ocorrência com as âncoras selecionadas no mesmo vínculo. Não presuma correspondência pela ordem. Se houver só a página, confira a passagem na fonte ou registre a verificação pendente. Distinga falta de suporte de fonte ausente. Divergência ou suporte não demonstrado impedem declarar consistência. " +
+    "Na consulta, examine as unidades da microssequência. Com prática, cite em evidence a tarefa antes da resposta e em feedback o comentário geral ou por item da mesma prática. Em configuration, compare design com o que de fato aparece no texto e na ordem do ensino, incluindo formas, oportunidades, variação e posição da prática. Julgue as escolhas automáticas no contexto, sem forçar alternância, formatos ou prática extra. Fixações e condições de pesquisa devem ser preservadas. Use not_applicable só quando o critério não se aplica. Realização relevante sem demonstração exige insufficient. " +
+    "Em citations, leia cada ocorrência e a passagem da fonte nas âncoras do mesmo vínculo. Confira versão, data, condições e alcance. Distinga o que a fonte diz, o que se deduz e o exemplo criado. Se houver só a página, confira a passagem na fonte ou registre a verificação pendente. Distinga falta de suporte de fonte ausente. Divergência ou suporte não demonstrado impedem declarar consistência. " +
     "Insuficiência exige needs_attention, pendência em findings, correção e nova inspeção. consistent exige findings vazio. Registre apenas a cobertura observada. A inspeção não comprova aprendizagem." };
 }
 
+// O vínculo relaciona uma ocorrência e suas próprias âncoras. O sentido
+// da paráfrase depende do confronto editorial com a passagem completa.
+function unresolvedSource(basis) {
+  for (const { targetKind, targetId, links } of basis.citations ?? []) {
+    const own = targetKind === basis.targetKind && targetId === basis.targetId;
+    const unit = targetKind === "study_unit" && (own || basis.targetKind === "microsequence_explanation")
+      ? basis.studyUnits.find(item => item.id === targetId) : null;
+    if (!own && !unit) continue;
+    let targets;
+    for (const link of links ?? []) {
+      if (link.relation === "needs_verification") return true;
+      if (!["supported_by", "quoted_from"].includes(link.relation)) continue;
+      if (link.source?.status !== "active" || !link.anchors?.length || !link.occurrences?.length ||
+          link.anchors.some(anchor => anchor.status !== "active" || anchor.needsReverification)) return true;
+      targets ??= listCourseSourceOccurrenceTargets(unit?.content ?? basis.microsequence.explanation, { targetKind });
+      if (link.occurrences.some(item => !courseSourceOccurrenceResolves(targets, item))) return true;
+    }
+  }
+  return false;
+}
+
 export function requirePedagogicalAuditConsistency(report, basis) {
+  if (report.outcome === "consistent" && unresolvedSource(basis)) {
+    throw Object.assign(new TypeError("Confira a ocorrência local, a fonte e as âncoras do mesmo vínculo. Se a sustentação estiver pendente, registre needs_attention."),
+      { code: "invalid_pedagogical_audit" });
+  }
   if (!hasCurrentPedagogicalAudit(report.checks)) {
     throw Object.assign(new TypeError("Novos pareceres precisam avaliar também configuration: a realização observável da configuração aplicada."),
       { code: "pedagogical_audit_configuration_required" });
@@ -354,16 +352,6 @@ export function requirePedagogicalAuditConsistency(report, basis) {
       (basis.targetKind !== "study_unit" || unit.id === basis.targetId) && unit.application == null)) {
     throw Object.assign(new TypeError("A base de aplicação instrucional está ausente. Verifique ou reaplique as escolhas sobre o conteúdo atual antes de declarar consistência."),
       { code: "pedagogical_audit_unapplied_design" });
-  }
-  // A prática se verifica nas unidades. A suficiência do capítulo exige evidência nele.
-  if (report.outcome === "consistent" && basis.targetKind === "microsequence_explanation") {
-    const check = report.checks.find(item => item.dimension === "sufficiency");
-    const chapter = presentedExplanation(basis.microsequence?.explanation).map(comparable);
-    if (check.result === "sufficient" && !check.evidence?.some(quote =>
-      chapter.some(text => text.includes(comparable(quote))))) {
-      throw Object.assign(new TypeError("Em sufficiency, cite o ensino na própria Explicação. Se faltar, registre a lacuna com needs_attention."),
-        { code: "invalid_pedagogical_audit" });
-    }
   }
   const hasPractice = basis.studyUnits.some(unit => (basis.targetKind !== "study_unit" || unit.id === basis.targetId) && unit.content?.response);
   if (report.checks.some(check => check.result === "not_applicable" &&
@@ -390,12 +378,7 @@ export function normalizePedagogicalAudit(checks, basis = null) {
   const passages = basis === null ? null : strings(basis).map(comparable);
   const scopes = basis === null ? null : pedagogicalAuditScopes(basis);
   if (basis !== null && !scopes) fail("A auditoria exige a base do alvo e o material apresentado.");
-  const cites = (scope, check) =>
-    check.evidence.some(quote => scope.some(passage => passage.includes(comparable(quote))));
-  const citesOwnMaterial = check => !scopes ||
-    cites(CONTENT_JUDGMENT_DIMENSIONS.has(check.dimension)
-      ? scopes.material : scopes.own, check);
-  return checks.map(check => {
+  const normalized = checks.map(check => {
     if (!check || typeof check !== "object" || Object.keys(check).sort().join() !== "dimension,evidence,reason,result" ||
         !dimensions.includes(check.dimension) || !["sufficient", "insufficient", "not_applicable"].includes(check.result) ||
         typeof check.reason !== "string" || !check.reason.trim() || [...check.reason].length > 1000 || controlText(check.reason) ||
@@ -406,11 +389,21 @@ export function normalizePedagogicalAudit(checks, basis = null) {
     if (passages && check.evidence.some(quote => !passages.some(passage => passage.includes(comparable(quote))))) {
       fail(`A evidência de ${check.dimension} não foi encontrada na base inspecionada.`);
     }
-    // Julgamento positivo precisa de apresentação observada: a declaração, o plano
-    // e a Explicação compartilhada não substituem o material do próprio alvo.
-    if (scopes && check.result === "sufficient" && !citesOwnMaterial(check)) {
-      fail(`A evidência de ${check.dimension} precisa citar o material apresentado ao aluno neste alvo: o texto que ele lê (conteúdo, pergunta, alternativas, retornos). Títulos de Unidade, nome/versão de pacote, metadados de componente, o plano e a Explicação compartilhada não demonstram a apresentação, e a Explicação tem alvo próprio.`);
+    if (scopes && check.result === "sufficient" && !supportsJudgment(scopes, check)) {
+      const source = scopes.chapter && ["alignment", "sufficiency"].includes(check.dimension)
+        ? "o ensino no capítulo da própria Explicação" : { evidence: "a tarefa antes da resposta", feedback: "o retorno da própria prática",
+        sufficiency: "o ensino no próprio alvo, antes da solução" }[check.dimension] ?? "uma passagem visível";
+      fail(`Em ${check.dimension}, cite ${source} no material apresentado ao aluno neste alvo. Títulos e metadados não demonstram ensino.`);
     }
     return structuredClone(check);
   });
+  if (scopes?.practices.length) {
+    const positive = dimension => normalized.find(item => item.dimension === dimension && item.result === "sufficient");
+    const task = positive("evidence"), feedback = positive("feedback");
+    if (task && feedback && !scopes.practices.some(unit =>
+      cites(unit.before, task.evidence) && cites(unit.after, feedback.evidence))) {
+      fail("A tarefa e o retorno precisam estar demonstrados na mesma prática.");
+    }
+  }
+  return normalized;
 }

@@ -9,7 +9,8 @@ const experiment = JSON.parse(await readFile(new URL("../../docs/experimentos/re
 test("a prova focal usa o B-2 real, foco por microssequência e ciclo de inspeção", () => {
   assert.match(runner, /corrected-B-2[\\/]final\.json/u);
   assert.match(runner, /authorizeLocalMcpSession/u);
-  assert.match(runner, /authorizeLocalActionSession/u);
+  assert.deepEqual([...new Set(runner.match(/authorizeLocal[A-Za-z]+/gu) || [])], ["authorizeLocalMcpSession"]);
+  assert.doesNotMatch(runner, /\bactions\b|anonymousAction|warmActionWorker/u);
   assert.match(runner, /registrar_inspecao/u);
   assert.match(runner, /aplicar_correcoes/u);
   assert.match(runner, /needs_attention/u);
@@ -19,7 +20,11 @@ test("a prova focal usa o B-2 real, foco por microssequência e ciclo de inspeç
   assert.match(runner, /restoredBasisHash/u);
   assert.doesNotMatch(runner, /Aplicando aos três pares/u);
   assert.match(channelClient, /MCP-Protocol-Version/u);
-  assert.match(runner, /functions\/v1\/aralearn-authoring-action/u);
+  assert.match(channelClient, /functions\/v1\/aralearn-authoring-mcp/u);
+  assert.match(channelClient, /tools\/call/u);
+  assert.match(runner, /wireClient\(config, mcpLifecycle\.accessToken, measurements\)/u);
+  assert.deepEqual([...new Set(channelClient.match(/functions\/v1\/aralearn-authoring-[a-z]+/gu) || [])], ["functions/v1/aralearn-authoring-mcp"]);
+  assert.doesNotMatch(channelClient, /channel ===|"actions"/u);
   assert.match(runner, /44221/u);
   assert.doesNotMatch(runner, /supabase_db_aralearn\b/u);
   assert.doesNotMatch(runner, /5432[12]/u);

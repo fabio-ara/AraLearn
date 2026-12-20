@@ -2,10 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { courseDesignFixture } from "../helpers/courseDesignFixture.js";
-import { encodeCourseActionTaskRequest } from
-  "../../supabase/functions/_shared/aralearn-authoring/courseActionBindings.js";
-import { createAuthoringActionHandler } from
-  "../../supabase/functions/_shared/aralearn-authoring/courseActionServer.js";
 import { executeHumanCourseTask } from
   "../../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js";
 import {
@@ -15,7 +11,6 @@ import {
 
 const ORIGIN = "https://client.example";
 const MCP_URL = "https://edge.example/functions/v1/aralearn-authoring-mcp";
-const ACTION_URL = "https://edge.example/functions/v1/aralearn-authoring-action";
 const COURSE_ID = "10000000-0000-4000-8000-000000000001";
 const ACTOR_ID = "20000000-0000-4000-8000-000000000001";
 const ANALYSIS_ID = "30000000-0000-4000-8000-000000000001";
@@ -61,7 +56,6 @@ function adapterFixture(application, { designApplication, designSnapshot } = {})
     supabaseUrl: "https://project.example",
     reads,
     async resolvePrincipal() { return PRINCIPAL; },
-    async resolveActionPrincipal() { return PRINCIPAL; },
     async listCourses() {
       return { items: [{ courseId: COURSE_ID, title: TITLE }], hasMore: false, nextCursor: null };
     },
@@ -107,11 +101,6 @@ function mcpHandler(adapter) {
     resourceUrl: MCP_URL, authorizationServer: "https://project.example/auth/v1" });
 }
 
-function actionHandler(adapter) {
-  return createAuthoringActionHandler({ adapter, allowedOrigins: new Set([ORIGIN]),
-    actionBaseUrl: ACTION_URL, publicAppUrl: adapter.publicAppUrl });
-}
-
 function mcpRequest(args, name = "consultar_repertorio_instrucional") {
   return new Request(MCP_URL, {
     method: "POST",
@@ -126,16 +115,6 @@ function mcpRequest(args, name = "consultar_repertorio_instrucional") {
   });
 }
 
-function actionRequest(args) {
-  const binding = encodeCourseActionTaskRequest("consultar_repertorio_instrucional", args);
-  return new Request(`${ACTION_URL}/${binding.operationName}`, {
-    method: "POST",
-    headers: { Origin: ORIGIN, Authorization: "Bearer synthetic",
-      "Content-Type": "application/json" },
-    body: JSON.stringify(binding.arguments)
-  });
-}
-
 async function throughMcp(adapter, args, name = "consultar_repertorio_instrucional") {
   const response = await mcpHandler(adapter)(mcpRequest(args, name));
   const body = await response.json();
@@ -144,14 +123,7 @@ async function throughMcp(adapter, args, name = "consultar_repertorio_instrucion
   return body.result.structuredContent;
 }
 
-async function throughAction(adapter, args) {
-  const response = await actionHandler(adapter)(actionRequest(args));
-  const body = await response.json();
-  assert.equal(response.status, 200, JSON.stringify(body));
-  return body;
-}
-
-test("estado de desenho da unidade não é confundido com recibo em executor, MCP e Actions", async () => {
+test("estado de desenho da unidade não é confundido com recibo em executor e MCP", async () => {
   const applications = [null, {
     mode: "expository",
     componentRefs: ["aralearn.resource.paragraph@1.0.0"],
@@ -163,8 +135,7 @@ test("estado de desenho da unidade não é confundido com recibo em executor, MC
     const channels = [
       ["executor", adapter => executeHumanCourseTask({ adapter, principal: PRINCIPAL,
         name: "consultar_repertorio_instrucional", rawArguments: args })],
-      ["mcp", adapter => throughMcp(adapter, args)],
-      ["actions", adapter => throughAction(adapter, args)]
+      ["mcp", adapter => throughMcp(adapter, args)]
     ];
     for (const [channel, execute] of channels) {
       const adapter = adapterFixture(structuredClone(application));

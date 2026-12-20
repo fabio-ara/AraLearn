@@ -63,7 +63,7 @@ A primeira abertura precisa de conexão para carregar o curso. Depois, o conteú
 
 ## Links de estudo e retomada
 
-Os links internos de um curso usam `#/estudo/<curso>[/<módulo>/<lição>/<microssequência>/<unidade>]`. Quando um link aponta para um objeto específico, os parâmetros `alvo` e `id` identificam o módulo, a lição, a microssequência, a explicação ou a unidade; `revisao` registra a versão esperada. Links devolvidos por MCP e Actions abrem a explicação ou a unidade correspondente.
+Os links internos de um curso usam `#/estudo/<curso>[/<módulo>/<lição>/<microssequência>/<unidade>]`. Quando um link aponta para um objeto específico, os parâmetros `alvo` e `id` identificam o módulo, a lição, a microssequência, a explicação ou a unidade; `revisao` registra a versão esperada. Links devolvidos pelo MCP abrem a explicação ou a unidade correspondente.
 
 Se o endereço for inválido, estiver indisponível ou a conta não tiver acesso, o aplicativo mostra uma mensagem e oferece voltar ao início de Estudo. Ele não abre outro curso como substituto. Ao cancelar uma entrada exigida por um link, um curso público confirmado pode continuar aberto; os demais casos voltam ao início.
 
@@ -135,7 +135,7 @@ Progresso, marcas **Rever** e observações pendentes possuem filas próprias. E
 
 O indicador de nuvem comunica pendência, envio, falha, indisponibilidade ou conflito. Diante de um conflito, compare as versões e escolha como resolver antes de atualizar. Um rascunho aberto pode adiar a atualização para conservar o texto em edição.
 
-Edições diretas e tarefas por MCP ou Actions dependem do estado atual do servidor: releia o curso e confira o conteúdo antes de gravar outra alteração. Se uma gravação foi confirmada e a atualização da tela falhou, use a sincronização para conferir o conteúdo salvo. A [persistência e sincronização](persistencia-relacional.md) descreve a cópia local, as filas e os conflitos.
+Edições diretas e tarefas pelo MCP dependem do estado atual do servidor: releia o curso e confira o conteúdo antes de gravar outra alteração. Se uma gravação foi confirmada e a atualização da tela falhou, use a sincronização para conferir o conteúdo salvo. A [persistência e sincronização](persistencia-relacional.md) descreve a cópia local, as filas e os conflitos.
 
 Em **Progresso sem conta**, confira os cursos guardados no dispositivo e escolha quais acrescentar à conta atual. A operação reúne conclusões e marcas, conservando a posição de leitura e o progresso existente na conta. Os dados de visitante continuam separados e disponíveis. No modo manual, o estado incorporado aguarda a sincronização solicitada.
 
@@ -143,7 +143,7 @@ Em **Progresso sem conta**, confira os cursos guardados no dispositivo e escolha
 
 ## Trabalhar com um assistente conectado
 
-Na conversa com um assistente externo autorizado, indique o curso e o que deseja discutir: planejamento, uma explicação ou uma unidade. Peça que ele leia o conteúdo salvo e o contexto necessário antes de propor uma mudança. O assistente executa tarefas do catálogo comum a [MCP](autoria-mcp.md), com 49 ferramentas, e [Actions](autoria-actions.md), com 28 operações.
+Na conversa com um assistente externo autorizado, indique o curso e o que deseja discutir: planejamento, uma explicação ou uma unidade. Peça que ele leia o conteúdo salvo e o contexto necessário antes de propor uma mudança. O assistente executa as 49 ferramentas de autoria oferecidas pelo [MCP](autoria-mcp.md).
 
 Cada tarefa recebe seu processo e seu mandato no próprio pedido. Não há perfis nem parâmetros manuais pessoais a consultar. O servidor confere propriedade, revisão, referências e autorização antes de gravar.
 
@@ -167,4 +167,4 @@ O aplicativo Android executa a mesma interface web. O botão Voltar fecha primei
 
 ## Limites atuais
 
-As [Capacidades e limites atuais](estado-atual-e-roadmap.md) reúnem o alcance vigente do estudo, da edição, do acesso e dos canais conectados. O [Estado de estudo não punitivo](estado-de-estudo-nao-punitivo.md) explica como interpretar progresso e marcas pessoais. Para recuperar uma falha, consulte [Solução de problemas](solucao-de-problemas.md).
+As [Capacidades e limites atuais](estado-atual-e-roadmap.md) reúnem o alcance vigente do estudo, da edição, do acesso e do MCP conectado. O [Estado de estudo não punitivo](estado-de-estudo-nao-punitivo.md) explica como interpretar progresso e marcas pessoais. Para recuperar uma falha, consulte [Solução de problemas](solucao-de-problemas.md).

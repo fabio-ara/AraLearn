@@ -15,7 +15,7 @@ ao material para inspeção. A exigência de conteúdo revisado para estudo é u
 [política expressa do curso](explicacao-e-revisao-humana.md), separada da simples
 gravação. Essa configuração determina quais efeitos dependem de revisão prévia.
 
-## Três formas de assistência
+## Duas formas de assistência
 
 No curso, uma unidade apresenta uma relação ou uma atividade; uma microssequência reúne um percurso com objetivo próprio dentro de uma lição. O [modelo didático](modelo-didatico.md) explica essa organização, usada para delimitar o trabalho da assistência.
 
@@ -23,19 +23,17 @@ No curso, uma unidade apresenta uma relação ou uma atividade; uma microssequê
 | --- | --- |
 | **Assistência por IA** | Conversa dentro de Estudo sobre a unidade, microssequência ou lição aberta. A pessoa escolhe entre os provedores disponíveis: OpenAI, Gemini ou DeepSeek. |
 | **Model Context Protocol (MCP)** | Um cliente externo compatível descobre as tarefas de autoria e as utiliza sobre o curso, com autorização da conta. |
-| **Actions/OpenAPI** | As mesmas tarefas são oferecidas por operações descritas em OpenAPI, um formato de descrição de serviços. O cliente de testes atual é o [ChatGPT](https://chatgpt.com), uma aplicação externa, por meio de Actions. |
 
-Os canais têm credenciais e sessões próprias. Uma **credencial** permite ao serviço reconhecer o acesso autorizado; uma **sessão** conserva o contexto de uma interação. Por isso, cada canal precisa de sua própria conexão.
+A conexão MCP usa credenciais e sessão próprias, distintas do login no site. Uma **credencial** permite ao serviço reconhecer o acesso autorizado; uma **sessão** conserva o contexto de uma interação.
 
 A assistência interna utiliza adaptadores, as partes do código que convertem o pedido para o formato de cada provedor. Os três adaptadores implementados são os listados acima. Nas conversas externas, a separação entre tarefas de autoria e modelos favorece o uso de clientes diferentes, cuja compatibilidade depende dos recursos e da autenticação disponíveis.
 
 O catálogo conversacional cobre o ciclo dos cursos e sua disponibilização a
-outras pessoas. O MCP publica 49 ferramentas, e Actions reúne as mesmas tarefas
-em 28 operações. Cada tarefa recebe seu processo e seu mandato no próprio
-pedido; não há perfis nem parâmetros manuais pessoais de autoria salvos na
-conta. Dados de identificação pública e da foto continuam em **Configurações →
-Conta**. Os guias de [MCP](autoria-mcp.md) e [Actions](autoria-actions.md)
-detalham a configuração e o alcance de cada canal.
+outras pessoas. O MCP publica 49 ferramentas. Cada tarefa recebe seu processo e
+seu mandato no próprio pedido; não há perfis nem parâmetros manuais pessoais de
+autoria salvos na conta. Dados de identificação pública e da foto continuam em
+**Configurações → Conta**. O guia de [MCP](autoria-mcp.md) detalha a
+configuração e o alcance desse canal.
 
 ## A sessão de assistência por IA
 
@@ -162,22 +160,20 @@ usam respostas simuladas, sem custo. A interoperabilidade com uma conta e um
 modelo reais é verificada à parte, com credencial autorizada e limite de consumo
 definido.
 
-## MCP e Actions
+## MCP
 
-MCP e Actions expõem as mesmas 49 tarefas do catálogo compartilhado: 49
-ferramentas no MCP e 28 operações em Actions. O assistente consulta o estado
-salvo, prepara o trabalho autorizado e o grava por operações que distinguem
-leitura e escrita. A produção das unidades de estudo a partir do planejamento é
-chamada de materialização. O proprietário também pode editar diretamente os
-textos de uma unidade ou da explicação no **Estudo**.
+O MCP expõe as 49 tarefas do catálogo como ferramentas de autoria. O assistente
+consulta o estado salvo, prepara o trabalho autorizado e o grava por operações
+que distinguem leitura e escrita. A produção das unidades de estudo a partir do
+planejamento é chamada de materialização. O proprietário também pode editar
+diretamente os textos de uma unidade ou da explicação no **Estudo**.
 
 O assistente localiza objetos por título, posição ou referência humana. O serviço identifica o item e verifica se ele mudou desde a leitura. Essa conferência protege a gravação sem exigir que a pessoa autora construa identificadores internos ou versões do banco.
 
-MCP usa OAuth 2.1 e Actions mantém sua própria conexão OAuth. Esse mecanismo
-permite autorizar o cliente sem lhe entregar a senha da conta. Actions descreve
-as operações num arquivo OpenAPI; MCP oferece descoberta de ferramentas. Os dois canais chegam ao mesmo curso e obedecem à
-mesma autorização. A [Autoria por MCP](autoria-mcp.md) e o guia de [Autoria por
-Actions](autoria-actions.md) desenvolvem as diferenças de transporte.
+O MCP usa OAuth 2.1. Esse mecanismo permite autorizar o cliente sem lhe entregar
+a senha da conta, e o protocolo oferece descoberta de ferramentas. O MCP chega
+ao mesmo curso e obedece à mesma autorização do aplicativo. A [Autoria pelo
+MCP](autoria-mcp.md) desenvolve o protocolo e o transporte.
 
 ## Planejamento, fontes e revisão
 

@@ -18,8 +18,6 @@ import { courseDesignFixture } from "../helpers/courseDesignFixture.js";
 import { largeObservationComparison } from "../helpers/largeObservationComparisonFixture.js";
 import { bpmnInstance } from "../helpers/bpmnFixture.js";
 import { RESOURCE_PACKAGE_REGISTRY } from "../../src/resources/packages/index.js";
-import { createAuthoringActionHandler } from "../../supabase/functions/_shared/aralearn-authoring/courseActionServer.js";
-import { encodeCourseActionTaskRequest } from "../../supabase/functions/_shared/aralearn-authoring/courseActionBindings.js";
 import {
   ARALEARN_MCP_PROTOCOL_VERSION,
   createAuthoringMcpHandler
@@ -28,6 +26,7 @@ import {
   COURSE_AUTHORING_DELIVERY_CORE,
   EDITORIAL_REVIEW_GUIDANCE,
   PRACTICE_REVIEW_GUIDANCE,
+  UNIT_WRITING_GUIDANCE,
   courseAuthoringGuidanceForCall
 } from "../../supabase/functions/_shared/aralearn-authoring/courseKnowledge.js";
 
@@ -38,7 +37,6 @@ const OTHER_PART = "30000000-0000-4000-8000-000000000002";
 const TITLE = "Leitura literal";
 const PRINCIPAL = { actorId: "20000000-0000-4000-8000-000000000001", scopes: ["authoring:read"] };
 const ORIGIN = "https://chatgpt.com";
-const ACTION_URL = "https://project.example/functions/v1/aralearn-authoring-action";
 const MCP_URL = "https://project.example/functions/v1/aralearn-authoring-mcp";
 const encodeCursor = value => Buffer.from(JSON.stringify(value)).toString("base64url");
 const execute = (adapter, name, args) => executeHumanCourseTask({
@@ -135,7 +133,6 @@ function fixture({ units = [], sources = [], totalUnits = units.length } = {}) {
     ...preparedReadFixture(),
     calls, revision: COURSE.revision, publicAppUrl: "https://app.example/",
     async resolvePrincipal() { return { ...PRINCIPAL, authenticationKind: "oauth" }; },
-    async resolveActionPrincipal() { return { ...PRINCIPAL, authenticationKind: "action" }; },
     async getCourseCreationGeneration() { return null; },
     async listCourses() {
       return { items: [{ courseId: COURSE.id, title: TITLE },
@@ -233,24 +230,18 @@ function studyUnit(index, text = "O pacote conserva exatamente o texto, a ordem 
   }, authorship: { payload: { requestId: "literal-json-field", steps: [{ version: 3 }] } } };
 }
 
-async function channelCall(channel, adapter, name, args) {
-  const handler = channel === "actions"
-    ? createAuthoringActionHandler({ adapter, allowedOrigins: new Set([ORIGIN]),
-      actionBaseUrl: ACTION_URL, publicAppUrl: adapter.publicAppUrl })
-    : createAuthoringMcpHandler({ adapter, allowedOrigins: new Set([ORIGIN]),
-      resourceUrl: MCP_URL, authorizationServer: "https://project.example/auth/v1" });
-  const action = channel === "actions" ? encodeCourseActionTaskRequest(name, args) : null;
-  const body = channel === "actions" ? action.arguments
-    : { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } };
-  const response = await handler(new Request(channel === "actions" ? `${ACTION_URL}/${action.operationName}` : MCP_URL, {
+async function mcpCall(adapter, name, args) {
+  const handler = createAuthoringMcpHandler({ adapter, allowedOrigins: new Set([ORIGIN]),
+    resourceUrl: MCP_URL, authorizationServer: "https://project.example/auth/v1" });
+  const body = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } };
+  const response = await handler(new Request(MCP_URL, {
     method: "POST", headers: { Origin: ORIGIN, Authorization: "Bearer synthetic-local-token",
       "Content-Type": "application/json", Accept: "application/json, text/event-stream",
       "MCP-Protocol-Version": ARALEARN_MCP_PROTOCOL_VERSION }, body: JSON.stringify(body)
   }));
   const envelope = await response.text();
   const payload = JSON.parse(envelope);
-  return { status: response.status, envelope,
-    value: channel === "actions" ? payload : payload.result?.structuredContent, payload };
+  return { status: response.status, envelope, value: payload.result?.structuredContent, payload };
 }
 
 function materializationPreparationFixture(blocks = 32) {
@@ -269,32 +260,30 @@ function materializationPreparationFixture(blocks = 32) {
   return { adapter, support, plan };
 }
 
-test("comparação maior que 1 MiB atravessa MCP e Actions por fragmentos literais pequenos", async () => {
+test("comparação maior que 1 MiB atravessa MCP por fragmentos literais pequenos", async () => {
   const annotationId = '30000000-0000-4000-8000-000000000001';
   const comparison = largeObservationComparison({ courseId: COURSE.id, courseRevision: COURSE.revision, annotationId });
   const reference = { annotationId, annotationVersion: 2, targetSetVersion: 1, targetKind: 'study_unit', targetId: 'unit-a' };
-  for (const channel of ['actions', 'mcp']) {
-    const adapter = fixture();
-    adapter.getCourseObservationComparison = async () => comparison;
-    let continuation; let literal = ''; let pages = 0;
-    do {
-      const response = await channelCall(channel, adapter, 'preparar_revisao', { curso: TITLE, comparacao: reference,
-        ...(continuation ? { continuacao: continuation } : {}) });
-      assert.equal(response.status, 200);
-      assert.ok(response.envelope.length < 100000);
-      assert.equal(response.value.context.fragmento.formato, 'application/json');
-      literal += response.value.context.fragmento.texto;
-      continuation = response.value.context.continuacao;
-      pages++;
-      assert.ok(pages < 200);
-    } while (continuation);
-    assert.ok(pages > 30);
-    assert.deepEqual(JSON.parse(literal).comparacaoDeObservacao, comparison);
-  }
+  const adapter = fixture();
+  adapter.getCourseObservationComparison = async () => comparison;
+  let continuation; let literal = ''; let pages = 0;
+  do {
+    const response = await mcpCall(adapter, 'preparar_revisao', { curso: TITLE, comparacao: reference,
+      ...(continuation ? { continuacao: continuation } : {}) });
+    assert.equal(response.status, 200);
+    assert.ok(response.envelope.length < 100000);
+    assert.equal(response.value.context.fragmento.formato, 'application/json');
+    literal += response.value.context.fragmento.texto;
+    continuation = response.value.context.continuacao;
+    pages++;
+    assert.ok(pages < 200);
+  } while (continuation);
+  assert.ok(pages > 30);
+  assert.deepEqual(JSON.parse(literal).comparacaoDeObservacao, comparison);
 });
 
-test("planejamento grande tem resumo recuperável, foco local e leitura integral limitada nos dois canais", async () => {
-  for (const channel of ["actions", "mcp"]) {
+test("planejamento grande tem resumo recuperável, foco local e leitura integral limitada no MCP", async () => {
+  {
     const { adapter, plan } = materializationPreparationFixture(1);
     Object.assign(plan, { curriculumMapStatus: "draft", audience: "Iniciantes", declaredPrerequisites: [] });
     const lesson = plan.curriculum.modules[0].lessons[0];
@@ -311,14 +300,14 @@ test("planejamento grande tem resumo recuperável, foco local e leitura integral
     adapter.reviewPlanForOutline = plan;
     adapter.getCourseInstructionalPlan = async () => ({ courseRevision: adapter.revision,
       mapApprovalReference: `persisted-map-${adapter.revision}`, plan: structuredClone(plan) });
-    const summary = await channelCall(channel, adapter, "consultar_planejamento", { curso: TITLE, resumo: true });
+    const summary = await mcpCall(adapter, "consultar_planejamento", { curso: TITLE, resumo: true });
     assert.equal(summary.status, 200, summary.envelope);
     assert.ok(summary.envelope.length < 4000);
     assert.equal(summary.value.context.referenciaParaAprovar, "persisted-map-7");
     const readFocus = async (name, args) => {
       let continuation, literal = "";
       for (let page = 0; page < 5; page++) {
-        const read = await channelCall(channel, adapter, name, { ...args,
+        const read = await mcpCall(adapter, name, { ...args,
           ...(continuation ? { continuacao: continuation } : {}) });
         assert.equal(read.status, 200, read.envelope);
         assert.ok(read.envelope.length < 16000);
@@ -340,7 +329,7 @@ test("planejamento grande tem resumo recuperável, foco local e leitura integral
     }
     let continuation, literal = "", calls = 0;
     do {
-      const read = await channelCall(channel, adapter, "consultar_planejamento", { curso: TITLE,
+      const read = await mcpCall(adapter, "consultar_planejamento", { curso: TITLE,
         ...(continuation ? { continuacao: continuation } : {}) });
       assert.equal(read.status, 200, read.envelope);
       assert.ok(Buffer.byteLength(read.envelope) < 20000);
@@ -355,7 +344,7 @@ test("planejamento grande tem resumo recuperável, foco local e leitura integral
   }
 });
 
-test("vínculos da Explicação conservam referências humanas e paginação nos dois transportes", async () => {
+test("vínculos da Explicação conservam referências humanas e paginação no MCP", async () => {
   const anchors = Array.from({ length: 8 }, (_, index) => ({ anchorId: `private-anchor-${index}`,
     status: "active", humanLocator: `seção ${index + 1}`, verificationExcerpt: "Trecho sintético α. ".repeat(90),
     selector: { kind: "whole_source" }, needsReverification: false }));
@@ -365,8 +354,7 @@ test("vínculos da Explicação conservam referências humanas e paginação nos
   const links = Array.from({ length: 32 }, (_, index) => ({ linkId: `private-link-${index}`,
     sourceId: sources[index % 2].sourceId, relation: "quoted_from", roles: ["recommended_reading"],
     anchors: anchors.map(({ anchorId }) => ({ anchorId })), occurrences: [] }));
-  const outputs = [];
-  for (const channel of ["actions", "mcp"]) {
+  {
     const { adapter, support } = materializationPreparationFixture(1);
     adapter.listCourseEntities = async () => ({ items: [{ entityType: "microsequence", entityId: "ms",
       version: 1, content: { title: "Interfaces", explanation: support } }], hasMore: false, nextCursor: null });
@@ -375,7 +363,7 @@ test("vínculos da Explicação conservam referências humanas e paginação nos
       : sources.filter(source => source.sourceId === input.sourceId), nextCursor: null });
     let continuation, literal = "", calls = 0;
     do {
-      const response = await channelCall(channel, adapter, "consultar_fontes", { curso: TITLE, explicacao: "Interfaces",
+      const response = await mcpCall(adapter, "consultar_fontes", { curso: TITLE, explicacao: "Interfaces",
         ...(continuation ? { continuacao: continuation } : {}) });
       assert.equal(response.status, 200, response.envelope);
       assert.ok(response.envelope.length < 99_999);
@@ -392,9 +380,7 @@ test("vínculos da Explicação conservam referências humanas e paginação nos
     assert.equal(output[1].fonte.titulo, "Fonte de comparação");
     assert.equal(output[1].anchors[7].posicao, 8);
     assert.equal(output[1].anchors[7].verificationExcerpt, anchors[7].verificationExcerpt);
-    outputs.push(output);
   }
-  assert.deepEqual(outputs[0], outputs[1]);
 });
 
 function focalCandidate() {
@@ -426,7 +412,7 @@ function focalCandidate() {
 }
 
 test("preparo focal verifica o candidato sem reexportar apoio ou repertório extenso", async () => {
-  for (const channel of ["actions", "mcp"]) {
+  {
     const { adapter, support, plan } = materializationPreparationFixture();
     plan.instructionalAnalysisUnits = Array.from({ length: 32 }, (_, index) => ({
       id: `available-${index}`,
@@ -437,10 +423,10 @@ test("preparo focal verifica o candidato sem reexportar apoio ou repertório ext
       usedBy: [],
       revisitedBy: []
     }));
-    const { context, pages } = await readChannelContext(channel, adapter, "preparar_materializacao", {
+    const { context, pages } = await readMcpContext(adapter, "preparar_materializacao", {
       curso: TITLE, unidades: [focalCandidate()]
     });
-    assert.ok(pages >= 1, `${channel}: o preparo deve ser legível`);
+    assert.ok(pages >= 1, "o preparo deve ser legível");
     assert.equal(Object.hasOwn(context, "fragmento"), false);
     assert.equal(context.continuacao, null);
     assert.equal(context.temMais, false);
@@ -452,13 +438,13 @@ test("preparo focal verifica o candidato sem reexportar apoio ou repertório ext
 });
 
 test("preparo recebe exatamente o mesmo candidato usado pela escrita", async () => {
-  for (const channel of ["actions", "mcp"]) {
+  {
     const { adapter } = materializationPreparationFixture(1);
     const candidate = focalCandidate();
-    const { context, pages } = await readChannelContext(channel, adapter, "preparar_materializacao", {
+    const { context, pages } = await readMcpContext(adapter, "preparar_materializacao", {
       curso: TITLE, unidades: [candidate]
     });
-    assert.ok(pages >= 1, `${channel}: a prévia deve ser remontada antes da revisão`);
+    assert.ok(pages >= 1, "a prévia deve ser remontada antes da revisão");
     assert.ok(context.preflight);
     assert.equal(context.parte.titulo, "Interfaces");
     assert.equal(context.continuacao, null);
@@ -734,7 +720,7 @@ test("leitura formal mantém oportunidade autoral aplicada e remove IDs da proje
         dependencies: [] }
     };
   };
-  const page = await channelCall("mcp", adapter, "preparar_revisao", { curso: TITLE, auditoria: true });
+  const page = await mcpCall(adapter, "preparar_revisao", { curso: TITLE, auditoria: true });
   assert.equal(page.status, 200);
   const meta = page.value.context.studyUnits[0];
   const reviewReference = openContentReviewReference(meta.referenciaRevisao, PRINCIPAL);
@@ -892,7 +878,7 @@ function sourceReviewFixture() {
 
 test("MCP entrega ocorrência e âncora selecionada juntas, inclusive divergência e fonte sem passagem demonstrada", async () => {
   const { adapter, support, claims } = sourceReviewFixture();
-  const response = await channelCall("mcp", adapter, "preparar_revisao", { curso: TITLE });
+  const response = await mcpCall(adapter, "preparar_revisao", { curso: TITLE });
   assert.equal(response.status, 200);
   const explanation = response.value.context.explicacoes[0];
   assert.deepEqual(explanation.conteudo, support, "a prévia não substitui os dados brutos citados");
@@ -948,13 +934,13 @@ test("revisão de unidade conserva base, citações associadas e orientação, f
     planItems: [], dependencies: [{ title: "Pré-requisito", goal: "Distinguir elementos" }],
     studyUnits: units.map(unit => ({ id: unit.studyUnit.id, content: unit.studyUnit })), citations
   } });
-  const response = await channelCall("mcp", adapter, "preparar_revisao", { curso: TITLE, auditoria: true });
+  const response = await mcpCall(adapter, "preparar_revisao", { curso: TITLE, auditoria: true });
   let contexto = response.value.context;
   if (contexto.fragmento) {
     let literal = contexto.fragmento.texto;
     let cursor = contexto.continuacao;
     while (cursor) {
-      const proximo = await channelCall('mcp', adapter, 'preparar_revisao', { curso: TITLE, auditoria: true, continuacao: cursor });
+      const proximo = await mcpCall(adapter, 'preparar_revisao', { curso: TITLE, auditoria: true, continuacao: cursor });
       const bloco = proximo.value.context;
       if (bloco.fragmento) { literal += bloco.fragmento.texto; cursor = bloco.continuacao; }
       else { literal += JSON.stringify(bloco); cursor = null; }
@@ -1021,16 +1007,15 @@ function focalAuditFixture({ unitCount = 3 } = {}) {
   return { adapter, inspections };
 }
 
-test("revisão e retomada focal compartilham por identidade antes da projeção, com fontes próprias e paridade dos canais", async () => {
+test("revisão e retomada focal compartilham por identidade antes da projeção, com fontes próprias", async () => {
   for (const name of ["preparar_revisao", "retomar_curso"]) {
     const args = name === "retomar_curso" ? { titulo: TITLE, parte: "Foco" } : { curso: TITLE, auditoria: true };
-    const channelPages = [];
-    for (const channel of ["mcp", "actions"]) {
+    {
       const { adapter, inspections } = focalAuditFixture();
       let cursor, literal = "";
       const pages = [];
       do {
-        const response = await channelCall(channel, adapter, name, { ...args, ...(cursor ? { continuacao: cursor } : {}) });
+        const response = await mcpCall(adapter, name, { ...args, ...(cursor ? { continuacao: cursor } : {}) });
         assert.equal(response.status, 200);
         assert.ok(response.envelope.length < 100_000);
         assert.ok(JSON.stringify(response.value.context).length <= 12_000);
@@ -1053,7 +1038,6 @@ test("revisão e retomada focal compartilham por identidade antes da projeção,
           assert.equal(Object.hasOwn(target, "referenciaInspecao"), false);
           assert.equal(Object.hasOwn(target, "conteudo"), true, "a retomada mantém a Explicação literal");
         }
-        channelPages.push(pages);
         continue;
       }
       assert.equal(context.auditoriasPedagogicas.length, 2, "mesmo título conserva dois focos internos");
@@ -1099,21 +1083,12 @@ test("revisão e retomada focal compartilham por identidade antes da projeção,
         }
       }
       assert.ok(pages.length > 1);
-      channelPages.push(pages);
     }
-    const comparable = pages => JSON.parse(JSON.stringify(pages, (key, value) => {
-      if (key !== "continuacao" || !value) return value;
-      const cursor = JSON.parse(Buffer.from(value, "base64url"));
-      if (cursor.s) { assert.match(cursor.s, /^[a-f0-9-]{36}$/u); delete cursor.s; }
-      return cursor;
-    }));
-    assert.deepEqual(comparable(channelPages[0]), comparable(channelPages[1]));
   }
 });
 
-test("MCP e Actions expõem BPMN inconsistente no alvo, preservam a base compartilhada e registram needs_attention", async () => {
-  const channelContexts = [];
-  for (const channel of ["mcp", "actions"]) {
+test("MCP expõe BPMN inconsistente no alvo, preserva a base compartilhada e registra needs_attention", async () => {
+  {
     const { adapter, inspections } = focalAuditFixture();
     const withDiagram = (content, invalid) => ({ ...content, content: [...content.content, bpmnInstance({ invalid })] });
     const withUnitDiagram = content => ({ id: content.id, title: content.title, role: "theory",
@@ -1142,7 +1117,6 @@ test("MCP e Actions expõem BPMN inconsistente no alvo, preservam a base compart
       return read;
     };
     adapter.resolvePrincipal = async () => ({ ...PRINCIPAL, authenticationKind: "oauth", scopes: ["authoring:read", "authoring:write"] });
-    adapter.resolveActionPrincipal = async () => ({ ...PRINCIPAL, authenticationKind: "action", scopes: ["authoring:read", "authoring:write"] });
     let writes = 0;
     adapter.getCourseContentInspectionReceipt = async () => null;
     adapter.recordCourseContentInspection = async input => {
@@ -1154,7 +1128,7 @@ test("MCP e Actions expõem BPMN inconsistente no alvo, preservam a base compart
     };
     let cursor, literal = "", fragments = 0;
     do {
-      const read = await channelCall(channel, adapter, "preparar_revisao", { curso: TITLE, auditoria: true, ...(cursor ? { continuacao: cursor } : {}) });
+      const read = await mcpCall(adapter, "preparar_revisao", { curso: TITLE, auditoria: true, ...(cursor ? { continuacao: cursor } : {}) });
       assert.equal(read.status, 200);
       assert.ok(read.value.context, JSON.stringify(read.value));
       assert.ok(read.envelope.length < 100_000);
@@ -1169,7 +1143,6 @@ test("MCP e Actions expõem BPMN inconsistente no alvo, preservam a base compart
     } while (cursor);
     assert.ok(fragments > 1);
     const context = JSON.parse(literal);
-    channelContexts.push(context);
     assert.equal(context.auditoriasPedagogicas.length, 2);
     assert.deepEqual(context.studyUnits.map(target => target.auditoriaPedagogica.representationIssues.length), [0, 1, 0]);
     assert.deepEqual(context.explicacoes.map(target => target.auditoriaPedagogica.representationIssues.length), [2, 0]);
@@ -1209,13 +1182,13 @@ test("MCP e Actions expõem BPMN inconsistente no alvo, preservam a base compart
     for (const target of [context.studyUnits[1], context.explicacoes[0]]) {
       const before = writes;
       const args = { referencia: target.referenciaInspecao, parecer: report };
-      const rejected = await channelCall(channel, adapter, "registrar_inspecao", args);
-      assert.equal(rejected.status, channel === "actions" ? 422 : 200);
+      const rejected = await mcpCall(adapter, "registrar_inspecao", args);
+      assert.equal(rejected.status, 200);
       assert.equal(rejected.value.error.code, "pedagogical_audit_contradiction");
       assert.match(rejected.value.error.message, /evento final não recebe mensagem/u);
       assert.match(rejected.value.error.message, /representationIssues/u);
       assert.equal(writes, before, "consistent falha antes da persistência");
-      const accepted = await channelCall(channel, adapter, "registrar_inspecao", { ...args, parecer: { ...report,
+      const accepted = await mcpCall(adapter, "registrar_inspecao", { ...args, parecer: { ...report,
         outcome: "needs_attention", findings: ["Mensagem chega a um evento final."],
         checks: report.checks.map(check => ({ ...check, result: check.dimension === "representation" ? "insufficient" : "sufficient" })) } });
       assert.equal(accepted.status, 200);
@@ -1223,16 +1196,15 @@ test("MCP e Actions expõem BPMN inconsistente no alvo, preservam a base compart
       assert.equal(accepted.value.context.inspecaoIA.report.outcome, "needs_attention");
       assert.equal(writes, before + 1);
     }
-    const valid = await channelCall(channel, adapter, "registrar_inspecao", {
+    const valid = await mcpCall(adapter, "registrar_inspecao", {
       referencia: context.studyUnits[0].referenciaInspecao, parecer: report });
     assert.ok(valid.value.context, JSON.stringify(valid.value));
     assert.equal(valid.value.context.inspecaoIA.report.outcome, "consistent");
     assert.equal(writes, 3);
   }
-  assert.deepEqual(channelContexts[0], channelContexts[1]);
 });
 
-test("envelopes validados ficam literais na base por MCP e Actions, sem liberar metadados de pacotes adulterados", async () => {
+test("envelopes validados ficam literais na base pelo MCP, sem liberar metadados de pacotes adulterados", async () => {
   const diagram = bpmnInstance({ invalid: true });
   const code = { id: "literal-code", package: "aralearn.resource.code", version: "1.0.0", data: {
     prompt: "Examine os campos da configuração.", language: "json",
@@ -1257,8 +1229,7 @@ test("envelopes validados ficam literais na base por MCP e Actions, sem liberar 
   ];
   for (const instance of forged) assert.equal(RESOURCE_PACKAGE_REGISTRY.validateInstance(instance, "content").valid, false);
   for (const name of ["preparar_revisao", "retomar_curso"]) {
-    const channelPages = [];
-    for (const channel of ["mcp", "actions"]) {
+    {
       const { adapter, inspections } = focalAuditFixture({ unitCount: 2 });
       const original = adapter.getCourseContentInspection;
       adapter.getCourseContentInspection = async input => {
@@ -1277,7 +1248,7 @@ test("envelopes validados ficam literais na base por MCP e Actions, sem liberar 
       let cursor, literal = "";
       const pages = [];
       do {
-        const read = await channelCall(channel, adapter, name, { ...args, ...(cursor ? { continuacao: cursor } : {}) });
+        const read = await mcpCall(adapter, name, { ...args, ...(cursor ? { continuacao: cursor } : {}) });
         assert.equal(read.status, 200);
         assert.ok(read.value.context, JSON.stringify(read.value));
         assert.ok(read.envelope.length < 100_000);
@@ -1304,7 +1275,6 @@ test("envelopes validados ficam literais na base por MCP e Actions, sem liberar 
           assert.equal(Object.hasOwn(target, "auditoriaPedagogica"), false);
           assert.equal(Object.hasOwn(target, "referenciaInspecao"), false);
         }
-        channelPages.push(pages);
         continue;
       }
       assert.equal(context.auditoriasPedagogicas.length, 2);
@@ -1328,15 +1298,7 @@ test("envelopes validados ficam literais na base por MCP e Actions, sem liberar 
         assert.deepEqual(target.auditoriaPedagogica.basis.additionalContext.forged.map(item => Object.hasOwn(item, "id")),
           [false, false, false, false, false]);
       }
-      channelPages.push(pages);
     }
-    const comparable = pages => JSON.parse(JSON.stringify(pages, (key, value) => {
-      if (key !== "continuacao" || !value) return value;
-      const cursor = JSON.parse(Buffer.from(value, "base64url"));
-      if (cursor.s) { assert.match(cursor.s, /^[a-f0-9-]{36}$/u); delete cursor.s; }
-      return cursor;
-    }));
-    assert.deepEqual(comparable(channelPages[0]), comparable(channelPages[1]));
   }
 });
 
@@ -1388,8 +1350,8 @@ test("parâmetros recebem definição no foco e fallback local quando a identida
   }
 });
 
-test("MCP e Actions leem parâmetros nomináveis e rejeitam cinco dimensões mesmo em retomada", async () => {
-  for (const channel of ["mcp", "actions"]) {
+test("MCP lê parâmetros nomináveis e rejeita cinco dimensões mesmo em retomada", async () => {
+  {
     const { adapter } = focalAuditFixture({ unitCount: 2 });
     const original = adapter.getCourseContentInspection;
     const checks = ["alignment", "evidence", "representation", "feedback", "sufficiency"].map(dimension => ({
@@ -1401,7 +1363,6 @@ test("MCP e Actions leem parâmetros nomináveis e rejeitam cinco dimensões mes
       { parameterId: "practice_position", value: "before_and_after", origin: "research_condition", reason: "Fixação preservada." },
       { parameterId: "historical_parameter", value: 3, origin: "author", reason: null }];
     adapter.resolvePrincipal = async () => ({ ...PRINCIPAL, authenticationKind: "oauth", scopes: ["authoring:read", "authoring:write"] });
-    adapter.resolveActionPrincipal = async () => ({ ...PRINCIPAL, authenticationKind: "action", scopes: ["authoring:read", "authoring:write"] });
     adapter.getCourseContentInspection = async input => {
       const read = structuredClone(await original(input));
       for (const unit of read.pedagogicalBasis.studyUnits) {
@@ -1417,7 +1378,7 @@ test("MCP e Actions leem parâmetros nomináveis e rejeitam cinco dimensões mes
     };
     let literal = "", continuation, context, fragments = 0;
     do {
-      const read = await channelCall(channel, adapter, "preparar_revisao", { curso: TITLE, auditoria: true, ...(continuation ? { continuacao: continuation } : {}) });
+      const read = await mcpCall(adapter, "preparar_revisao", { curso: TITLE, auditoria: true, ...(continuation ? { continuacao: continuation } : {}) });
       assert.equal(read.status, 200);
       const page = read.value.context;
       assert.ok(JSON.stringify(page).length <= 12_000);
@@ -1450,37 +1411,34 @@ test("MCP e Actions leem parâmetros nomináveis e rejeitam cinco dimensões mes
       return { ...before, contract: "aralearn.course-ai-inspection-change.v1", changed: true, idempotent: false,
         inspection: { ...before.inspection, report: input.report } };
     };
-    const rejected = await channelCall(channel, adapter, "registrar_inspecao", { referencia: target.referenciaInspecao, parecer: old });
+    const rejected = await mcpCall(adapter, "registrar_inspecao", { referencia: target.referenciaInspecao, parecer: old });
     assert.equal(rejected.value.error.code, "invalid_pedagogical_audit");
     assert.equal(writes, 0);
     const six = { ...old, checks: [...checks, { dimension: "configuration", result: "sufficient",
       reason: "A realização foi julgada no contexto do percurso, preservando a condição de pesquisa.", evidence: ["Mesmo título"] }] };
-    const accepted = await channelCall(channel, adapter, "registrar_inspecao", { referencia: target.referenciaInspecao, parecer: six });
+    const accepted = await mcpCall(adapter, "registrar_inspecao", { referencia: target.referenciaInspecao, parecer: six });
     assert.equal(accepted.status, 200);
     assert.ok(accepted.value.context, JSON.stringify(accepted.value));
     assert.equal(accepted.value.context.inspecaoIA.dimensoesAtuaisCompletas, true);
     assert.equal(writes, 1);
     receipt = { inspection: { state: "current", basisHash: "b".repeat(64), inspectedAt: "2026-09-28T00:00:00Z", report: old } };
     adapter.getCourseContentInspection = async () => { throw new Error("A recuperação não relê a base posterior"); };
-    const replay = await channelCall(channel, adapter, "registrar_inspecao", { referencia: target.referenciaInspecao, parecer: old });
+    const replay = await mcpCall(adapter, "registrar_inspecao", { referencia: target.referenciaInspecao, parecer: old });
     assert.equal(replay.value.error.code, "invalid_pedagogical_audit");
     assert.equal(writes, 1);
   }
 });
 
-test("MCP e Actions preservam as mensagens de contradição outcome/findings/checks sem escrever", async () => {
-  const messages = [];
-  for (const channel of ["mcp", "actions"]) {
+test("MCP preserva as mensagens de contradição outcome/findings/checks sem escrever", async () => {
+  {
     const adapter = fixture();
     adapter.resolvePrincipal = async () => ({ ...PRINCIPAL, authenticationKind: "oauth", scopes: ["authoring:read", "authoring:write"] });
-    adapter.resolveActionPrincipal = async () => ({ ...PRINCIPAL, authenticationKind: "action", scopes: ["authoring:read", "authoring:write"] });
     const read = await adapter.getCourseContentInspection({ courseId: COURSE.id, targetKind: "study_unit", targetId: "unit-1" });
     const reference = await createContentReviewReference({ principal: PRINCIPAL, read });
     let backendCalls = 0;
     adapter.getCourseContentInspectionReceipt = adapter.getCourseContentInspection = adapter.recordCourseContentInspection = async () => { backendCalls++; };
     const five = ["alignment", "evidence", "representation", "feedback", "sufficiency"].map(dimension => ({
       dimension, result: "sufficient", reason: "Base examinada.", evidence: ["Relação"] }));
-    const channelMessages = [];
     for (const checks of [[...five, { ...five[0], dimension: "configuration" }]]) {
       const report = { summary: "Base examinada.", outcome: "consistent", findings: [], checks };
       const candidates = [
@@ -1490,21 +1448,18 @@ test("MCP e Actions preservam as mensagens de contradição outcome/findings/che
       ];
       for (const [candidate, message] of candidates) {
         const original = structuredClone(candidate);
-        const response = await channelCall(channel, adapter, "registrar_inspecao", { referencia: reference, parecer: candidate });
-        assert.equal(response.status, channel === "actions" ? 422 : 200);
+        const response = await mcpCall(adapter, "registrar_inspecao", { referencia: reference, parecer: candidate });
+        assert.equal(response.status, 200);
         assert.equal(response.value.error.code, "invalid_course_ai_inspection");
         assert.match(response.value.error.message, message);
         assert.deepEqual(candidate, original);
-        channelMessages.push(response.value.error.message);
       }
     }
     assert.equal(backendCalls, 0, "contradição de contrato não consulta recibo nem grava parecer");
-    messages.push(channelMessages);
   }
-  assert.deepEqual(messages[0], messages[1]);
 });
 
-test("definições e valores se reconstroem por foco e página lógica nos dois canais", async () => {
+test("definições e valores se reconstroem por foco e página lógica no MCP", async () => {
   const parametersFor = id => [
     { parameterId: "practice_distribution", value: id === "ms-a" ? "interleaved" : "blocked", origin: "automatic", reason: `Contexto ${id}.` },
     { parameterId: "practice_position", value: "before_and_after", origin: "research_condition", reason: "Condição fixa.", sourceScopeKind: "course" },
@@ -1519,8 +1474,7 @@ test("definições e valores se reconstroem por foco e página lógica nos dois 
   const completeParameters = parameters => parameters.map(({ parameterId, ...parameter }) => ({ ...parameter,
     ...(meaningsFor([{ parameterId }])[0] ?? { nome: parameterId, campo: parameterId }) }));
   for (const name of ["preparar_revisao", "retomar_curso"]) {
-    const channelPages = [];
-    for (const channel of ["mcp", "actions"]) {
+    {
       const { adapter, inspections } = focalAuditFixture({ unitCount: 14 });
       const original = adapter.getCourseContentInspection;
       adapter.getCourseContentInspection = async input => {
@@ -1553,7 +1507,7 @@ test("definições e valores se reconstroem por foco e página lógica nos dois 
         let literal = "", context, fragments = 0;
         do {
           const args = name === "retomar_curso" ? { titulo: TITLE, parte: "Foco" } : { curso: TITLE, auditoria: true };
-          const read = await channelCall(channel, adapter, name, { ...args, ...(continuation ? { continuacao: continuation } : {}) });
+          const read = await mcpCall(adapter, name, { ...args, ...(continuation ? { continuacao: continuation } : {}) });
           assert.equal(read.status, 200);
           assert.ok(read.envelope.length < 100_000);
           const page = read.value.context;
@@ -1618,15 +1572,7 @@ test("definições e valores se reconstroem por foco e página lógica nos dois 
         pages.push(context);
       }
       if (logicalPages === 2) assert.deepEqual(pages[1].studyUnits.map(target => target.studyUnit.id), ["unit-13", "unit-14"]);
-      channelPages.push(pages);
     }
-    const comparable = pages => JSON.parse(JSON.stringify(pages, (key, value) => {
-      if (key !== "continuacao" || !value) return value;
-      const cursor = JSON.parse(Buffer.from(value, "base64url"));
-      if (cursor.s) { assert.match(cursor.s, /^[a-f0-9-]{36}$/u); delete cursor.s; }
-      return cursor;
-    }));
-    assert.deepEqual(comparable(channelPages[0]), comparable(channelPages[1]));
   }
 });
 
@@ -1702,36 +1648,32 @@ test("backend que repete cursor de fontes ou unidades falha sem devolver página
   }
 });
 
-test("MCP e Actions devolvem o mesmo JSON literal da revisão pelo nome corrente", async () => {
+test("MCP devolve o mesmo JSON literal da revisão pelo nome corrente", async () => {
   const units = [studyUnit(1)];
   const direct = await execute(fixture({ units }), "preparar_revisao", {});
-  for (const channel of ["actions", "mcp"]) {
-    const response = await channelCall(channel, fixture({ units }), "preparar_revisao", { curso: TITLE });
-    assert.equal(response.status, 200);
-    assert.deepEqual(response.value, direct);
-    assert.deepEqual(response.value.context.studyUnits.map(item => item.studyUnit), units.map(item => item.studyUnit));
-    assert.doesNotMatch(response.envelope, /literal-json-field|requestId/u);
-    assert.deepEqual(response.value.context.studyUnits[0].authorship, {});
-    if (channel === "actions") assert.ok(response.envelope.length < 100_000);
-  }
+  const response = await mcpCall(fixture({ units }), "preparar_revisao", { curso: TITLE });
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.value, direct);
+  assert.deepEqual(response.value.context.studyUnits.map(item => item.studyUnit), units.map(item => item.studyUnit));
+  assert.doesNotMatch(response.envelope, /literal-json-field|requestId/u);
+  assert.deepEqual(response.value.context.studyUnits[0].authorship, {});
 });
 
-test("fontes extensas atravessam ambos os transportes em envelopes Actions abaixo de 100 mil caracteres", async () => {
+test("fontes extensas atravessam o MCP em envelopes abaixo de 100 mil caracteres", async () => {
   const sources = Array.from({ length: 24 }, (_, i) => ({ title: `Fonte ${i + 1}`,
     citationText: '😀 IPA /ɲ/ العربية 漢字 "\\\n'.repeat(60),
     authors: Array.from({ length: 10 }, (_, n) => ({ literal: `${n}: ${"Nome fornecido 漢字 ".repeat(24)}` })) }));
-  const allPages = [];
-  for (const channel of ["actions", "mcp"]) {
+  {
     const adapter = fixture({ sources });
     const pages = [];
     let cursor;
     do {
-      const response = await channelCall(channel, adapter, "consultar_fontes", {
+      const response = await mcpCall(adapter, "consultar_fontes", {
         curso: TITLE, ...(cursor ? { continuacao: cursor } : {})
       });
       assert.equal(response.status, 200);
       assert.ok(response.value?.context?.fragmento, response.envelope.slice(0,500));
-      if (channel === "actions") assert.ok(response.envelope.length < 100_000);
+      assert.ok(response.envelope.length < 100_000);
       pages.push(response.value);
       cursor = response.value.context.continuacao;
       assert.ok(pages.length <= sources.length * 4);
@@ -1739,14 +1681,12 @@ test("fontes extensas atravessam ambos os transportes em envelopes Actions abaix
     assert.ok(pages.length > 1);
     assert.deepEqual(JSON.parse(pages.map(page => page.context.fragmento.texto).join("")),
       { sources: { items: sources, nextCursor: null } });
-    allPages.push(pages);
   }
-  assert.deepEqual(allPages[0], allPages[1]);
 });
 
 
 test("retomar preserva a dúvida e a orientação efetiva sem confundir o mapa com o ensino salvo", async () => {
-  for (const channel of ["actions", "mcp"]) {
+  {
     const { adapter, plan } = materializationPreparationFixture(1);
     plan.objective = "Por que o mesmo computador pode ter dois endereços?";
     plan.audience = "Quem conhece uma rede doméstica";
@@ -1760,13 +1700,13 @@ test("retomar preserva a dúvida e a orientação efetiva sem confundir o mapa c
       }
       return value;
     };
-    const summary = (await readChannelContext(channel, adapter, "retomar_curso", { titulo: TITLE })).context;
+    const summary = (await readMcpContext(adapter, "retomar_curso", { titulo: TITLE })).context;
     assert.equal(summary.objetivo, plan.objective);
     assert.equal(summary.mapaCurricular.publico, plan.audience);
     assert.equal(summary.direcaoEditorial, undefined);
     assert.equal(summary.studyUnits, undefined);
     assert.equal(summary.mapaCurricular.modulos, undefined);
-    const focus = (await readChannelContext(channel, adapter, "retomar_curso",
+    const focus = (await readMcpContext(adapter, "retomar_curso",
       { titulo: TITLE, microssequencia: "Interfaces" })).context;
     assert.equal(focus.direcaoEditorial[0].orientacao, "Retome o computador da biblioteca.");
     assert.equal(focus.direcaoEditorial[0].escopoDeOrigem, "lição");
@@ -1774,7 +1714,23 @@ test("retomar preserva a dúvida e a orientação efetiva sem confundir o mapa c
   }
 });
 
-test("a escrita recebe orientação antes da redação e o preparo revisa o candidato nos dois canais", async () => {
+test("o foco misto antecipa as unidades sem reenviar o guia completo no MCP", async () => {
+  {
+    const { adapter, plan } = materializationPreparationFixture(1);
+    const pending = { id: "ms2", title: "Redes", productionPosition: 1, explanation: null };
+    plan.curriculum.modules[0].lessons[0].microsequences.push(pending);
+    plan.parts[0].microsequences.push(pending);
+    adapter.getCourseSources = async () => ({ items: [{ sourceLinks: [] }], nextCursor: null });
+    const chapter = courseAuthoringGuidanceForCall("salvar_explicacoes").instructions;
+    for (const name of ["consultar_planejamento", "retomar_curso"]) {
+      const who = name === "retomar_curso" ? { titulo: TITLE } : { curso: TITLE };
+      const { context } = await readMcpContext(adapter, name, { ...who, parte: 1 });
+      assert.deepEqual(context.criteriosDeEntrega, [...chapter, UNIT_WRITING_GUIDANCE]);
+    }
+  }
+});
+
+test("a escrita recebe orientação antes da redação e o preparo revisa o candidato pelo MCP", async () => {
   const encoder = new TextEncoder();
   const coreBytes = encoder.encode(JSON.stringify(COURSE_AUTHORING_DELIVERY_CORE)).byteLength;
   assert.ok(COURSE_AUTHORING_DELIVERY_CORE.some(line => line.trim()));
@@ -1786,51 +1742,50 @@ test("a escrita recebe orientação antes da redação e o preparo revisa o cand
     }
   }
 
-  for (const channel of ["actions", "mcp"]) {
+  {
     const adapter = fixture();
-    const list = await channelCall(channel, adapter, "retomar_curso", {});
+    const list = await mcpCall(adapter, "retomar_curso", {});
     assert.equal(list.status, 200, list.envelope);
     assert.equal(Object.hasOwn(list.value.context, "criteriosDeEntrega"), false,
-      channel + ": a listagem sem alvo não carrega os critérios");
+      "a listagem sem alvo não carrega os critérios");
     assert.match(list.envelope, /cursos para retomar/u);
 
-    const resumed = await channelCall(channel, adapter, "retomar_curso", { titulo: TITLE });
+    const resumed = await mcpCall(adapter, "retomar_curso", { titulo: TITLE });
     assert.equal(resumed.status, 200, resumed.envelope);
     assert.deepEqual(resumed.value.context.criteriosDeEntrega, [...COURSE_AUTHORING_DELIVERY_CORE],
-      channel + ": a retomada com curso entrega o núcleo canônico");
+      "a retomada com curso entrega o núcleo canônico");
 
     const creation = fixture();
     const author = { ...PRINCIPAL, scopes: ["authoring:read", "authoring:write"] };
     creation.resolvePrincipal = async () => ({ ...author, authenticationKind: "oauth" });
-    creation.resolveActionPrincipal = async () => ({ ...author, authenticationKind: "action" });
     creation.createCourse = async ({ title }) => ({ courseId: COURSE.id, title });
-    const created = await channelCall(channel, creation, "criar_curso", { titulo: TITLE, objetivo: "Explicar interfaces." });
+    const created = await mcpCall(creation, "criar_curso", { titulo: TITLE, objetivo: "Explicar interfaces." });
     assert.equal(created.status, 200, created.envelope);
     assert.equal(created.value.context.curso.objetivo, "Explicar interfaces.");
     assert.deepEqual(created.value.context.criteriosDeEntrega, resumed.value.context.criteriosDeEntrega);
 
-    const summary = await channelCall(channel, adapter, "consultar_planejamento", { curso: TITLE, resumo: true });
+    const summary = await mcpCall(adapter, "consultar_planejamento", { curso: TITLE, resumo: true });
     assert.equal(summary.status, 200, summary.envelope);
     assert.equal(Object.hasOwn(summary.value.context, "criteriosDeEntrega"), false);
 
     const { adapter: preparation, plan } = materializationPreparationFixture(1);
-    const focal = await readChannelContext(channel, preparation, "consultar_planejamento",
+    const focal = await readMcpContext(preparation, "consultar_planejamento",
       { curso: TITLE, microssequencia: "Interfaces" });
     assert.deepEqual(focal.context.criteriosDeEntrega, courseAuthoringGuidanceForCall("materializar_parte").instructions);
     const micro = plan.curriculum.modules[0].lessons[0].microsequences[0];
     micro.explanation = null;
     for (const part of plan.parts ?? []) for (const item of part.microsequences ?? []) item.explanation = null;
-    const beforeChapter = await readChannelContext(channel, preparation, "consultar_planejamento",
+    const beforeChapter = await readMcpContext(preparation, "consultar_planejamento",
       { curso: TITLE, microssequencia: "Interfaces" });
     assert.deepEqual(beforeChapter.context.criteriosDeEntrega, courseAuthoringGuidanceForCall("salvar_explicacoes").instructions);
     plan.curriculum.modules[0].lessons[0].microsequences[0].explanation = reconciledExplanationFixture([
       { text: "Uma interface conecta um computador a uma rede.", role: "support" }
     ], { title: "Interfaces" });
     preparation.getCourseSources = async () => ({ items: [{ sourceLinks: [] }], nextCursor: null });
-    const automatic = await channelCall(channel, preparation, "preparar_materializacao",
+    const automatic = await mcpCall(preparation, "preparar_materializacao",
       { curso: TITLE, unidades: [focalCandidate()] });
     assert.equal(automatic.value.context.preflight.state, "ready");
-    const blocked = await channelCall(channel, preparation, "preparar_materializacao",
+    const blocked = await mcpCall(preparation, "preparar_materializacao",
       { curso: TITLE, unidades: [{ ...focalCandidate(), configuracao: { parametros: { inexistente: 1 } } }] });
     assert.equal(blocked.value.context.preflight.state, "blocked");
     assert.equal(Object.hasOwn(blocked.value.context, "criteriosDeEntrega"), false);
@@ -1838,14 +1793,14 @@ test("a escrita recebe orientação antes da redação e o preparo revisa o cand
     candidate.configuracao = { motivo: "Escolhas para a atividade sintética sobre interfaces.",
       parametros: Object.fromEntries(COURSE_DESIGN_PARAMETER_DEFINITIONS.map(definition =>
         [definition.humanField, structuredClone(definition.defaultValue)])) };
-    const prepared = await channelCall(channel, preparation, "preparar_materializacao",
+    const prepared = await mcpCall(preparation, "preparar_materializacao",
       { curso: TITLE, unidades: [candidate] });
     assert.equal(prepared.status, 200, prepared.envelope);
     const theory = prepared.value.context.criteriosDeEntrega;
     assert.equal(prepared.value.context.preflight.state, "ready", prepared.envelope);
     assert.deepEqual(theory, [EDITORIAL_REVIEW_GUIDANCE]);
     assert.ok(prepared.envelope.length < 20_000,
-      channel + ": o preparo usa o orçamento próprio, sem paginador");
+      "o preparo usa o orçamento próprio, sem paginador");
 
     const exercise = structuredClone(candidate);
     Object.assign(exercise.conteudo, {
@@ -1859,7 +1814,7 @@ test("a escrita recebe orientação antes da redação e o preparo revisa o cand
         text: "A interface conecta o computador à rede. A senha permite comprovar a identidade de um usuário."
       } }]
     });
-    const practice = await channelCall(channel, preparation, "preparar_materializacao",
+    const practice = await mcpCall(preparation, "preparar_materializacao",
       { curso: TITLE, unidades: [exercise] });
     assert.equal(practice.status, 200, practice.envelope);
     assert.equal(practice.value.context.preflight.state, "ready", practice.envelope);
@@ -1868,7 +1823,7 @@ test("a escrita recebe orientação antes da redação e o preparo revisa o cand
 
     exercise.posicao = 2;
     exercise.conteudo.title = "Aplicação";
-    const reversed = await readChannelContext(channel, preparation, "preparar_materializacao",
+    const reversed = await readMcpContext(preparation, "preparar_materializacao",
       { curso: TITLE, unidades: [exercise, candidate] });
     assert.equal(reversed.context.preflight.state, "ready", JSON.stringify(reversed.context.preflight.blockers));
     assert.deepEqual(reversed.context.preflight.leituraEditorial.map(item => [item.position, item.title]),
@@ -1892,19 +1847,19 @@ test("a escrita recebe orientação antes da redação e o preparo revisa o cand
     let continuation = undefined, literal = "", pages = 0, total = null, expectedStart = 0;
     let firstPageHasCore = false, laterPageHasCore = false;
     for (let pageIndex = 0; pageIndex < 6; pageIndex += 1) {
-      const page = await channelCall(channel, paged, "consultar_planejamento",
+      const page = await mcpCall(paged, "consultar_planejamento",
         { curso: TITLE, ...(continuation === undefined ? {} : { continuacao: continuation }) });
       assert.equal(page.status, 200, page.envelope);
       const context = page.value.context;
       assert.equal(typeof context.fragmento?.texto, "string",
-        channel + ": o mapa de prova precisa paginar em fragmentos JSON");
-      assert.equal(context.fragmento.inicio, expectedStart, channel + ": offsets contíguos entre páginas");
+        "o mapa de prova precisa paginar em fragmentos JSON");
+      assert.equal(context.fragmento.inicio, expectedStart, "offsets contíguos entre páginas");
       expectedStart = context.fragmento.fim;
       if (total === null) total = context.fragmento.total;
-      assert.equal(context.fragmento.total, total, channel + ": o total do recorte é estável");
+      assert.equal(context.fragmento.total, total, "o total do recorte é estável");
       assert.ok(encoder.encode(JSON.stringify(context)).byteLength <= 16 * 1024,
-        channel + ": cada página cabe em 16 KiB");
-      assert.ok(JSON.stringify(context).length <= 12_000, channel + ": cada página cabe em 12000 caracteres");
+        "cada página cabe em 16 KiB");
+      assert.ok(JSON.stringify(context).length <= 12_000, "cada página cabe em 12000 caracteres");
       if (pageIndex === 0) firstPageHasCore = context.fragmento.texto.includes("criteriosDeEntrega");
       else if (context.fragmento.texto.includes("criteriosDeEntrega")) laterPageHasCore = true;
       literal += context.fragmento.texto;
@@ -1912,21 +1867,21 @@ test("a escrita recebe orientação antes da redação e o preparo revisa o cand
       if (context.temMais !== true) break;
       continuation = context.continuacao;
     }
-    assert.ok(pages >= 2 && pages <= 5, channel + ": o recorte precisa de 2 a 5 páginas determinísticas");
-    assert.equal(literal.length, total, channel + ": os fragmentos remontam o recorte literal");
-    assert.ok(firstPageHasCore, channel + ": o núcleo entra na primeira página");
-    assert.equal(laterPageHasCore, false, channel + ": a continuação não repete o núcleo");
+    assert.ok(pages >= 2 && pages <= 5, "o recorte precisa de 2 a 5 páginas determinísticas");
+    assert.equal(literal.length, total, "os fragmentos remontam o recorte literal");
+    assert.ok(firstPageHasCore, "o núcleo entra na primeira página");
+    assert.equal(laterPageHasCore, false, "a continuação não repete o núcleo");
     assert.equal(literal.split("criteriosDeEntrega").length - 1, 1,
-      channel + ": o núcleo aparece uma única vez no recorte remontado");
+      "o núcleo aparece uma única vez no recorte remontado");
     assert.deepEqual(JSON.parse(literal).criteriosDeEntrega, [...COURSE_AUTHORING_DELIVERY_CORE]);
   }
 });
 
-async function readChannelContext(channel, adapter, name, args) {
+async function readMcpContext(adapter, name, args) {
   let continuation, literal = "", pages = 0, single = null;
   const decisions = [];
   for (;;) {
-    const response = await channelCall(channel, adapter, name, { ...args,
+    const response = await mcpCall(adapter, name, { ...args,
       ...(continuation ? { continuacao: continuation } : {}) });
     assert.equal(response.status, 200, response.envelope);
     const context = response.value.context;
@@ -1946,15 +1901,14 @@ async function readChannelContext(channel, adapter, name, args) {
     nextDecision: decisions[0].decision, finalDecision: decisions.at(-1).decision, decisions };
 }
 
-test("leitura comum da revisão não busca a inspeção e auditoria: true devolve a base nos dois canais", async () => {
-  const measurements = [];
-  for (const channel of ["actions", "mcp"]) {
+test("leitura comum da revisão não busca a inspeção e auditoria: true devolve a base no MCP", async () => {
+  {
     const sizes = {};
     for (const mode of ["comum", false, true]) {
       const { adapter } = focalAuditFixture();
       const args = mode === "comum" ? { curso: TITLE } : { curso: TITLE, auditoria: mode };
-      const { context, pages, nextDecision, finalDecision, decisions } = await readChannelContext(
-        channel, adapter, "preparar_revisao", args);
+      const { context, pages, nextDecision, finalDecision, decisions } = await readMcpContext(
+        adapter, "preparar_revisao", args);
       const json = JSON.stringify(context);
       const key = mode === "comum" ? "default" : String(mode);
       sizes[key] = { chars: json.length, bytes: Buffer.byteLength(json),
@@ -1995,10 +1949,7 @@ test("leitura comum da revisão não busca a inspeção e auditoria: true devolv
     assert.ok(sizes.true.bytes > sizes.default.bytes);
     assert.equal(sizes.default.inspections, 0);
     assert.ok(sizes.true.inspections > 0);
-    measurements.push({ channel, ...sizes });
   }
-  assert.deepEqual(measurements[0].default, measurements[1].default, "a leitura comum é idêntica nos dois canais");
-  assert.deepEqual(measurements[0].true, measurements[1].true, "a auditoria é idêntica nos dois canais");
 });
 
 test("auditoria sem serviço de inspeção mantém o estado unavailable de antes", async () => {
@@ -2049,14 +2000,13 @@ function reviewCoverageFixture({ count = 10, text, legacy = false, currentUnitId
   return adapter;
 }
 
-test("alcance da auditoria conta somente alvos lidos e distingue MS inteira de seleção nos dois canais", async () => {
-  const outputs = [];
-  for (const channel of ["mcp", "actions"]) {
+test("alcance da auditoria conta somente alvos lidos e distingue MS inteira de seleção no MCP", async () => {
+  {
     for (const selected of [false, true]) {
       const adapter = reviewCoverageFixture();
       const args = { curso: TITLE, microssequencia: "Um avanço", auditoria: true,
         ...(selected ? { unidades: [4, 5] } : {}) };
-      const read = await readChannelContext(channel, adapter, "preparar_revisao", args);
+      const read = await readMcpContext(adapter, "preparar_revisao", args);
       const summary = read.context.alcanceDaAuditoria;
       assert.equal(summary.escopo, selected ? "unidades_selecionadas" : "microssequencia");
       assert.deepEqual(summary.paginaLogica, { temAnterior: false, temProxima: false });
@@ -2089,21 +2039,19 @@ test("alcance da auditoria conta somente alvos lidos e distingue MS inteira de s
         assert.match(read.finalDecision, /somente para os alvos aInspecionar/u);
         assert.ok(read.pages > 1, "fragmentar não duplica os onze alvos do resumo");
       }
-      outputs.push(summary);
     }
   }
-  assert.deepEqual(outputs.slice(0, 2), outputs.slice(2), "MCP e Actions preservam o mesmo alcance");
 });
 
 test("alcance da auditoria é local a cada página lógica, inclusive a última e seus fragmentos", async () => {
-  for (const [channel, finalPageCurrent] of [["mcp", false], ["actions", false], ["mcp", true], ["actions", true]]) {
+  for (const finalPageCurrent of [false, true]) {
     const adapter = reviewCoverageFixture({ count: 14, text: "Conteúdo literal da página. ".repeat(90),
       ...(finalPageCurrent ? { currentUnitIds: ["unit-4", "unit-5", "unit-13", "unit-14"] } : {}) });
     const args = { curso: TITLE, microssequencia: "Um avanço", auditoria: true };
     let continuation, literal = "", fragmentCount = 0, finalDecision;
     const summaries = [];
     do {
-      const response = await channelCall(channel, adapter, "preparar_revisao", { ...args,
+      const response = await mcpCall(adapter, "preparar_revisao", { ...args,
         ...(continuation ? { continuacao: continuation } : {}) });
       assert.equal(response.status, 200, response.envelope);
       const page = response.value.context;
@@ -2161,7 +2109,7 @@ test("parecer current legado exige completar dimensões e current com preferênc
 });
 
 test("falha ou revisão concorrente da inspeção não se convertem em zero pendências", async () => {
-  for (const channel of ["mcp", "actions"]) {
+  {
     for (const failure of ["access_denied", "request_timeout", "course_revision_conflict"]) {
       const adapter = reviewCoverageFixture();
       const inspect = adapter.getCourseContentInspection;
@@ -2170,7 +2118,7 @@ test("falha ou revisão concorrente da inspeção não se convertem em zero pend
           { status: failure === "access_denied" ? 403 : 504, code: failure });
         const read = await inspect(input); read.courseRevision += 1; return read;
       };
-      const response = await channelCall(channel, adapter, "preparar_revisao", { curso: TITLE, auditoria: true });
+      const response = await mcpCall(adapter, "preparar_revisao", { curso: TITLE, auditoria: true });
       assert.equal(response.value?.context?.alcanceDaAuditoria, undefined);
       assert.ok(response.payload.error || response.payload.result?.isError, response.envelope);
     }
@@ -2197,7 +2145,7 @@ test("continuação da revisão liga o modo de auditoria aos argumentos", async 
 });
 
 test("continuação da revisão orienta ler até o fim antes de registrar nos dois modos", async () => {
-  for (const channel of ["actions", "mcp"]) {
+  {
     for (const mode of ["comum", true]) {
       const units = Array.from({ length: 12 }, (_, index) => studyUnit(index + 1,
         "Conteúdo literal extenso da unidade. ".repeat(60)));
@@ -2205,7 +2153,7 @@ test("continuação da revisão orienta ler até o fim antes de registrar nos do
       const args = mode === true ? { curso: TITLE, auditoria: true } : { curso: TITLE };
       let continuation, pages = 0, decisionFinal;
       for (;;) {
-        const response = await channelCall(channel, adapter, "preparar_revisao", { ...args,
+        const response = await mcpCall(adapter, "preparar_revisao", { ...args,
           ...(continuation ? { continuacao: continuation } : {}) });
         assert.equal(response.status, 200, response.envelope);
         const page = response.value.context;
@@ -2215,15 +2163,15 @@ test("continuação da revisão orienta ler até o fim antes de registrar nos do
         const decision = response.value.nextDecision;
         if (page.temMais !== true) { decisionFinal = decision; break; }
         assert.match(decision, /Continue lendo as continuações/u,
-          channel + "/" + mode + ": página aberta orienta terminar a leitura");
+          mode + ": página aberta orienta terminar a leitura");
         assert.doesNotMatch(decision, /Registre o parecer/u,
-          channel + "/" + mode + ": não orienta registrar entre trechos");
+          mode + ": não orienta registrar entre trechos");
         assert.ok(page.fragmento, "página aberta entrega fragmento");
         continuation = page.continuacao;
         assert.ok(continuation, "há continuação enquanto a leitura está aberta");
         assert.ok(pages < 60, "a leitura termina sem repetir fragmentos");
       }
-      assert.ok(pages > 1, channel + "/" + mode + ": o recorte fraciona");
+      assert.ok(pages > 1, mode + ": o recorte fraciona");
       if (mode === true) {
         assert.match(decisionFinal, /^Registre o parecer das seis dimensões/u,
           "no fim, a auditoria orienta registrar o parecer");

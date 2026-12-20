@@ -8,6 +8,7 @@ import { tablePackage } from "../../src/resources/packages/table/index.js";
 
 import { applyHumanCourseCorrections } from
   "../../supabase/functions/_shared/aralearn-authoring/courseHumanCorrections.js";
+import { UNIT_WRITING_GUIDANCE } from "../../supabase/functions/_shared/aralearn-authoring/courseKnowledge.js";
 import { COURSE_HUMAN_TASKS, executeHumanCourseTask } from
   "../../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js";
 
@@ -20,6 +21,7 @@ test("salvar explicações conserva o aviso de base compartilhada na orientaçã
     principal: { actorId: COURSE_ID, authenticationKind: "oauth", scopes: ["authoring:read", "authoring:write"] },
     name: "salvar_explicacoes", rawArguments: { curso: "Curso de Redes",
       explicacoes: [{ microssequencia: "Microssequência A", conteudo: { title, content } }] } });
+  assert.deepEqual(receipt.context.criteriosDeEntrega, [UNIT_WRITING_GUIDANCE]);
   assert.match(receipt.nextDecision, /base compartilhada.*microssequência inteira.*auditoria: true.*pareceres atuais completos/iu);
   assert.equal(adapter.commits.length, 1);
 });
@@ -549,8 +551,7 @@ function correctedContent(title) {
   };
 }
 
-for (const authenticationKind of ["oauth", "action"]) {
-  test(`correção ${authenticationKind} reutiliza vínculos explícitos e ocorrência sem duplicar âncoras`, async () => {
+test("correção oauth reutiliza vínculos explícitos e ocorrência sem duplicar âncoras", async () => {
     const adapter = adapterFixture();
     const { title, content } = correctedContent("Apoio com fontes");
     const occurrence = { occurrenceId: "occ-existing", slot: "content", resourceId: content[0].id,
@@ -570,7 +571,7 @@ for (const authenticationKind of ["oauth", "action"]) {
     const fontes = current.map((link, i) => ({ fonte: `Fonte ${i + 1}`, relacao: link.relation,
       papeis: i === 0 ? ["tecnica_conceitual"] : ["leitura_complementar"], ancoras: [1],
       ...(i === 0 ? { ocorrencias: [{ lugar: "conteudo", recurso: 1, trecho: occurrence.quote }] } : {}) }));
-    const input = { adapter, principal: { actorId: COURSE_ID, authenticationKind }, course: "Curso de Redes",
+    const input = { adapter, principal: { actorId: COURSE_ID, authenticationKind: "oauth" }, course: "Curso de Redes",
       explanations: [{ microssequencia: "Microssequência A", conteudo: { title, content }, fontes }] };
     const result = await applyHumanCourseCorrections(input);
     assert.deepEqual(adapter.commits[0].sourceAttributionApplications[0].sourceLinks, current);
@@ -610,8 +611,7 @@ for (const authenticationKind of ["oauth", "action"]) {
     await applyHumanCourseCorrections(input);
     assert.deepEqual(adapter.commits[5].sourceAttributionApplications[0].sourceLinks, current);
     assert.equal(adapter.commits[5].sourceAttributionApplications[0].replaceExisting, undefined);
-  });
-}
+});
 
 test("correção só do apoio preserva percurso e fontes, sem transportar aprovação", async () => {
   const adapter = adapterFixture();
@@ -686,8 +686,7 @@ test("fonte-only e mudança de título não são reportadas como invalidação e
   assert.match(sourceOnly.nextDecision, /fontes alterados.*base compartilhada.*pareceres atuais completos/iu);
 });
 
-for (const authenticationKind of ["oauth", "action"]) {
-  test(`Explicações ${authenticationKind} devolvem todos os destinos de conteúdo sem herdar revisão do recibo`, async () => {
+test("Explicações oauth devolvem todos os destinos de conteúdo sem herdar revisão do recibo", async () => {
     const adapter = adapterFixture();
     const originalListEntities = adapter.listCourseEntities;
     const originalCommit = adapter.commitCourseComposition;
@@ -711,7 +710,7 @@ for (const authenticationKind of ["oauth", "action"]) {
       return { microssequencia: `Microssequência ${suffix}`, conteudo: { title, content } };
     });
     const receipt = await applyHumanCourseCorrections({ adapter,
-      principal: { actorId: COURSE_ID, authenticationKind }, course: "Curso de Redes", explanations });
+      principal: { actorId: COURSE_ID, authenticationKind: "oauth" }, course: "Curso de Redes", explanations });
     const expected = ["A", "B"].map(suffix => ({ titulo: `Base ${suffix}`,
       deepLink: `https://app.example/#/estudo/${COURSE_ID}` +
         `?alvo=microsequence_explanation&id=micro-${suffix.toLowerCase()}` }));
@@ -724,8 +723,7 @@ for (const authenticationKind of ["oauth", "action"]) {
     assert.deepEqual(adapter.commits[0].upserts.map(({ content }) => content.explanation),
       explanations.map(({ conteudo }) => conteudo));
     assert.doesNotMatch(JSON.stringify(receipt), /module-receipt|revisao=99|#\/authoring/u);
-  });
-}
+});
 
 test("correção conjunta escreve unidade e apoio atomicamente e recusa resposta no apoio", async () => {
   const adapter = adapterFixture();

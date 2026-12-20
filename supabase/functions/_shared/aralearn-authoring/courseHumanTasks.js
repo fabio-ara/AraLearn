@@ -7,6 +7,7 @@ import {
   COURSE_AUTHORING_SHARED_REVIEW_GUIDANCE,
   EDITORIAL_REVIEW_GUIDANCE,
   PRACTICE_REVIEW_GUIDANCE,
+  UNIT_WRITING_GUIDANCE,
   courseAuthoringGuidanceForCall
 } from "./courseKnowledge.js";
 import {
@@ -810,7 +811,7 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
   task(
     "preparar_materializacao",
     "Preparar a materialização",
-    "Conferência opcional, sem gravar. ready é estrutural. Após uma página, use curso e continuacao; a forma completa continua aceita.",
+    "Escreva um capítulo autônomo. Ensine tudo também nas unidades, uma dificuldade por vez. Deixe a solução da prática para depois da resposta. Conferência opcional, sem gravar. ready é estrutural. Após uma página, use curso e continuacao.",
     {
       ...inputSchema({ curso: COURSE_SCHEMA, microssequencia: HUMAN_REFERENCE_SCHEMA, processo: AUTHORING_PROCESS_REFERENCE_SCHEMA,
         autonomo: AUTONOMOUS_PRODUCTION_SCHEMA,
@@ -990,7 +991,8 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
   task(
     "materializar_parte",
     "Produzir uma microssequência",
-    "Grave com revisaoDoCurso do planejamento ou da retomada, ou preparationReference do preparo opcional. " + COURSE_AUTHORING_ALIGNMENT_GUIDANCE + " Com recuperacao, consulta o recibo.",
+    "Capítulo autônomo. Nas unidades, ensine tudo por aplicações, uma dificuldade por vez. Resolva a prática após a resposta. " +
+    COURSE_AUTHORING_ALIGNMENT_GUIDANCE + " Use revisaoDoCurso do plano ou retomada, ou preparationReference do preparo. recuperacao consulta o recibo.",
     { ...inputSchema({
       curso: COURSE_SCHEMA,
       microssequencia: { ...HUMAN_REFERENCE_SCHEMA, description: "Copie o título do planejamento, sem prefixos. O AraLearn resolve a parte." },
@@ -1078,7 +1080,7 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
           posicao: { type: "integer", minimum: 1 } } },
       confronto: { type: "string", minLength: 1, maxLength: 600,
         description: "Só com parecer do percurso. Cite o trecho da leitura e explique a comparação." },
-      parecer: { type: "object", description: "Após conferir os ramos, confirme ou relate os problemas.",
+      parecer: { type: "object", description: "No percurso, verified declara uma conclusão de conjunto. Com prática, evidence deve citar a tarefa e o retorno da mesma prática. Para o capítulo, cite também seu texto.",
         oneOf: [
           { type: "object", additionalProperties: false, required: ["outcome", "verified"], properties: {
             outcome: { type: "string", enum: ["consistent"] }, verified: { type: "boolean", enum: [true] },
@@ -1094,7 +1096,7 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
               } } }
           } },
           { type: "object", additionalProperties: false,
-          description: "Relatório completo de inspeção avulsa ou anterior.",
+          description: "Parecer detalhado. Obrigatório sem percurso.",
           required: ["summary", "outcome", "findings", "checks"], properties: { summary: { type: "string", minLength: 1, maxLength: 2000 },
             outcome: { type: "string", enum: ["consistent", "needs_attention", "human_preference_retained"] },
             findings: { type: "array", description: "Pendências; consistent exige []. Positivos em summary/checks.reason.",
@@ -1304,9 +1306,9 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
 ]);
 
 export const COURSE_HUMAN_TASK_CATALOG_ID = "aralearn.human-authoring-tasks";
-export const COURSE_HUMAN_TASK_CATALOG_VERSION = "12.1.0";
+export const COURSE_HUMAN_TASK_CATALOG_VERSION = "13.0.0";
 export const COURSE_HUMAN_TASK_CATALOG_HASH =
-  "sha256:f72f79d16ddc12f49bab681680d70bfe60938002b3e7cc780fcb1e2e6f5bc534";
+  "sha256:681e1a768f0e1dae43b12ca117186569654c52ae406bf3cbb0416d5095aca0ce";
 export const COURSE_HUMAN_TASK_CATALOG_METADATA = Object.freeze({
   id: COURSE_HUMAN_TASK_CATALOG_ID,
   version: COURSE_HUMAN_TASK_CATALOG_VERSION,
@@ -1683,14 +1685,12 @@ function normalizeTaskError(error) {
   throw error;
 }
 
-// Handlers são definidos abaixo; este export já é a autoridade comum para MCP e Actions.
 export async function executeHumanCourseTask({
   adapter,
   principal,
   name,
   rawArguments,
-  deadlineAt = Date.now() + 40_000,
-  projectionRecipient = "connected_mcp_client"
+  deadlineAt = Date.now() + 40_000
 }) {
   if (!courseHumanTaskIsAllowed(name, principal)) {
     throw new AuthoringApiError(403, "insufficient_scope", "A sessão não permite usar esta tarefa.");
@@ -1703,8 +1703,7 @@ export async function executeHumanCourseTask({
       adapter,
       principal,
       args,
-      deadlineAt,
-      projectionRecipient
+      deadlineAt
     });
     if (!output || typeof output !== "object" || Array.isArray(output) ||
         typeof output.result !== "string" ||
@@ -2756,9 +2755,12 @@ const COURSE_RESUME_SCOPE = Object.freeze({
 // A retomada focal precisa funcionar também no início de uma conversa.
 function writingGuidance(focused, explanations) {
   if (!focused) return { criteriosDeEntrega: COURSE_AUTHORING_DELIVERY_CORE };
-  const task = explanations.length && explanations.every(item => item.conteudo?.content?.length)
-    ? "materializar_parte" : "salvar_explicacoes";
-  return { criteriosDeEntrega: courseAuthoringGuidanceForCall(task).instructions };
+  const ready = explanations.filter(item => item.conteudo?.content?.length).length;
+  const task = ready && ready === explanations.length ? "materializar_parte" : "salvar_explicacoes";
+  const { instructions } = courseAuthoringGuidanceForCall(task);
+  // No foco misto, a próxima tarefa pode ser escrever unidades de um capítulo já salvo.
+  if (ready && ready < explanations.length) instructions.push(UNIT_WRITING_GUIDANCE);
+  return { criteriosDeEntrega: instructions };
 }
 
 HUMAN_TASK_HANDLERS.retomar_curso = async ({ adapter, principal, args, deadlineAt }) => {
@@ -3803,9 +3805,7 @@ function componentSearchProjection(catalog) {
 }
 
 // A orientação de descoberta acompanha só o primeiro trecho lógico da busca.
-// Ela não vai à descrição compartilhada (o catálogo de tarefas tem orçamento
-// próprio e a operação de Actions limita a descrição a 300 caracteres) nem se
-// repete na resposta de contrato, que já traz finalidade, contrato e decisão.
+// Ela não se repete na resposta de contrato, que já traz finalidade, contrato e decisão.
 function componentConsultationGuidance() {
   const orientacao = courseAuthoringGuidanceForCall("consultar_componentes");
   return orientacao ? { orientacao } : {};
@@ -4052,6 +4052,7 @@ HUMAN_TASK_HANDLERS.salvar_explicacoes = async ({ adapter, principal, args, dead
     observations: normalizeCourseObservationCorrectionReferences(args.observacoesTratadas ?? []), deadlineAt });
   return { ...response,
     result: "Salvei as explicações e as fontes. As unidades existentes foram preservadas.",
+    context: { ...response.context, criteriosDeEntrega: [UNIT_WRITING_GUIDANCE] },
     nextDecision: "Confira se o capítulo salvo ensina o assunto a quem ainda não abriu as unidades. Corrija lacunas dentro do mandato. " + COURSE_AUTHORING_SHARED_REVIEW_GUIDANCE };
 };
 
@@ -5475,7 +5476,7 @@ HUMAN_TASK_HANDLERS.manter_fonte = async ({ adapter, principal, args, deadlineAt
 };
 
 HUMAN_TASK_HANDLERS.incorporar_pdf_como_fonte = async ({
-  adapter, principal, args, deadlineAt, projectionRecipient
+  adapter, principal, args, deadlineAt
 }) => {
   const hasSourceReference = args.fonte !== undefined;
   const hasNewSourceTitle = args.titulo !== undefined;
@@ -5593,7 +5594,7 @@ HUMAN_TASK_HANDLERS.incorporar_pdf_como_fonte = async ({
     context: {
       source: resolved.source,
       stored: receipt?.stored !== false,
-      recipient: projectionRecipient === "connected_mcp_client" ? "connected_client" : "action"
+      recipient: "connected_client"
     }
   });
 };

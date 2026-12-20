@@ -153,7 +153,7 @@ Na reprodução, o aplicativo confere o arquivo e cria um objeto em memória, ch
 
 O endereço autorizado de download dura 60 segundos. Uma autorização já emitida conserva essa janela até expirar, mesmo depois de uma revogação. Veja [Acesso a arquivos no Storage](https://supabase.com/docs/guides/storage/serving/downloads).
 
-Um envio interrompido é recuperado com o mesmo pedido e os mesmos bytes. Preparações de envio expiram depois de dez minutos; a consulta à biblioteca permite limpar objetos incompletos vencidos antes de nova tentativa. O contrato de transferência pelos clientes está em [Autoria por MCP](autoria-mcp.md), [Actions/OpenAPI](autoria-actions.md) e [Contrato de conteúdo](aralearn-contract.md).
+Um envio interrompido é recuperado com o mesmo pedido e os mesmos bytes. Preparações de envio expiram depois de dez minutos; a consulta à biblioteca permite limpar objetos incompletos vencidos antes de nova tentativa. O contrato de transferência pelos clientes está em [Autoria por MCP](autoria-mcp.md) e [Contrato de conteúdo](aralearn-contract.md).
 
 ### Adaptador de geração
 

@@ -125,7 +125,6 @@ Acrescente verificações conforme a área:
 | --- | --- |
 | Exemplo de curso | `npm run validate:example` |
 | [Autoria por MCP](docs/autoria-mcp.md), conexão de assistentes às ferramentas do AraLearn | `npm run test:authoring:mcp` |
-| [Autoria por Actions](docs/autoria-actions.md), ações descritas para o cliente conversacional | `npm run test:authoring:actions` e `npm run actions:openapi:check` |
 | Componentes didáticos | testes do pacote, galeria visual e curso de componentes |
 | Integração Android | `npm run android:debug` e verificação do arquivo instalável (APK) |
 | Banco e funções executadas no servidor | [Testes locais](docs/supabase.md): Deno executa os testes das funções, e pgTAP verifica o banco |

@@ -30,9 +30,9 @@ A sincronização do estudo pode ser automática ou manual, conforme a escolha e
 
 A produção pode ocorrer em uma conversa conectada. O assistente consulta o estado salvo, propõe mudanças e executa as tarefas autorizadas. Cada trabalho usa o processo e o mandato da tarefa corrente, derivados do curso e de suas condições atuais. O AraLearn não conserva perfis pessoais reutilizáveis nem parâmetros manuais pessoais de autoria.
 
-O **Model Context Protocol (MCP)** publica 49 ferramentas. **Actions** usa uma descrição **OpenAPI** que reúne as mesmas 49 tarefas em 28 operações: 24 diretas e quatro grupos de transporte. Os dois canais compartilham validação, autorização e recuperação no servidor. A [Autoria pelo MCP](docs/autoria-mcp.md), [Autoria por Actions](docs/autoria-actions.md) e [Criar e revisar cursos por conversa](docs/criar-cursos-pelo-chat.md) apresentam os percursos.
+O **Model Context Protocol (MCP)** publica 49 ferramentas de autoria com autorização **OAuth** da conta. O servidor aplica a mesma validação, autorização e recuperação às tarefas executadas pelo aplicativo e pelo MCP. A [Autoria pelo MCP](docs/autoria-mcp.md) e [Criar e revisar cursos por conversa](docs/criar-cursos-pelo-chat.md) apresentam os percursos.
 
-Para usar o ChatGPT, siga o [manual ilustrado de conexão](docs/chatgpt.md). O [guia de conexão](docs/conectar-assistente.md) resume a escolha entre MCP e Actions.
+Para usar o ChatGPT, siga o [manual ilustrado de conexão](docs/chatgpt.md). O [guia de conexão](docs/conectar-assistente.md) apresenta os passos para conectar um assistente pelo MCP.
 
 ## Pesquisa em design instrucional
 

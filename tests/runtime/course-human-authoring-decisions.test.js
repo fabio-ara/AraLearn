@@ -10,7 +10,7 @@ import { toolErrorData } from "../../supabase/functions/_shared/aralearn-authori
 const actorId = "10000000-0000-4000-8000-000000000001";
 const courseId = "20000000-0000-4000-8000-000000000002";
 const annotationId = "30000000-0000-4000-8000-000000000003";
-const principal = { actorId, authenticationKind: "action", scopes: ["authoring:read", "authoring:write"] };
+const principal = { actorId, authenticationKind: "oauth", scopes: ["authoring:read", "authoring:write"] };
 const report = { summary: "Base e relações examinadas.", outcome: "consistent", findings: [],
   checks: ["alignment", "evidence", "representation", "feedback", "sufficiency", "configuration"].map(dimension => ({
     dimension, result: "sufficient", reason: "A explicação desenvolve a relação solicitada.", evidence: ["O nome identifica o destino."] })) };
@@ -328,8 +328,13 @@ test("registrar_inspecao ancora no texto apresentado, inclusive o retorno por al
       error => error.code === "invalid_pedagogical_audit");
     assert.equal(recorded, null);
   }
-  await execute(adapter, "registrar_inspecao", { referencia: reference, parecer: reportWith(optionFeedback) });
-  assert.deepEqual(recorded, reportWith(optionFeedback));
+  await assert.rejects(execute(adapter, "registrar_inspecao", { referencia: reference, parecer: reportWith(optionFeedback) }),
+    error => error.code === "invalid_pedagogical_audit");
+  assert.equal(recorded, null, "o retorno sozinho não demonstra o ensino antes da resposta");
+  const supported = reportWith(content.response.data.question);
+  supported.checks.find(check => check.dimension === "feedback").evidence = [optionFeedback];
+  await execute(adapter, "registrar_inspecao", { referencia: reference, parecer: supported });
+  assert.deepEqual(recorded, supported);
 });
 
 test("decisão explícita encaminha somente alvos inspecionados e respectivas bases", async () => {

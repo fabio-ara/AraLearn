@@ -78,7 +78,7 @@ Antes de aplicar, examine se o problema também afeta o que vem antes ou depois.
 
 ### Não consigo aplicar uma correção
 
-Se o conteúdo ou as fontes mudaram desde a preparação, a proposta pode estar desatualizada. Releia o alvo e compare a mudança pretendida com o estado atual. Se o envio ficou sem resposta, verifique primeiro se o servidor já gravou aquela tentativa; só então decida se precisa aplicá-la novamente. [Autoria por MCP](autoria-mcp.md) e [Actions](autoria-actions.md) explicam a recuperação nos respectivos canais.
+Se o conteúdo ou as fontes mudaram desde a preparação, a proposta pode estar desatualizada. Releia o alvo e compare a mudança pretendida com o estado atual. Se o envio ficou sem resposta, verifique primeiro se o servidor já gravou aquela tentativa; só então decida se precisa aplicá-la novamente. [Autoria por MCP](autoria-mcp.md) explica a recuperação pelo MCP.
 
 ### O apoio factual parece insuficiente
 
@@ -132,7 +132,7 @@ Confira se o documento está em formato PDF válido e tem até 20 MiB, aproximad
 
 Se o acesso temporário ao anexo expirou, anexe novamente o mesmo arquivo. Se a gravação ficou sem confirmação, consulte a fonte antes de repetir o envio: o documento pode já estar guardado. A aplicação de conversa precisa receber o arquivo; seu nome ou caminho local apenas o identifica no dispositivo de origem.
 
-Para abrir um documento já guardado, volte à referência e solicite a abertura outra vez. O endereço de download dura 60 segundos; reabrir permite obter uma autorização atual. Os detalhes do transporte estão nos guias de [MCP](autoria-mcp.md) e [Actions](autoria-actions.md).
+Para abrir um documento já guardado, volte à referência e solicite a abertura outra vez. O endereço de download dura 60 segundos; reabrir permite obter uma autorização atual. Os detalhes do transporte estão no guia de [MCP](autoria-mcp.md).
 
 ### O estudo não mostra uma fonte ou um link
 
@@ -142,19 +142,17 @@ O proprietário pode restringir uma fonte no estudo em **Fontes e arquivos**. O 
 
 ## Conversas conectadas e dados de autoria
 
-### MCP ou Actions não encontra ou não altera o curso
+### O MCP não encontra ou não altera o curso
 
-Os canais [MCP](autoria-mcp.md) e [Actions/OpenAPI](autoria-actions.md) conectam uma aplicação de conversa às operações do AraLearn. Confira se a conexão está autorizada na conta correta e se o curso pertence a você. A autoria remota usa a permissão do proprietário; uma concessão de estudo oferece outro tipo de acesso. Peça ao assistente que localize o curso e leia o conteúdo salvo antes de alterar.
+O [MCP](autoria-mcp.md) conecta uma aplicação de conversa às operações do AraLearn. Confira se a conexão está autorizada na conta correta e se o curso pertence a você. A autoria remota usa a permissão do proprietário; uma concessão de estudo oferece outro tipo de acesso. Peça ao assistente que localize o curso e leia o conteúdo salvo antes de alterar.
 
-O catálogo é a lista de tarefas do AraLearn que a aplicação de conversa consegue usar. Se ela ainda mostrar uma versão antiga, atualize essa lista. Na aplicação ChatGPT, **Refresh** consulta novamente as ferramentas e **Reconnect** refaz a conexão autorizada; uma conversa nova pode ser necessária para receber o catálogo atual.
+O catálogo é a lista de tarefas do AraLearn que a aplicação de conversa consegue usar. Se ela ainda mostrar uma versão antiga, atualize essa lista. Na aplicação ChatGPT, **Refresh** consulta novamente as ferramentas e **Reconnect** refaz a conexão autorizada; uma conversa nova pode ser necessária para receber o catálogo atual. Para renovar uma autorização ou trocar de conta, refaça a conexão.
 
-Em Actions, o documento OpenAPI descreve as operações oferecidas. Quando ele muda, importe a versão atual e salve novamente a configuração da aplicação. Para renovar uma autorização ou trocar de conta, refaça a conexão.
-
-A configuração técnica, a renovação de acesso e o tratamento de anexos estão nos guias dos dois canais.
+A configuração técnica, a renovação de acesso e o tratamento de anexos estão no guia do MCP.
 
 Se aparecer **Sem resposta de ferramenta**, releia o curso para verificar se o servidor chegou a gravar a mudança. Os registros daquele envio ajudam a localizar se a interrupção ocorreu na aplicação de conversa, no transporte ou no servidor. Ao compartilhá-los para diagnóstico, proteja as credenciais e o conteúdo privado.
 
-### A alteração por MCP ou Actions não aparece na interface
+### A alteração pelo MCP não aparece na interface
 
 Volte ao AraLearn e aguarde a atualização. Se necessário, use **Atualizar** no cabeçalho do curso. A conversa e o aplicativo trabalham sobre o mesmo curso; uma tela anterior pode ainda não ter recebido a mudança.
 
@@ -208,4 +206,4 @@ Um relato inicial precisa permitir que outra pessoa refaça a situação:
 
 Quando necessário, uma pessoa desenvolvedora pode examinar o **console**, que reúne mensagens de execução do navegador, e a área de **rede**, que mostra pedidos e respostas aos serviços. Esses registros podem conter dados sensíveis. Antes de compartilhá-los, retire senhas, chaves e códigos de acesso, também chamados de tokens. Remova ainda endereços temporários de arquivos, informações pessoais e conteúdo privado dos cursos.
 
-O [guia de desenvolvimento](guia-desenvolvedor.md) e os guias de [MCP](autoria-mcp.md) e [Actions](autoria-actions.md) orientam a investigação técnica conforme o local da falha.
+O [guia de desenvolvimento](guia-desenvolvedor.md) e o guia de [MCP](autoria-mcp.md) orientam a investigação técnica conforme o local da falha.

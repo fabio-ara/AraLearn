@@ -141,7 +141,7 @@ consultas progressivas:
 6. `previewStudyUnitDescriptor` prepara a descrição que o aplicativo usa para
    apresentar uma composição válida.
 
-Nos canais conversacionais, `consultar_componentes` recebe a função pretendida, a
+No MCP, `consultar_componentes` recebe a função pretendida, a
 busca ou filtros de papel, lugar, estrutura e operação. Devolve até oito
 candidatos; informar um componente permite consultar seu contrato específico.
 A ferramenta usa o catálogo interno, sem expor todos os seus métodos como
@@ -542,7 +542,7 @@ Cada pasta em `src/resources/packages` exporta a definição descrita na seção
 [Núcleo de execução e pacote](#2-núcleo-de-execução-e-pacote).
 `generateResourcePackageIndex.mjs` encontra essas pastas e forma o índice. A
 ordem anterior permanece estável porque dela derivaram identificadores de
-exemplos publicados. O catálogo, a consulta de contratos e os canais de autoria
+exemplos publicados. O catálogo, a consulta de contratos e o MCP
 usam esse registro. Cada instância salva contém sua própria identidade (`id`),
 a identidade do pacote (`package`), a versão (`version`) e os dados (`data`).
 A identidade da instância permite localizar alvos de prática e edição dentro
@@ -605,7 +605,7 @@ comum de [fontes e citações](fontes-e-citacoes.md). Uma ferramenta declara
 Essas instâncias continuam em `content[]`; estudo as apresenta na barra da
 unidade, com dois atalhos e um menu para as demais. O aplicativo conserva a
 unidade, o foco e a posição ao abrir ou fechar a ferramenta; o pacote controla
-sua interação. Cada canal reconhece as ferramentas pelo catálogo, sem manter
+sua interação. O MCP reconhece as ferramentas pelo catálogo, sem manter
 outra lista fixa de tipos.
 
 Além das instâncias escolhidas na autoria, o Estudo oferece a calculadora como

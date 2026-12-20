@@ -5,12 +5,6 @@ import {
   COURSE_HUMAN_TASKS
 } from "../../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js";
 import {
-  createAuthoringActionHandler
-} from "../../supabase/functions/_shared/aralearn-authoring/courseActionServer.js";
-import {
-  encodeCourseActionTaskRequest
-} from "../../supabase/functions/_shared/aralearn-authoring/courseActionBindings.js";
-import {
   ARALEARN_MCP_PROTOCOL_VERSION,
   createAuthoringMcpHandler
 } from "../../supabase/functions/_shared/aralearn-authoring/mcpServer.js";
@@ -23,7 +17,6 @@ const COPY_ID = "10000000-0000-4000-8000-000000000003";
 const GENERATION_ONE = "40000000-0000-4000-8000-000000000001";
 const GENERATION_TWO = "40000000-0000-4000-8000-000000000002";
 const ORIGIN = "https://chatgpt.com";
-const ACTION_URL = "https://project.example/functions/v1/aralearn-authoring-action";
 const MCP_URL = "https://project.example/functions/v1/aralearn-authoring-mcp";
 const PRINCIPAL = Object.freeze({
   actorId: ACTOR_ID,
@@ -39,9 +32,6 @@ function adapterFixture({ generation = null, actorId = ACTOR_ID } = {}) {
     publicAppUrl: "https://app.example/",
     async resolvePrincipal() {
       return { ...PRINCIPAL, actorId: state.actorId };
-    },
-    async resolveActionPrincipal() {
-      return { ...PRINCIPAL, actorId: state.actorId, authenticationKind: "action" };
     },
     async getCourseCreationGeneration({ principal, deadlineAt }) {
       state.generationCalls.push({ principal, deadlineAt });
@@ -86,23 +76,15 @@ function adapterFixture({ generation = null, actorId = ACTOR_ID } = {}) {
   return { adapter, state };
 }
 
-async function channelCall(channel, adapter, name, args) {
-  const handler = channel === "actions"
-    ? createAuthoringActionHandler({
-        adapter,
-        allowedOrigins: new Set([ORIGIN]),
-        actionBaseUrl: ACTION_URL,
-        publicAppUrl: adapter.publicAppUrl
-      })
-    : createAuthoringMcpHandler({
-        adapter,
-        allowedOrigins: new Set([ORIGIN]),
-        resourceUrl: MCP_URL,
-        authorizationServer: "https://project.example/auth/v1"
-      });
-  const action = channel === "actions" ? encodeCourseActionTaskRequest(name, args) : null;
+async function channelCall(adapter, name, args) {
+  const handler = createAuthoringMcpHandler({
+    adapter,
+    allowedOrigins: new Set([ORIGIN]),
+    resourceUrl: MCP_URL,
+    authorizationServer: "https://project.example/auth/v1"
+  });
   const response = await handler(new Request(
-    channel === "actions" ? `${ACTION_URL}/${action.operationName}` : MCP_URL,
+    MCP_URL,
     {
       method: "POST",
       headers: {
@@ -110,19 +92,16 @@ async function channelCall(channel, adapter, name, args) {
         Authorization: "Bearer synthetic-token",
         "Content-Type": "application/json",
         Accept: "application/json, text/event-stream",
-        ...(channel === "mcp" ? { "MCP-Protocol-Version": ARALEARN_MCP_PROTOCOL_VERSION } : {})
+        "MCP-Protocol-Version": ARALEARN_MCP_PROTOCOL_VERSION
       },
-      body: JSON.stringify(channel === "actions"
-        ? action.arguments
-        : { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } })
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } })
     }
   ));
   const payload = await response.json();
   return {
-    channel,
     status: response.status,
     payload,
-    result: channel === "actions" ? payload : payload.result?.structuredContent
+    result: payload.result?.structuredContent
   };
 }
 
@@ -137,11 +116,7 @@ function expectFailure(response, code) {
   const error = response.result?.error;
   assert.ok(error, JSON.stringify(response.payload));
   if (code) assert.equal(error.code, code, JSON.stringify(error));
-  if (response.channel === "mcp") {
-    assert.equal(response.payload.result.isError, true);
-  } else {
-    assert.notEqual(response.status, 200);
-  }
+  assert.equal(response.payload.result.isError, true);
   return error;
 }
 
@@ -174,10 +149,9 @@ test("catálogo de criação aceita confirmação compacta e não expõe control
   assert.match(create.inputSchema.properties.confirmacao.description, /não editar/iu);
 });
 
-for (const channel of ["mcp", "actions"]) {
-  test(`${channel} conta sem corte cria diretamente sem creationGeneration`, async () => {
+  test("conta sem corte cria diretamente sem creationGeneration", async () => {
     const { adapter, state } = adapterFixture({ generation: null });
-    const created = expectSuccess(await channelCall(channel, adapter, "criar_curso", {
+    const created = expectSuccess(await channelCall(adapter, "criar_curso", {
       titulo: "Novo curso",
       objetivo: "Ensinar redes."
     }));
@@ -194,9 +168,9 @@ for (const channel of ["mcp", "actions"]) {
     assert.ok(Number.isFinite(state.generationCalls[0].deadlineAt));
   });
 
-  test(`${channel} cópia sem corte prepara e confirma sem expor geração`, async () => {
+  test(`cópia sem corte prepara e confirma sem expor geração`, async () => {
     const { adapter, state } = adapterFixture({ generation: null });
-    const prepared = expectSuccess(await channelCall(channel, adapter, "copiar_curso", {
+    const prepared = expectSuccess(await channelCall(adapter, "copiar_curso", {
       curso: SOURCE_COURSE.title,
       titulo: "Minha cópia"
     }));
@@ -209,7 +183,7 @@ for (const channel of ["mcp", "actions"]) {
     assert.equal(JSON.stringify(decoded).includes("creationGeneration"), false);
     assert.equal(state.generationCalls.length, 1);
 
-    const confirmed = expectSuccess(await channelCall(channel, adapter, "copiar_curso", {
+    const confirmed = expectSuccess(await channelCall(adapter, "copiar_curso", {
       curso: SOURCE_COURSE.title,
       titulo: "Minha cópia",
       confirmacao: token
@@ -224,11 +198,11 @@ for (const channel of ["mcp", "actions"]) {
     assert.equal(state.generationCalls.length, 2);
   });
 
-  test(`${channel} conta protegida prepara criar_curso e nunca cria com payload antigo`, async () => {
+  test(`conta protegida prepara criar_curso e nunca cria com payload antigo`, async () => {
     const { adapter, state } = adapterFixture({ generation: GENERATION_ONE });
     const oldPayload = { titulo: "Curso protegido", objetivo: "Ensinar com segurança." };
-    const first = expectSuccess(await channelCall(channel, adapter, "criar_curso", oldPayload));
-    const second = expectSuccess(await channelCall(channel, adapter, "criar_curso", oldPayload));
+    const first = expectSuccess(await channelCall(adapter, "criar_curso", oldPayload));
+    const second = expectSuccess(await channelCall(adapter, "criar_curso", oldPayload));
     assert.equal(state.createCalls.length, 0);
     assert.equal(state.generationCalls.length, 2);
     assert.ok(first.context.confirmacao && second.context.confirmacao);
@@ -246,15 +220,15 @@ for (const channel of ["mcp", "actions"]) {
     }
   });
 
-  test(`${channel} conta protegida só cria na chamada seguinte e reutiliza o requestId`, async () => {
+  test(`conta protegida só cria na chamada seguinte e reutiliza o requestId`, async () => {
     const { adapter, state } = adapterFixture({ generation: GENERATION_ONE });
     const payload = { titulo: "Curso protegido", objetivo: "Ensinar com segurança." };
-    const prepared = expectSuccess(await channelCall(channel, adapter, "criar_curso", payload));
+    const prepared = expectSuccess(await channelCall(adapter, "criar_curso", payload));
     const token = prepared.context.confirmacao;
     const { requestId } = creationTokenParts(token);
     assert.equal(state.createCalls.length, 0);
 
-    const created = expectSuccess(await channelCall(channel, adapter, "criar_curso", {
+    const created = expectSuccess(await channelCall(adapter, "criar_curso", {
       ...payload,
       confirmacao: token
     }));
@@ -268,7 +242,7 @@ for (const channel of ["mcp", "actions"]) {
     assert.equal(Object.hasOwn(first, "sessionId"), false);
     assert.equal(created.context.confirmacao, token);
 
-    expectSuccess(await channelCall(channel, adapter, "criar_curso", {
+    expectSuccess(await channelCall(adapter, "criar_curso", {
       ...payload,
       confirmacao: token
     }));
@@ -280,22 +254,22 @@ for (const channel of ["mcp", "actions"]) {
 
     const otherRequestId = "99999999-9999-4999-8999-999999999999";
     const changedRequest = `${CONFIRMATION_PREFIX}:${otherRequestId}:${creationTokenParts(token).digest}`;
-    expectFailure(await channelCall(channel, adapter, "criar_curso", {
+    expectFailure(await channelCall(adapter, "criar_curso", {
       ...payload,
       confirmacao: changedRequest
     }), "invalid_human_creation_confirmation");
     const { requestId: originalRequestId, digest } = creationTokenParts(token);
     const changedDigest = digest.slice(0, -1) + (digest.endsWith("0") ? "1" : "0");
-    expectFailure(await channelCall(channel, adapter, "criar_curso", {
+    expectFailure(await channelCall(adapter, "criar_curso", {
       ...payload,
       confirmacao: `${CONFIRMATION_PREFIX}:${originalRequestId}:${changedDigest}`
     }), "invalid_human_creation_confirmation");
-    expectFailure(await channelCall(channel, adapter, "criar_curso", {
+    expectFailure(await channelCall(adapter, "criar_curso", {
       ...payload,
       titulo: "Outro título",
       confirmacao: token
     }), "invalid_human_creation_confirmation");
-    expectFailure(await channelCall(channel, adapter, "criar_curso", {
+    expectFailure(await channelCall(adapter, "criar_curso", {
       ...payload,
       objetivo: "Outro objetivo.",
       confirmacao: token
@@ -303,35 +277,35 @@ for (const channel of ["mcp", "actions"]) {
     assert.equal(state.createCalls.length, 2);
 
     state.generation = GENERATION_TWO;
-    expectFailure(await channelCall(channel, adapter, "criar_curso", {
+    expectFailure(await channelCall(adapter, "criar_curso", {
       ...payload,
       confirmacao: token
     }), "invalid_human_creation_confirmation");
     state.generation = null;
-    expectFailure(await channelCall(channel, adapter, "criar_curso", {
+    expectFailure(await channelCall(adapter, "criar_curso", {
       ...payload,
       confirmacao: token
     }), "invalid_human_creation_confirmation");
     assert.equal(state.createCalls.length, 2, "mudança de geração não promove token antigo");
 
     const other = adapterFixture({ generation: GENERATION_ONE, actorId: OTHER_ACTOR_ID });
-    const otherToken = expectSuccess(await channelCall(channel, other.adapter, "criar_curso", payload))
+    const otherToken = expectSuccess(await channelCall(other.adapter, "criar_curso", payload))
       .context.confirmacao;
     state.generation = GENERATION_ONE;
-    expectFailure(await channelCall(channel, adapter, "criar_curso", {
+    expectFailure(await channelCall(adapter, "criar_curso", {
       ...payload,
       confirmacao: otherToken
     }), "invalid_human_creation_confirmation");
     assert.equal(state.createCalls.length, 2, "token de outra conta não cria");
   });
 
-  test(`${channel} objetivo de 2.000 caracteres permanece compacto e sem PII`, async () => {
+  test(`objetivo de 2.000 caracteres permanece compacto e sem PII`, async () => {
     const { adapter, state } = adapterFixture({ generation: GENERATION_ONE });
     const title = "Curso com objetivo longo";
     const objective = "Explicar relações, condições e consequências com clareza em português. "
       .repeat(30).slice(0, 2000);
     assert.equal(objective.length, 2000);
-    const prepared = expectSuccess(await channelCall(channel, adapter, "criar_curso", {
+    const prepared = expectSuccess(await channelCall(adapter, "criar_curso", {
       titulo: title,
       objetivo: objective
     }));
@@ -344,7 +318,7 @@ for (const channel of ["mcp", "actions"]) {
     assert.equal(token.includes(GENERATION_ONE), false);
     creationTokenParts(token);
 
-    expectSuccess(await channelCall(channel, adapter, "criar_curso", {
+    expectSuccess(await channelCall(adapter, "criar_curso", {
       titulo: title,
       objetivo: objective,
       confirmacao: token
@@ -354,9 +328,9 @@ for (const channel of ["mcp", "actions"]) {
     assert.equal(state.createCalls[0].creationGeneration, GENERATION_ONE);
   });
 
-  test(`${channel} cópia protegida vincula geração sem expor e recusa token antigo ou alterado`, async () => {
+  test(`cópia protegida vincula geração sem expor e recusa token antigo ou alterado`, async () => {
     const { adapter, state } = adapterFixture({ generation: GENERATION_ONE });
-    const prepared = expectSuccess(await channelCall(channel, adapter, "copiar_curso", {
+    const prepared = expectSuccess(await channelCall(adapter, "copiar_curso", {
       curso: SOURCE_COURSE.title,
       titulo: "Cópia protegida"
     }));
@@ -371,7 +345,7 @@ for (const channel of ["mcp", "actions"]) {
     assert.equal(JSON.stringify(decoded).includes("creationGeneration"), false);
     assert.equal(Object.hasOwn(decoded.request, "creationGeneration"), false);
 
-    const confirmed = expectSuccess(await channelCall(channel, adapter, "copiar_curso", {
+    const confirmed = expectSuccess(await channelCall(adapter, "copiar_curso", {
       curso: SOURCE_COURSE.title,
       titulo: "Cópia protegida",
       confirmacao: token
@@ -386,7 +360,7 @@ for (const channel of ["mcp", "actions"]) {
     assert.equal(confirmed.context.confirmacao, token);
 
     state.generation = GENERATION_TWO;
-    expectFailure(await channelCall(channel, adapter, "copiar_curso", {
+    expectFailure(await channelCall(adapter, "copiar_curso", {
       curso: SOURCE_COURSE.title,
       titulo: "Cópia protegida",
       confirmacao: token
@@ -402,7 +376,7 @@ for (const channel of ["mcp", "actions"]) {
         requestedAt: new Date(1788610000001).toISOString()
       }
     };
-    expectFailure(await channelCall(channel, adapter, "copiar_curso", {
+    expectFailure(await channelCall(adapter, "copiar_curso", {
       curso: SOURCE_COURSE.title,
       titulo: "Cópia protegida",
       confirmacao: encodeCopyToken(tamperedRequest)
@@ -411,14 +385,14 @@ for (const channel of ["mcp", "actions"]) {
       ...decoded,
       binding: "0".repeat(64)
     };
-    expectFailure(await channelCall(channel, adapter, "copiar_curso", {
+    expectFailure(await channelCall(adapter, "copiar_curso", {
       curso: SOURCE_COURSE.title,
       titulo: "Cópia protegida",
       confirmacao: encodeCopyToken(wrongBinding)
     }), "invalid_human_course_operation");
     const { binding, ...legacyToken } = decoded;
     void binding;
-    expectFailure(await channelCall(channel, adapter, "copiar_curso", {
+    expectFailure(await channelCall(adapter, "copiar_curso", {
       curso: SOURCE_COURSE.title,
       titulo: "Cópia protegida",
       confirmacao: encodeCopyToken(legacyToken)
@@ -426,12 +400,12 @@ for (const channel of ["mcp", "actions"]) {
     assert.equal(state.copyCalls.length, 1);
 
     const oldAccount = adapterFixture({ generation: null });
-    const oldToken = expectSuccess(await channelCall(channel, oldAccount.adapter, "copiar_curso", {
+    const oldToken = expectSuccess(await channelCall(oldAccount.adapter, "copiar_curso", {
       curso: SOURCE_COURSE.title,
       titulo: "Cópia protegida"
     })).context.confirmacao;
     oldAccount.state.generation = GENERATION_ONE;
-    expectFailure(await channelCall(channel, oldAccount.adapter, "copiar_curso", {
+    expectFailure(await channelCall(oldAccount.adapter, "copiar_curso", {
       curso: SOURCE_COURSE.title,
       titulo: "Cópia protegida",
       confirmacao: oldToken
@@ -440,20 +414,20 @@ for (const channel of ["mcp", "actions"]) {
       "token preparado antes do corte não é promovido à geração corrente");
   });
 
-  test(`${channel} rejeita sessionId, ator ou geração no payload`, async () => {
+  test(`rejeita sessionId, ator ou geração no payload`, async () => {
     const { adapter, state } = adapterFixture({ generation: GENERATION_ONE });
     for (const extra of [
       { sessionId: "50000000-0000-4000-8000-000000000001" },
       { ator: ACTOR_ID },
       { creationGeneration: GENERATION_ONE }
     ]) {
-      expectFailure(await channelCall(channel, adapter, "criar_curso", {
+      expectFailure(await channelCall(adapter, "criar_curso", {
         titulo: "Curso",
         objetivo: "Objetivo.",
         ...extra
       }), "unknown_human_task_argument");
     }
-    expectFailure(await channelCall(channel, adapter, "copiar_curso", {
+    expectFailure(await channelCall(adapter, "copiar_curso", {
       curso: SOURCE_COURSE.title,
       titulo: "Cópia",
       sessionId: "50000000-0000-4000-8000-000000000001"
@@ -462,4 +436,3 @@ for (const channel of ["mcp", "actions"]) {
     assert.equal(state.copyCalls.length, 0);
     assert.equal(state.generationCalls.length, 0);
   });
-}

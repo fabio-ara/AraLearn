@@ -2,7 +2,7 @@
 
 Este mapa orienta a leitura dos documentos públicos do AraLearn. A [visão do produto](visao-do-produto.md) apresenta o propósito do aplicativo; o [uso do aplicativo](uso-do-app.md) reúne as operações comuns; e as [Capacidades e limites atuais](estado-atual-e-roadmap.md) registram o que está disponível hoje.
 
-O AraLearn não mantém uma área separada de Autoria. A interface principal é **Estudo**, que reúne cursos próprios, compartilhados e públicos, a leitura das unidades, a explicação e as observações. O seletor **Perfil** abre um espaço reservado, sem coleta de dados. A criação completa pode ser conduzida por um assistente conectado, por MCP ou Actions, e a edição textual de unidades e da explicação ocorre no próprio Estudo, quando a pessoa é proprietária do curso.
+O AraLearn não mantém uma área separada de Autoria. A interface principal é **Estudo**, que reúne cursos próprios, compartilhados e públicos, a leitura das unidades, a explicação e as observações. O seletor **Perfil** abre um espaço reservado, sem coleta de dados. A criação completa pode ser conduzida por um assistente conectado pelo MCP, e a edição textual de unidades e da explicação ocorre no próprio Estudo, quando a pessoa é proprietária do curso.
 
 A [origem do projeto](origens-do-aralearn.md) reúne as experiências de estudo e automação que motivaram o desenvolvimento do AraLearn.
 
@@ -76,8 +76,8 @@ cada propriedade pode ser verificada.
 | Objetivo | Percurso |
 | --- | --- |
 | Produzir e revisar um curso | Comece pelo [Guia da pessoa autora](guia-professor-autor.md). Para trabalhar com um assistente externo, siga [Criar cursos pelo chat](criar-cursos-pelo-chat.md); para revisar problemas e correções, consulte [Revisão e correções](auditoria-de-conformidade-instrucional.md). |
-| Conectar um assistente | Comece por [Conectar seu assistente](conectar-assistente.md). Para o ChatGPT, siga o [manual de MCP e Actions/OpenAPI](chatgpt.md). [Assistência por IA](assistencia-por-ia.md) explica os caminhos de conversa e os dados enviados; os canais têm referências próprias para [MCP](autoria-mcp.md), com 49 ferramentas, e [Actions](autoria-actions.md), com 28 operações. |
-| Investigar a autoria | [Dados de autoria](analytics-instrucionais.md) descreve os registros e sua exportação pelos canais autorizados. [Experimentos instrucionais](experimentos-instrucionais-parametrizados.md) e o [Guia de investigação](guia-pesquisador.md) orientam comparações. |
+| Conectar um assistente | Comece por [Conectar seu assistente](conectar-assistente.md). Para o ChatGPT, siga o [manual de MCP](chatgpt.md). [Assistência por IA](assistencia-por-ia.md) explica os caminhos de conversa e os dados enviados; a [Autoria pelo MCP](autoria-mcp.md) detalha as 49 ferramentas. |
+| Investigar a autoria | [Dados de autoria](analytics-instrucionais.md) descreve os registros e sua exportação pelo MCP autorizado. [Experimentos instrucionais](experimentos-instrucionais-parametrizados.md) e o [Guia de investigação](guia-pesquisador.md) orientam comparações. |
 
 O [inventário integral](inventario-documentacao.md#engenharia-e-integrações)
 reúne as referências especializadas. Para consulta rápida:
@@ -85,7 +85,7 @@ reúne as referências especializadas. Para consulta rápida:
 | Relação | Referências |
 | --- | --- |
 | planejar um recorte e localizar o ponto que será alterado | [Planejamento contextual](planejamento-contextual.md), [Processo por tarefa](parametros-de-autoria.md) e [Estrutura curricular por referência](estrutura-curricular-por-referencia.md) |
-| transformar uma decisão em operação e conferir seu resultado | [Autoria contextual](autoria-contextual.md), [Fluxos, instruções e contratos](fluxos-prompts-e-contratos.md) e [Verificação local dos canais](prova-local-canais-autoria.md) |
+| transformar uma decisão em operação e conferir seu resultado | [Autoria contextual](autoria-contextual.md), [Fluxos, instruções e contratos](fluxos-prompts-e-contratos.md) e [Verificação local do MCP](prova-local-canais-autoria.md) |
 | interpretar o material exportado | [Dicionário de métricas e dados](dicionario-metricas-datasets.md) |
 
 ## Avaliar o artefato
@@ -98,7 +98,7 @@ e o que ainda precisa ser estudado com pessoas:
    situa o que o projeto propõe acrescentar.
 2. O [Protocolo de avaliação](protocolo-avaliacao-artefato.md) relaciona cada
    pergunta ao método capaz de respondê-la. O [roteiro de aceitação humana](roteiro-aceitacao-humana-autoria.md)
-   propõe tarefas para observar o uso de Estudo, da edição direta e dos canais conectados.
+   propõe tarefas para observar o uso de Estudo, da edição direta e do MCP conectado.
 3. As auditorias dos [componentes](auditoria-academica-dos-resources.md) e da
    [interface](auditoria-front-end.md) examinam propriedades implementadas. As
    [medidas de ocupação visual](benchmark-footprint-editorial.md) e as

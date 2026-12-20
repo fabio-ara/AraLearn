@@ -84,13 +84,13 @@ test("E2E reutiliza prova após texto documental e invalida após alteração de
 test("seleção E2E conserva contratos, scripts e raízes desconhecidas; demais gates conservam tudo", t => {
   const root = fixture(t);
   fs.writeFileSync(path.join(root, "tests/e2e/example.spec.js"), "// browser");
-  const irrelevant = ["README.md", "docs/guide.md", "android/app/build.gradle.kts",
+  const irrelevant = ["README.md", "docs/guide.md", "docs/conectar-assistente.md", "android/app/build.gradle.kts",
     "supabase/migrations/new.sql", "supabase/tests/new.sql", ".github/workflows/validacao.yml",
     "scripts/runLocalIntegration.mjs", "scripts/validateLocalSupabase.ps1", "scripts/validateCandidate.mjs",
     "tests/runtime/local-integration-runner.test.js"];
   const relevant = ["public/styles.css", "src/ui/Example.js", "tests/e2e/example.spec.js",
     "scripts/runE2eTests.mjs", "scripts/new.mjs", "package-lock.json", "playwright.config.js",
-    "docs/autoria-mcp.md", "docs/downloads/aralearn-chatgpt-action-openapi.yaml",
+    "docs/autoria-mcp.md", "docs/aralearn-contract.md",
     "supabase/functions/_shared/example.js", "unknown/input.txt", ".github/actions/custom/action.yml"];
   const files = [...irrelevant, ...relevant];
   assert.deepEqual(selectGateInputs(files, "frontend-e2e", null, root), relevant);

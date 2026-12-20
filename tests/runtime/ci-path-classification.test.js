@@ -84,7 +84,6 @@ test("classificador envia qualquer alteração executável ao pipeline integral"
 test("contratos, instruções e artefatos documentais não dispensam validação de runtime", () => {
   for (const repositoryPath of [
     "docs/aralearn-contract.md",
-    "docs/autoria-actions.md",
     "docs/autoria-mcp.md",
     "docs/downloads/aralearn-chatgpt-action-openapi.yaml",
     "docs/downloads/instrucoes.md",

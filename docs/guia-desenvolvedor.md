@@ -7,10 +7,9 @@ banco de dados PostgreSQL, armazenamento de arquivos (Storage) e execução de f
 no servidor (Edge Functions).
 
 Aplicações externas podem consultar e alterar os mesmos cursos que a interface do
-AraLearn. O [MCP](autoria-mcp.md) permite que descubram e chamem ferramentas; o canal
-[Actions/OpenAPI](autoria-actions.md) descreve pedidos e respostas para que o cliente
-execute essas tarefas pela rede. Uma mudança precisa preservar o significado do
-conteúdo, as permissões e as decisões humanas em cada caminho.
+AraLearn. O [MCP](autoria-mcp.md) permite que descubram e chamem ferramentas de
+autoria. Uma mudança precisa preservar o significado do conteúdo, as permissões e
+as decisões humanas em cada caminho.
 
 A [arquitetura](arquitetura.md) relaciona essas responsabilidades. A
 [persistência e sincronização](persistencia-relacional.md) explica como o trabalho é
@@ -98,9 +97,8 @@ de envio próprios. Esses envios podem ser retomados depois de uma falha.
 Uma edição de conteúdo sai pelo `CourseApiClient`. A função remota
 `aralearn-course-api` recebe o pedido; o `courseRouter` escolhe a operação e o
 `courseSupabaseAdapter` a encaminha à função SQL responsável pela gravação. O
-MCP entra por `aralearn-authoring-mcp`; Actions entra por `aralearn-authoring-action`.
-Os dois apresentam as tarefas definidas em `courseHumanTasks.js` e executam as mesmas
-operações da aplicação.
+MCP entra por `aralearn-authoring-mcp` e apresenta as tarefas definidas em
+`courseHumanTasks.js`, executando as mesmas operações da aplicação.
 
 As funções de execução do AraLearn, chamadas de camada confiável, resolvem identidades
 e versões a partir das indicações recebidas. Também identificam cada pedido para
@@ -127,10 +125,8 @@ usados sem conexão, conforme a [arquitetura](arquitetura.md).
 | `src/ui/` | interface de Estudo, diálogos de compartilhamento, fontes e áudio, e componentes de apresentação |
 | `src/resources/` e `src/render/` | catálogo de componentes, dados aceitos e apresentação do conteúdo |
 | `supabase/migrations/` | estrutura e funções do banco, privilégios e regras de segurança em nível de linha (RLS), que limitam quais registros cada pessoa pode consultar ou alterar |
-| `supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js` | catálogo humano e execução compartilhada por MCP e Actions |
+| `supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js` | catálogo humano e execução compartilhada das tarefas |
 | `supabase/functions/_shared/aralearn-authoring/courseKnowledge.js` | orientação focal por fase autoral e núcleo de entrega reutilizado |
-| `scripts/projectHumanAuthoringActions.mjs` | projeção do catálogo para Actions |
-| `scripts/buildChatGptActionOpenApi.mjs` | geração do OpenAPI importável |
 | `tests/runtime/` | domínio, contratos e integração sem navegador completo |
 | `tests/e2e/` | testes de ponta a ponta (E2E), que percorrem jornadas no navegador Chromium |
 
@@ -191,44 +187,33 @@ O percurso depende do que a mudança altera:
 2. crie uma nova migração quando a persistência ou a autorização mudarem;
 3. exponha o caso de uso pelo roteador comum;
 4. se a tarefa for conversacional, ajuste o catálogo humano canônico;
-5. regenere a projeção Actions e o OpenAPI;
-6. adapte controlador e interface quando houver efeito visual;
-7. acrescente o menor teste que reproduz o risco em cada fronteira;
-8. valide com Supabase local ou navegador quando a propriedade depender deles.
+5. adapte controlador e interface quando houver efeito visual;
+6. acrescente o menor teste que reproduz o risco em cada fronteira;
+7. valide com Supabase local ou navegador quando a propriedade depender deles.
 
 Uma nova tela pode reutilizar consultas e operações já existentes. A necessidade de
 outra tabela ou serviço depende do que precisa ser guardado ou executado.
 
-## MCP e Actions
+## MCP
 
-Os dois canais precisam oferecer as mesmas tarefas sem manter duas implementações.
-`COURSE_HUMAN_TASKS` é a lista canônica das 49 tarefas humanas. O MCP publica cada
-tarefa com metadados próprios. Actions usa o mapeamento de tarefas para operações,
-chamado *binding*, em `courseActionBindings.js` para oferecê-las em 28 operações HTTP,
-isto é, pedidos enviados pelo protocolo da Web. Quatro grupos recebem `tarefa` e
-`argumentos`, e 24 operações diretas recebem os argumentos na raiz. O binding encaminha cada tarefa à mesma validação e ao mesmo caso de uso do MCP. As
-referências de arquivo geridas pelo ChatGPT permanecem na raiz das operações diretas
-de ingestão, conforme o [contrato de Actions](autoria-actions.md#operações).
+`COURSE_HUMAN_TASKS` é a lista canônica das 49 tarefas humanas. O MCP publica
+cada tarefa com metadados próprios, incluindo nome, argumentos e esquema de
+resultado. A validação e o caso de uso são os mesmos da interface e da API de
+curso.
 
 Ao alterar o catálogo:
 
 ```powershell
-npm.cmd run actions:openapi:check
 npm.cmd run test:focal -- `
-  tests/runtime/chatgpt-action-human-schema.test.js `
   tests/runtime/course-authoring-contract-runtime.test.js `
   tests/runtime/course-human-task-executor.test.js `
   tests/runtime/course-human-materialization.test.js `
   tests/runtime/course-human-mcp.test.js `
-  tests/runtime/course-human-corrections.test.js `
-  tests/runtime/course-action-server.test.js
+  tests/runtime/course-human-corrections.test.js
 ```
 
-O verificador de gerados confere o OpenAPI, e a união focal executa uma vez o contrato
-compartilhado, o MCP e o Actions. Os scripts `test:authoring:contract`,
-`test:authoring:mcp` e `test:authoring:actions` continuam disponíveis para o recorte
-de um canal; as duas últimas chamadas já incluem o contrato, então não as preceda com
-`test:authoring:contract` no mesmo ciclo.
+A união focal executa uma vez o contrato compartilhado e o servidor MCP. O script
+`test:authoring:mcp` já inclui o contrato e atende ao recorte do canal.
 
 As respostas públicas apresentam resultado e link direto ao objeto, com uma próxima
 decisão quando necessária. Contexto estruturado pode acompanhar a leitura sem virar
@@ -568,9 +553,9 @@ confirma aquela decisão; uma nova leitura verifica se ela ainda corresponde ao
 conteúdo atual. Edição e declaração de revisão são operações distintas, ambas
 sujeitas à propriedade e à autorização correntes.
 
-A declaração é executada pela tarefa `declarar_revisao`, disponível em MCP e
-Actions, e validada pelo servidor contra a base salva. Os [testes do servidor de
-Actions](../tests/runtime/course-action-server.test.js) e os [testes de execução
+A declaração é executada pela tarefa `declarar_revisao`, disponível no MCP,
+e validada pelo servidor contra a base salva. Os [testes do servidor
+MCP](../tests/runtime/course-human-mcp.test.js) e os [testes de execução
 de tarefas](../tests/runtime/course-human-task-executor.test.js) exercitam
 referências, decisões explícitas, recuperação e autorização. A edição direta no
 Estudo é verificada pelos testes de estudo; a autenticação e os arquivos remotos

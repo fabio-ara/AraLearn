@@ -135,7 +135,7 @@ test("a regra ausente, o apoio opcional e a citação isolada não sustentam con
   const b = target(2);
   for (const bad of [{ ...reading, trecho: "confidencial" }, { ...reading, interpretacao: reading.trecho },
     { ...reading, origem: "percurso", posicao: 1, apoio: "arquivo azul" },
-    { ...reading, origem: "percurso", posicao: 2, apoio: "arquivo azul" }, reading]) {
+    { ...reading, origem: "percurso", posicao: 2, apoio: "arquivo azul" }]) {
     assert.throws(() => validateLearnerReading(bad, b, [a, b], view, view), { code: "invalid_course_learner_pass" });
   }
   const report = { outcome: "consistent", findings: [], summary: "O azul precede o verde.",
@@ -149,6 +149,17 @@ test("a regra ausente, o apoio opcional e a citação isolada não sustentam con
   report.checks[0].reason = "A ordem de chegada permite identificar qual arquivo entra primeiro na fila.";
   assert.throws(() => validateLearnerReport(report, "O arquivo azul precede o verde.",
     { ...reading, origem: "sondagem", posicao: 2 }, basis(content)), /sondagem/u);
+});
+
+test("duas telas podem ensinar a mesma relação, mas cada citação precisa estar no seu alvo", () => {
+  const conclusion = { ...reading, interpretacao: "O arquivo verde chegou depois do azul." };
+  const previous = target(1, { reading: conclusion });
+  const next = target(2);
+  const view = projectLearnerView(basis({ ...content,
+    content: [paragraph("Antes do verde, chegou o arquivo de cor azul.")] }));
+  const check = trecho => validateLearnerReading({ ...conclusion, trecho }, next, [previous, next], view);
+  assert.doesNotThrow(() => check("Antes do verde"));
+  assert.throws(() => check(reading.trecho), { code: "invalid_course_learner_pass" });
 });
 
 test("a Explicação não pode tomar emprestada a premissa de uma unidade", () => {
@@ -307,4 +318,44 @@ test("a leitura mantém a indentação de programas nos dois percursos", () => {
   const unit = projectLearnerView(basis(example));
   const chapter = projectLearnerView({ targetKind: "microsequence_explanation", microsequence: { explanation: example } });
   for (const view of [unit, chapter]) assert.equal(view.screen.conteudo[0].texto, text);
+});
+
+test("uma conclusão de conjunto indica a tarefa e o retorno da mesma prática sem simular seis justificativas", () => {
+  const practice = (id, question, feedback) => ({ id, content: { ...content, id, role: "practice",
+    content: [paragraph(question)], response: { id: "r", package: "aralearn.response.choice", version: "1.0.0",
+      data: { question, selectionMode: "single", selectionCriterion: "correct", answerIds: ["a"],
+        options: [{ id: "a", text: "Azul", feedback }, { id: "b", text: "Verde" }] } },
+    feedback: [paragraph(feedback)] }, application: { practiceApplications: [] } });
+  const b = { ...basis(content), targetKind: "microsequence_explanation", targetId: "guia",
+    studyUnits: [practice("a", "Qual chegou às oito?", "O horário do azul é anterior."),
+      practice("b", "Qual ocupa a impressora?", "O azul ainda está em impressão.")] };
+  const trecho = "Material facultativo";
+  const confronto = "Material facultativo desenvolve a relação entre a chegada e a ordem de impressão.";
+  const approve = evidence => prepareLearnerReport({ outcome: "consistent", verified: true, ...(evidence && { evidence }) },
+    confronto, { ...reading, trecho }, b);
+  assert.throws(() => approve(), /tarefa e o retorno/u);
+  assert.throws(() => approve([trecho]), /evidence/u);
+  assert.throws(() => approve([trecho, "Qual chegou às oito?", "O azul ainda está em impressão."]), /mesma prática/u);
+  const evidence = [trecho, "Qual chegou às oito?", "O horário do azul é anterior."];
+  const report = approve(evidence);
+  assert.equal(report.summary, confronto);
+  assert.ok(report.checks.every(check => check.reason.includes("conjunto") && !check.reason.includes(confronto)));
+  b.studyUnits[1].content.feedback = [paragraph(evidence[2])];
+  assert.doesNotThrow(() => approve([trecho, "Qual ocupa a impressora?", evidence[2]]));
+});
+
+test("a confirmação exige ocorrência localizada e âncora vigente do vínculo citado", () => {
+  const b = basis(content);
+  const anchor = { status: "active", verificationExcerpt: "O arquivo azul chegou antes." };
+  const occurrence = { slot: "content", resourceId: "secret-para", path: "text", quote: reading.trecho, prefix: null, suffix: null };
+  b.citations = [{ targetKind: "study_unit", targetId: b.targetId, links: [{
+    relation: "supported_by", source: { status: "active" }, anchors: [anchor], occurrences: [occurrence] }] }];
+  const approve = () => prepareLearnerReport({ outcome: "consistent", verified: true },
+    "O arquivo azul chegou antes do verde, conforme o horário registrado.", reading, b);
+  assert.doesNotThrow(approve);
+  anchor.needsReverification = true;
+  assert.throws(approve, /âncoras/u);
+  anchor.needsReverification = false;
+  occurrence.resourceId = "outra-passagem";
+  assert.throws(approve, /ocorrência/u);
 });

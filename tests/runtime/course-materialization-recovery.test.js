@@ -10,8 +10,6 @@ import { executeTrustedCourseWrite } from
   "../../supabase/functions/_shared/aralearn-authoring/courseHumanTaskExecutor.js";
 import { projectHumanWriteRecovery } from
   "../../supabase/functions/_shared/aralearn-authoring/toolErrorEnvelope.js";
-import { projectHumanAuthoringTasksForActions } from
-  "../../scripts/projectHumanAuthoringActions.mjs";
 
 // Recorte sintético: nenhum identificador ou payload da ocorrência privada entra
 // no repositório. O recibo vivo é a única leitura permitida na recuperação.
@@ -174,9 +172,7 @@ test("recuperação é fechada e exclusiva com os argumentos de produção", asy
 });
 
 test("esquema do cliente fecha o modo e recusa a mistura com a produção", () => {
-  const actionTool = projectHumanAuthoringTasksForActions(COURSE_HUMAN_TASKS)
-    .find(({ name }) => name === "materializar_parte");
-  for (const tool of [COURSE_HUMAN_TASKS.find(({ name }) => name === "materializar_parte"), actionTool]) {
+  for (const tool of [COURSE_HUMAN_TASKS.find(({ name }) => name === "materializar_parte")]) {
     const validate = new Ajv2020({ allErrors: true, strict: false }).compile(tool.inputSchema);
     assert.equal(validate({ recuperacao: { ...RECOVERY } }), true, JSON.stringify(validate.errors));
     assert.equal(validate({ recuperacao: { ...RECOVERY, operation: "course_observation_correction" } }), false);

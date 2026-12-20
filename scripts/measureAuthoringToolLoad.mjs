@@ -8,7 +8,6 @@ const defaultRepositoryRoot = path.resolve(
   ".."
 );
 const textEncoder = new TextEncoder();
-const schemaReferencePrefix = "#/components/schemas/";
 
 function serializedSize(value) {
   const serialized = typeof value === "string" ? value : JSON.stringify(value);
@@ -101,57 +100,6 @@ function scanJsonTree(root, { includeDuplicateDetails = false } = {}) {
   return result;
 }
 
-function actionOperations(document) {
-  return Object.values(document.paths).flatMap((pathItem) =>
-    Object.values(pathItem).filter((operation) => operation?.operationId)
-  );
-}
-
-function schemaClosure(document, rootSchema) {
-  const referencedNames = new Set();
-
-  function visit(value) {
-    if (!value || typeof value !== "object") return;
-    if (typeof value.$ref === "string" &&
-      value.$ref.startsWith(schemaReferencePrefix)) {
-      const name = value.$ref.slice(schemaReferencePrefix.length).split("/")[0];
-      if (!referencedNames.has(name)) {
-        referencedNames.add(name);
-        visit(document.components?.schemas?.[name]);
-      }
-    }
-    const children = Array.isArray(value) ? value : Object.values(value);
-    for (const child of children) visit(child);
-  }
-
-  visit(rootSchema);
-  return {
-    root: rootSchema,
-    components: Object.fromEntries([...referencedNames].sort().map((name) => [
-      name,
-      document.components.schemas[name]
-    ]))
-  };
-}
-
-function actionOperationMeasurements(document) {
-  return actionOperations(document).map((operation) => {
-    const rootSchema = operation.requestBody?.content?.["application/json"]?.schema || {};
-    const closure = schemaClosure(document, rootSchema);
-    return {
-      name: operation.operationId,
-      operation: serializedSize(operation),
-      rootSchema: serializedSize(rootSchema),
-      reachableSchema: serializedSize(closure),
-      rootProperties: Object.keys(rootSchema.properties || {}).length,
-      referencedComponents: Object.keys(closure.components).length,
-      structure: scanJsonTree(closure)
-    };
-  }).sort((left, right) =>
-    right.reachableSchema.chars - left.reachableSchema.chars
-  );
-}
-
 function mcpToolMeasurements(tools) {
   return tools.map((tool) => ({
     name: tool.name,
@@ -180,15 +128,6 @@ async function measure(repositoryRoot = defaultRepositoryRoot) {
       "supabase/functions/_shared/aralearn-authoring/courseKnowledge.js"
     )).href)
   ]);
-  const openApiPath = path.join(
-    repositoryRoot,
-    "docs",
-    "downloads",
-    "aralearn-chatgpt-action-openapi.yaml"
-  );
-  const openApiText = await readFile(openApiPath, "utf8");
-  const openApi = JSON.parse(openApiText);
-  const operations = actionOperationMeasurements(openApi);
   const discoveredTools = courseHumanTasksForPrincipal({
     actorId: "00000000-0000-4000-8000-000000000001",
     scopes: ["authoring:read", "authoring:write"]
@@ -214,22 +153,7 @@ async function measure(repositoryRoot = defaultRepositoryRoot) {
         ...serverInstructions,
         paragraphs: COURSE_AUTHORING_SERVER_INSTRUCTIONS.split("\n").length,
         fingerprint: fingerprint(COURSE_AUTHORING_SERVER_INSTRUCTIONS)
-      },
-      actionInfoDescription: {
-        ...serializedSize(openApi.info.description),
-        paragraphs: openApi.info.description.split("\n").length
       }
-    },
-    actions: {
-      document: {
-        ...serializedSize(openApiText),
-        fingerprint: fingerprint(openApiText),
-        operationCount: operations.length,
-        componentSchemaCount: Object.keys(openApi.components?.schemas || {}).length
-      },
-      structure: scanJsonTree(openApi, { includeDuplicateDetails: true }),
-      operations,
-      largestOperation: operations[0] || null
     },
     mcp: {
       registry: {
@@ -263,17 +187,6 @@ async function measure(repositoryRoot = defaultRepositoryRoot) {
 const comparisonMetrics = Object.freeze([
   ["instructions.versionedServerInstructions.chars", "Instruções versionadas — chars"],
   ["instructions.versionedServerInstructions.estimatedTokens", "Instruções versionadas — tokens estimados"],
-  ["actions.document.chars", "Actions OpenAPI — chars"],
-  ["actions.document.bytes", "Actions OpenAPI — bytes"],
-  ["actions.document.estimatedTokens", "Actions OpenAPI — tokens estimados"],
-  ["actions.document.operationCount", "Actions — operações"],
-  ["actions.structure.propertyDeclarations", "Actions — propriedades"],
-  ["actions.structure.oneOf.occurrences", "Actions — oneOf"],
-  ["actions.structure.anyOf.occurrences", "Actions — anyOf"],
-  ["actions.structure.allOf.occurrences", "Actions — allOf"],
-  ["actions.structure.descriptions.chars", "Actions — chars de descrições"],
-  ["actions.structure.descriptions.exactDuplicateExcessChars", "Actions — chars duplicados em descrições"],
-  ["actions.largestOperation.reachableSchema.chars", "Maior operação Actions — chars alcançáveis"],
   ["mcp.toolsList.chars", "MCP tools/list — chars"],
   ["mcp.toolsList.bytes", "MCP tools/list — bytes"],
   ["mcp.toolsList.estimatedTokens", "MCP tools/list — tokens estimados"],
@@ -313,7 +226,6 @@ function formatInteger(value) {
 }
 
 function summaryLines(report) {
-  const actionLargest = report.actions.largestOperation;
   const mcpLargest = report.mcp.largestTool;
   return [
     "Carga dos contratos de autoria do AraLearn",
@@ -321,19 +233,6 @@ function summaryLines(report) {
     "",
     `Instruções versionadas: ${formatInteger(report.instructions.versionedServerInstructions.chars)} chars; ` +
       `~${formatInteger(report.instructions.versionedServerInstructions.estimatedTokens)} tokens`,
-    `Actions OpenAPI: ${formatInteger(report.actions.document.chars)} chars; ` +
-      `${formatInteger(report.actions.document.bytes)} bytes; ` +
-      `~${formatInteger(report.actions.document.estimatedTokens)} tokens; ` +
-      `${report.actions.document.operationCount} operações`,
-    `Actions: ${formatInteger(report.actions.structure.propertyDeclarations)} propriedades; ` +
-      `${report.actions.structure.oneOf.occurrences} oneOf; ` +
-      `${report.actions.structure.anyOf.occurrences} anyOf; ` +
-      `${report.actions.structure.allOf.occurrences} allOf; ` +
-      `${formatInteger(report.actions.structure.descriptions.chars)} chars de descrições; ` +
-      `${formatInteger(report.actions.structure.descriptions.exactDuplicateExcessChars)} chars duplicados`,
-    `Maior operação Actions: ${actionLargest?.name || "—"}; ` +
-      `${formatInteger(actionLargest?.reachableSchema?.chars || 0)} chars alcançáveis; ` +
-      `~${formatInteger(actionLargest?.reachableSchema?.estimatedTokens || 0)} tokens`,
     "",
     `MCP tools/list: ${formatInteger(report.mcp.toolsList.chars)} chars; ` +
       `${formatInteger(report.mcp.toolsList.bytes)} bytes; ` +

@@ -59,7 +59,7 @@ begin
       select revision into course_revision from public.courses where id=course_id;
       perform public.execute_course_source_command_for_actor_v1('74540000-0000-4000-8000-000000000001',course_id,course_revision,
         jsonb_build_object('type','set_target_sources','targetKind',target.kind,'targetId',target.id,'expectedTargetVersion',target.version,
-          'sourceLinks','[{"linkId":"context-link","sourceId":"source-context","relation":"supported_by","roles":["technical_conceptual"],"anchors":[],"occurrences":[]}]'::jsonb),
+          'sourceLinks','[{"linkId":"context-link","sourceId":"source-context","relation":"informed_by","roles":["technical_conceptual"],"anchors":[],"occurrences":[]}]'::jsonb),
         'application','restore-context-link-'||right(course_id::text,3)||'-'||target.id);
     end loop;
   end loop;

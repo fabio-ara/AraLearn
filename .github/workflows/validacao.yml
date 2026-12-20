@@ -88,11 +88,10 @@ jobs:
           tests/runtime/course-learner-transfer.test.js
           tests/runtime/course-learner-continuation.test.js
           tests/runtime/incremental-materialization-pglite.test.js
+          tests/runtime/course-local-mcp-binding.test.js
+          tests/runtime/course-human-mcp-schema.test.js
           tests/runtime/course-human-mcp.test.js
-          tests/runtime/course-action-server.test.js
-          tests/runtime/chatgpt-action-human-schema.test.js
           tests/runtime/course-human-read-context.test.js
-          tests/runtime/course-local-action-binding.test.js
           tests/runtime/course-content-review.test.js
           tests/runtime/course-content-inspection.test.js
           tests/runtime/course-human-contextual-review.test.js
@@ -293,7 +292,6 @@ jobs:
           deno test --config supabase/functions/deno.json supabase/functions/tests/aralearn-authoring-mcp.test.ts
           deno check --config supabase/functions/deno.json supabase/functions/aralearn-authoring-mcp/index.ts
           deno check --config supabase/functions/deno.json supabase/functions/aralearn-course-api/index.ts
-          deno check --config supabase/functions/deno.json supabase/functions/aralearn-authoring-action/index.ts
 
       - name: Iniciar stack Supabase
         shell: bash

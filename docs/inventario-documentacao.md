@@ -64,11 +64,10 @@ Para escolher um percurso de leitura por tarefa ou interesse, consulte o
 | [`docs/aralearn-contract.md`](aralearn-contract.md) | formatos de conteúdo e dados que o aplicativo aceita e valida |
 | [`docs/assistencia-por-ia.md`](assistencia-por-ia.md) | como a IA recebe contexto, propõe mudanças e se conecta ao AraLearn |
 | [`docs/conectar-assistente.md`](conectar-assistente.md) | como iniciar a conexão de um aplicativo de conversa pelo AraLearn |
-| [`docs/chatgpt.md`](chatgpt.md) | manual ilustrado de configuração do ChatGPT por MCP e Actions/OpenAPI |
+| [`docs/chatgpt.md`](chatgpt.md) | manual ilustrado de configuração do ChatGPT por MCP |
 | [`docs/autoria-mcp.md`](autoria-mcp.md) | como conectar uma aplicação de IA às tarefas do AraLearn pelo MCP |
-| [`docs/autoria-actions.md`](autoria-actions.md) | como configurar e usar o canal baseado em OpenAPI e Actions |
 | [`docs/fluxos-prompts-e-contratos.md`](fluxos-prompts-e-contratos.md) | como um pedido em linguagem natural se torna uma alteração estruturada e verificável |
-| [`docs/autoria-contextual.md`](autoria-contextual.md) | como referências, escopos e estados orientam as tarefas de criação pelos canais conectados |
+| [`docs/autoria-contextual.md`](autoria-contextual.md) | como referências, escopos e estados orientam as tarefas de criação pelo MCP conectado |
 | [`docs/parametros-de-autoria.md`](parametros-de-autoria.md) | processo por tarefa, configuração do curso e ausência de perfis ou parâmetros manuais pessoais |
 | [`docs/planejamento-contextual.md`](planejamento-contextual.md) | como consultar, ajustar e aprovar o mapa curricular pelo assistente conectado |
 | [`docs/estrutura-curricular-por-referencia.md`](estrutura-curricular-por-referencia.md) | como localizar e mover, duplicar ou reordenar um ponto do currículo |
@@ -83,7 +82,7 @@ Para escolher um percurso de leitura por tarefa ou interesse, consulte o
 | Documento | Função predominante |
 | --- | --- |
 | [`docs/implantacao.md`](implantacao.md) | guia de implantação, operação e recuperação |
-| [`docs/prova-local-canais-autoria.md`](prova-local-canais-autoria.md) | como reproduzir uma operação por MCP e Actions e confirmar que o resultado foi salvo |
+| [`docs/prova-local-canais-autoria.md`](prova-local-canais-autoria.md) | como reproduzir uma operação pelo MCP e confirmar que o resultado foi salvo |
 | [`docs/incidente-integracao-2026-10.md`](incidente-integracao-2026-10.md) | o que se apurou sobre o incidente de leitura e inspeção por MCP e o que ainda depende de ambiente hospedado |
 | [`android/README.md`](../android/README.md) | guia do aplicativo Android que integra a experiência web |
 | [`CONTRIBUTING.md`](../CONTRIBUTING.md) | guia de contribuição para desenvolvimento |
@@ -129,7 +128,6 @@ estruturados documentam formatos e verificações usados pelo sistema.
 
 | Conjunto | Função e manutenção |
 | --- | --- |
-| [`downloads/aralearn-chatgpt-action-openapi.yaml`](downloads/aralearn-chatgpt-action-openapi.yaml) | Contrato de Actions produzido por `npm run actions:openapi`; a conferência usa `npm run actions:openapi:check`. |
 | [`paridade-vertical.v1.json`](evidence/paridade-vertical.v1.json) e [`paridade-vertical-banco.v1.json`](evidence/paridade-vertical-banco.v1.json) | Relações entre capacidades, implementação e testes, conferidas por `npm run audit:parity`. |
 | [`baseline-infraestrutura-2026-08-17.json`](evidence/baseline-infraestrutura-2026-08-17.json) | Medição histórica de 17 de agosto de 2026; seus números descrevem o ambiente observado naquela data. |
 | [`revisao-documental-2026-10-05.json`](evidence/revisao-documental-2026-10-05.json) | Cobertura da revisão de 5 de outubro de 2026, com a versão da implementação examinada, os documentos conferidos e o alcance da auditoria independente. |

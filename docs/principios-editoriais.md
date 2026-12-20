@@ -98,10 +98,9 @@ entre eles. Marcas aparecem quando identificam um serviço efetivamente usado,
 uma configuração ou uma condição de compatibilidade. Assim, o processo pode ser
 compreendido mesmo quando o fornecedor muda.
 
-MCP e OpenAPI são apresentados pela função que exercem na comunicação entre
-aplicações. O uso desses padrões facilita a descrição de interfaces de
-integração; a compatibilidade de um cliente depende também de suas capacidades
-e das condições de autorização.
+O MCP é apresentado pela função que exerce na comunicação entre aplicações. O uso
+desse padrão facilita a descrição de interfaces de integração; a compatibilidade
+de um cliente depende também de suas capacidades e das condições de autorização.
 
 A participação humana é descrita por ações observáveis, como definir a
 intenção, examinar uma proposta e decidir sobre o conteúdo salvo. Produzir,

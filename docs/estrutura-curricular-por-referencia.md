@@ -3,8 +3,8 @@
 Para mover uma lição, a pessoa pode indicar seu título e o módulo em que ela
 está. O serviço localiza esse item no curso autorizado antes de alterar a
 estrutura. Títulos repetidos exigem uma indicação mais precisa; posições são
-contadas a partir de 1. Essa forma de localização atende aos canais
-[MCP](autoria-mcp.md) e [Actions](autoria-actions.md).
+contadas a partir de 1. Essa forma de localização atende ao
+[MCP](autoria-mcp.md).
 
 Um **ramo curricular** é o item escolhido e tudo que está organizado abaixo
 dele. Mover um módulo, por exemplo, leva junto todos os seus descendentes, até
@@ -91,13 +91,13 @@ A referência aceita apenas os campos previstos para a operação e não concede
 acesso por si. Seu tamanho é conferido junto ao pedido antes da escrita. Se o
 pedido exceder o limite do canal, decisões independentes podem ser separadas,
 preservando o conteúdo. Renomear um curso ou reutilizar seu título não redireciona
-uma tentativa anterior. A [recuperação nos canais](fluxos-prompts-e-contratos.md#confirmar-o-resultado-e-recuperar-uma-interrupção)
+uma tentativa anterior. A [recuperação no MCP](fluxos-prompts-e-contratos.md#confirmar-o-resultado-e-recuperar-uma-interrupção)
 e a [confirmação de exclusão por MCP](autoria-mcp.md#confirmação-de-exclusão-por-mcp)
 tratam dessas situações.
 
 ## Verificação
 
-Os testes de localização e de canais usam um serviço simulado para examinar
+Os testes de localização e do MCP usam um serviço simulado para examinar
 nomes, posições e pedidos. Os testes com PGlite, um ambiente local de banco de
 dados, executam a migração completa dessas operações, incluindo relações entre
 tabelas, ordenação, recibos e fontes. Funções de acesso e consulta de estado da

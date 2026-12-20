@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { COURSE_HUMAN_TASKS, executeHumanCourseTask } from "../../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js";
-import { createAuthoringActionHandler } from "../../supabase/functions/_shared/aralearn-authoring/courseActionServer.js";
 import { ARALEARN_MCP_PROTOCOL_VERSION, createAuthoringMcpHandler } from "../../supabase/functions/_shared/aralearn-authoring/mcpServer.js";
 import { AuthoringApiError } from "../../supabase/functions/_shared/aralearn-authoring/errors.js";
 import { createDefaultCourseAudioConfig, COURSE_MEDIA_COURSE_MAX_BYTES } from "../../src/domain/courseMedia.js";
@@ -10,7 +9,6 @@ import { createDefaultCourseAudioConfig, COURSE_MEDIA_COURSE_MAX_BYTES } from ".
 const COURSE_ID = "10000000-0000-4000-8000-000000000001";
 const PRINCIPAL = { actorId: "20000000-0000-4000-8000-000000000001", scopes: ["authoring:read", "authoring:write"] };
 const ORIGIN = "https://chatgpt.com";
-const BASE = "https://project.example/functions/v1/aralearn-authoring-action";
 const MCP = "https://project.example/functions/v1/aralearn-authoring-mcp";
 function wave() {
   const bytes = new Uint8Array(524); const view = new DataView(bytes.buffer);
@@ -26,7 +24,6 @@ function fixture(overrides = {}) {
   const adapter = {
     calls, get downloads() { return downloads; }, publicAppUrl: "https://app.example/",
     async resolvePrincipal() { return { ...PRINCIPAL, authenticationKind: "oauth" }; },
-    async resolveActionPrincipal() { return { ...PRINCIPAL, authenticationKind: "action" }; },
     async listCourses() { return { items: [{ courseId: COURSE_ID, title: "Fonética" }], hasMore: false, nextCursor: null }; },
     async getCourse() { return { courseId: COURSE_ID, revision: 7, title: "Fonética" }; },
     async fetchImpl() { downloads++; return new Response(wave(), { headers: { "content-type": "audio/wav" } }); },
@@ -112,22 +109,19 @@ test("biblioteca usa página humana, revisão estável e não baixa gravações"
   await assert.rejects(() => call(adapter, "consultar_audios", { curso: "Fonética" }), error => error.code === "stale_course_state");
 });
 
-test("Actions e MCP aceitam o descritor do cliente sem confundir áudio com PDF", async () => {
-  for (const [channel, responseMimeType] of ["action", "mcp"].flatMap(channel =>
-    ["audio/wav", "audio/x-wav"].map(responseMimeType => [channel, responseMimeType]))) {
+test("MCP aceita o descritor do cliente sem confundir áudio com PDF", async () => {
+  for (const responseMimeType of ["audio/wav", "audio/x-wav"]) {
     let downloads = 0;
     const adapter = fixture({ fetchImpl: async () => { downloads++; return new Response(wave(), { headers: { "content-type": responseMimeType } }); } });
-    const handler = channel === "action" ? createAuthoringActionHandler({ adapter, allowedOrigins: new Set([ORIGIN]), actionBaseUrl: BASE, publicAppUrl: adapter.publicAppUrl })
-      : createAuthoringMcpHandler({ adapter, allowedOrigins: new Set([ORIGIN]), resourceUrl: MCP, authorizationServer: "https://project.example/auth/v1" });
-    const args = channel === "action" ? { curso: "Fonética", openaiFileIdRefs: [{ id: descriptor.file_id, name: descriptor.file_name,
-      mime_type: descriptor.mime_type, download_link: descriptor.download_url }] } : { curso: "Fonética", audio: descriptor };
-    const body = channel === "action" ? args : { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "guardar_audio", arguments: args } };
-    const response = await handler(new Request(channel === "action" ? `${BASE}/guardar_audio` : MCP, { method: "POST",
+    const handler = createAuthoringMcpHandler({ adapter, allowedOrigins: new Set([ORIGIN]), resourceUrl: MCP, authorizationServer: "https://project.example/auth/v1" });
+    const args = { curso: "Fonética", audio: descriptor };
+    const body = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "guardar_audio", arguments: args } };
+    const response = await handler(new Request(MCP, { method: "POST",
       headers: { Origin: ORIGIN, Authorization: "Bearer synthetic-token", "Content-Type": "application/json",
         Accept: "application/json, text/event-stream", "MCP-Protocol-Version": ARALEARN_MCP_PROTOCOL_VERSION }, body: JSON.stringify(body) }));
-    assert.equal(response.status, 200, `${channel}: ${await response.clone().text()}`);
+    assert.equal(response.status, 200, await response.clone().text());
     const payload = await response.json();
-    const result = channel === "action" ? payload : payload.result.structuredContent;
+    const result = payload.result.structuredContent;
     assert.deepEqual(result.context.storedAudio, { ...MEDIA, fileName: "som.wav" });
     assert.equal(adapter.calls.length, 1); assert.equal(downloads, 1);
     assert.deepEqual(adapter.calls[0].bytes, wave());
@@ -138,34 +132,26 @@ test("Actions e MCP aceitam o descritor do cliente sem confundir áudio com PDF"
   assert.deepEqual(COURSE_HUMAN_TASKS.find(t => t.name === "incorporar_pdf_como_fonte")._meta["openai/fileParams"], ["pdf"]);
 });
 
-test("erro de MIME do download chega aos canais sem URL, parâmetro ou gravação", async () => {
-  for (const channel of ["action", "mcp"]) {
-    const adapter = fixture({ fetchImpl: async () => new Response(wave(), {
-      headers: { "content-type": "audio/ogg; token=private-header" }
-    }) });
-    const handler = channel === "action"
-      ? createAuthoringActionHandler({ adapter, allowedOrigins: new Set([ORIGIN]), actionBaseUrl: BASE, publicAppUrl: adapter.publicAppUrl })
-      : createAuthoringMcpHandler({ adapter, allowedOrigins: new Set([ORIGIN]), resourceUrl: MCP, authorizationServer: "https://project.example/auth/v1" });
-    const args = channel === "action" ? { curso: "Fonética", openaiFileIdRefs: [{
-      id: descriptor.file_id, name: descriptor.file_name, mime_type: descriptor.mime_type,
-      download_link: descriptor.download_url
-    }] } : { curso: "Fonética", audio: descriptor };
-    const body = channel === "action" ? args : { jsonrpc: "2.0", id: 1, method: "tools/call",
-      params: { name: "guardar_audio", arguments: args } };
-    const response = await handler(new Request(channel === "action" ? `${BASE}/guardar_audio` : MCP, {
-      method: "POST", headers: { Origin: ORIGIN, Authorization: "Bearer synthetic-token",
-        "Content-Type": "application/json", Accept: "application/json, text/event-stream",
-        "MCP-Protocol-Version": ARALEARN_MCP_PROTOCOL_VERSION }, body: JSON.stringify(body)
-    }));
-    assert.equal(response.status, channel === "action" ? 415 : 200);
-    const payload = await response.json();
-    const result = channel === "action" ? payload : payload.result.structuredContent;
-    assert.equal(result.error.code, "unsupported_audio_media_type");
-    assert.equal(result.error.retryable, false);
-    assert.match(result.error.message, /na resposta do download foi recusado: audio\/ogg/u);
-    assert.doesNotMatch(JSON.stringify(payload), /private-header|hidden-fixture|file-synthetic|oaiusercontent|synthetic-token/u);
-    assert.equal(adapter.calls.length, 0);
-  }
+test("erro de MIME do download chega ao MCP sem URL, parâmetro ou gravação", async () => {
+  const adapter = fixture({ fetchImpl: async () => new Response(wave(), {
+    headers: { "content-type": "audio/ogg; token=private-header" }
+  }) });
+  const handler = createAuthoringMcpHandler({ adapter, allowedOrigins: new Set([ORIGIN]), resourceUrl: MCP, authorizationServer: "https://project.example/auth/v1" });
+  const args = { curso: "Fonética", audio: descriptor };
+  const body = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "guardar_audio", arguments: args } };
+  const response = await handler(new Request(MCP, {
+    method: "POST", headers: { Origin: ORIGIN, Authorization: "Bearer synthetic-token",
+      "Content-Type": "application/json", Accept: "application/json, text/event-stream",
+      "MCP-Protocol-Version": ARALEARN_MCP_PROTOCOL_VERSION }, body: JSON.stringify(body)
+  }));
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  const result = payload.result.structuredContent;
+  assert.equal(result.error.code, "unsupported_audio_media_type");
+  assert.equal(result.error.retryable, false);
+  assert.match(result.error.message, /na resposta do download foi recusado: audio\/ogg/u);
+  assert.doesNotMatch(JSON.stringify(payload), /private-header|hidden-fixture|file-synthetic|oaiusercontent|synthetic-token/u);
+  assert.equal(adapter.calls.length, 0);
 });
 
 test("descoberta dos pacotes atuais ferramenta traz um contrato focal por chamada, sem enum por canal", async () => {
@@ -194,26 +180,22 @@ test("fonte focal conserva PDFs nas Fontes sem alvo de componente removido ou ca
   assert.equal(adapter.downloads, 0);
 });
 
-test("MCP e Actions orientam reler biblioteca depois de confirmação incerta, sem nova escrita cega", async () => {
-  for (const channel of ["action", "mcp"]) {
-    const adapter = fixture(); const commit = adapter.ingestCourseAudio;
-    adapter.ingestCourseAudio = async input => ({ ...await commit(input), media: { ...MEDIA, contentHash: "f".repeat(64) } });
-    const handler = channel === "action" ? createAuthoringActionHandler({ adapter, allowedOrigins: new Set([ORIGIN]), actionBaseUrl: BASE, publicAppUrl: adapter.publicAppUrl })
-      : createAuthoringMcpHandler({ adapter, allowedOrigins: new Set([ORIGIN]), resourceUrl: MCP, authorizationServer: "https://project.example/auth/v1" });
-    const args = channel === "action" ? { curso: "Fonética", openaiFileIdRefs: [{ id: descriptor.file_id, name: descriptor.file_name,
-      mime_type: descriptor.mime_type, download_link: descriptor.download_url }] } : { curso: "Fonética", audio: descriptor };
-    const body = channel === "action" ? args : { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "guardar_audio", arguments: args } };
-    const response = await handler(new Request(channel === "action" ? `${BASE}/guardar_audio` : MCP, { method: "POST",
-      headers: { Origin: ORIGIN, Authorization: "Bearer synthetic-token", "Content-Type": "application/json",
-        Accept: "application/json, text/event-stream", "MCP-Protocol-Version": ARALEARN_MCP_PROTOCOL_VERSION }, body: JSON.stringify(body) }));
-    const payload = await response.json();
-    const failure = channel === "action" ? payload : payload.result.structuredContent;
-    assert.equal(failure.error.code, "course_media_write_uncertain");
-    assert.equal(failure.error.retryable, false); assert.match(failure.nextDecision, /Consulte os áudios/u);
-    assert.match(failure.nextDecision, /mesma tentativa.*sem reaplicar/u);
-    assert.doesNotMatch(failure.nextDecision, /pendências|observações/u);
-    assert.equal(adapter.calls.length, 2); assert.equal(adapter.calls[0].requestId, adapter.calls[1].requestId);
-    assert.equal(failure.error.recovery.requestId, adapter.calls[0].requestId);
-    assert.equal(failure.error.recovery.courseId, COURSE_ID);
-  }
+test("MCP orienta reler biblioteca depois de confirmação incerta, sem nova escrita cega", async () => {
+  const adapter = fixture(); const commit = adapter.ingestCourseAudio;
+  adapter.ingestCourseAudio = async input => ({ ...await commit(input), media: { ...MEDIA, contentHash: "f".repeat(64) } });
+  const handler = createAuthoringMcpHandler({ adapter, allowedOrigins: new Set([ORIGIN]), resourceUrl: MCP, authorizationServer: "https://project.example/auth/v1" });
+  const args = { curso: "Fonética", audio: descriptor };
+  const body = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "guardar_audio", arguments: args } };
+  const response = await handler(new Request(MCP, { method: "POST",
+    headers: { Origin: ORIGIN, Authorization: "Bearer synthetic-token", "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream", "MCP-Protocol-Version": ARALEARN_MCP_PROTOCOL_VERSION }, body: JSON.stringify(body) }));
+  const payload = await response.json();
+  const failure = payload.result.structuredContent;
+  assert.equal(failure.error.code, "course_media_write_uncertain");
+  assert.equal(failure.error.retryable, false); assert.match(failure.nextDecision, /Consulte os áudios/u);
+  assert.match(failure.nextDecision, /mesma tentativa.*sem reaplicar/u);
+  assert.doesNotMatch(failure.nextDecision, /pendências|observações/u);
+  assert.equal(adapter.calls.length, 2); assert.equal(adapter.calls[0].requestId, adapter.calls[1].requestId);
+  assert.equal(failure.error.recovery.requestId, adapter.calls[0].requestId);
+  assert.equal(failure.error.recovery.courseId, COURSE_ID);
 });

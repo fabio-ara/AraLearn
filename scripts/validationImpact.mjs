@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CATEGORY_ORDER = ["release", "parity", "docs", "verification", "web", "contracts", "backend", "database", "android", "orchestration", "unknown"];
 const ROOT_DOCUMENTS = new Set(["README.md", "LICENSE.md", "CHANGELOG.md", "CONTRIBUTING.md"]);
-const CONTRACT_DOCUMENTS = new Set(["docs/aralearn-contract.md", "docs/autoria-actions.md", "docs/autoria-mcp.md"]);
+const CONTRACT_DOCUMENTS = new Set(["docs/aralearn-contract.md", "docs/autoria-mcp.md"]);
 const STYLE_TESTS = new Set([
   "frontend-style-audit.test.js", "theme-and-icons.test.js", "resource-typography.test.js",
   "final-ux-contract.test.js", "android-workbench-safe-area.test.js", "vertical-parity-audit.test.js"
@@ -16,7 +16,7 @@ const DOC_TESTS = new Set([
   "research-governance-docs.test.js"
 ]);
 const WEB_REFERENCES = /(?:src\/(?:ui|study|persistence|supabase|storage|runtime|assist|generation|render|bibliography)\/|public\/|["']public["'])/u;
-const CONTRACT_REFERENCES = /(?:src\/(?:domain|core|contract|resources|flowchart|model)\/|supabase\/functions\/|buildChatGptActionOpenApi|projectHumanAuthoringActions)/u;
+const CONTRACT_REFERENCES = /(?:src\/(?:domain|core|contract|resources|flowchart|model)\/|supabase\/functions\/)/u;
 const DATABASE_REFERENCES = /(?:supabase\/(?:migrations|tests)\/|@electric-sql\/pglite|scripts\/(?:runLocalMcpOAuthSmoke|verifyBackupRestoreUpgrade))/u;
 const ANDROID_REFERENCES = /(?:android\/|["']android["']|buildAndroid|androidNativeGate)/u;
 // Estes consumidores verificam artefatos/recibos; não constroem o produto nem
@@ -50,8 +50,6 @@ function testInventory(root, directory, suffix) {
     .map(entry => `${directory}/${entry.name}`).sort();
 }
 
-// O OpenAPI gerado é JSON (também YAML válido). Sem conteúdo comparável,
-// inclusive remoção/adição ou outro formato, manter o impacto conservador.
 export function isReleaseMetadataOnly(file, before, after) {
   if (file === "android/app/build.gradle.kts") {
     const normalize = value => {
@@ -70,7 +68,7 @@ export function isReleaseMetadataOnly(file, before, after) {
   }
   const fields = file === "package.json" ? [["version"]]
     : file === "package-lock.json" ? [["version"], ["packages", "", "version"]]
-      : file === "docs/downloads/aralearn-chatgpt-action-openapi.yaml" ? [["info", "version"]] : null;
+      : null;
   if (!fields) return false;
   try {
     const oldValue = JSON.parse(before);
@@ -115,8 +113,7 @@ export function classifyValidationImpact(paths, { root = repositoryRoot, readBas
   for (const value of input || []) {
     const file = normalizeRepositoryPath(value);
     if (!file) { unknown(typeof value === "string" ? value : "<invalid path>"); continue; }
-    if (readBase && ["package.json", "package-lock.json", "docs/downloads/aralearn-chatgpt-action-openapi.yaml",
-      "android/app/build.gradle.kts"].includes(file)) {
+    if (readBase && ["package.json", "package-lock.json", "android/app/build.gradle.kts"].includes(file)) {
       try {
         if (isReleaseMetadataOnly(file, readBase(file), fs.readFileSync(path.join(root, file), "utf8"))) {
           add("release");
@@ -134,7 +131,7 @@ export function classifyValidationImpact(paths, { root = repositoryRoot, readBas
       continue;
     }
     if (isDocumentationPath(file)) { add("docs"); continue; }
-    if (CONTRACT_DOCUMENTS.has(file) || file === "docs/downloads/aralearn-chatgpt-action-openapi.yaml") {
+    if (CONTRACT_DOCUMENTS.has(file)) {
       add("contracts", "backend"); styleOnly = false; continue;
     }
     if (/^public\/.+\.(?:css|png|svg|ico|woff2?)$/u.test(file) ||
@@ -157,9 +154,6 @@ export function classifyValidationImpact(paths, { root = repositoryRoot, readBas
     if (/^src\/(?:ui|study|persistence|supabase|storage|runtime|assist|generation|render|bibliography)\/.+\.js$/u.test(file) ||
         /^public\/.+\.(?:js|html)$/u.test(file)) {
       add("web"); behavioralWeb = true; styleOnly = false; continue;
-    }
-    if (/^scripts\/(?:buildChatGptActionOpenApi|projectHumanAuthoringActions)\.mjs$/u.test(file)) {
-      add("contracts", "backend"); styleOnly = false; continue;
     }
     if (sources.has(file)) {
       const source = sources.get(file);

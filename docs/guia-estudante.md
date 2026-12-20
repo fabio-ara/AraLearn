@@ -104,7 +104,7 @@ Se você é proprietário do curso, encontra **Visualizar**, **Editar** e **Assi
 
 Na explicação, **Editar explicação** altera título e campos textuais disponíveis. **Salvar explicação** grava a versão validada; **Cancelar edição** restaura a leitura. O [uso do aplicativo](uso-do-app.md#editar-uma-unidade-no-próprio-conteúdo) reúne os controles; o [guia da pessoa autora](guia-professor-autor.md#observar-e-corrigir) explica inspeção e correção.
 
-**Assistência por IA** permite discutir uma proposta e comparar uma prévia antes de aplicá-la ao rascunho. A chave do provedor fica somente durante a sessão. A conversa externa conectada pelos canais MCP ou Actions também pode ler e alterar o curso, respeitando a autorização.
+**Assistência por IA** permite discutir uma proposta e comparar uma prévia antes de aplicá-la ao rascunho. A chave do provedor fica somente durante a sessão. A conversa externa conectada pelo MCP também pode ler e alterar o curso, respeitando a autorização.
 
 ## Cuidar da conta e dos dados do dispositivo
 

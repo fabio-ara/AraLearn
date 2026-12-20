@@ -33,34 +33,18 @@ async function mountVisitor(page, { clearDeviceData = true } = {}) {
   await page.locator('#settings-opener').click();
 }
 
-async function mountAssistant(page, { authenticated = true } = {}) {
+async function mountAssistant(page) {
   await bootstrap(page);
-  await page.evaluate(async ({ authenticated }) => {
+  await page.evaluate(async () => {
     document.body.innerHTML = '<div id="app-root"><section class="account-settings-overlay contextual-settings">' +
       '<div class="account-settings-sheet courses-home-screen" role="dialog" aria-modal="true" aria-labelledby="panel-title" tabindex="-1">' +
       '<header class="account-settings-header"><div class="account-settings-title-row">' +
       '<h1 class="account-settings-title" id="panel-title">Conectar assistente</h1></div></header>' +
       '<div class="account-settings-content"><div id="assistant-root"></div></div></div></section></div>';
     const { mountAssistantConnectionSettings } = await import('/src/ui/AssistantConnectionSettings.js');
-    window.settingsHarness = { connectionRequests: [], signInCalls: 0, defer: false, connectionError: null };
-    const authClient = {
-      getSession: () => authenticated ? { user: { id: '10000000-0000-4000-8000-000000000001' } } : null,
-      async registerActionOAuthClient() {
-        window.settingsHarness.connectionRequests.push({ operation: 'register' });
-        if (window.settingsHarness.defer) return new Promise(resolve => { window.settingsHarness.finishConnection = resolve; });
-        return { client_id: '10000000-0000-4000-8000-000000000099', client_secret: 'ars_synthetic_secret_only_for_this_browser_fixture' };
-      },
-      async linkActionOAuthClient(clientId, assistantId) {
-        window.settingsHarness.connectionRequests.push({ operation: 'link', clientId, assistantId });
-        if (window.settingsHarness.connectionError) throw Object.assign(new Error('synthetic'), window.settingsHarness.connectionError);
-        return { linked: true };
-      }
-    };
-    window.assistantSettings = mountAssistantConnectionSettings(document.querySelector('#assistant-root'), {
-      authClient, onSignIn: () => { window.settingsHarness.signInCalls += 1; }
-    });
+    mountAssistantConnectionSettings(document.querySelector('#assistant-root'));
     await document.fonts.ready;
-  }, { authenticated });
+  });
 }
 
 test('P004/P005/O002: grupos aprovados permanecem e os dois destinos têm ícones distintos', async ({ page }, info) => {
@@ -121,85 +105,56 @@ test('O036: a perda de dados sem conta sinaliza risco, confirma e mantém o reto
   await expect(page.locator('[data-visitor-theme].is-danger')).toHaveCount(0);
 });
 
-test('D001: o painel do assistente é icon-only e conserva campos e explicações', async ({ page }, info) => {
+test('D001: o painel do assistente é icon-only e mostra somente a conexão MCP', async ({ page }, info) => {
   await mountAssistant(page);
   await expectIconOnly(page.locator('[data-assistant-copy]'), 'Copiar endereço');
-  await page.getByText('Conexão por OpenAPI', { exact: true }).click();
-  await expectIconOnly(page.locator('[data-openapi-register]'), 'Gerar credenciais');
-  const copies = page.locator('[data-openapi-copy]');
-  expect(await copies.count()).toBeGreaterThan(4);
-  for (const index of await copies.evaluateAll(nodes => nodes.map((node, position) => position))) {
-    const copy = copies.nth(index);
-    if (!await copy.isVisible()) continue;
-    await expect(copy).toHaveText('');
-    await expect(copy).toHaveAttribute('aria-label', /^Copiar /u);
-    await expect(copy).toHaveAttribute('title', /^Copiar /u);
-  }
-  await page.getByRole('button', { name: 'Gerar credenciais', exact: true }).click();
-  const reveal = page.locator('[data-openapi-reveal]');
-  await expectIconOnly(reveal, 'Mostrar segredo');
-  await reveal.click();
-  await expectIconOnly(reveal, 'Ocultar segredo');
-  await expect(reveal).toHaveAttribute('aria-pressed', 'true');
-  await reveal.click();
-  await expect(reveal).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.getByLabel('Identificador do cliente', { exact: true })).toBeVisible();
-  await expect(page.getByLabel('Segredo do cliente', { exact: true })).toBeVisible();
-  await expect(page.locator('[data-openapi-details]')).toContainText('O segredo aparece somente nesta sessão');
-  await page.getByLabel('Identificador ou URL de retorno do assistente', { exact: true }).fill('g-synthetic-assistant');
-  const link = page.locator('[data-openapi-link]');
-  await expectIconOnly(link, 'Vincular assistente');
-  await link.click();
-  await expect(page.locator('[data-openapi-status]')).toContainText('Assistente vinculado');
+  await expect(page.getByLabel('Endereço MCP', { exact: true }))
+    .toHaveValue('https://project.supabase.test/functions/v1/aralearn-authoring-mcp');
+  await expect(page.locator('[data-assistant-mcp]')).toContainText('Adicione este endereço nas conexões do seu assistente');
+  await expect(page.getByRole('link', { name: 'Como conectar (nova aba)', exact: true }))
+    .toHaveAttribute('href', 'https://github.com/fabio-ara/AraLearn/blob/main/docs/conectar-assistente.md');
+  await expect(page.locator('[data-assistant-status]')).toHaveAttribute('role', 'status');
+  await expect(page.locator('[data-assistant-status]')).toHaveAttribute('aria-live', 'polite');
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true,
+    value: { writeText: async value => { window.copiedAssistantAddress = value; } } }));
+  await page.locator('[data-assistant-copy]').click();
+  await expect(page.locator('[data-assistant-status]')).toContainText('Endereço copiado');
+  expect(await page.evaluate(() => window.copiedAssistantAddress))
+    .toBe('https://project.supabase.test/functions/v1/aralearn-authoring-mcp');
+  await expect(page.getByText('Conexão por OpenAPI', { exact: true })).toHaveCount(0);
+  await expect(page.locator('details, summary, form, [data-openapi-details], [data-openapi-field], [data-openapi-register], [data-openapi-link]')).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('configuracoes-assistente.png'), fullPage: true });
 });
 
-test('D001: o visitante sem conta vê a entrada de conexão icon-only e dispara a sessão', async ({ page }) => {
-  await mountAssistant(page, { authenticated: false });
-  await page.getByText('Conexão por OpenAPI', { exact: true }).click();
-  await expectIconOnly(page.locator('[data-openapi-login]'), 'Entrar ou criar conta');
-  await page.locator('[data-openapi-login]').click();
-  expect(await page.evaluate(() => window.settingsHarness.signInCalls)).toBe(1);
-  expect(await page.evaluate(() => window.settingsHarness.connectionRequests.length)).toBe(0);
+test('D001: visitante acessa o endereço MCP sem seletor legado nem sessão', async ({ page }) => {
+  await mountAssistant(page);
+  await expect(page.getByLabel('Endereço MCP', { exact: true }))
+    .toHaveValue('https://project.supabase.test/functions/v1/aralearn-authoring-mcp');
+  await expect(page.locator('[data-assistant-copy]')).toBeEnabled();
+  await expect(page.getByText('Conexão por OpenAPI', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Entrar ou criar conta', exact: true })).toHaveCount(0);
 });
 
-test('D002: o foco restaurado no painel do assistente não fica fora da rolagem', async ({ page }) => {
-  const measure = () => page.evaluate(() => {
-    const input = document.querySelector('[data-openapi-field="client-id"]');
+test('D002: o painel MCP mantém foco e leitura sem campos legados', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 640 });
+  await mountAssistant(page);
+  const copy = page.locator('[data-assistant-copy]');
+  const field = await page.locator('[data-assistant-address]').boundingBox();
+  const icon = await copy.boundingBox();
+  expect(icon.x).toBeGreaterThan(field.x + field.width);
+  expect(icon.y).toBeCloseTo(field.y, 0);
+  expect(icon.width).toBeGreaterThanOrEqual(44);
+  await copy.focus();
+  await expect(copy).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Como conectar (nova aba)', exact: true })).toBeFocused();
+  await expect(page.locator('[data-openapi-field], [data-openapi-register], input[type="password"]')).toHaveCount(0);
+  const insideContent = await page.evaluate(() => {
+    const input = document.querySelector('[data-assistant-address]');
     const content = document.querySelector('.account-settings-content');
     const rect = input.getBoundingClientRect();
     const box = content.getBoundingClientRect();
-    return { focused: document.activeElement === input, contentScrolls: content.scrollHeight > content.clientHeight + 1,
-      inside: rect.top >= box.top - 0.5 && rect.bottom <= box.bottom + 0.5 };
+    return rect.width > 0 && rect.top >= box.top - 0.5 && rect.bottom <= box.bottom + 0.5;
   });
-  const prepareDeferredGeneration = async () => {
-    await page.evaluate(() => { window.settingsHarness.defer = true; });
-    await page.locator('[data-openapi-register]').click();
-    await page.evaluate(() => {
-      document.activeElement.blur();
-      const content = document.querySelector('.account-settings-content');
-      content.scrollTop = content.scrollHeight;
-    });
-  };
-  await mountAssistant(page);
-  await page.getByText('Conexão por OpenAPI', { exact: true }).click();
-  await prepareDeferredGeneration();
-  await page.evaluate(() => {
-    window.scrollIntoViewOriginal = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = () => {};
-    window.settingsHarness.finishConnection({ client_id: '10000000-0000-4000-8000-000000000099', client_secret: 'ars_synthetic_secret' });
-  });
-  await expect(page.locator('[data-openapi-field="client-id"]')).toHaveValue('10000000-0000-4000-8000-000000000099');
-  const withoutScroll = await measure();
-  expect(withoutScroll.contentScrolls).toBe(true);
-  expect(withoutScroll.focused).toBe(true);
-  expect(withoutScroll.inside).toBe(false);
-  await mountAssistant(page);
-  await page.getByText('Conexão por OpenAPI', { exact: true }).click();
-  await prepareDeferredGeneration();
-  await page.evaluate(() => window.settingsHarness.finishConnection({ client_id: '10000000-0000-4000-8000-000000000099', client_secret: 'ars_synthetic_secret' }));
-  await expect(page.locator('[data-openapi-field="client-id"]')).toHaveValue('10000000-0000-4000-8000-000000000099');
-  const withScroll = await measure();
-  expect(withScroll.focused).toBe(true);
-  expect(withScroll.inside).toBe(true);
+  expect(insideContent).toBe(true);
 });

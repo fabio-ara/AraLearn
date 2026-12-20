@@ -15,90 +15,6 @@
       "caseId": "person-profile-and-course-access"
     },
     {
-      "object": "constraint:private.authoring_action_oauth_authorizations/authoring_action_oauth_authorizations_client_id_fkey[foreign_key]",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "constraint:private.authoring_action_oauth_authorizations/authoring_action_oauth_authorizations_code[check]",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "constraint:private.authoring_action_oauth_authorizations/authoring_action_oauth_authorizations_pkey[primary_key]",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "constraint:private.authoring_action_oauth_authorizations/authoring_action_oauth_authorizations_scope[check]",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "constraint:private.authoring_action_oauth_authorizations/authoring_action_oauth_authorizations_state[check]",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "constraint:private.authoring_action_oauth_authorizations/authoring_action_oauth_authorizations_status[check]",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "constraint:private.authoring_action_oauth_authorizations/authoring_action_oauth_authorizations_user_id_fkey[foreign_key]",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "constraint:private.authoring_action_oauth_clients/authoring_action_oauth_clients_creator_user_id_fkey[foreign_key]",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "constraint:private.authoring_action_oauth_clients/authoring_action_oauth_clients_gpt_id[check]",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "constraint:private.authoring_action_oauth_clients/authoring_action_oauth_clients_link_state[check]",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "constraint:private.authoring_action_oauth_clients/authoring_action_oauth_clients_name[check]",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "constraint:private.authoring_action_oauth_clients/authoring_action_oauth_clients_pkey[primary_key]",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "constraint:private.authoring_action_oauth_clients/authoring_action_oauth_clients_redirects[check]",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "constraint:private.authoring_action_oauth_clients/authoring_action_oauth_clients_secret_hash[check]",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "constraint:private.authoring_action_oauth_tokens/authoring_action_oauth_tokens_client_id_fkey[foreign_key]",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "constraint:private.authoring_action_oauth_tokens/authoring_action_oauth_tokens_hash[check]",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "constraint:private.authoring_action_oauth_tokens/authoring_action_oauth_tokens_kind[check]",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "constraint:private.authoring_action_oauth_tokens/authoring_action_oauth_tokens_pkey[primary_key]",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "constraint:private.authoring_action_oauth_tokens/authoring_action_oauth_tokens_replacement[check]",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "constraint:private.authoring_action_oauth_tokens/authoring_action_oauth_tokens_scope[check]",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "constraint:private.authoring_action_oauth_tokens/authoring_action_oauth_tokens_user_id_fkey[foreign_key]",
-      "caseId": "course-shared-transports"
-    },
-    {
       "object": "constraint:private.course_access_grant_rate_limits/course_access_grant_rate_limits_actor_id_fkey[foreign_key]",
       "caseId": "current-data-lifecycle"
     },
@@ -1359,6 +1275,10 @@
       "caseId": "course-independent-copy"
     },
     {
+      "object": "function:private.course_declared_support_v1(p_course_id uuid, p_reading jsonb)",
+      "caseId": "course-authoring-experience"
+    },
+    {
       "object": "function:private.course_design_json_hash_v1(p_value jsonb)",
       "caseId": "course-authoring-experience"
     },
@@ -1875,10 +1795,6 @@
       "caseId": "course-authoring-experience"
     },
     {
-      "object": "function:public.approve_authoring_action_oauth_authorization_v4(p_authorization_id uuid, p_user_id uuid, p_code_hash text)",
-      "caseId": "course-shared-transports"
-    },
-    {
       "object": "function:public.approve_course_curricular_map_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_expected_course_revision bigint, p_expected_plan_version bigint, p_expected_basis_hash text, p_request_id text, p_request_hash text)",
       "caseId": "course-authoring-experience"
     },
@@ -1947,14 +1863,6 @@
       "caseId": "course-independent-copy"
     },
     {
-      "object": "function:public.create_authoring_action_oauth_authorization_v4(p_client_id uuid, p_redirect_uri text, p_state text, p_scope text)",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "function:public.create_authoring_action_oauth_client_setup_v4(p_creator_user_id uuid, p_client_name text, p_client_secret_hash text)",
-      "caseId": "course-shared-transports"
-    },
-    {
       "object": "function:public.create_course_anchored_annotations_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_expected_course_revision bigint, p_commands jsonb, p_channel text, p_request_id text)",
       "caseId": "course-anchored-annotations"
     },
@@ -1967,10 +1875,6 @@
       "caseId": "person-profile-and-course-access"
     },
     {
-      "object": "function:public.deny_authoring_action_oauth_authorization_v4(p_authorization_id uuid, p_user_id uuid)",
-      "caseId": "course-shared-transports"
-    },
-    {
       "object": "function:public.derive_mcp_oauth_pairwise_id_v1(p_domain text, p_source_id uuid, p_client_id uuid)",
       "caseId": "current-data-lifecycle"
     },
@@ -1981,14 +1885,6 @@
     {
       "object": "function:public.enforce_aralearn_data_api_token_v1()",
       "caseId": "current-data-lifecycle"
-    },
-    {
-      "object": "function:public.exchange_authoring_action_oauth_code_v4(p_client_id uuid, p_client_secret_hash text, p_code_hash text, p_redirect_uri text, p_access_token_hash text, p_refresh_token_hash text, p_grant_id uuid)",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "function:public.exchange_authoring_action_oauth_refresh_v4(p_client_id uuid, p_client_secret_hash text, p_refresh_token_hash text, p_access_token_hash text, p_new_refresh_token_hash text)",
-      "caseId": "course-shared-transports"
     },
     {
       "object": "function:public.execute_course_anchored_annotation_command_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_expected_course_revision bigint, p_command jsonb, p_channel text, p_request_id text)",
@@ -2013,10 +1909,6 @@
     {
       "object": "function:public.get_aralearn_runtime_manifest()",
       "caseId": "didactic-component-runtime"
-    },
-    {
-      "object": "function:public.get_authoring_action_oauth_authorization_v4(p_authorization_id uuid, p_user_id uuid)",
-      "caseId": "course-shared-transports"
     },
     {
       "object": "function:public.get_course_ai_inspection_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_target_kind text, p_target_id text)",
@@ -2187,10 +2079,6 @@
       "caseId": "course-source-provenance"
     },
     {
-      "object": "function:public.link_authoring_action_oauth_client_v4(p_creator_user_id uuid, p_client_id uuid, p_gpt_id text)",
-      "caseId": "course-shared-transports"
-    },
-    {
       "object": "function:public.list_copyable_courses_for_actor_v1(p_actor_id uuid, p_query text, p_limit integer, p_before_updated_at timestamp with time zone, p_before_id uuid, p_course_id uuid)",
       "caseId": "course-independent-copy"
     },
@@ -2295,10 +2183,6 @@
       "caseId": "course-authoring-experience"
     },
     {
-      "object": "function:public.resolve_authoring_action_oauth_principal_v4(p_access_token_hash text)",
-      "caseId": "course-shared-transports"
-    },
-    {
       "object": "function:public.resolve_mcp_oauth_principal_v1(p_pairwise_sub uuid, p_pairwise_session_id uuid, p_client_id uuid, p_source_session_id uuid)",
       "caseId": "current-data-lifecycle"
     },
@@ -2349,42 +2233,6 @@
     {
       "object": "function:public.update_person_profile_for_actor_v2(p_actor_id uuid, p_patch jsonb)",
       "caseId": "person-profile-and-course-access"
-    },
-    {
-      "object": "index:private.authoring_action_oauth_authorizations/authoring_action_oauth_authorizations_code_idx",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "index:private.authoring_action_oauth_authorizations/authoring_action_oauth_authorizations_expiry_idx",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "index:private.authoring_action_oauth_authorizations/authoring_action_oauth_authorizations_pkey",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "index:private.authoring_action_oauth_clients/authoring_action_oauth_clients_pkey",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "index:private.authoring_action_oauth_clients/authoring_action_oauth_one_active_gpt_per_creator_idx",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "index:private.authoring_action_oauth_clients/authoring_action_oauth_one_setup_per_creator_idx",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "index:private.authoring_action_oauth_tokens/authoring_action_oauth_tokens_expiry_idx",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "index:private.authoring_action_oauth_tokens/authoring_action_oauth_tokens_grant_idx",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "index:private.authoring_action_oauth_tokens/authoring_action_oauth_tokens_pkey",
-      "caseId": "course-shared-transports"
     },
     {
       "object": "index:private.course_access_grant_rate_limits/course_access_grant_rate_limits_pkey",
@@ -2819,18 +2667,6 @@
       "caseId": "person-profile-and-course-access"
     },
     {
-      "object": "rls:private.authoring_action_oauth_authorizations=disabled",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "rls:private.authoring_action_oauth_clients=disabled",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "rls:private.authoring_action_oauth_tokens=disabled",
-      "caseId": "course-shared-transports"
-    },
-    {
       "object": "rls:private.course_access_grant_rate_limits=forced",
       "caseId": "current-data-lifecycle"
     },
@@ -2989,18 +2825,6 @@
     {
       "object": "rls:public.person_profiles=forced",
       "caseId": "person-profile-and-course-access"
-    },
-    {
-      "object": "table:private.authoring_action_oauth_authorizations",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "table:private.authoring_action_oauth_clients",
-      "caseId": "course-shared-transports"
-    },
-    {
-      "object": "table:private.authoring_action_oauth_tokens",
-      "caseId": "course-shared-transports"
     },
     {
       "object": "table:private.course_access_grant_rate_limits",

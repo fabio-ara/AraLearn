@@ -32,7 +32,7 @@ A verificação usa dados sintéticos e percorre a interface atual:
 6. Em **Explicação**, o proprietário usa **Editar explicação**, altera título e campos permitidos, salva ou cancela. As ferramentas de consulta ficam indisponíveis durante a edição.
 7. Na lista de níveis, os cartões preservam título e rodapé enquanto apenas a descrição rola. Confira altura útil, toque encadeado e ausência de foco em descrição vazia.
 8. Em **Configurações**, confira **Conta**, **Aparência**, **Sincronização e dados deste dispositivo** e **Conectar assistente**. Teste os modos automático e manual, o estado da nuvem, os conflitos e a incorporação de **Progresso sem conta**.
-9. Abra um link devolvido por MCP ou Actions com as 49 ferramentas do MCP e as 28 operações de Actions. Cada tarefa recebe seu processo e mandato; não há perfis nem parâmetros manuais pessoais a conferir na interface.
+9. Abra um link devolvido pelo MCP com as 49 ferramentas. Cada tarefa recebe seu processo e mandato; não há perfis nem parâmetros manuais pessoais a conferir na interface.
 10. No Android, confirme a ordem de **Voltar**: fecha diálogo ou painel, sai do Perfil, retorna no Estudo e encerra o aplicativo depois de confirmar o envio local.
 
 A [autoria contextual](autoria-contextual.md) explica como referências, escopos e estados orientam as tarefas. O [sistema visual](sistema-visual.md) especifica a composição e suas adaptações.

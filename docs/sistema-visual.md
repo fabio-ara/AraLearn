@@ -97,7 +97,7 @@ Nos níveis de curso, módulo, lição e microssequência, **Editar** permite al
 
 **Assistência por IA** abre uma sobreposição sobre a unidade, microssequência ou lição. A pessoa escolhe OpenAI, Gemini ou DeepSeek, informa a chave mantida somente na memória da sessão e pode discutir, **Preparar prévia**, **Aplicar ao rascunho**, **Salvar proposta** ou **Descartar rascunho**. O [capítulo de assistência](assistencia-por-ia.md) descreve o contexto enviado.
 
-Não há uma área de Autoria no aplicativo. O assistente externo conectado por MCP ou Actions consulta e altera o mesmo curso pelos canais autorizados; a declaração de revisão, a inspeção e as decisões sobre observações possuem tarefas próprias.
+Não há uma área de Autoria no aplicativo. O assistente externo conectado pelo MCP consulta e altera o mesmo curso com a autorização da conta; a declaração de revisão, a inspeção e as decisões sobre observações possuem tarefas próprias.
 
 ### Atualização e preservação de rascunhos
 

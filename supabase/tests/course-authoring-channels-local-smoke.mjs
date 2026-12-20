@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { CourseSupabaseAdapter } from "../functions/_shared/aralearn-authoring/courseSupabaseAdapter.js";
-import { encodeCourseActionTaskRequest } from "../functions/_shared/aralearn-authoring/courseActionBindings.js";
 import { resolveHumanCourseContext } from "../functions/_shared/aralearn-authoring/courseHumanTaskExecutor.js";
 import { humanMaterializationUnitPlan } from "../functions/_shared/aralearn-authoring/courseHumanMaterialization.js";
 import { inspectExplanationReconciliation } from "../../src/domain/courseExplanationReconciliation.js";
@@ -11,8 +10,8 @@ import { canonicalAuthoringValue } from "../../src/domain/courseAuthoringBasis.j
 import { curricularMap, explanationUnit, practiceUnit, paragraph } from "./course-authoring-current-local-smoke.mjs";
 import { localSupabaseConfiguration, createConfirmedLocalUser, signInLocalUser, removeLocalUser,
   createLocalFixtureClient, trackLocalFixtureCreation,
-  authorizeLocalMcpSession, cleanupLocalMcpSession, authorizeLocalActionSession,
-  LOCAL_APPLICATION_ORIGIN, CHATGPT_ACTION_ORIGIN } from "../../tests/support/localSupabaseE2e.js";
+  authorizeLocalMcpSession, cleanupLocalMcpSession,
+  LOCAL_APPLICATION_ORIGIN } from "../../tests/support/localSupabaseE2e.js";
 
 const SOURCE = "Fonte sintética sobre sockets";
 const CASES = ["navegador", "cliente de correio", "aplicativo de mensagens", "monitor de serviço", "cliente de arquivos", "aplicativo de agenda"];
@@ -36,8 +35,7 @@ export function channelFixtures(course) {
       pressupostos: [1, 2, 3].map(position => detail(index, `Pressuposto ${position}`)),
       relacoes: [1, 2, 3].map(position => detail(index, `Relação ${position}`)),
       fontesPrevistas: [SOURCE] } }));
-  assert.ok(JSON.stringify(encodeCourseActionTaskRequest("salvar_mapa_curricular", map).arguments).length < 99_999);
-  assert.ok(JSON.stringify(map).length > 80_000, "A fixture exercita um mapa extenso sem exceder a entrada Actions.");
+  assert.ok(JSON.stringify(map).length > 80_000, "A fixture exercita um mapa extenso com continuação.");
   for (const microsequence of map.modulos[0].licoes[0].microssequencias) {
     for (const text of [microsequence.objetivo, microsequence.explicacao.proposito,
       ...microsequence.explicacao.pressupostos, ...microsequence.explicacao.relacoes]) assert.ok(text.length <= 2000);
@@ -96,35 +94,35 @@ export function channelFixtures(course) {
   return { map, parts, lots: parts.flatMap(({ lots }) => lots), repertoire };
 }
 
-export function wireClient(config, channel, accessToken, measurements) {
+export function wireClient(config, accessToken, measurements) {
   let serial = 0;
-  const endpoint = `${config.projectUrl}/functions/v1/aralearn-authoring-${channel === "mcp" ? "mcp" : "action"}`;
+  const endpoint = `${config.projectUrl}/functions/v1/aralearn-authoring-mcp`;
   async function exchange(task, args, method = "tools/call") {
-    const action = channel === "mcp" ? null : encodeCourseActionTaskRequest(task, args);
-    const value = channel === "mcp" ? { jsonrpc: "2.0", id: ++serial, method,
-      params: method === "tools/call" ? { name: task, arguments: args } : args } : action.arguments;
-    const body = JSON.stringify(value); const started = performance.now();
-    const response = await fetch(channel === "mcp" ? endpoint : `${endpoint}/${encodeURIComponent(action.operationName)}`, {
-      method: "POST", headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json",
-        Accept: "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25",
-        Origin: channel === "mcp" ? LOCAL_APPLICATION_ORIGIN : CHATGPT_ACTION_ORIGIN }, body });
+    const params = method === "tools/call" ? { name: task, arguments: args } : args;
+    const body = JSON.stringify({ jsonrpc: "2.0", id: ++serial, method, params });
+    const started = performance.now();
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        "MCP-Protocol-Version": "2025-11-25",
+        Origin: LOCAL_APPLICATION_ORIGIN
+      },
+      body
+    });
     const source = await response.text();
-    measurements.push({ channel, task, method: channel === "mcp" ? method : "POST", status: response.status,
-      ...(action ? { operationName: action.operationName } : {}),
+    measurements.push({ task, method, status: response.status,
       elapsedMs: Math.round((performance.now() - started) * 100) / 100,
       arguments: size(JSON.stringify(args)), request: size(body), response: size(source),
       contract: response.headers.get("x-aralearn-authoring-contract") });
-    assert.equal(response.status, 200, `${channel}/${task}: HTTP ${response.status}: ${source.slice(0, 2000)}`);
+    assert.equal(response.status, 200, `MCP/${task}: HTTP ${response.status}: ${source.slice(0, 2000)}`);
     const parsed = JSON.parse(source);
-    if (channel === "mcp") {
-      assert.ok(!parsed.error && !parsed.result?.isError, `${task}: ${JSON.stringify(parsed).slice(0, 2200)}`);
-      return method === "tools/call" ? parsed.result.structuredContent : parsed.result;
-    }
-    assert.ok(!parsed.error, `${task}: ${JSON.stringify(parsed).slice(0, 2200)}`);
-    return parsed;
+    assert.ok(!parsed.error && !parsed.result?.isError, `${task}: ${JSON.stringify(parsed).slice(0, 2200)}`);
+    return method === "tools/call" ? parsed.result.structuredContent : parsed.result;
   }
   return { call: (task, args) => exchange(task, args), initialize: async () => {
-    if (channel !== "mcp") return;
     const initialized = await exchange("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: {
       name: "aralearn-synthetic-local-channel-proof", version: "1.0.0" } }, "initialize");
     assert.equal(initialized.protocolVersion, "2025-11-25");
@@ -193,12 +191,15 @@ async function verifyFocus(client, course, lot, indexInCourse, defect = false) {
   const { microssequencia, explicacoes } = lot.materialization;
   const focus = { curso: course, percurso: true, microssequencia };
   const scenario = CASES[indexInCourse];
+  const theoryEvidence = `No ${scenario}, o processo usa essa interface para entregar dados ao transporte.`;
+  const practiceEvidence = `Um ${scenario} precisa entregar dados ao transporte.`;
+  const explanationEvidence = `No ${scenario}, separe o programa em execução, a interface que ele usa e a relação entre os participantes.`;
   const read = async (args = focus) => (await completeRead(client, "preparar_revisao", args)).context;
   let practice = await read();
   if (practice.revisaoPedagogica.leituras === 0) {
     assert.match(JSON.stringify(practice.tela), /Ele usa um socket/u);
     await client.call("registrar_inspecao", { referencia: practice.referencia, leitura: {
-      trecho: "interface local", interpretacao: "No " + scenario + ", o socket permite ao processo entregar dados.",
+      trecho: theoryEvidence, interpretacao: "No " + scenario + ", o socket permite ao processo entregar dados.",
       premissa: "O processo usa uma interface de transporte local.", origem: "tela" } });
     practice = await read();
   }
@@ -207,7 +208,7 @@ async function verifyFocus(client, course, lot, indexInCourse, defect = false) {
   assert.deepEqual([...practice.tela.atividade.alternativas].sort(), ["Conexão", "Socket"]);
   assert.doesNotMatch(JSON.stringify(practice), /answerIds|feedback|expected|conexão relaciona/u);
   await client.call("registrar_inspecao", { referencia: practice.referencia, leitura: {
-    trecho: "interface local usada pelo processo", interpretacao: "Escolho socket, pois a pergunta se refere a uma ponta no " + scenario + ".",
+    trecho: practiceEvidence, interpretacao: "Escolho socket, pois a pergunta se refere a uma ponta no " + scenario + ".",
     premissa: "O processo entrega seus dados ao transporte por uma interface local.", origem: "percurso", posicao: indexInCourse * 3 + 1,
     apoio: "Ele usa um socket" } });
   const support = await read();
@@ -221,7 +222,7 @@ async function verifyFocus(client, course, lot, indexInCourse, defect = false) {
   const pending = await read();
   assert.equal(pending.revisaoPedagogica.etapa, "confronto");
   assert.equal(pending.referencia, undefined);
-  let final;
+  let final; const evidenceUsed = [];
   for (const [index, explanation] of [
     "O primeiro exemplo distingue a interface de uma conexão inteira.",
     "A previsão coincide com o gabarito. O retorno de Conexão explica que ela relaciona pontas.",
@@ -231,8 +232,13 @@ async function verifyFocus(client, course, lot, indexInCourse, defect = false) {
     assert.ok(audit.auditoriaPedagogica.basis.citations.length);
     assert.match(JSON.stringify(audit.auditoriaPedagogica), /É a relação de comunicação/u);
     const quote = audit.leitura.trecho;
+    // O parecer compacto mantém a conclusão de conjunto; cada tela fornece
+    // evidência literal própria, sem gerar seis motivos artificiais.
+    const evidence = index === 0 ? null
+      : index === 1 ? [quote, "interface local usada pelo processo", "É a relação de comunicação"]
+      : [quote, explanationEvidence, practiceEvidence, "É a relação de comunicação"];
     const entry = { referencia: audit.referencia, confronto: "“" + quote + "” no " + scenario + ". " + explanation,
-      parecer: { outcome: "consistent", verified: true } };
+      parecer: { outcome: "consistent", verified: true, ...(evidence ? { evidence } : {}) } };
     if (defect && index === 2) {
       entry.confronto = "“" + quote + "” permite atribuir ao socket uma ação do processo.";
       const reason = "O processo e o socket podem ser o antecedente de Ele. Nomeie o processo.";
@@ -253,10 +259,19 @@ async function verifyFocus(client, course, lot, indexInCourse, defect = false) {
       assert.equal((await read()).revisaoPedagogica.etapa, "leitura");
       return failed.context.revisaoPedagogica;
     }
+    if (index === 0) assert.ok(quote.includes(scenario), "O trecho da teoria cita o cenário literal da tela.");
+    assert.equal(entry.parecer.outcome, "consistent", "As três telas preservam o mesmo julgamento de conjunto.");
+    const submitted = entry.parecer.evidence ?? [quote];
+    assert.ok(submitted.some(text => text.includes(scenario)),
+      "O parecer compacto cita uma passagem própria da tela com o cenário literal.");
+    evidenceUsed.push(submitted);
     final = await client.call("registrar_inspecao", entry);
     assert.equal(final.context.revisaoPedagogica.revisados, index + 1);
     if (index === 0) assert.deepEqual((await client.call("registrar_inspecao", entry)).context, final.context);
   }
+  assert.equal(evidenceUsed.length, 3);
+  assert.equal(new Set(evidenceUsed.map(evidence => JSON.stringify(evidence))).size, 3,
+    "As três telas mantêm passagens diferentes com o mesmo julgamento de conjunto.");
   assert.equal(final.context.revisaoPedagogica.etapa, "concluida");
   return final.context.revisaoPedagogica;
 }
@@ -282,7 +297,7 @@ export async function runLocalAuthoringChannels(environment = process.env) {
   const config = localSupabaseConfiguration(environment);
   const marker = randomUUID(); const password = `Channels-${marker}-Aa1!`;
   const email = `channels-${marker}@example.test`; const courses = []; const measurements = [];
-  const mcpLifecycle = {}; const actionLifecycle = {}; let userId; let primaryError; let ownerClient;
+  const mcpLifecycle = {}; let userId; let primaryError; let ownerClient;
   const adapter = new CourseSupabaseAdapter({ supabaseUrl: config.projectUrl, publicSupabaseUrl: config.projectUrl,
     serverApiKey: config.adminKey, publishableKey: config.publishableKey,
     publicAppUrl: environment.ARALEARN_LOCAL_APPLICATION_ORIGIN || LOCAL_APPLICATION_ORIGIN, attempts: 1 });
@@ -297,188 +312,184 @@ export async function runLocalAuthoringChannels(environment = process.env) {
     ownerClient = await createLocalFixtureClient(config, { ownerId: userId, accessToken: userAccessToken,
       origin: environment.ARALEARN_LOCAL_APPLICATION_ORIGIN || LOCAL_APPLICATION_ORIGIN });
     const principal = { actorId: userId, authenticationKind: "oauth", scopes: ["authoring:read", "authoring:write"] };
-    for (const channel of ["actions", "mcp"]) {
-      const lifecycle = channel === "mcp" ? mcpLifecycle : actionLifecycle;
-      await (channel === "mcp" ? authorizeLocalMcpSession : authorizeLocalActionSession)(config, {
-        userAccessToken, userId, lifecycle,
-        applicationOrigin: environment.ARALEARN_LOCAL_APPLICATION_ORIGIN || LOCAL_APPLICATION_ORIGIN });
-      const client = wireClient(config, channel, lifecycle.accessToken, measurements);
-      await client.initialize();
-      const title = `Fixture canais ${channel} ${marker.slice(0, 8)}`;
-      const fixture = channelFixtures(title);
-      await trackLocalFixtureCreation(config, { ownerId: userId,
-        courseIdFromResult: result => { const id = parseStudyDestination(new URL(result.deepLink).hash)?.entityPath[0]; if (id) courses.push(id); return id; },
-        create: () => client.call("criar_curso", { titulo: title, objetivo: "Distinguir processo, socket e conexão em seis casos sintéticos." }) });
-      const initial = await resolveHumanCourseContext({ adapter, principal, course: title });
-      const courseId = initial.course.id; assert.ok(courses.includes(courseId));
-      await client.call("manter_fonte", { curso: title, metadados: { titulo: SOURCE,
-        papeisSugeridos: ["tecnica_conceitual"], citacao: "AraLearn. Fonte sintética sobre sockets para testes locais. 2026.",
-        verificacao: "nao_verificada", visibilidadeNoEstudo: "citacao" }, ancoras: [{
-        seletor: { tipo: "paginas", paginaInicial: 1, paginaFinal: 1 }, localizadorHumano: "p. 1 da fixture",
-        trechoDeVerificacao: "Um socket liga o processo ao transporte." }] });
-      const confirmation = await client.call("salvar_mapa_curricular", fixture.map);
-      assert.ok(measurements.at(-1).response.utf8Bytes < 4000, "A confirmação de escrita não deve repetir o mapa.");
-      const recovered = await client.call("consultar_planejamento", { curso: title, resumo: true });
-      assert.ok(measurements.at(-1).response.utf8Bytes < 4000, "A recuperação deve permanecer pequena.");
-      assert.equal(recovered.context.referenciaParaAprovar, confirmation.context.referenciaParaAprovar);
-      assert.equal(recovered.context.revisaoDoCurso, confirmation.context.revisaoDoCurso);
-      assert.ok(recovered.context.referenciaParaAprovar);
-      assert.ok(Number.isInteger(recovered.context.revisaoDoCurso));
-      const savedMap = await completeRead(client, "consultar_planejamento", { curso: title });
-      assert.ok(savedMap.pages > 1, "O planejamento extenso precisa de continuação.");
-      assert.equal(savedMap.context.referenciaParaAprovar, recovered.context.referenciaParaAprovar);
-      const expectedMicros = fixture.map.modulos[0].licoes[0].microssequencias;
-      const savedMicros = savedMap.context.mapaCurricular.modulos[0].licoes[0].microssequencias;
-      assert.equal(savedMicros.length, expectedMicros.length);
-      for (const [index, expected] of expectedMicros.entries()) {
-        assert.equal(savedMicros[index].objetivo, expected.objetivo);
-        for (const field of ["proposito", "pressupostos", "relacoes"]) {
-          assert.deepEqual(savedMicros[index].explicacao[field], expected.explicacao[field]);
-        }
+    await authorizeLocalMcpSession(config, { userAccessToken, userId, lifecycle: mcpLifecycle });
+    const client = wireClient(config, mcpLifecycle.accessToken, measurements);
+    await client.initialize();
+    const title = `Fixture canais MCP ${marker.slice(0, 8)}`;
+    const fixture = channelFixtures(title);
+    await trackLocalFixtureCreation(config, { ownerId: userId,
+      courseIdFromResult: result => { const id = parseStudyDestination(new URL(result.deepLink).hash)?.entityPath[0]; if (id) courses.push(id); return id; },
+      create: () => client.call("criar_curso", { titulo: title, objetivo: "Distinguir processo, socket e conexão em seis casos sintéticos." }) });
+    const initial = await resolveHumanCourseContext({ adapter, principal, course: title });
+    const courseId = initial.course.id; assert.ok(courses.includes(courseId));
+    await client.call("manter_fonte", { curso: title, metadados: { titulo: SOURCE,
+      papeisSugeridos: ["tecnica_conceitual"], citacao: "AraLearn. Fonte sintética sobre sockets para testes locais. 2026.",
+      verificacao: "nao_verificada", visibilidadeNoEstudo: "citacao" }, ancoras: [{
+      seletor: { tipo: "paginas", paginaInicial: 1, paginaFinal: 1 }, localizadorHumano: "p. 1 da fixture",
+      trechoDeVerificacao: "Um socket liga o processo ao transporte." }] });
+    const confirmation = await client.call("salvar_mapa_curricular", fixture.map);
+    assert.ok(measurements.at(-1).response.utf8Bytes < 4000, "A confirmação de escrita não deve repetir o mapa.");
+    const recovered = await client.call("consultar_planejamento", { curso: title, resumo: true });
+    assert.ok(measurements.at(-1).response.utf8Bytes < 4000, "A recuperação deve permanecer pequena.");
+    assert.equal(recovered.context.referenciaParaAprovar, confirmation.context.referenciaParaAprovar);
+    assert.equal(recovered.context.revisaoDoCurso, confirmation.context.revisaoDoCurso);
+    assert.ok(recovered.context.referenciaParaAprovar);
+    assert.ok(Number.isInteger(recovered.context.revisaoDoCurso));
+    const savedMap = await completeRead(client, "consultar_planejamento", { curso: title });
+    assert.ok(savedMap.pages > 1, "O planejamento extenso precisa de continuação.");
+    assert.equal(savedMap.context.referenciaParaAprovar, recovered.context.referenciaParaAprovar);
+    const expectedMicros = fixture.map.modulos[0].licoes[0].microssequencias;
+    const savedMicros = savedMap.context.mapaCurricular.modulos[0].licoes[0].microssequencias;
+    assert.equal(savedMicros.length, expectedMicros.length);
+    for (const [index, expected] of expectedMicros.entries()) {
+      assert.equal(savedMicros[index].objetivo, expected.objetivo);
+      for (const field of ["proposito", "pressupostos", "relacoes"]) {
+        assert.deepEqual(savedMicros[index].explicacao[field], expected.explicacao[field]);
       }
-      for (const task of ["consultar_planejamento", "retomar_curso"]) {
-        const start = measurements.length;
-        const focused = await completeRead(client, task, { ...(task === "retomar_curso" ? { titulo: title } : { curso: title }),
-          microssequencia: expectedMicros[0].titulo });
-        const focalLiteral = JSON.stringify(focused.context);
-        assert.ok(focalLiteral.includes(expectedMicros[0].objetivo), "O foco conserva seu objetivo integral.");
-        assert.ok(!focalLiteral.includes(expectedMicros.at(-1).titulo), "A retomada focal não inclui o último ramo do curso.");
-        assert.ok(focused.pages < savedMap.pages, "O foco não deve transportar o mapa completo.");
-        for (const measurement of measurements.slice(start)) {
-          assert.ok(measurement.response.utf8Bytes < 20_000, "Cada resposta focal deve caber no orçamento de transporte.");
-        }
-      }
-      await client.call("aprovar_mapa_curricular", { referencia: savedMap.context.referenciaParaAprovar });
-      for (const entry of fixture.repertoire) await client.call(entry.task, entry.args);
-      let firstLot; let firstSourceLinks; const lots = [];
-      for (const [index, group] of fixture.parts.entries()) {
-        const part = await client.call("salvar_parte", group.part);
-        let { revisaoDoCurso } = part.context;
-        assert.ok(Number.isSafeInteger(revisaoDoCurso));
-        let preparePages = 0;
-        for (const [position, lot] of group.lots.entries()) {
-          // A última sequência exercita a conferência opcional dos clientes anteriores.
-          if (position === group.lots.length - 1) {
-            const prepared = await materializeChannelPart(client, lot, { concluir: false });
-            assert.equal(prepared.context.preflight.completion, "partial");
-            assert.equal(prepared.context.parte.titulo, group.part.titulo);
-            assert.equal(prepared.saved.context.revisaoPedagogicaDoCurso.etapa, "leitura");
-            preparePages += prepared.pages;
-            continue;
-          }
-          const unidades = lot.materialization.unidades.map(unit => {
-            const copy = structuredClone(unit);
-            delete copy.configuracao;
-            return copy;
-          });
-          const saved = await client.call("materializar_parte", { ...lot.materialization, unidades, revisaoDoCurso });
-          assert.equal(saved.context.revisaoPedagogicaDoCurso.etapa, "leitura");
-          assert.ok(saved.context.revisaoDoCurso > revisaoDoCurso);
-          revisaoDoCurso = saved.context.revisaoDoCurso;
-        }
-        const pass = { curso: title, parte: index + 1, percurso: true };
-        const first = (await completeRead(client, "preparar_revisao", pass)).context;
-        assert.equal(first.revisaoPedagogica.etapa, "leitura");
-        assert.equal(first.revisaoPedagogica.esperados, 9);
-        assert.equal(first.revisaoPedagogica.estruturaCompleta, false);
-        assert.doesNotMatch(JSON.stringify(first.tela), /answerIds|feedback|misconceptionId|explanationPlan/u);
-        const entry = { referencia: first.referencia, leitura: {
-          trecho: "interface local", interpretacao: "O processo usa o socket para entregar dados ao transporte no " + CASES[index * 3] + ".",
-          premissa: "O socket identifica uma ponta e a conexão relaciona duas pontas.", origem: "tela" } };
-        for (let attempt = 0; attempt < 2; attempt++) {
-          const saved = await client.call("registrar_inspecao", entry);
-          assert.equal(saved.context.leituraRegistrada, true);
-          assert.equal(saved.context.revisaoPedagogica.leituras, 1);
-        }
-        const second = (await completeRead(client, "preparar_revisao", pass)).context;
-        assert.ok(second.tela.atividade);
-        assert.doesNotMatch(JSON.stringify(second), /answerIds|misconceptionId|auditoriaPedagogica/u);
-        // Register a deliberately unresolved synthetic inspection before closure.
-        const reviewContext = await resolveHumanCourseContext({ adapter, principal, course: title, part: index + 1 });
-        const reviewState = await savedClosureState(adapter, principal, courseId, reviewContext.course.revision);
-        const reviewTarget = reviewState.rows.find(row => row.entityType === "study_unit" && row.content.role === "theory");
-        assert.ok(reviewTarget);
-        const reviewBasis = await adapter.getCourseContentInspection({ principal, courseId,
-          targetKind: "study_unit", targetId: reviewTarget.entityId });
-        const quote = reviewTarget.content.content.find(block => block.package === "aralearn.resource.paragraph").data.text;
-        await adapter.recordCourseContentInspection({ principal, courseId, targetKind: "study_unit",
-          targetId: reviewTarget.entityId, expectedBasisHash: reviewBasis.basisHash,
-          requestId: randomUUID(), report: { summary: "Parecer sintético conservador para a prova de preservação.",
-            outcome: "needs_attention", findings: ["Esta Unidade expositiva não recolhe justificativa independente do aluno."],
-            checks: ["alignment", "evidence", "representation", "feedback", "sufficiency", "configuration"].map(dimension => ({
-              dimension, result: "insufficient", reason: "A passagem expositiva isolada não demonstra domínio pelo aluno; a prova não concede aprovação pedagógica.", evidence: [quote] })) } });
-        const beforeClose = await resolveHumanCourseContext({ adapter, principal, course: title, part: index + 1 });
-        const beforeExport = await adapter.getCourseAuthoringExport({ principal, courseId,
-          expectedRevision: beforeClose.course.revision, scope: { kind: "course", ref: null } });
-        const savedBefore = await savedClosureState(adapter, principal, courseId, beforeClose.course.revision);
-        const inspectedBefore = savedBefore.inspections.find(row => row.targetId === reviewTarget.entityId);
-        assert.equal(inspectedBefore.inspection.state, "current");
-        assert.equal(inspectedBefore.inspection.report.outcome, "needs_attention");
-        const emptyClosure = { curso: title, microssequencia: group.lots.at(-1).materialization.microssequencia,
-          unidades: [], concluir: true, autonomo: true };
-        const ready = await client.call("preparar_materializacao", emptyClosure);
-        assert.equal(ready.context.preflight.state, "ready", JSON.stringify(ready.context.preflight.blockers));
-        assert.equal(ready.context.preflight.completion, "complete");
-        const afterPrepare = await resolveHumanCourseContext({ adapter, principal, course: title, part: index + 1 });
-        assert.equal(afterPrepare.course.revision, beforeClose.course.revision, "Preparo vazio deve ser read-only.");
-        await client.call("materializar_parte", emptyClosure);
-        const afterClose = await resolveHumanCourseContext({ adapter, principal, course: title, part: index + 1 });
-        assert.equal(afterClose.course.revision, beforeClose.course.revision + 1);
-        const savedAfter = await savedClosureState(adapter, principal, courseId, afterClose.course.revision);
-        assert.deepEqual(savedAfter, savedBefore, "Fechamento preserva entidades, bases, aplicações, fontes, timestamps e inspeções atuais.");
-        const afterExport = await adapter.getCourseAuthoringExport({ principal, courseId,
-          expectedRevision: afterClose.course.revision, scope: { kind: "course", ref: null } });
-        assert.deepEqual(microsequences(afterExport), microsequences(beforeExport),
-          "Fechar sem produção preserva todas as unidades e Explicações.");
-        const sourceState = values => values.map(value => Object.fromEntries(Object.entries(value).filter(([key]) => key !== "courseRevision")));
-        assert.deepEqual(sourceState(afterExport.artifact.explanationSources), sourceState(beforeExport.artifact.explanationSources),
-          "Fechamento vazio preserva as fontes.");
-        const read = await completeRead(client, "exportar_autoria", { recorte: { curso: title } });
-        const exported = read.context.authoringExport;
-        const context = await resolveHumanCourseContext({ adapter, principal, course: title, part: index + 1 });
-        const independentlyRead = await adapter.getCourseAuthoringExport({ principal, courseId,
-          expectedRevision: context.course.revision, scope: { kind: "course", ref: null } });
-        assert.deepEqual(exported, independentlyRead, "O canal deve devolver o mesmo export integral da revisão corrente.");
-        const all = microsequences(exported); const materialized = all.filter(ms => ms.explanation);
-        assert.equal(materialized.length, (index + 1) * 3);
-        assert.equal(materialized.reduce((total, ms) => total + ms.studyUnits.length, 0), (index + 1) * 6);
-        assert.equal(exported.artifact.explanationSources.length, (index + 1) * 3);
-        for (const expected of group.lots.flatMap(entry => entry.materialization.explicacoes)) {
-          const actual = all.find(ms => ms.title === expected.microssequencia).explanation;
-          assert.deepEqual({ title: actual.title, content: actual.content }, expected.conteudo);
-          const reconciliation = actual.reconciliation;
-          const checked = inspectExplanationReconciliation(actual, {
-            contentBasis: createHash("sha256").update(canonicalAuthoringValue(expected.conteudo)).digest("hex"),
-            analysisUnitIds: context.plan.plan.instructionalAnalysisUnits.map(item => item.id),
-            evidenceRequirementIds: context.plan.plan.evidenceRequirements.map(item => item.id),
-            microsequenceIds: all.map(item => item.id) });
-          assert.equal(checked.ready, true, JSON.stringify(checked.blockers));
-          assert.equal(reconciliation.entries.length, 1);
-          assert.equal(reconciliation.entries[0].quote, expected.reconciliacao[0].trecho);
-          assert.equal(reconciliation.entries[0].role, expected.reconciliacao[0].papel);
-          assert.deepEqual(reconciliation.entries[0].analysisUnitIds, expected.reconciliacao[0].ideias.map(statement =>
-            context.plan.plan.instructionalAnalysisUnits.find(item => item.statement === statement).id));
-          assert.deepEqual(reconciliation.entries[0].evidenceRequirementIds, expected.reconciliacao[0].requisitos.map(statement =>
-            context.plan.plan.evidenceRequirements.find(item => item.statement === statement).id));
-        }
-        const stableSourceLinks = all.slice(0, 3).map(ms => {
-          const read = exported.artifact.explanationSources.find(item => item.query.targetId === ms.id);
-          assert.ok(read, "A Explicação do primeiro lote perdeu sua leitura de proveniência.");
-          return { microsequenceId: read.query.targetId, items: read.items };
-        });
-        if (index === 0) { firstLot = structuredClone(all.slice(0, 3)); firstSourceLinks = structuredClone(stableSourceLinks); }
-        else {
-          assert.deepEqual(all.slice(0, 3), firstLot, "O segundo lote alterou o conteúdo do primeiro.");
-          assert.deepEqual(stableSourceLinks, firstSourceLinks, "O segundo lote alterou as fontes do apoio do primeiro.");
-        }
-        lots.push({ lot: index + 1, revision: context.course.revision, preparePages,
-          exportPages: read.pages, studyUnits: (index + 1) * 6, explanations: materialized.length,
-          emptyClosure: { ready: true, revisionBefore: beforeClose.course.revision, revisionAfter: afterClose.course.revision, contentPreserved: true, sourcesPreserved: true },
-          firstLotContentSha256: digest(firstLot), firstLotSourceLinksSha256: digest(firstSourceLinks) });
-      }
-      const review = await verifySavedPass(client, title, fixture);
-      results.push({ channel, lots, firstLotPreserved: true, independentExportMatches: true, review });
     }
+    for (const task of ["consultar_planejamento", "retomar_curso"]) {
+      const start = measurements.length;
+      const focused = await completeRead(client, task, { ...(task === "retomar_curso" ? { titulo: title } : { curso: title }),
+        microssequencia: expectedMicros[0].titulo });
+      const focalLiteral = JSON.stringify(focused.context);
+      assert.ok(focalLiteral.includes(expectedMicros[0].objetivo), "O foco conserva seu objetivo integral.");
+      assert.ok(!focalLiteral.includes(expectedMicros.at(-1).titulo), "A retomada focal não inclui o último ramo do curso.");
+      assert.ok(focused.pages < savedMap.pages, "O foco não deve transportar o mapa completo.");
+      for (const measurement of measurements.slice(start)) {
+        assert.ok(measurement.response.utf8Bytes < 20_000, "Cada resposta focal deve caber no orçamento de transporte.");
+      }
+    }
+    await client.call("aprovar_mapa_curricular", { referencia: savedMap.context.referenciaParaAprovar });
+    for (const entry of fixture.repertoire) await client.call(entry.task, entry.args);
+    let firstLot; let firstSourceLinks; const lots = [];
+    for (const [index, group] of fixture.parts.entries()) {
+      const part = await client.call("salvar_parte", group.part);
+      let { revisaoDoCurso } = part.context;
+      assert.ok(Number.isSafeInteger(revisaoDoCurso));
+      let preparePages = 0;
+      for (const [position, lot] of group.lots.entries()) {
+        // A última sequência exercita a conferência opcional dos clientes anteriores.
+        if (position === group.lots.length - 1) {
+          const prepared = await materializeChannelPart(client, lot, { concluir: false });
+          assert.equal(prepared.context.preflight.completion, "partial");
+          assert.equal(prepared.context.parte.titulo, group.part.titulo);
+          assert.equal(prepared.saved.context.revisaoPedagogicaDoCurso.etapa, "leitura");
+          preparePages += prepared.pages;
+          continue;
+        }
+        const unidades = lot.materialization.unidades.map(unit => {
+          const copy = structuredClone(unit);
+          delete copy.configuracao;
+          return copy;
+        });
+        const saved = await client.call("materializar_parte", { ...lot.materialization, unidades, revisaoDoCurso });
+        assert.equal(saved.context.revisaoPedagogicaDoCurso.etapa, "leitura");
+        assert.ok(saved.context.revisaoDoCurso > revisaoDoCurso);
+        revisaoDoCurso = saved.context.revisaoDoCurso;
+      }
+      const pass = { curso: title, parte: index + 1, percurso: true };
+      const first = (await completeRead(client, "preparar_revisao", pass)).context;
+      assert.equal(first.revisaoPedagogica.etapa, "leitura");
+      assert.equal(first.revisaoPedagogica.esperados, 9);
+      assert.equal(first.revisaoPedagogica.estruturaCompleta, false);
+      assert.doesNotMatch(JSON.stringify(first.tela), /answerIds|feedback|misconceptionId|explanationPlan/u);
+      const entry = { referencia: first.referencia, leitura: {
+        trecho: `No ${CASES[index * 3]}, o processo usa essa interface para entregar dados ao transporte.`,
+        interpretacao: "O processo usa o socket para entregar dados ao transporte no " + CASES[index * 3] + ".",
+        premissa: "O socket identifica uma ponta e a conexão relaciona duas pontas.", origem: "tela" } };
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const saved = await client.call("registrar_inspecao", entry);
+        assert.equal(saved.context.leituraRegistrada, true);
+        assert.equal(saved.context.revisaoPedagogica.leituras, 1);
+      }
+      const second = (await completeRead(client, "preparar_revisao", pass)).context;
+      assert.ok(second.tela.atividade);
+      assert.doesNotMatch(JSON.stringify(second), /answerIds|misconceptionId|auditoriaPedagogica/u);
+      // Register a deliberately unresolved synthetic inspection before closure.
+      const reviewContext = await resolveHumanCourseContext({ adapter, principal, course: title, part: index + 1 });
+      const reviewState = await savedClosureState(adapter, principal, courseId, reviewContext.course.revision);
+      const reviewTarget = reviewState.rows.find(row => row.entityType === "study_unit" && row.content.role === "theory");
+      assert.ok(reviewTarget);
+      const reviewBasis = await adapter.getCourseContentInspection({ principal, courseId,
+        targetKind: "study_unit", targetId: reviewTarget.entityId });
+      const quote = reviewTarget.content.content.find(block => block.package === "aralearn.resource.paragraph").data.text;
+      await adapter.recordCourseContentInspection({ principal, courseId, targetKind: "study_unit",
+        targetId: reviewTarget.entityId, expectedBasisHash: reviewBasis.basisHash,
+        requestId: randomUUID(), report: { summary: "Parecer sintético conservador para a prova de preservação.",
+          outcome: "needs_attention", findings: ["Esta Unidade expositiva não recolhe justificativa independente do aluno."],
+          checks: ["alignment", "evidence", "representation", "feedback", "sufficiency", "configuration"].map(dimension => ({
+            dimension, result: "insufficient", reason: "A passagem expositiva isolada não demonstra domínio pelo aluno; a prova não concede aprovação pedagógica.", evidence: [quote] })) } });
+      const beforeClose = await resolveHumanCourseContext({ adapter, principal, course: title, part: index + 1 });
+      const beforeExport = await adapter.getCourseAuthoringExport({ principal, courseId,
+        expectedRevision: beforeClose.course.revision, scope: { kind: "course", ref: null } });
+      const savedBefore = await savedClosureState(adapter, principal, courseId, beforeClose.course.revision);
+      const inspectedBefore = savedBefore.inspections.find(row => row.targetId === reviewTarget.entityId);
+      assert.equal(inspectedBefore.inspection.state, "current");
+      assert.equal(inspectedBefore.inspection.report.outcome, "needs_attention");
+      const emptyClosure = { curso: title, microssequencia: group.lots.at(-1).materialization.microssequencia,
+        unidades: [], concluir: true, autonomo: true };
+      const ready = await client.call("preparar_materializacao", emptyClosure);
+      assert.equal(ready.context.preflight.state, "ready", JSON.stringify(ready.context.preflight.blockers));
+      assert.equal(ready.context.preflight.completion, "complete");
+      const afterPrepare = await resolveHumanCourseContext({ adapter, principal, course: title, part: index + 1 });
+      assert.equal(afterPrepare.course.revision, beforeClose.course.revision, "Preparo vazio deve ser read-only.");
+      await client.call("materializar_parte", emptyClosure);
+      const afterClose = await resolveHumanCourseContext({ adapter, principal, course: title, part: index + 1 });
+      assert.equal(afterClose.course.revision, beforeClose.course.revision + 1);
+      const savedAfter = await savedClosureState(adapter, principal, courseId, afterClose.course.revision);
+      assert.deepEqual(savedAfter, savedBefore, "Fechamento preserva entidades, bases, aplicações, fontes, timestamps e inspeções atuais.");
+      const afterExport = await adapter.getCourseAuthoringExport({ principal, courseId,
+        expectedRevision: afterClose.course.revision, scope: { kind: "course", ref: null } });
+      assert.deepEqual(microsequences(afterExport), microsequences(beforeExport),
+        "Fechar sem produção preserva todas as unidades e Explicações.");
+      const sourceState = values => values.map(value => Object.fromEntries(Object.entries(value).filter(([key]) => key !== "courseRevision")));
+      assert.deepEqual(sourceState(afterExport.artifact.explanationSources), sourceState(beforeExport.artifact.explanationSources),
+        "Fechamento vazio preserva as fontes.");
+      const read = await completeRead(client, "exportar_autoria", { recorte: { curso: title } });
+      const exported = read.context.authoringExport;
+      const context = await resolveHumanCourseContext({ adapter, principal, course: title, part: index + 1 });
+      const independentlyRead = await adapter.getCourseAuthoringExport({ principal, courseId,
+        expectedRevision: context.course.revision, scope: { kind: "course", ref: null } });
+      assert.deepEqual(exported, independentlyRead, "O canal deve devolver o mesmo export integral da revisão corrente.");
+      const all = microsequences(exported); const materialized = all.filter(ms => ms.explanation);
+      assert.equal(materialized.length, (index + 1) * 3);
+      assert.equal(materialized.reduce((total, ms) => total + ms.studyUnits.length, 0), (index + 1) * 6);
+      assert.equal(exported.artifact.explanationSources.length, (index + 1) * 3);
+      for (const expected of group.lots.flatMap(entry => entry.materialization.explicacoes)) {
+        const actual = all.find(ms => ms.title === expected.microssequencia).explanation;
+        assert.deepEqual({ title: actual.title, content: actual.content }, expected.conteudo);
+        const reconciliation = actual.reconciliation;
+        const checked = inspectExplanationReconciliation(actual, {
+          contentBasis: createHash("sha256").update(canonicalAuthoringValue(expected.conteudo)).digest("hex"),
+          analysisUnitIds: context.plan.plan.instructionalAnalysisUnits.map(item => item.id),
+          evidenceRequirementIds: context.plan.plan.evidenceRequirements.map(item => item.id),
+          microsequenceIds: all.map(item => item.id) });
+        assert.equal(checked.ready, true, JSON.stringify(checked.blockers));
+        assert.equal(reconciliation.entries.length, 1);
+        assert.equal(reconciliation.entries[0].quote, expected.reconciliacao[0].trecho);
+        assert.equal(reconciliation.entries[0].role, expected.reconciliacao[0].papel);
+        assert.deepEqual(reconciliation.entries[0].analysisUnitIds, expected.reconciliacao[0].ideias.map(statement =>
+          context.plan.plan.instructionalAnalysisUnits.find(item => item.statement === statement).id));
+        assert.deepEqual(reconciliation.entries[0].evidenceRequirementIds, expected.reconciliacao[0].requisitos.map(statement =>
+          context.plan.plan.evidenceRequirements.find(item => item.statement === statement).id));
+      }
+      const stableSourceLinks = all.slice(0, 3).map(ms => {
+        const read = exported.artifact.explanationSources.find(item => item.query.targetId === ms.id);
+        assert.ok(read, "A Explicação do primeiro lote perdeu sua leitura de proveniência.");
+        return { microsequenceId: read.query.targetId, items: read.items };
+      });
+      if (index === 0) { firstLot = structuredClone(all.slice(0, 3)); firstSourceLinks = structuredClone(stableSourceLinks); }
+      else {
+        assert.deepEqual(all.slice(0, 3), firstLot, "O segundo lote alterou o conteúdo do primeiro.");
+        assert.deepEqual(stableSourceLinks, firstSourceLinks, "O segundo lote alterou as fontes do apoio do primeiro.");
+      }
+      lots.push({ lot: index + 1, revision: context.course.revision, preparePages,
+        exportPages: read.pages, studyUnits: (index + 1) * 6, explanations: materialized.length,
+        emptyClosure: { ready: true, revisionBefore: beforeClose.course.revision, revisionAfter: afterClose.course.revision, contentPreserved: true, sourcesPreserved: true },
+        firstLotContentSha256: digest(firstLot), firstLotSourceLinksSha256: digest(firstSourceLinks) });
+    }
+    const review = await verifySavedPass(client, title, fixture);
+    results.push({ protocol: "mcp", lots, firstLotPreserved: true, independentExportMatches: true, review });
   } catch (error) { primaryError = error; }
   const cleanupErrors = [];
   for (const courseId of courses) {
@@ -496,7 +507,7 @@ export async function runLocalAuthoringChannels(environment = process.env) {
   if (primaryError) throw primaryError;
   return { contract: "aralearn.local-authoring-channels-proof.v1", recordedAt: new Date().toISOString(),
     evidence: "HTTP Edge + OAuth + PostgREST/Auth/Postgres locais reais; cliente Node sintético",
-    notProven: ["cliente ChatGPT", "catálogo importado no GPT", "ambiente hospedado", "eficácia pedagógica"],
+    notProven: ["cliente MCP externo", "ambiente hospedado", "eficácia pedagógica"],
     cleanup: { completed: true, coursesRemoved: courses.length, syntheticUserRemoved: true, mcpClientRemoved: true }, results, measurements };
 }
 

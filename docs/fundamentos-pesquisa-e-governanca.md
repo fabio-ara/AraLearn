@@ -425,7 +425,7 @@ apenas por seus casos bem-sucedidos.
 ## Governança dos dados de autoria
 
 As tarefas `exportar_autoria` e `comparar_cursos`, disponíveis a proprietários
-pelos canais conectados, resumem propriedades observáveis do curso atual, como
+pelo MCP conectado, resumem propriedades observáveis do curso atual, como
 a distribuição das unidades e as intervenções humanas registradas. O resultado
 omite o texto das observações, a identidade da conta e a conversa usada na
 autoria. A exportação inclui também o conteúdo salvo e os registros disponíveis

@@ -191,11 +191,16 @@ test("a primeira leitura distingue exposição, atividade e consulta em páginas
 
   const supportBasis = syntheticBasis();
   supportBasis.targetKind = "microsequence_explanation";
+  supportBasis.declaredPrerequisites = ["Identificar a ordem de chegada."];
+  supportBasis.audience = "O público conhece a ordem de chegada e desconhece o conceito de fila de impressão.";
   supportBasis.microsequence.explanation.content = LONG_PARAGRAPHS.map(
     (text, index) => paragraph(text, `consulta-${index}`)
   );
   const support = await read(supportBasis);
   assert.equal(support.literal.consultaFacultativa, true);
+  assert.equal(support.literal.publico, supportBasis.audience);
+  assert.deepEqual(support.literal.preRequisitos, supportBasis.declaredPrerequisites);
+  assert.doesNotMatch(JSON.stringify(support.literal.tela), /desconhece/u);
   assert.equal(support.literal.tela.atividade, undefined);
   assert.equal(support.literal.tela.cabecalho, undefined);
   assert.doesNotMatch(support.page.nextDecision, /posicao|sondagem/u);
@@ -208,8 +213,9 @@ test("a primeira leitura distingue exposição, atividade e consulta em páginas
 });
 
 test("o confronto paginado reutiliza o literal e só a última página libera o registro", async () => {
-  const harness = createHarness();
-  harness.snapshot.targets[0].reading = reading;
+  const audience = "A turma já interpreta a ordem de chegada, mas ainda desconhece o conceito de fila de impressão.";
+  const harness = createHarness({ ...syntheticBasis(), audience });
+  harness.snapshot.targets[0].reading = { ...reading, origem: "pre_requisito", apoio: "A turma já interpreta a ordem de chegada" };
   const args = { curso: "Impressão", percurso: true, auditoria: true };
   const preparedRead = { task: "preparar_revisao", stamp: { courseId: COURSE_ID, revision: INITIAL_REVISION } };
   let saved;
@@ -240,6 +246,7 @@ test("o confronto paginado reutiliza o literal e só a última página libera o 
     page = resumed.response;
   }
   assert.equal(literal + page.context.fragmento.texto, saved.chunks.join(""));
+  assert.equal(JSON.parse(saved.chunks.join("")).auditoriaPedagogica.basis.audience, audience);
   assert.match(page.context.referencia, /^lp\./u);
   assert.match(page.nextDecision, /confronto.*parecer/u);
   assert.ok(page.nextDecision.length <= 1000);

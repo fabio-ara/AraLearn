@@ -144,9 +144,12 @@ test("uma lacuna e single são legítimos; alternativas duplicadas e equivalente
 
 test("inspeção semântica exige evidência real e insuficiência não pode ser declarada consistente", () => {
   const basis = { targetKind: "study_unit", targetId: "u", studyUnits: [{ id: "u", content: unit() }] };
-  assert.equal(normalizePedagogicalAudit(checks(), basis).length, 6);
+  const observed = checks();
+  observed.find(check => check.dimension === "feedback").evidence = ["Critério de revisão para protocolos."];
+  assert.equal(normalizePedagogicalAudit(observed, basis).length, 6);
+  assert.throws(() => normalizePedagogicalAudit(checks(), basis), /feedback/u);
   assert.throws(() => normalizePedagogicalAudit(checks(), unit()), { code: "invalid_pedagogical_audit" });
-  const fabricated = checks(); fabricated[0].evidence = ["Passagem que não existe"];
+  const fabricated = structuredClone(observed); fabricated[0].evidence = ["Passagem que não existe"];
   assert.throws(() => normalizePedagogicalAudit(fabricated, basis), { code: "invalid_pedagogical_audit" });
   const insufficient = checks(); insufficient[1].result = "insufficient";
   assert.throws(() => normalizeCourseContentInspectionReport({ summary: "Revisão", outcome: "consistent", findings: [], checks: insufficient }));
@@ -224,6 +227,7 @@ test("configuration pede juízo contextual sem impor alternância, prática extr
   const before = structuredClone(basis);
   const report = { summary: "Percurso lido.", outcome: "consistent", findings: [], checks: checks() };
   report.checks.find(check => check.dimension === "sufficiency").evidence = ["O TCP retransmite dados perdidos."];
+  report.checks.find(check => check.dimension === "feedback").evidence = ["retransmissões recuperam perdas."];
   report.checks.at(-1).reason = "O julgamento confronta a preferência contextual com o percurso completo e explicita os limites do alvo; o esquema não decide sua realização pela ordem EEPPP.";
   assert.doesNotThrow(() => normalizePedagogicalAudit(report.checks, basis));
   assert.doesNotThrow(() => requirePedagogicalAuditConsistency(report, basis));
@@ -362,12 +366,13 @@ test("auditoria expõe o percurso real e os apoios presentes para confrontar con
 
 test("material cobre o retorno por alternativa, oculta folhas de avaliação e não confunde computador com cálculo", () => {
   const judged = quote => PEDAGOGICAL_AUDIT_DIMENSIONS.map(dimension => ({ dimension,
-    result: "sufficient", reason: "Base examinada.", evidence: [quote] }));
+    result: "sufficient", reason: "Base examinada.", evidence: [dimension === "feedback" ? "Veja a comparação."
+      : ["sufficiency", "evidence"].includes(dimension) && quote === optionFeedback ? "Qual protocolo recupera as perdas?" : quote] }));
   const basisFor = (response, text = "Os protocolos diferem na recuperação de perdas.") => ({ targetKind: "study_unit", targetId: "u1",
     microsequence: { title: "Transporte" }, planItems: [], dependencies: [],
     studyUnits: [{ id: "u1", application: { mode: "practice", practiceApplications: [] },
       content: { id: "u1", position: 1, title: "Título fora da prosa", role: "practice", topics: [],
-        content: [paragraph("p", text)], response, feedback: [] } }] });
+        content: [paragraph("p", text)], response, feedback: [paragraph("f", "Veja a comparação.")] } }] });
   const accepted = (basis, quote) => assert.doesNotThrow(() => normalizePedagogicalAudit(judged(quote), basis));
   const refused = (basis, quote) => assert.throws(() => normalizePedagogicalAudit(judged(quote), basis),
     { code: "invalid_pedagogical_audit" });
@@ -437,7 +442,7 @@ test("texto visível de ordenação fundamenta o parecer sem aceitar alvos ocult
     planItems: [], dependencies: [], studyUnits: [{ id: "uo", content: value,
       application: { mode: "practice", practiceApplications: [] } }] });
   const checksFor = evidence => PEDAGOGICAL_AUDIT_DIMENSIONS.map(dimension => ({ dimension, result: "sufficient",
-    reason: "A cadeia aparece no material apresentado.", evidence: [evidence] }));
+    reason: "A cadeia aparece no material apresentado.", evidence: [dimension === "feedback" ? content.feedback[0].data.text : evidence] }));
   const accepted = (value, quote) => assert.doesNotThrow(() => normalizePedagogicalAudit(checksFor(quote), basisFor(value)));
   const refused = (value, quote) => assert.throws(() => normalizePedagogicalAudit(checksFor(quote), basisFor(value)),
     { code: "invalid_pedagogical_audit" });

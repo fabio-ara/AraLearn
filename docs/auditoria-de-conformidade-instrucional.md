@@ -140,7 +140,7 @@ recusa de evidência ausente e contradições no parecer. A
 [base ordenada](../supabase/migrations/20260930010000_pedagogical_basis_study_order.sql)
 explicita como a posição de estudo participa da identificação do conteúdo
 inspecionado. O fluxo de leitura, registro e recuperação está em
-[Autoria por MCP](autoria-mcp.md) e [Actions/OpenAPI](autoria-actions.md).
+[Autoria por MCP](autoria-mcp.md).
 
 ## Fontes e contestação
 
@@ -215,8 +215,8 @@ arquivo permanente de todas as versões.
 
 No **Estudo**, a explicação e a unidade dão acesso às observações, às fontes e à edição direta dos campos permitidos. O proprietário pode voltar a uma unidade anterior, corrigir textos no próprio contexto e conferir o resultado salvo. As tarefas `exportar_autoria` e `comparar_cursos` apresentam medidas do desenho e das intervenções registradas; seus [indicadores](analytics-instrucionais.md) não substituem a inspeção.
 
-Os canais [MCP](autoria-mcp.md) e [Actions/OpenAPI](autoria-actions.md) ligam
-um assistente externo às tarefas de autoria. Para revisão e correção, oferecem:
+O [MCP](autoria-mcp.md) liga um assistente externo às tarefas de autoria. Para
+revisão e correção, oferece:
 
 | Tarefa | Efeito |
 | --- | --- |

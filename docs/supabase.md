@@ -82,18 +82,18 @@ relação entre essa declaração e a base material atual:
 Esses metadados ficam fora do conteúdo editável e importável.
 
 A interface lê o alvo por `get_course_content_review_v1` e registra ou retira a
-declaração por `set_course_content_review_v1`. Os canais de autoria usam as variantes
+declaração por `set_course_content_review_v1`. O MCP usa as variantes
 `get_course_content_review_for_actor_v1` e `set_course_content_review_for_actor_v1`,
 acessíveis somente ao serviço, que fornece o ator autenticado. Nos dois caminhos, o
-banco confere propriedade e a impressão digital da base inspecionada. MCP e Actions
-oferecem `declarar_revisao` para executar uma manifestação expressa da pessoa; uma
+banco confere propriedade e a impressão digital da base inspecionada. O MCP
+oferece `declarar_revisao` para executar uma manifestação expressa da pessoa; uma
 correção ou geração bem-sucedida não autoriza o assistente a declarar revisão por
 conta própria.
 
 A política do curso é independente dessa marca. O padrão `saved` distribui o conteúdo
 salvo a quem tem acesso; `reviewed_only` exige revisão atual. A mudança usa
-`set_course_content_review_policy_v1` na interface e sua variante de serviço nos
-canais. Público, concessões individuais, cópia e arquivos continuam sujeitos às
+`set_course_content_review_policy_v1` na interface e sua variante de serviço no
+MCP. Público, concessões individuais, cópia e arquivos continuam sujeitos às
 respectivas autorizações.
 
 O cache é a cópia local usada para evitar novas leituras desnecessárias. Na
@@ -115,7 +115,7 @@ O parecer de IA examina uma base mais ampla que o texto isolado: relaciona o alv
 percurso de sua microssequência, ao desenho aplicado e às fontes. O PostgreSQL
 reconstrói essa base por `private.course_pedagogical_basis_v1`; seu hash permite
 detectar alterações desde a leitura. A consulta do proprietário usa
-`get_course_ai_inspection_v1`, e os canais externos usam a variante
+`get_course_ai_inspection_v1`, e o MCP usa a variante
 `get_course_ai_inspection_for_actor_v1`.
 
 Durante a criação, `get_course_learner_pass_for_actor_v1` lê o índice
@@ -224,12 +224,6 @@ ES256, o emissor, o destinatário e os horários de validade. Também verifica c
 escopo, sessão de origem e consentimento vigente, que ligam o token à autorização
 concedida.
 
-Actions usa uma autorização OAuth separada. Um cliente confidencial ligado ao GPT
-troca um código de autorização por uma credencial de acesso opaca, cujo significado
-fica no servidor, e por um token de renovação rotativo; os escopos pedidos são
-`openid email`. A conta aprova ou nega a conexão na mesma interface do AraLearn, mas
-protocolo, consentimento e credenciais pertencem somente a esse canal.
-
 ## Chaves publicáveis e segredos
 
 O site e o pacote instalável Android (APK) recebem somente:
@@ -318,28 +312,23 @@ a confirmação da cópia volta a validar a autorização.
 | --- | --- | --- |
 | `aralearn-course-api` | aplicação web e Android | sessão AraLearn validada pelo handler |
 | `aralearn-authoring-mcp` | catálogo corrente de tarefas humanas pelo MCP | JWT OAuth minimizado do MCP |
-| `aralearn-authoring-action` | o mesmo catálogo projetado em OpenAPI | access token opaco do OAuth de Actions |
 
-As três funções usam `verify_jwt = false` para delegar a autenticação ao próprio
-handler. Essa escolha permite receber os formatos distintos dos três canais. Antes de
-chamar o executor compartilhado, a API resolve a sessão Supabase; o MCP verifica o
-token JWT e a identidade autorizada; Actions resolve o hash do token opaco. Cada
-credencial é aceita somente no canal ao qual pertence.
+As duas funções usam `verify_jwt = false` para delegar a autenticação ao próprio
+handler. Antes de chamar o executor compartilhado, a API resolve a sessão Supabase;
+o MCP verifica o token JWT e a identidade autorizada. Cada credencial é aceita
+somente no seu próprio fluxo.
 
 CORS é o mecanismo pelo qual um servidor informa ao navegador quais páginas podem
 ler suas respostas. Uma origem reúne protocolo, domínio e porta da página. As origens
 permitidas são exatas. API e MCP admitem somente as origens da aplicação configuradas.
-Actions acrescenta apenas `https://chatgpt.com` e `https://chat.openai.com`. Nenhum
-conjunto de produção aceita `*`. O callback de Actions precisa usar HTTPS e o formato
-`/aip/g-.../oauth/callback`; o redirect real registrado para o cliente precisa
-coincidir durante a concessão e a troca de token.
+Nenhum conjunto de produção aceita `*`.
 
 ## Ambiente local reproduzível
 
 Para testar banco, arquivos e autorização sem alterar o ambiente hospedado, o
 repositório reproduz localmente os serviços necessários. `supabase/config.toml` fixa
 PostgreSQL 17, portas 54321 a 54324, e-mail local,
-Storage, Auth, OAuth, hook e as três Edge Functions. Com
+Storage, Auth, OAuth, hook e as duas Edge Functions. Com
 [Docker](https://docs.docker.com/desktop/) e [Supabase CLI
 2.115.0](https://supabase.com/docs/guides/local-development/cli/getting-started)
 disponíveis:
@@ -415,7 +404,7 @@ bytes do arquivo foram recuperados.
 Antes de aplicar migrações, o procedimento vincula o destino, lista o histórico e
 executa `db push --dry-run`. O modo de aplicação exige confirmação literal, aplica sem
 seed nem reset, repete a lista e executa o analisador do banco. Se as funções forem
-publicadas, o script cadastra origens, implanta API, MCP e Actions e verifica CORS,
+publicadas, o script cadastra origens, implanta API e MCP e verifica CORS,
 OAuth e descoberta MCP hospedados. Downloads, escritas e clientes reais exigem a prova
 de integração do corte; o script de implantação não executa sozinho todas essas
 jornadas.

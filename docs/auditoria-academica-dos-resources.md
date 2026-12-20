@@ -378,10 +378,8 @@ dados entre aplicações.
 
 Os limites de tamanho do catálogo, das consultas e do código são verificáveis no
 [teste do curso de catálogo](../tests/kernel/resource-catalog-course.test.js).
-Os guias de [MCP](autoria-mcp.md) e [Actions/OpenAPI](autoria-actions.md) explicam
-como as integrações fornecem ferramentas ao assistente e quais limites se aplicam
-à comunicação; o [gerador OpenAPI](../scripts/buildChatGptActionOpenApi.mjs) verifica
-o documento de operações.
+O guia de [MCP](autoria-mcp.md) explica como a integração fornece ferramentas ao
+assistente e quais limites se aplicam à comunicação.
 
 Essas medidas técnicas ajudam a controlar a manutenção e o transporte dos dados.
 O [ensaio de extensão e ocupação visual](benchmark-footprint-editorial.md) compara

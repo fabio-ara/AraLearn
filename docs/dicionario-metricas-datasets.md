@@ -233,7 +233,7 @@ estado pessoal de estudo, credenciais e transcrições ficam fora do contrato.
 Textos e metadados do próprio curso podem conter informações pessoais; sua
 conferência antes do compartilhamento é explicada em [Dados de autoria](analytics-instrucionais.md#exportar).
 
-Os contratos são compartilhados pela interface, pelos canais de autoria e pela
+Os contratos são compartilhados pela interface, pelo MCP e pela
 exportação em [courseAuthoringComparison.js](../src/domain/courseAuthoringComparison.js).
 As dimensões são calculadas em
 [courseAuthoringBasis.js](../src/domain/courseAuthoringBasis.js).

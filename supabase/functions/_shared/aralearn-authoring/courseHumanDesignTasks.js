@@ -139,7 +139,7 @@ function checkReceipt(value, request, settings) {
 async function write(values, buildCommand, { applications = false, settings = false } = {}) {
   const { adapter, principal, deadlineAt } = values;
   const channel = principal.authenticationKind === "application" ? "application"
-    : ["oauth", "action"].includes(principal.authenticationKind) ? "mcp" : fail("Sessão de autoria inválida.", 401, "authentication_required");
+    : principal.authenticationKind === "oauth" ? "mcp" : fail("Sessão de autoria inválida.", 401, "authentication_required");
   const payload = request => ({ p_actor_id: principal.actorId, p_course_id: request.courseId,
     p_expected_course_revision: request.expectedCourseRevision, p_command: request.command,
     p_request_id: request.requestId, p_request_hash: request.requestHash, p_channel: channel });

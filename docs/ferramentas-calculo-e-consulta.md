@@ -137,16 +137,15 @@ anúncios, incluindo a recuperação de falhas e o fechamento da ferramenta.
 A abertura de um documento hospedado e o acesso a arquivos são examinados pelo
 teste do fluxo integrado.
 
-<a id="composição-nos-canais-humanos"></a>
-<a id="composição-nos-canais-de-autoria"></a>
+<a id="composição-no-mcp"></a>
 
-## Composição nos canais de autoria
+## Composição no MCP
 
 `consultar_componentes` descobre os pacotes pelo mesmo catálogo utilizado no
 estudo. Uma consulta focal devolve o contrato de um pacote, seu exemplo e, quando
 existe, `ferramenta: {label, icon}`; a lista de candidatos também identifica, em
 `ferramenta`, os pacotes que declaram ferramenta. `materializar_parte` e `aplicar_correcoes`
-recebem as instâncias no `content` comum; assim, cada canal reutiliza o contrato
+recebem as instâncias no `content` comum; assim, o MCP reutiliza o contrato
 de conteúdo e a mesma rotina de gravação.
 
 A consulta focal de uma fonte também fornece `arquivosParaConteudo`, com
@@ -165,14 +164,14 @@ repetições internas conservam os bytes e a identidade da tentativa. Uma
 confirmação divergente orienta consultar a biblioteca antes de decidir por um
 novo envio.
 
-A forma de fornecer o arquivo depende do cliente conectado. Os guias de
-[MCP](autoria-mcp.md) e [Actions/OpenAPI](autoria-actions.md) mantêm os campos,
-os limites de transporte e as verificações de origem e formato. O capítulo de
+A forma de fornecer o arquivo depende do cliente conectado. O guia de
+[MCP](autoria-mcp.md) mantém os campos, os limites de transporte e as
+verificações de origem e formato. O capítulo de
 [áudio](audio.md) distingue síntese de voz, arquivo existente e reprodução no
 estudo. O serviço precisa receber os dados do arquivo por um desses caminhos;
 um nome de arquivo ou caminho local só identifica o material no ambiente de origem.
 
-A [prova dos canais de autoria](prova-local-canais-autoria.md) distingue testes
+A [prova local do MCP](prova-local-canais-autoria.md) distingue testes
 locais, dependências simuladas e verificação da conversa conectada. A aceitação
 do contrato de uma ferramenta e o acesso efetivo ao material externo são
 verificações diferentes.

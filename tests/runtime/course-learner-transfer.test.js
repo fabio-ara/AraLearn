@@ -109,10 +109,10 @@ test("a leitura vem antes do confronto e o parecer só confronta com leitura e t
   ));
 });
 
-test("pre_requisito aceita apoio do público e recusa apoio ausente ou vindo só da tela", () => {
+test("pre_requisito exige declaração do mapa e recusa apoio ausente ou vindo só da tela", () => {
   const unit = contentUnit("Receita", [["massa", "A farinha é peneirada antes de entrar na massa."]]);
   const view = projected("receita", unit);
-  const audience = { publico: "Estudantes que já peneiraram ingredientes secos." };
+  const audience = ["Estudantes que já peneiraram ingredientes secos."];
   const reading = {
     trecho: "peneirada antes",
     interpretacao: "A peneiração precede a entrada da farinha na massa.",
@@ -123,6 +123,8 @@ test("pre_requisito aceita apoio do público e recusa apoio ausente ou vindo só
   const alvo = target(1, { targetId: "receita" });
 
   assert.doesNotThrow(() => validateLearnerReading(reading, alvo, [alvo], view, null, audience));
+  expectInvalidPass(() => validateLearnerReading(reading, alvo, [alvo], view, null, audience[0]));
+  expectInvalidPass(() => validateLearnerReading(reading, alvo, [alvo], view, null, []));
   const semApoio = { ...reading };
   delete semApoio.apoio;
   expectInvalidPass(() => validateLearnerReading(semApoio, alvo, [alvo], view, null, audience));
@@ -231,9 +233,10 @@ test("percurso exige apoio da tela anterior e posição anterior, e o confronto 
   expectInvalidPass(() => validateLearnerReading(
     semApoio, alvoAtual, [alvoAnterior, alvoAtual], atual, anterior
   ));
-  const repetido = target(1, { targetId: "anterior", reading: { ...reading, trecho: "massa" } });
-  expectInvalidPass(() => validateLearnerReading(
-    reading, alvoAtual, [repetido, alvoAtual], atual, anterior
+  const retomado = { ...alvoAnterior, reading: { trecho: "massa", interpretacao: reading.interpretacao,
+    premissa: reading.premissa, origem: "tela" } };
+  assert.doesNotThrow(() => validateLearnerReading(
+    reading, alvoAtual, [retomado, alvoAtual], atual, anterior
   ));
 
   const basisAtual = basisFor("atual", atualUnit);
@@ -317,24 +320,29 @@ test("sondagem exige tentativa configurada antes da explicação e retomada post
   ));
 
   const evidence = "A planta do circuito elétrico.";
+  const sondagem = () => {
+    const result = reportFor(evidence);
+    result.checks.find(check => check.dimension === "feedback").evidence = ["Retome a relação entre tensão e corrente."];
+    return result;
+  };
   const comparison = "A tentativa inicial parte da 'planta do circuito' e será retomada na explicação seguinte.";
   assert.doesNotThrow(() => validateLearnerReport(
-    reportFor(evidence), comparison, reading, basisSonda
+    sondagem(), comparison, reading, basisSonda
   ));
   const basisDepois = basisFor("sonda", unitContent, { unit: design("before_and_after") });
   assert.doesNotThrow(() => validateLearnerReport(
-    reportFor(evidence), comparison, reading, basisDepois
+    sondagem(), comparison, reading, basisDepois
   ));
 
   expectInvalidPass(() => validateLearnerReport(
-    reportFor(evidence), comparison, reading, basisFor("sonda", unitContent)
+    sondagem(), comparison, reading, basisFor("sonda", unitContent)
   ), /sondagem/iu);
   expectInvalidPass(() => validateLearnerReport(
-    reportFor(evidence), comparison, reading,
+    sondagem(), comparison, reading,
     basisFor("sonda", unitContent, { unit: { design: { parameters: [] } } })
   ), /sondagem/iu);
   expectInvalidPass(() => validateLearnerReport(
-    reportFor(evidence), comparison, reading,
+    sondagem(), comparison, reading,
     basisFor("sonda", unitContent, { unit: design("after_explanation") })
   ), /sondagem/iu);
 
@@ -346,9 +354,9 @@ test("sondagem exige tentativa configurada antes da explicação e retomada post
     basisFor("sonda", semResposta, { unit: { design: before } })
   ), /sondagem/iu);
   assert.throws(() => validateLearnerReport(
-    reportFor(evidence), comparison, reading,
+    sondagem(), comparison, reading,
     basisFor("sonda", unitContent, {
       unit: { design: before }, root: { targetKind: "microsequence_explanation" }
     })
-  ), error => error.code === "invalid_pedagogical_audit" && /própria Explicação/iu.test(error.message));
+  ), error => error.code === "invalid_pedagogical_audit" && /própria Explicação|capítulo/iu.test(error.message));
 });

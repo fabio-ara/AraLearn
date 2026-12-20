@@ -782,39 +782,6 @@ function databaseError(status, body, { administrative = false } = {}) {
   );
 }
 
-function actionOAuthDatabaseError(status, body, phase) {
-  const code = String(body?.code || "");
-  if (status === 429 || code === "P0001") {
-    return new AuthoringApiError(
-      429,
-      "temporarily_unavailable",
-      "O serviço OAuth atingiu um limite temporário."
-    );
-  }
-  if (status >= 500 || status === 408 || code === "42501") {
-    return new AuthoringApiError(
-      503,
-      "temporarily_unavailable",
-      "O serviço OAuth está temporariamente indisponível."
-    );
-  }
-  if (status >= 400 && status < 500) {
-    const grant = phase === "grant";
-    return new AuthoringApiError(
-      400,
-      grant ? "invalid_grant" : "invalid_request",
-      grant
-        ? "As credenciais ou a concessão OAuth são inválidas."
-        : "A solicitação OAuth é inválida."
-    );
-  }
-  return new AuthoringApiError(
-    503,
-    "temporarily_unavailable",
-    "O serviço OAuth está temporariamente indisponível."
-  );
-}
-
 function responseTooLarge() {
   return new AuthoringApiError(
     413,
@@ -1235,7 +1202,7 @@ function validateComponentCatalogProjection(value, { RESOURCE_CATALOG, RESOURCE_
 
 function authoringChannel(principal) {
   if (principal?.authenticationKind === "application") return "application";
-  if (new Set(["oauth", "action"]).has(principal?.authenticationKind)) return "mcp";
+  if (principal?.authenticationKind === "oauth") return "mcp";
   throw new AuthoringApiError(401, "authentication_required", "A origem da Autoria é inválida.");
 }
 
@@ -1268,8 +1235,7 @@ function signedStorageUrl(baseUrl, value, { download = false, expectedPath = nul
 
 function anchoredAnnotationChannel(principal) {
   if (principal?.authenticationKind === "application") return "authoring_interface";
-  if (principal?.authenticationKind === "oauth" ||
-      principal?.authenticationKind === "action") return "authoring_chat";
+  if (principal?.authenticationKind === "oauth") return "authoring_chat";
   throw new AuthoringApiError(401, "authentication_required", "O canal da observação é inválido.");
 }
 
@@ -1337,7 +1303,6 @@ export class CourseSupabaseAdapter {
     errorDomain = "course",
     dependencyRpc = null
   } = {}) {
-    const oauthRequest = errorDomain === "oauth_request" || errorDomain === "oauth_grant";
     const administrative = errorDomain === "course_admin";
     const requestedAt = Date.now();
     let fetchesStarted = 0;
@@ -1362,13 +1327,7 @@ export class CourseSupabaseAdapter {
       };
       if (remaining <= 0) {
         throw decorate(
-          oauthRequest
-            ? new AuthoringApiError(
-                503,
-                "temporarily_unavailable",
-                "O serviço OAuth está temporariamente indisponível."
-              )
-            : new AuthoringApiError(503, "service_timeout", "O prazo da operação terminou."),
+          new AuthoringApiError(503, "service_timeout", "O prazo da operação terminou."),
           "deadline_exhausted",
           remaining
         );
@@ -1398,34 +1357,22 @@ export class CourseSupabaseAdapter {
           body = source;
         }
         if (response.ok) return body;
-        const error = errorDomain === "oauth_request"
-          ? actionOAuthDatabaseError(response.status, body, "request")
-          : errorDomain === "oauth_grant"
-            ? actionOAuthDatabaseError(response.status, body, "grant")
-            : databaseError(response.status, body, { administrative });
+        const error = databaseError(response.status, body, { administrative });
         lastError = error;
         if (!retry || !retryableStatus(error.status) || attempt === this.attempts) throw error;
       } catch (error) {
         const normalized = controller.signal.aborted
-          ? oauthRequest
-            ? new AuthoringApiError(
-                503,
-                "temporarily_unavailable",
-                "O serviço OAuth está temporariamente indisponível."
-              )
-            : new AuthoringApiError(503, "service_timeout", "O serviço não respondeu a tempo.")
+          ? new AuthoringApiError(503, "service_timeout", "O serviço não respondeu a tempo.")
           : error instanceof AuthoringApiError
             ? error
             : new AuthoringApiError(
                 503,
-                oauthRequest ? "temporarily_unavailable" : "course_service_unavailable",
-                oauthRequest
-                  ? "O serviço OAuth está temporariamente indisponível."
-                  : "Não foi possível alcançar o serviço."
+                "course_service_unavailable",
+                "Não foi possível alcançar o serviço."
               );
         lastError = normalized;
         if (!retry || !new Set([
-          "service_timeout", "course_service_unavailable", "temporarily_unavailable"
+          "service_timeout", "course_service_unavailable"
         ]).has(normalized.code) ||
             attempt === this.attempts) {
           throw decorate(
@@ -2042,133 +1989,6 @@ export class CourseSupabaseAdapter {
   async resolveApplicationUser(jwt, { deadlineAt = null } = {}) {
     const principal = await this.resolveApplicationPrincipal(jwt, { deadlineAt });
     return { id: principal.actorId };
-  }
-
-  async createActionOAuthClientSetup({
-    creatorUserId,
-    clientName,
-    clientSecretHash
-  }, { deadlineAt = null } = {}) {
-    return first(await this.rpc("create_authoring_action_oauth_client_setup_v4", {
-      p_creator_user_id: creatorUserId,
-      p_client_name: clientName,
-      p_client_secret_hash: clientSecretHash
-    }, { deadlineAt, errorDomain: "oauth_request" }));
-  }
-
-  async linkActionOAuthClient({
-    creatorUserId,
-    clientId,
-    gptId
-  }, { deadlineAt = null } = {}) {
-    return first(await this.rpc("link_authoring_action_oauth_client_v4", {
-      p_creator_user_id: creatorUserId,
-      p_client_id: clientId,
-      p_gpt_id: gptId
-    }, { deadlineAt, errorDomain: "oauth_request" }));
-  }
-
-  async createActionOAuthAuthorization({
-    clientId,
-    redirectUri,
-    state,
-    scope
-  }, { deadlineAt = null } = {}) {
-    return first(await this.rpc("create_authoring_action_oauth_authorization_v4", {
-      p_client_id: clientId,
-      p_redirect_uri: redirectUri,
-      p_state: state,
-      p_scope: scope
-    }, { deadlineAt, errorDomain: "oauth_request" }));
-  }
-
-  async getActionOAuthAuthorization({
-    authorizationId,
-    userId
-  }, { deadlineAt = null } = {}) {
-    return first(await this.rpc("get_authoring_action_oauth_authorization_v4", {
-      p_authorization_id: authorizationId,
-      p_user_id: userId
-    }, { deadlineAt, errorDomain: "oauth_request" }));
-  }
-
-  async decideActionOAuthAuthorization({
-    authorizationId,
-    userId,
-    action,
-    codeHash = null
-  }, { deadlineAt = null } = {}) {
-    const functionName = action === "approve"
-      ? "approve_authoring_action_oauth_authorization_v4"
-      : "deny_authoring_action_oauth_authorization_v4";
-    return first(await this.rpc(functionName, {
-      p_authorization_id: authorizationId,
-      p_user_id: userId,
-      ...(action === "approve" ? { p_code_hash: codeHash } : {})
-    }, { deadlineAt, errorDomain: "oauth_request" }));
-  }
-
-  async exchangeActionOAuthCode({
-    clientId,
-    clientSecretHash,
-    codeHash,
-    redirectUri,
-    accessTokenHash,
-    refreshTokenHash,
-    grantId
-  }, { deadlineAt = null } = {}) {
-    return first(await this.rpc("exchange_authoring_action_oauth_code_v4", {
-      p_client_id: clientId,
-      p_client_secret_hash: clientSecretHash,
-      p_code_hash: codeHash,
-      p_redirect_uri: redirectUri,
-      p_access_token_hash: accessTokenHash,
-      p_refresh_token_hash: refreshTokenHash,
-      p_grant_id: grantId
-    }, { deadlineAt, errorDomain: "oauth_grant" }));
-  }
-
-  async exchangeActionOAuthRefresh({
-    clientId,
-    clientSecretHash,
-    refreshTokenHash,
-    accessTokenHash,
-    newRefreshTokenHash
-  }, { deadlineAt = null } = {}) {
-    return first(await this.rpc("exchange_authoring_action_oauth_refresh_v4", {
-      p_client_id: clientId,
-      p_client_secret_hash: clientSecretHash,
-      p_refresh_token_hash: refreshTokenHash,
-      p_access_token_hash: accessTokenHash,
-      p_new_refresh_token_hash: newRefreshTokenHash
-    }, { deadlineAt, errorDomain: "oauth_grant" }));
-  }
-
-  async resolveActionPrincipal(accessTokenHash, { deadlineAt = null } = {}) {
-    const principal = first(await this.rpc(
-      "resolve_authoring_action_oauth_principal_v4",
-      { p_access_token_hash: accessTokenHash },
-      { deadlineAt, retry: false, responseLimitBytes: 16 * 1024 }
-    ));
-    if (!principal || principal.active === false) {
-      throw new AuthoringApiError(
-        401,
-        "invalid_oauth_token",
-        "O access token não corresponde a uma autorização Actions ativa."
-      );
-    }
-    const actorId = principal.actorId || principal.actor_id
-      || principal.actorUserId || principal.actor_user_id;
-    if (!UUID_PATTERN.test(String(actorId || ""))) {
-      throw new AuthoringApiError(401, "invalid_oauth_token", "Identidade Actions inválida.");
-    }
-    return {
-      actorId,
-      sessionId: strictUuid(principal.grantId),
-      authenticationKind: "action",
-      scopes: ["authoring:read", "authoring:write"],
-      oauthClientId: principal.oauthClientId || principal.oauth_client_id
-    };
   }
 
   async deleteMyAccount({ accessToken, confirmation, deadlineAt = null } = {}) {

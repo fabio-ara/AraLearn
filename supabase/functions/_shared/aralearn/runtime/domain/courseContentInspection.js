@@ -35,6 +35,10 @@ export function normalizeCourseContentInspectionReport(value) {
   if (checks.some(check => check.result === "insufficient") && value.outcome !== "needs_attention") {
     fail("Um check insufficient exige outcome: needs_attention e pendências em findings. Preserve as insuficiências constatadas ao reconciliar o parecer.");
   }
+  if (value.outcome === "consistent" && !checks.some(check =>
+    check.result === "sufficient" && check.reason !== value.summary)) {
+    fail("O resumo repetido em todos os critérios não constitui demonstração. Identifique o parecer de conjunto no percurso.");
+  }
   return { summary: value.summary, outcome: value.outcome, findings: [...value.findings], checks };
 }
 

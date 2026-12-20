@@ -19,7 +19,7 @@ test("o espelho Edge contém somente módulos alcançados pelas funções e igua
   const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
   const runtimeRoot = path.join(repositoryRoot, "supabase/functions/_shared/aralearn/runtime");
   const pending = [];
-  for (const name of ["aralearn-course-api", "aralearn-authoring-action", "aralearn-authoring-mcp"]) {
+  for (const name of ["aralearn-course-api", "aralearn-authoring-mcp"]) {
     const entry = path.join(repositoryRoot, "supabase/functions", name, "index.ts");
     const source = await readFile(entry, "utf8");
     for (const match of source.matchAll(/\bfrom\s+["'](\.[^"']+)["']/gu)) {
