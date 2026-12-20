@@ -66,7 +66,6 @@ const REQUIRED_FEATURES = Object.freeze([
   "single-authoring-runtime-v1",
   "course-product-operations-v1",
   "current-administrative-maintenance-v1",
-  "gpt-actions-openapi-v1",
   "course-source-atomic-bundle-v1",
   "course-authoring-part-materialization-receipt-v1",
   "course-authoring-part-materialization-receipt-discovery-v1",
@@ -111,17 +110,13 @@ const CANONICAL_RUNTIME_FILES = Object.freeze([
   "supabase/functions/_shared/aralearn-authoring/courseProtocol.js",
   "supabase/functions/_shared/aralearn-authoring/courseRouter.js",
   "supabase/functions/_shared/aralearn-authoring/courseSupabaseAdapter.js",
-  "supabase/functions/_shared/aralearn-authoring/actionOAuthServer.js",
-  "supabase/functions/_shared/aralearn-authoring/courseActionServer.js",
   "supabase/functions/aralearn-course-api/index.ts",
-  "supabase/functions/aralearn-authoring-mcp/index.ts",
-  "supabase/functions/aralearn-authoring-action/index.ts"
+  "supabase/functions/aralearn-authoring-mcp/index.ts"
 ]);
 
 const EDGE_RUNTIME_ENTRY_FILES = Object.freeze([
   "supabase/functions/aralearn-course-api/index.ts",
-  "supabase/functions/aralearn-authoring-mcp/index.ts",
-  "supabase/functions/aralearn-authoring-action/index.ts"
+  "supabase/functions/aralearn-authoring-mcp/index.ts"
 ]);
 
 const FORBIDDEN_RUNTIME_SYMBOLS = Object.freeze([
@@ -305,7 +300,7 @@ export async function validateRuntimeManifestRevision(
 async function validateManifest() {
   const manifest = JSON.parse(await read("supabase/runtime-manifest.json"));
   const required = [...REQUIRED_FEATURES];
-  if (manifest.schemaRevision !== "20261220120000" ||
+  if (manifest.schemaRevision !== "20261220120100" ||
       manifest.contractVersion !== 1 ||
       !Array.isArray(manifest.requiredFeatures) ||
       manifest.requiredFeatures.length !== required.length ||
@@ -389,19 +384,6 @@ async function validateManifest() {
   ]) {
     if (!removedComponents.includes(token)) {
       fail(`A conversão dos componentes removidos não demonstra ${token}.`);
-    }
-  }
-  const actionCallback = await read(
-    "supabase/migrations/20260902234800_bind_real_chatgpt_action_callback.sql"
-  );
-  for (const token of [
-    "https://(chatgpt[.]com|chat[.]openai[.]com)/aip/g-",
-    "v_authorization.redirect_uri <> p_redirect_uri",
-    "cardinality(v_client.redirect_uris) = 0",
-    "to_jsonb('20260902234800'::text)"
-  ]) {
-    if (!actionCallback.includes(token)) {
-      fail(`A hotfix do callback real de Actions não demonstra ${token}.`);
     }
   }
   const pdfLifecycleHardening = await read(
@@ -565,13 +547,32 @@ async function validateRuntimeFiles() {
 }
 
 async function validateEdgeAndMcp() {
-  if (!await exists("supabase/functions/aralearn-authoring-action/index.ts")) {
-    fail("A Edge Function de Actions/OpenAPI não existe.");
+  if (!await exists("supabase/functions/aralearn-course-api/index.ts") ||
+      !await exists("supabase/functions/aralearn-authoring-mcp/index.ts")) {
+    fail("As Edge Functions de API de Cursos e MCP não existem.");
+  }
+  const functionDirectories = (await fs.readdir(path.join(repositoryRoot, "supabase", "functions"), {
+    withFileTypes: true
+  }))
+    .filter((entry) => entry.isDirectory() && !["_shared", "tests"].includes(entry.name))
+    .map((entry) => entry.name)
+    .sort();
+  if (JSON.stringify(functionDirectories) !== JSON.stringify([
+    "aralearn-authoring-mcp", "aralearn-course-api"
+  ])) {
+    fail("supabase/functions deve conter somente API de Cursos e MCP.");
+  }
+  if (await exists("docs/downloads/aralearn-chatgpt-action-openapi.yaml")) {
+    fail("O schema baixável legado de Actions/OpenAPI ainda existe.");
   }
   const config = await read("supabase/config.toml");
-  if (!config.includes("[functions.aralearn-course-api]") ||
-      !config.includes("[functions.aralearn-authoring-action]")) {
-    fail("supabase/config.toml não declara API de Cursos e Actions.");
+  const declaredFunctions = [...config.matchAll(/^\[functions\.([^\]]+)\]/gmu)]
+    .map((match) => match[1].trim())
+    .sort();
+  if (JSON.stringify(declaredFunctions) !== JSON.stringify([
+    "aralearn-authoring-mcp", "aralearn-course-api"
+  ])) {
+    fail("supabase/config.toml deve declarar somente API de Cursos e MCP.");
   }
   const courseApi = await read("supabase/functions/aralearn-course-api/index.ts");
   if (!courseApi.includes("ARALEARN_COURSE_API_ALLOWED_ORIGINS") ||
@@ -610,29 +611,39 @@ async function validateDeploymentPath() {
   for (const required of [
     "functions deploy aralearn-authoring-mcp",
     "functions deploy aralearn-course-api",
+    "ARALEARN_AUTHORING_MCP_ALLOWED_ORIGINS=$origins",
     "ARALEARN_COURSE_API_ALLOWED_ORIGINS",
     "ARALEARN_PUBLIC_APP_URL",
-    "As três funções foram atualizadas",
+    "As duas funções foram atualizadas",
     "este script não executa rollback automático"
   ]) {
     if (!deployment.includes(required)) {
       fail(`O fluxo de implantação não contém ${required}.`);
     }
   }
-  if (!deployment.includes("secrets set \"ARALEARN_AUTHORING_ACTION_ALLOWED_ORIGINS=") ||
-      !deployment.includes("functions deploy aralearn-authoring-action")) {
-    fail("O fluxo de implantação não preserva a configuração e a função de Actions.");
+  if (deployment.includes("ARALEARN_AUTHORING_ACTION") ||
+      deployment.includes("aralearn-authoring-action") ||
+      deployment.includes("chatgpt.com") ||
+      deployment.includes("chat.openai.com") ||
+      deployment.includes("buildChatGptActionOpenApi") ||
+      deployment.includes("chatgpt-action-human-schema") ||
+      deployment.includes("course-action-server")) {
+    fail("O fluxo de implantação ainda contém referências ao canal legado de Actions/OpenAPI.");
   }
   if (deployment.includes("ARALEARN_AUTHORING_ALLOWED_ORIGINS=") ||
       deployment.includes("secrets unset") ||
       deployment.indexOf("ARALEARN_AUTHORING_MCP_ALLOWED_ORIGINS=$origins") >
       deployment.indexOf("functions deploy aralearn-authoring-mcp") ||
+      deployment.indexOf("ARALEARN_COURSE_API_ALLOWED_ORIGINS=$origins") >
+      deployment.indexOf("functions deploy aralearn-course-api") ||
+      deployment.indexOf("functions deploy aralearn-authoring-mcp") >
+      deployment.indexOf("functions deploy aralearn-course-api") ||
       deployment.indexOf("functions deploy aralearn-course-api") >
         deployment.indexOf("Invoke-WebRequest") ||
       deployment.indexOf("Invoke-WebRequest") >
         deployment.indexOf("runHostedMcpOAuthSmoke.mjs") ||
       deployment.indexOf("runHostedMcpOAuthSmoke.mjs") >
-        deployment.indexOf("As três funções foram atualizadas") ||
+        deployment.indexOf("As duas funções foram atualizadas") ||
       /functions\s+delete|Remove-AraLearnSupabaseFunctionIfPresent/u.test(deployment)) {
     fail("A implantação não preserva a ordem segura entre configuração, smoke e manutenção do runtime publicado.");
   }

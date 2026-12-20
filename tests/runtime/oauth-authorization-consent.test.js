@@ -20,16 +20,6 @@ test("consentimento aceita somente continuidade sem token de identidade", () => 
   }
 });
 
-test("consentimento de Actions aceita somente a identidade solicitada pelo GPT", () => {
-  assert.deepEqual(assertOAuthAuthoringScope("openid email", "actions"), ["openid", "email"]);
-  for (const scope of ["openid", "email", "offline_access", "email openid", ""]) {
-    assert.throws(
-      () => assertOAuthAuthoringScope(scope, "actions"),
-      /permissões incompatíveis/u
-    );
-  }
-});
-
 test("consentimento incompatível falha antes de oferecer ou enviar aprovação", async () => {
   let decisions = 0;
   const errorNode = { textContent: "" };
@@ -131,7 +121,7 @@ test("consentimento lê somente o identificador OAuth da consulta", () => {
     readOAuthAuthorizationRequest({
       search: "?action_authorization_id=action-123&authorization_id=mcp-123"
     }),
-    { authorizationId: "action-123", channel: "actions" }
+    { authorizationId: "mcp-123" }
   );
 });
 

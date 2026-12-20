@@ -14,6 +14,10 @@ explica os termos usados na implementação atual.
 - Ao criar um curso, o assistente recebe orientações para desenvolver a Explicação como um capítulo autônomo e ensinar o conteúdo necessário nas próprias unidades, mesmo que o estudante deixe o capítulo fechado.
 - A revisão pede que o assistente confira as fontes, reconstrua o raciocínio antes de ver a solução e preserve, ao corrigir, as passagens que já estavam claras.
 
+### Removido
+
+- A conexão com o ChatGPT usa apenas o plugin MCP. O AraLearn deixou de oferecer a integração por Actions e o cadastro de clientes para GPTs personalizados.
+
 ### Corrigido
 
 - A revisão distingue o que está no capítulo, o que a prática pede e o que aparece no comentário depois da resposta. Uma passagem de outra atividade não comprova esse comentário.

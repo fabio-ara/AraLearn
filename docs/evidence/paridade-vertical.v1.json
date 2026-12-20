@@ -139,7 +139,7 @@
     },
     {
       "id": "course-authoring-experience",
-      "intent": "Criar, localizar, planejar, inspecionar e alterar o mesmo curso vivo pelo editor direto no Estudo, pelo MCP e Actions, com referências humanas e recortes persistidos.",
+      "intent": "Criar, localizar, planejar, inspecionar e alterar o mesmo curso vivo pelo editor direto no Estudo e pelo MCP, com referências humanas e recortes persistidos.",
       "classification": "ui",
       "status": "current",
       "terminologyReview": "#116",
@@ -225,6 +225,7 @@
         "database": [
           "function:private.course_pedagogical_basis_v1(p_course_id uuid, p_target_kind text, p_target_id text)",
           "function:private.course_pedagogical_report_grounded_v1(p_report jsonb, p_basis jsonb)",
+          "function:private.course_declared_support_v1(p_course_id uuid, p_reading jsonb)",
           "function:private.build_course_instructional_plan_for_actor_v2(p_actor_id uuid, p_course_id uuid, p_compact boolean, p_include_content_review boolean)",
           "function:public.get_owned_course_instructional_plan_for_actor_v5(p_actor_id uuid, p_course_id uuid)",
           "function:public.get_owned_course_instructional_repertoire_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_expected_revision bigint)",
@@ -507,7 +508,7 @@
         "tests/e2e/course-draft-upgrade.spec.js",
         "tests/e2e/course-study-cutover.spec.js"
       ],
-      "justification": "O editor direto no Estudo, o MCP e Actions operam o mesmo curso vivo. O mapa curricular global precede partes operacionais, configuração corrente e materialização incremental. Expansão do mapa, folhas de contexto e seleção vertical preservam a leitura; a seleção não cria parte. Dividir, reunir e reordenar partes reutiliza o escritor com revisão e recibo, preservando currículo e aplicações históricas. Ramos podem ser incluídos, editados, movidos, duplicados ou removidos por intenção expressa, mantendo descendentes e vínculos úteis; dependência sobrevivente impede remoção incompatível. Reordenar unidades exige a seleção completa e conserva suas identidades. A aprovação do mapa usa referência à versão persistida inspecionada e não declara revisão de conteúdo. A base explicativa pode ser salva antes das unidades. O repertório mantém análise e evidência por item versionado, sem remoção por omissão; vínculos e aplicações são operações expressas. Aplicar configuração às unidades existentes resolve a intenção corrente, exige calibração contextual para parâmetros automáticos e respeita fixações e condições de pesquisa. Texto e base permanecem; mudança material no snapshot ou na aplicação desatualiza a revisão pertinente. Orientações percorrem os cinco níveis reais. Edição manual conserva o restante da microssequência e sua proveniência. Escrita incerta conserva a identidade e reconcilia recibo e efeito pela leitura prevista no caso de uso. A existência dos testes listados é rastreabilidade do contrato, não recibo de execução, prova hospedada ou revisão humana de curso real. O preflight agrega repertório, vínculos, cobertura reconciliada, formas, componentes e práticas avaliáveis com feedback offline antes da escrita. Materialização incremental conserva conteúdo omitido e exige identidade explícita para substituir unidades, com posição final transacional. Parecer contextual da IA registra a base e permanece distinto da declaração humana; mudanças editoriais invalidam somente a evidência pertinente. A origem corrente é ai, com intervenções humanas e de IA contadas por alternância efetiva. Links tipados conservam intenção e identidade mesmo após mover um alvo. A base pedagógica focal reúne contexto, aplicações e fontes para a inspeção; o registro do parecer exige trechos dessa base, sem converter correspondência textual em certificação pedagógica."
+      "justification": "O editor direto no Estudo, o MCP operam o mesmo curso vivo. O mapa curricular global precede partes operacionais, configuração corrente e materialização incremental. Expansão do mapa, folhas de contexto e seleção vertical preservam a leitura; a seleção não cria parte. Dividir, reunir e reordenar partes reutiliza o escritor com revisão e recibo, preservando currículo e aplicações históricas. Ramos podem ser incluídos, editados, movidos, duplicados ou removidos por intenção expressa, mantendo descendentes e vínculos úteis; dependência sobrevivente impede remoção incompatível. Reordenar unidades exige a seleção completa e conserva suas identidades. A aprovação do mapa usa referência à versão persistida inspecionada e não declara revisão de conteúdo. A base explicativa pode ser salva antes das unidades. O repertório mantém análise e evidência por item versionado, sem remoção por omissão; vínculos e aplicações são operações expressas. Aplicar configuração às unidades existentes resolve a intenção corrente, exige calibração contextual para parâmetros automáticos e respeita fixações e condições de pesquisa. Texto e base permanecem; mudança material no snapshot ou na aplicação desatualiza a revisão pertinente. Orientações percorrem os cinco níveis reais. Edição manual conserva o restante da microssequência e sua proveniência. Escrita incerta conserva a identidade e reconcilia recibo e efeito pela leitura prevista no caso de uso. A existência dos testes listados é rastreabilidade do contrato, não recibo de execução, prova hospedada ou revisão humana de curso real. O preflight agrega repertório, vínculos, cobertura reconciliada, formas, componentes e práticas avaliáveis com feedback offline antes da escrita. Materialização incremental conserva conteúdo omitido e exige identidade explícita para substituir unidades, com posição final transacional. Parecer contextual da IA registra a base e permanece distinto da declaração humana; mudanças editoriais invalidam somente a evidência pertinente. A origem corrente é ai, com intervenções humanas e de IA contadas por alternância efetiva. Links tipados conservam intenção e identidade mesmo após mover um alvo. A base pedagógica focal reúne contexto, aplicações e fontes para a inspeção; o registro do parecer exige trechos dessa base, sem converter correspondência textual em certificação pedagógica."
     },
     {
       "id": "course-audio-media",
@@ -796,7 +797,6 @@
         "tests/runtime/backup-restore-upgrade.test.js",
         "tests/runtime/course-human-materialization.test.js",
         "tests/runtime/course-human-mcp.test.js",
-        "tests/runtime/course-action-server.test.js",
         "tests/runtime/openai-temporary-pdf.test.js",
         "tests/runtime/course-source-pdf-lifecycle-hardening-pglite.test.js",
         "tests/runtime/course-data-lifecycle-pglite.test.js",
@@ -949,7 +949,7 @@
     },
     {
       "id": "course-authoring-research",
-      "intent": "Comparar o inventário completo e os recortes autorais por contagens determinísticas, declarações e configuração solicitada/aplicada, exportando o artefato literal somente pelo MCP e Actions, sem certificar equivalência pedagógica.",
+      "intent": "Comparar o inventário completo e os recortes autorais por contagens determinísticas, declarações e configuração solicitada/aplicada, exportando o artefato literal somente pelo MCP, sem certificar equivalência pedagógica.",
       "classification": "mcp",
       "status": "current",
       "terminologyReview": "#127",
@@ -1012,7 +1012,7 @@
         "tests/runtime/course-human-course-operations.test.js",
         "tests/runtime/course-human-mcp.test.js"
       ],
-      "justification": "A pesquisa e a exportação ficam reservadas ao MCP e Actions; o aplicativo não mantém painel de analytics nem download pela interface. O snapshot deriva do Curso corrente, da aplicação pedagógica selada e de intervenções humanas já explícitas no fluxo. A exportação JSON é deliberada e pontual; não cria histórico, ledger, telemetria ou estado de pesquisa paralelo."
+      "justification": "A pesquisa e a exportação ficam reservadas ao MCP; o aplicativo não mantém painel de analytics nem download pela interface. O snapshot deriva do Curso corrente, da aplicação pedagógica selada e de intervenções humanas já explícitas no fluxo. A exportação JSON é deliberada e pontual; não cria histórico, ledger, telemetria ou estado de pesquisa paralelo."
     },
     {
       "id": "current-data-lifecycle",
@@ -1287,21 +1287,19 @@
     },
     {
       "id": "course-shared-transports",
-      "intent": "Expor operações canônicas de Curso ao aplicativo, ao MCP autenticado e ao GPT personalizado por Actions, mantendo canais e autorizações distintos.",
+      "intent": "Expor operações de Curso ao aplicativo e ao MCP autenticado, mantendo as autorizações próprias de cada origem.",
       "classification": "mcp",
       "status": "current",
       "terminologyReview": "#116",
       "objects": {
         "edgeFunctions": [
           "aralearn-course-api",
-          "aralearn-authoring-mcp",
-          "aralearn-authoring-action"
+          "aralearn-authoring-mcp"
         ],
         "manifestFeatures": [
           "flat-runtime-manifest-v1",
           "course-business-conflicts-http-409-v1",
           "oauth-only-authoring-mcp",
-          "gpt-actions-openapi-v1",
           "durable-prepared-human-reads-v1",
           "course-creation-generation-v1"
         ],
@@ -1311,8 +1309,6 @@
           "^function:public\\.get_course_creation_generation_for_actor_v1\\(.*\\)$",
           "^function:private\\.(?:request_role|require_service_role)\\(\\)$",
           "^function:public\\.aralearn_mcp_access_token_hook\\(.*\\)$",
-          "^(?:table|constraint|index|rls):private\\.authoring_action_oauth_(?:clients|authorizations|tokens)(?:[/=].*)?$",
-          "^function:public\\.(?:approve|create|deny|exchange|get|link|resolve)_authoring_action_oauth_.+\\(.*\\)$",
           "^(?:table|constraint|index|rls):private\\.course_prepared_read(?:s|_chunks|_generations)(?:[/=].*)?$",
           "^function:private\\.(?:invalidate|cleanup)_prepared_course_reads_v1\\(\\)$",
           "^function:public\\.(?:get_prepared_course_read_stamp|save_prepared_course_read_batch|read_prepared_course_read)_for_actor_v1\\(.*\\)$",
@@ -1329,10 +1325,6 @@
           "token": "createAuthoringMcpHandler"
         },
         {
-          "path": "supabase/functions/_shared/aralearn-authoring/courseActionServer.js",
-          "token": "createAuthoringActionHandler"
-        },
-        {
           "path": "supabase/functions/_shared/aralearn-authoring/courseHumanTaskExecutor.js",
           "token": "executeTrustedCourseWrite"
         },
@@ -1344,18 +1336,16 @@
       "tests": [
         "tests/runtime/course-api-server.test.js",
         "tests/runtime/course-human-mcp.test.js",
-        "tests/runtime/course-action-server.test.js",
         "tests/runtime/business-conflict-manifest-upgrade-pglite.test.js",
         "tests/runtime/hosted-backend-verifier.test.js",
         "tests/runtime/course-authoring-contract-runtime.test.js",
-        "tests/runtime/chatgpt-action-human-schema.test.js",
         "tests/runtime/course-human-design-tasks.test.js",
         "tests/runtime/course-human-structure-tasks.test.js",
         "tests/runtime/course-human-access-tasks.test.js",
         "tests/runtime/course-trusted-write-recovery.test.js",
         "tests/runtime/course-prepared-human-read-pglite.test.js"
       ],
-      "justification": "Aplicativo, MCP e Actions usam os mesmos casos de uso humanos sobre o Curso vivo. MCP mantém seu transporte e principal OAuth; Actions projeta as mesmas tarefas do catálogo compartilhado em HTTP/OpenAPI, sem perfis ou preferências de autoria, sem expor o mecanismo interno nem criar segundo motor de autoria. O catálogo 11.13.0 contém 49 tarefas e mantém argumentos de referência e delta tipados. MCP e Actions conservam provas operacionais próprias; schemas, HTTP com fixtures e inventário local não substituem conversas naturais nem o gate hospedado."
+      "justification": "O aplicativo e o MCP operam o mesmo curso. As 49 ferramentas do catálogo 13.0.0 usam a identidade OAuth do MCP e preservam a delimitação das leituras, das escritas e dos recibos."
     },
     {
       "id": "course-independent-copy",

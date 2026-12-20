@@ -1685,14 +1685,12 @@ function normalizeTaskError(error) {
   throw error;
 }
 
-// Handlers são definidos abaixo; este export já é a autoridade comum para MCP e Actions.
 export async function executeHumanCourseTask({
   adapter,
   principal,
   name,
   rawArguments,
-  deadlineAt = Date.now() + 40_000,
-  projectionRecipient = "connected_mcp_client"
+  deadlineAt = Date.now() + 40_000
 }) {
   if (!courseHumanTaskIsAllowed(name, principal)) {
     throw new AuthoringApiError(403, "insufficient_scope", "A sessão não permite usar esta tarefa.");
@@ -1705,8 +1703,7 @@ export async function executeHumanCourseTask({
       adapter,
       principal,
       args,
-      deadlineAt,
-      projectionRecipient
+      deadlineAt
     });
     if (!output || typeof output !== "object" || Array.isArray(output) ||
         typeof output.result !== "string" ||
@@ -3808,9 +3805,7 @@ function componentSearchProjection(catalog) {
 }
 
 // A orientação de descoberta acompanha só o primeiro trecho lógico da busca.
-// Ela não vai à descrição compartilhada (o catálogo de tarefas tem orçamento
-// próprio e a operação de Actions limita a descrição a 300 caracteres) nem se
-// repete na resposta de contrato, que já traz finalidade, contrato e decisão.
+// Ela não se repete na resposta de contrato, que já traz finalidade, contrato e decisão.
 function componentConsultationGuidance() {
   const orientacao = courseAuthoringGuidanceForCall("consultar_componentes");
   return orientacao ? { orientacao } : {};
@@ -5481,7 +5476,7 @@ HUMAN_TASK_HANDLERS.manter_fonte = async ({ adapter, principal, args, deadlineAt
 };
 
 HUMAN_TASK_HANDLERS.incorporar_pdf_como_fonte = async ({
-  adapter, principal, args, deadlineAt, projectionRecipient
+  adapter, principal, args, deadlineAt
 }) => {
   const hasSourceReference = args.fonte !== undefined;
   const hasNewSourceTitle = args.titulo !== undefined;
@@ -5599,7 +5594,7 @@ HUMAN_TASK_HANDLERS.incorporar_pdf_como_fonte = async ({
     context: {
       source: resolved.source,
       stored: receipt?.stored !== false,
-      recipient: projectionRecipient === "connected_mcp_client" ? "connected_client" : "action"
+      recipient: "connected_client"
     }
   });
 };

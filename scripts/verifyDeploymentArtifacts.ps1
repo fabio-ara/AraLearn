@@ -106,6 +106,8 @@ function Test-ArtifactPathForLegacy {
     $normalized -match '(^|/)src/assist/(?:bottomupassistance(?:runtime|scope)|cardassistance(?:catalog|ledger|localstate|navigation|operations|scope)|contextualauthoringsync|integratedcoursesync)\.js$' -or
     $normalized -match '(^|/)src/(?:persistence/workspacedesignofflinestore|supabase/(?:authoringworkspaceclient|learningspaces|remotecoursecatalog)|ui/(?:authoringworkspacesurface|learningspacespanel|lessoneditorapp|renderlessonscreen))\.js$' -or
     $normalized -match '(^|/)docs/downloads/authoring(/|$)' -or
+    $normalized -match '(^|/)docs/downloads/aralearn-chatgpt-action-openapi\.yaml$' -or
+    $normalized -match '(^|/)docs/autoria-actions\.md$' -or
     $normalized -match '(^|/)aralearn-chatgpt-knowledge\.md$'
   ) {
     Add-Issue 'artifact.legacy-module' $Location 'Módulo ou material legado de autoria encontrado.'
@@ -129,6 +131,9 @@ function Test-TextForLegacySurface {
   }
   if ($Text -match '\b(?:consultarProximaParte|entregarFaseDeAutoria|submissionReadReceipt|planHash)\b') {
     Add-Issue 'artifact.legacy-authoring-protocol' $Location 'Protocolo legado de autoria encontrado.'
+  }
+  if ($Text -match '(?i)\baralearn-authoring-action\b|aralearn-chatgpt-action-openapi') {
+    Add-Issue 'artifact.legacy-action-channel' $Location 'Integração legada com Actions encontrada.'
   }
 }
 

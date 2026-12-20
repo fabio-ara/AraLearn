@@ -87,15 +87,13 @@ test('O036: a limpeza de dados sem conta é sinalizada como destrutiva e mantém
   assert.match(visitorSettings, /publicErrorMessage\(error, "Não foi possível concluir a limpeza/u);
 });
 
-test('D002: retorno de foco pertence a estes hosts e não deixa o controle fora da rolagem', () => {
+test('D002: o foco retorna ao controle de origem e permite selecionar o endereço MCP', () => {
   assert.match(visitorSettings, /const currentOpener = opener\?\.isConnected \? opener/u);
   assert.match(visitorSettings, /currentOpener\?\.focus\(\{ preventScroll: true \}\)/u);
   assert.match(visitorSettings, /openers\.get\(previousView\)\?\.focus\(\{ preventScroll: true \}\)/u);
   assert.match(visitorSettings, /if \(event\.key === "Escape"\) \{ event\.preventDefault\(\); event\.stopPropagation\(\); handleBack\(\); \}/u);
   assert.match(visitorSettings, /root\.querySelector\("button\[data-visitor-close\]"\)\.focus\(\{ preventScroll: true \}\)/u);
-  const restore = assistantConnection.match(/const restoreRequestFocus = [\s\S]*?\r?\n[ ]{2}\};/u)?.[0] || '';
-  assert.match(restore, /control\.focus\(\{ preventScroll: true \}\);/u);
-  assert.match(restore, /control\.scrollIntoView\?\.\(\{ block: "nearest", inline: "nearest" \}\)/u);
-  assert.ok(restore.indexOf('control.focus') < restore.indexOf('scrollIntoView'),
-    'o ajuste de rolagem deve vir depois do foco restaurado');
+  assert.match(assistantConnection, /address\.focus\(\);\s+address\.select\(\);/u);
+  assert.match(assistantConnection, /data-assistant-address type="url" readonly/u);
+  assert.doesNotMatch(assistantConnection, /<form|type="password"/u);
 });

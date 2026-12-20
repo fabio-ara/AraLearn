@@ -20,7 +20,6 @@ Um **visitante** abre cursos públicos sem entrar numa conta. Uma **pessoa com a
 | Registrar observações | pessoa autenticada com acesso | internet para enviar; uma observação pendente pode aguardar no dispositivo | a contribuição chega ao proprietário para triagem e correção; [observações](observacoes-pedagogicas.md) |
 | Conceder, revogar ou tornar público | proprietário | internet para alterar o acesso e abrir o curso pela primeira vez | conteúdo, arquivos e permissão de cópia seguem regras próprias; [acesso](uso-do-app.md#conceder-e-revogar-acesso) |
 | Conduzir a criação por MCP | proprietário | internet e um cliente compatível com MCP remoto e OAuth | 49 ferramentas; cada tarefa usa o processo e o mandato correntes do curso; [autoria por MCP](autoria-mcp.md) |
-| Conduzir a criação por Actions/OpenAPI | proprietário | internet e configuração do canal no cliente externo | 28 operações derivadas das mesmas 49 tarefas; [autoria por Actions](autoria-actions.md) |
 | Consultar, comparar e exportar registros de autoria | proprietário dos cursos consultados | internet e uma tarefa autorizada do assistente | os dados descrevem o estado salvo; [dados de autoria](analytics-instrucionais.md) |
 | Inspecionar e declarar revisão humana | proprietário, por tarefa autorizada no canal conectado | internet para ler a base e gravar a decisão | a declaração é separada da edição, da correção e da aprovação de observação; [explicação e revisão humana](explicacao-e-revisao-humana.md) |
 | Sincronizar automaticamente ou de forma manual | pessoa com conta ou visitante no dispositivo | a preferência pertence ao dispositivo; o modo manual aguarda a ação explícita da nuvem | progresso, marcas e observações têm filas próprias; [sincronização](uso-do-app.md#trabalhar-sem-conexão) |
@@ -43,7 +42,7 @@ O proprietário encontra **Visualizar**, **Editar** e **Assistência por IA** no
 
 ### Rotas de estudo e links diretos
 
-As rotas públicas de estudo usam a forma `#/estudo/<curso>[/<módulo>/<lição>/<microssequência>/<unidade>]`. Parâmetros opcionais `alvo`, `id` e `revisao` identificam um objeto específico, como uma unidade ou a explicação de uma microssequência, e a versão do curso. Links devolvidos por MCP e Actions usam esse formato para abrir o objeto autorizado no Estudo.
+As rotas públicas de estudo usam a forma `#/estudo/<curso>[/<módulo>/<lição>/<microssequência>/<unidade>]`. Parâmetros opcionais `alvo`, `id` e `revisao` identificam um objeto específico, como uma unidade ou a explicação de uma microssequência, e a versão do curso. Links devolvidos pelo MCP usam esse formato para abrir o objeto autorizado no Estudo.
 
 Um endereço inválido, indisponível ou sem autorização exibe uma mensagem e oferece retorno ao início de Estudo. O aplicativo não troca silenciosamente o curso solicitado por outro. Ao abrir um link que exige conta, a entrada preserva o destino e retorna a ele depois da autenticação; o cancelamento só mantém um curso público confirmado.
 
@@ -51,7 +50,7 @@ Um endereço inválido, indisponível ou sem autorização exibe uma mensagem e 
 
 A criação de um curso pode começar pelo botão **Criar curso privado** ou por um assistente conectado. O diálogo inicial pede título e objetivo e informa que o trabalho pode continuar pelo assistente. O servidor mantém o mapa curricular, as explicações, as unidades, as fontes e os registros de revisão.
 
-O catálogo conversacional compartilhado por MCP e Actions está na versão **13.0.0** no código local e contém **49 tarefas**. O ambiente publicado mantém a versão efetivamente implantada até a promoção da candidata. O **MCP** publica as 49 ferramentas diretamente. **Actions/OpenAPI** agrupa cinco tarefas de acesso, sete de estrutura, oito de desenho e cinco de observações em quatro operações contextuais, mantendo outras 24 operações diretas, num total de **28 operações**.
+O catálogo humano de autoria está na versão **13.0.0** no código local e contém **49 tarefas**. O ambiente publicado mantém a versão efetivamente implantada até a promoção da candidata. O **MCP** publica as 49 tarefas como ferramentas de autoria, com OAuth 2.1 e o mesmo contrato de autorização e recuperação do servidor. A versão 0.0.142 retira a integração de autoria por Actions e mantém duas funções remotas: `aralearn-course-api` e `aralearn-authoring-mcp`.
 
 O processo de uma tarefa usa a referência de mandato derivada da conta, do curso e das condições correntes, ou uma autonomia expressa para aquele curso. O mandato não cria preferências pessoais persistentes. A configuração de desenho continua pertencendo ao curso e aos seus objetos: tarefas autorizadas podem consultar ou fixar escolhas, e cada unidade conserva a configuração aplicada na produção. A [referência de processo por tarefa](parametros-de-autoria.md) desenvolve essa distinção.
 
@@ -77,7 +76,7 @@ A sincronização do estudo pode ser automática ou manual, e a escolha pertence
 
 A [matriz de conformidade técnica](matriz-conformidade-tecnica.md) relaciona capacidades, código e verificações. O [guia do desenvolvedor](guia-desenvolvedor.md) reúne os comandos e os testes por área, incluindo as rotas `#/estudo/...`, as telas de Perfil e de ações, a edição direta e o aplicativo Android.
 
-A [verificação local dos canais](prova-local-canais-autoria.md) permite exercitar MCP e Actions contra o serviço local. O catálogo de 49 tarefas e a projeção em 28 operações são conferidos pelos testes do servidor de Actions e de MCP. O funcionamento em um cliente externo depende ainda de conexão, autorização e compatibilidade desse cliente.
+A [verificação local do MCP](prova-local-canais-autoria.md) permite exercitar a autoria pelo MCP contra o serviço local. O catálogo de 49 tarefas é conferido pelos testes do servidor MCP. O funcionamento em um cliente externo depende ainda de conexão, autorização e compatibilidade desse cliente.
 
 ## Avaliação e desenvolvimento
 

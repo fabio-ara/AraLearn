@@ -96,11 +96,9 @@ Os [grandes modelos de linguagem](https://en.wikipedia.org/wiki/Large_language_m
 
 Num primeiro momento, o AraLearn começou a chamar esses modelos por meio de uma [interface de programação de aplicações](https://developer.mozilla.org/en-US/docs/Glossary/API) (*application programming interface*, API). Uma API define como um programa pode solicitar uma operação a outro. Assim, o AraLearn podia enviar conteúdo a um serviço de LLM e receber de volta, por exemplo, uma explicação gerada ou uma revisão.
 
-Mais tarde, surgiu também o movimento no sentido contrário: aplicações que usam LLMs puderam chamar operações do próprio AraLearn. Assim, uma conversa autorizada podia consultar a estrutura do curso e usar funções oferecidas pelo sistema. O projeto adotou dois caminhos de conexão: OpenAPI com Actions e MCP.
+Mais tarde, surgiu também o movimento no sentido contrário: aplicações que usam LLMs puderam chamar operações do próprio AraLearn. Assim, uma conversa autorizada podia consultar a estrutura do curso e usar funções oferecidas pelo sistema. O projeto passou a expor essas operações pelo [Model Context Protocol (MCP)](https://modelcontextprotocol.io/).
 
-Com a [OpenAPI Specification](https://www.openapis.org/what-is-openapi), o AraLearn descreve em formato padronizado as operações que oferece, os dados que cada uma recebe e as respostas que devolve. Nos testes atuais desse canal, um GPT personalizado importa a descrição e usa [Actions](https://developers.openai.com/api/docs/actions/introduction), chamadas a serviços externos feitas durante a conversa, para executar essas operações no AraLearn.
-
-O [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) oferece outro caminho. Uma aplicação compatível obtém do AraLearn as ferramentas disponíveis e pode utilizá-las durante a conversa.
+Uma aplicação compatível obtém do AraLearn as ferramentas disponíveis e pode utilizá-las durante a conversa, com autorização da pessoa.
 
 Em termos simples, primeiro o AraLearn passou a chamar a IA para gerar e revisar conteúdo. Depois, aplicações com IA também puderam chamar o AraLearn para trabalhar sobre seus cursos.
 

@@ -11,7 +11,6 @@ export const preflightCommands = [
   ["syncEdgeResourceRuntime.mjs", "--check"],
   ["buildResourceCatalogCourse.mjs", "--check"],
   ["buildResourceGalleryFixture.mjs", "--check"],
-  ["buildChatGptActionOpenApi.mjs", "--check"],
   ["auditCurrentArchitecture.mjs"],
   ["auditTerminology.mjs"],
   ["auditFrontendStyles.mjs"],

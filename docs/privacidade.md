@@ -140,7 +140,7 @@ segurança.
 | conta e sessão | UUID, e-mail, credenciais e tokens para autenticar e recuperar a conta | pessoal; tokens são segredos | Supabase Auth e projeção mínima no dispositivo; somente a própria sessão e a operação administrativa necessária | vida da conta e da sessão; revogar sessões antes da exclusão | não integra exportação comum nem conjunto de dados de pesquisa |
 | perfil | identificador público único e avatar opcional para apresentação | pessoal; a imagem escolhida pode exigir avaliação específica | PostgreSQL e bucket privado; própria pessoa e relações autorizadas | até alteração ou exclusão; política de cópias de segurança ainda institucional | identificadores aparecem nas tarefas autorizadas de acesso; avatar e edição de perfil permanecem na aplicação |
 | curso e autoria | conteúdo, plano, configuração corrente e recibos temporários | pode conter dado pessoal em texto livre; UUIDs ligados à conta continuam pessoais ou pseudonimizados | PostgreSQL; proprietário e projeções permitidas | artefato enquanto necessário; recibos expiram pelo prazo técnico | exportações exigem avaliação dos dados pessoais e das condições de pesquisa |
-| acesso direto | curso, ator, pessoa favorecida, concessão e revogação | pessoal/pseudonimizado | PostgreSQL; proprietário e favorecido conforme a relação | até revogação, exclusão ou política institucional; contadores de tentativa, 30 dias | e-mail não entra em recibo, contador, MCP ou Actions |
+| acesso direto | curso, ator, pessoa favorecida, concessão e revogação | pessoal/pseudonimizado | PostgreSQL; proprietário e favorecido conforme a relação | até revogação, exclusão ou política institucional; contadores de tentativa, 30 dias | e-mail não entra em recibo, contador ou MCP |
 | estado pessoal | posição, progresso e marcas **Rever** para continuar o estudo | pessoal/pseudonimizado | PostgreSQL e IndexedDB segregado por conta; somente a pessoa | estado funcional até exclusão; recibos expiram em 7 dias | fora de exportações comuns e de pesquisa por padrão |
 | observações | texto, alvos, respostas, decisões e bases de comparação para manifestação e triagem | pessoal/pseudonimizado; texto livre e bases podem conter categorias sensíveis | PostgreSQL e IndexedDB; autor e proprietário nos limites do contrato | retirada remove o texto de imediato; encerramento de todos os alvos autorais também limpa o texto e inicia a janela de 14 dias; bases duram enquanto tiverem alvos vinculados | exportação v2 é privada, pessoal ou pseudonimizada; uso em pesquisa exige protocolo |
 | análise de autoria | escopo, configuração aplicada e contagens de desenho e intervenção corrente | pode permanecer pessoal ou pseudonimizado por estar ligado a um curso próprio | derivado do PostgreSQL; proprietário do curso | acompanha o estado corrente; não cria retenção própria | o arquivo JSON descreve o estado salvo; dados de aprendizagem e anonimização exigem procedimentos próprios |
@@ -199,8 +199,8 @@ conta**, identifica a conta destinatária e confirma a incorporação. A operaç
 acrescenta conclusões e marcas **Rever**, mantém o estado anterior da conta e conserva
 o banco de visitante. Um recibo local evita aplicar novamente a mesma seleção.
 Uma conta com acesso pode registrar observações; somente o proprietário edita.
-As mesmas fronteiras valem para chamadas diretas, MCP e Actions, os
-[canais que conectam assistentes às operações do AraLearn](#integrações-conversacionais).
+As mesmas fronteiras valem para chamadas diretas e para o MCP, que
+[conecta assistentes às operações do AraLearn](#integrações-conversacionais).
 
 Rascunhos locais de edições antigas podem permanecer no dispositivo até o descarte
 explícito. A recuperação permite conferir se uma edição já foi salva e preserva o
@@ -370,7 +370,7 @@ registro separado da declaração de revisão humana.
 
 A [análise de autoria](analytics-instrucionais.md) deriva indicadores da configuração,
 do desenho aplicado e das intervenções que o estado corrente permite atribuir. A tarefa
-`exportar_autoria`, disponível em MCP e Actions, reúne o conteúdo integral do
+`exportar_autoria`, disponível pelo MCP, reúne o conteúdo integral do
 curso, o inventário de fontes e arquivos, os parâmetros, as declarações de revisão e as
 contagens. Os bytes dos anexos, o estado pessoal de estudo e os textos de observações
 ficam fora desse arquivo.
@@ -390,24 +390,12 @@ metadados de um curso que recebeu permissão explícita para copiar. A cópia re
 outro curso, e a autoria do original permanece com seu proprietário. O servidor aplica
 as mesmas regras de propriedade, revisão e confirmação usadas pela interface.
 
-O [catálogo MCP](autoria-mcp.md) define tarefas também oferecidas pela [integração
-Actions/OpenAPI](autoria-actions.md). OpenAPI descreve as operações da interface de
-programação; Actions é o recurso de um GPT personalizado que as chama. O proprietário
+O [catálogo MCP](autoria-mcp.md) define as tarefas oferecidas pelo MCP. O proprietário
 pode consultar identificadores das pessoas com acesso e conceder ou revogar acesso a
 um identificador exato, com confirmação expressa. Ao conceder, escolhe também se a
 pessoa poderá copiar o curso. E-mail, avatar e identificadores internos das contas
 ficam fora dessa resposta. A edição do perfil e a exclusão da conta permanecem na
 aplicação autenticada.
-
-Para chamar essas operações, o GPT recebe uma credencial de acesso opaca: o cliente
-a utiliza sem interpretar seu conteúdo, e o servidor reconhece a autorização
-correspondente. Recebe também uma credencial de renovação rotativa, substituída
-quando usada para renovar o acesso. Os nomes técnicos são *access token* e
-*refresh token*. O servidor guarda somente hashes dessas credenciais e resolve
-a conta a cada chamada. O cliente confidencial ligado ao GPT pede os escopos
-`openid email`, que delimitam a autorização solicitada. Credencial, cliente e
-consentimento de Actions não funcionam no MCP, e a credencial do MCP não funciona
-em Actions.
 
 **OAuth** permite autorizar o cliente a operar em nome da conta sem lhe entregar a
 senha. O MCP possui seu próprio fluxo OAuth e anuncia somente o escopo
@@ -440,8 +428,8 @@ e bytes no servidor e grava o objeto em bucket privado. Para abrir um anexo, o
 serviço autoriza o alvo e emite uma URL assinada de curta duração. Campos livres da
 fonte, como título, autoria declarada e trecho de verificação, também podem conter
 dados pessoais e exigem minimização. O painel de fontes do estudo mostra somente os
-metadados e a localização permitidos pela visibilidade escolhida. Em Actions, o
-destinatário é o GPT conectado; no MCP, é o cliente MCP conectado.
+metadados e a localização permitidos pela visibilidade escolhida. O destinatário é o
+cliente MCP conectado.
 
 Na [edição com IA](assistencia-por-ia.md), a pessoa escolhe OpenAI, Gemini ou DeepSeek.
 Ao enviar uma mensagem, o dispositivo remete ao provedor a seleção editada, o restante

@@ -430,9 +430,8 @@ Na criação assistida, a pessoa examina o curso e as evidências que o sustenta
 pede ou faz correções e declara a revisão do material inspecionado. O assistente
 propõe e transforma conteúdo no escopo autorizado. Ele trabalha por uma conversa
 externa conectada às tarefas do AraLearn; os cursos continuam disponíveis para
-inspeção na aplicação. Os guias de [MCP](autoria-mcp.md) e
-[Actions/OpenAPI](autoria-actions.md) descrevem os meios técnicos dessa
-comunicação.
+inspeção na aplicação. O guia de [MCP](autoria-mcp.md) descreve os meios
+técnicos dessa comunicação.
 
 **Autorregulação** envolve planejar o estudo, acompanhar sua realização e
 refletir sobre ajustes ([Zimmerman (2002)](referencias.md#ref-zimmerman2002selfregulated);

@@ -176,7 +176,7 @@ O curso continua editável durante seu uso cotidiano. Para identificar o que os
 participantes estudaram, a pesquisa guarda a versão apresentada e as condições
 de exposição, como data, acesso à ajuda e materiais externos disponíveis.
 
-A tarefa `exportar_autoria`, disponível em MCP e Actions, reúne o conteúdo integral
+A tarefa `exportar_autoria`, disponível pelo MCP, reúne o conteúdo integral
 salvo e a leitura quantitativa do escopo escolhido. O arquivo conserva, sob a
 mesma revisão do curso, o material e os registros necessários para interpretar
 seu desenho. Documentos e arquivos de áudio permanecem referenciados e precisam ser guardados

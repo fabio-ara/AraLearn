@@ -10,21 +10,10 @@ import {
 import {
   courseAuthoringGuidanceForCall
 } from "../../supabase/functions/_shared/aralearn-authoring/courseKnowledge.js";
-import {
-  projectHumanAuthoringTasksForActions
-} from "../../scripts/projectHumanAuthoringActions.mjs";
-import { encodeCourseActionTaskRequest } from
-  "../../supabase/functions/_shared/aralearn-authoring/courseActionBindings.js";
-
 const fixture = JSON.parse(await fs.readFile(new URL(
   "../fixtures/contextual-review-repair.v1.json",
   import.meta.url
 ), "utf8"));
-const openApi = JSON.parse(await fs.readFile(new URL(
-  "../../docs/downloads/aralearn-chatgpt-action-openapi.yaml",
-  import.meta.url
-), "utf8"));
-const actionTools = projectHumanAuthoringTasksForActions(COURSE_HUMAN_TASKS);
 
 function validate(tools, name, value) {
   const schema = tools.find((tool) => tool.name === name).inputSchema;
@@ -93,7 +82,7 @@ test("#271 guidance conduz Observações abertas até reparo contextual e reinsp
   assert.match(componentText, /função.*papel e lugar.*estrutura e operação/iu);
 });
 
-test("#271 MCP e Actions preservam consulta, revisão, Observação e correção humanas", () => {
+test("#271 MCP preserva consulta, revisão, Observação e correção humanas", () => {
   const values = {
     consultar_observacoes: {
       curso: "Redes para iniciantes",
@@ -136,7 +125,6 @@ test("#271 MCP e Actions preservam consulta, revisão, Observação e correção
   };
   for (const [name, value] of Object.entries(values)) {
     validate(COURSE_HUMAN_TASKS, name, value);
-    validate(actionTools, name, value);
   }
   assert.equal(Object.hasOwn(values.registrar_observacao, "batchId"), false);
   assert.equal(values.aplicar_correcoes.correcoes.length, 4);
@@ -226,7 +214,6 @@ test("#271 Fontes, componentes e parâmetro seguinte permanecem casos focais", (
   };
   for (const [name, value] of Object.entries(values)) {
     validate(COURSE_HUMAN_TASKS, name, value);
-    validate(actionTools, name, value);
   }
   assert.equal(fixture.sources[0].factualSupport, false);
   assert.equal(fixture.sources.every(({ contestable }) => contestable), true);
@@ -249,25 +236,14 @@ test("orientação de planejamento preserva conceitos novos e relações em reco
   assert.match(materialization, /A prática verifica o que já foi ensinado/iu);
 });
 
-test("#271 OpenAPI usa somente as tarefas humanas e o resultado curto", () => {
+test("#271 catálogo MCP expõe as tarefas focais e preserva coordenação curta", () => {
   for (const name of [
     "consultar_observacoes", "preparar_revisao", "registrar_observacao",
     "aplicar_correcoes", "consultar_fontes", "consultar_componentes",
     "ajustar_configuracao"
   ]) {
-    const wire = encodeCourseActionTaskRequest(name, {});
-    const operation = openApi.paths[`/${wire.operationName}`]?.post;
-    assert.ok(operation, name);
-    assert.equal(operation.operationId, wire.operationName);
-    if (wire.operationName !== name) {
-      const schema = operation.requestBody.content["application/json"].schema;
-      assert.ok(schema.properties.tarefa.enum.includes(name));
-      assert.ok(schema.oneOf.some(branch => branch.properties.tarefa.enum.includes(name)));
-    }
+    assert.ok(COURSE_HUMAN_TASKS.some(task => task.name === name), name);
   }
-  assert.deepEqual(openApi.components.schemas.HumanTaskResult.required, [
-    "result", "deepLink", "nextDecision"
-  ]);
   assert.ok(fixture.coordination.proposal.length < 120);
   assert.equal((fixture.coordination.nextDecision.match(/\?/gu) || []).length, 1);
 });

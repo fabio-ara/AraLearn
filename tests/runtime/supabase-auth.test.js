@@ -68,79 +68,42 @@ function session(overrides = {}) {
   };
 }
 
-const actionSetupClientId = "10000000-0000-4000-8000-000000000099";
-const actionSetupBase = "https://projeto.supabase.co/functions/v1/aralearn-authoring-action";
-function actionSetupResponse(overrides = {}) {
-  return { client_id: actionSetupClientId, client_secret: `ars_${"s".repeat(43)}`,
-    authorization_url: `${actionSetupBase}/oauth/authorize`, token_url: `${actionSetupBase}/oauth/token`,
-    scope: "openid email", token_endpoint_auth_method: "client_secret_post", ...overrides };
-}
+test("cliente OAuth MCP recusa visitante e não expõe gestão Action GPT", async () => {
+  let visitorRequests = 0;
+  const visitor = new SupabaseAuthClient({ projectUrl: "https://projeto.supabase.co", publishableKey: "public-key",
+    sessionStore: createSessionStore(), fetchImpl: async () => {
+      visitorRequests += 1;
+      return response(200, {});
+    } });
+  for (const method of [
+    "registerActionOAuthClient",
+    "linkActionOAuthClient",
+    "getActionOAuthAuthorizationDetails",
+    "decideActionOAuthAuthorization"
+  ]) {
+    assert.equal(visitor[method], undefined);
+  }
+  await assert.rejects(() => visitor.getOAuthAuthorizationDetails("authorization-123"), /Entre na sua conta/u);
+  await assert.rejects(() => visitor.decideOAuthAuthorization("authorization-123", "approve"), /Entre na sua conta/u);
+  assert.equal(visitorRequests, 0);
 
-test("configuração OpenAPI usa sessão própria sem persistir segredo e retoma vínculo pelo cliente existente", async () => {
-  const store = createSessionStore();
-  const requests = [];
+  const urls = [];
   const auth = new SupabaseAuthClient({ projectUrl: "https://projeto.supabase.co", publishableKey: "public-key",
-    sessionStore: store, fetchImpl: async (url, options) => {
-      requests.push({ url, options });
-      if (url.endsWith("/register")) return response(201, actionSetupResponse());
-      return response(200, { client_id: actionSetupClientId, gpt_id: JSON.parse(options.body).gptId, linked: true });
+    sessionStore: createSessionStore(), fetchImpl: async (url) => {
+      urls.push(url);
+      return response(200, {
+        authorization_id: "authorization-123",
+        client: { id: "client-1", name: "Assistente MCP" },
+        user: { id: "user-1", email: "pessoa@example.com" },
+        scope: "offline_access"
+      });
     } });
   await auth.persistSession(session());
-  const before = structuredClone([...store.state]);
-  const credentials = await auth.registerActionOAuthClient();
-  assert.equal(credentials.client_secret, actionSetupResponse().client_secret);
-  for (const input of ["g-example-assistant", "https://chatgpt.com/aip/g-example-assistant/oauth/callback",
-    "https://chat.openai.com/aip/g-example-assistant/oauth/callback"]) {
-    assert.equal((await auth.linkActionOAuthClient(actionSetupClientId, input)).linked, true);
-  }
-  assert.equal(requests.length, 4);
-  assert.equal(requests[0].url, `${actionSetupBase}/oauth/clients/register`);
-  assert.deepEqual(JSON.parse(requests[0].options.body), {});
-  for (const { url, options } of requests) {
-    assert.equal(new URL(url).origin, "https://projeto.supabase.co");
-    assert.equal(options.method, "POST");
-    assert.equal(options.headers.get("Authorization"), "Bearer access-token");
-    assert.equal(options.cache, "no-store");
-    assert.doesNotMatch(url + options.body, /ars_/u);
-  }
-  assert.deepEqual(JSON.parse(requests[1].options.body), { gptId: "g-example-assistant" });
-  assert.deepEqual([...store.state], before);
-});
-
-test("configuração OpenAPI recusa visitante e callbacks externos sem enviar credencial", async () => {
-  let calls = 0;
-  const auth = new SupabaseAuthClient({ projectUrl: "https://projeto.supabase.co", publishableKey: "public-key",
-    sessionStore: createSessionStore(), fetchImpl: async () => { calls += 1; return response(200, {}); } });
-  await assert.rejects(() => auth.registerActionOAuthClient(), /Entre na sua conta/u);
-  await assert.rejects(() => auth.linkActionOAuthClient(actionSetupClientId, "g-example-assistant"), /Entre na sua conta/u);
-  await auth.persistSession(session());
-  for (const invalid of ["https://evil.example/aip/g-example-assistant/oauth/callback",
-    "https://chatgpt.com.evil.example/aip/g-example-assistant/oauth/callback",
-    "https://user@chatgpt.com/aip/g-example-assistant/oauth/callback",
-    "https://chatgpt.com:8443/aip/g-example-assistant/oauth/callback",
-    "https://chatgpt.com/aip/g-example-assistant/oauth/callback?token=bad",
-    "https://chatgpt.com/gpts/editor/g-example-assistant", "../example-assistant"]) {
-    await assert.rejects(() => auth.linkActionOAuthClient(actionSetupClientId, invalid), /assistente/u);
-  }
-  await assert.rejects(() => auth.linkActionOAuthClient("../other-client", "g-example-assistant"), /identificador/u);
-  assert.equal(calls, 0);
-});
-
-test("configuração OpenAPI recusa endpoints divergentes e não repete falha de autorização ou resposta perdida", async () => {
-  let calls = 0;
-  let result = response(201, actionSetupResponse({ token_url: "https://evil.example/token" }));
-  const auth = new SupabaseAuthClient({ projectUrl: "https://projeto.supabase.co", publishableKey: "public-key",
-    sessionStore: createSessionStore(), fetchImpl: async () => { calls += 1; return result; } });
-  await auth.persistSession(session());
-  await assert.rejects(() => auth.registerActionOAuthClient(), /confirmar as credenciais/u);
-  assert.equal(calls, 1);
-  result = response(403, { error: "forbidden", error_description: "O cliente pertence a outra conta." });
-  await assert.rejects(() => auth.linkActionOAuthClient(actionSetupClientId, "g-example-assistant"), error => error.status === 403);
-  assert.equal(calls, 2);
-  auth.http.fetchImpl = async () => { calls += 1; throw new TypeError("Failed to fetch"); };
-  await assert.rejects(() => auth.registerActionOAuthClient(), /Failed to fetch/u);
-  assert.equal(calls, 3);
-  assert.equal(auth.getSession().access_token, "access-token");
+  const details = await auth.getOAuthAuthorizationDetails("authorization-123");
+  assert.equal(details.scope, "offline_access");
+  assert.equal(urls.length, 1);
+  assert.equal(urls[0], "https://projeto.supabase.co/auth/v1/oauth/authorizations/authorization-123");
+  assert.doesNotMatch(urls[0], /aralearn-authoring-action/u);
 });
 
 test("configuração pública aceita publishable key e rejeita service role", () => {
@@ -624,7 +587,7 @@ test("callback Android aceita apenas o esquema exato atual ou App Link HTTPS", (
   );
 });
 
-test("callback web preserva somente a solicitação de autorização OAuth", () => {
+test("callback web preserva somente a solicitação de autorização OAuth MCP", () => {
   assert.equal(
     buildAuthRedirectUrl({
       origin: "https://fabio-ara.github.io",
@@ -639,11 +602,19 @@ test("callback web preserva somente a solicitação de autorização OAuth", () 
       pathname: "/AraLearn/",
       search: "?action_authorization_id=action-123&code=descartar"
     }, { androidHost: null }),
-    "https://fabio-ara.github.io/AraLearn/?action_authorization_id=action-123"
+    "https://fabio-ara.github.io/AraLearn/"
+  );
+  assert.equal(
+    buildAuthRedirectUrl({
+      origin: "https://fabio-ara.github.io",
+      pathname: "/AraLearn/",
+      search: "?action_authorization_id=action-123&authorization_id=mcp-123&code=descartar"
+    }, { androidHost: null }),
+    "https://fabio-ara.github.io/AraLearn/?authorization_id=mcp-123"
   );
 });
 
-test("consentimento OAuth usa a sessão renovável e os endpoints oficiais do Auth", async () => {
+test("consentimento OAuth MCP usa a sessão renovável e os endpoints oficiais do Auth", async () => {
   const requests = [];
   const auth = new SupabaseAuthClient({
     projectUrl: "https://projeto.supabase.co",
@@ -654,13 +625,13 @@ test("consentimento OAuth usa a sessão renovável e os endpoints oficiais do Au
       if (options.method === "GET") {
         return response(200, {
           authorization_id: "authorization-123",
-          client: { id: "client-1", name: "ChatGPT" },
+          client: { id: "client-1", name: "Assistente MCP" },
           user: { id: "user-1", email: "pessoa@example.com" },
-          scope: "openid email"
+          scope: "offline_access"
         });
       }
       return response(200, {
-        redirect_url: "https://chatgpt.com/oauth/callback?code=resultado"
+        redirect_url: "https://assistente.example/oauth/callback?code=resultado"
       });
     },
     clock: () => 1_700_000_000_000
@@ -670,8 +641,9 @@ test("consentimento OAuth usa a sessão renovável e os endpoints oficiais do Au
   const details = await auth.getOAuthAuthorizationDetails("authorization-123");
   const decision = await auth.decideOAuthAuthorization("authorization-123", "approve");
 
-  assert.equal(details.client.name, "ChatGPT");
-  assert.equal(decision.redirect_url, "https://chatgpt.com/oauth/callback?code=resultado");
+  assert.equal(details.client.name, "Assistente MCP");
+  assert.equal(details.scope, "offline_access");
+  assert.equal(decision.redirect_url, "https://assistente.example/oauth/callback?code=resultado");
   assert.equal(requests.length, 2);
   assert.equal(
     requests[0].url,
@@ -681,6 +653,7 @@ test("consentimento OAuth usa a sessão renovável e os endpoints oficiais do Au
     requests[1].url,
     "https://projeto.supabase.co/auth/v1/oauth/authorizations/authorization-123/consent"
   );
+  for (const { url } of requests) assert.doesNotMatch(url, /aralearn-authoring-action/u);
   assert.equal(requests[0].options.headers.get("Authorization"), "Bearer access-token");
   assert.equal(requests[0].options.headers.get("apikey"), "public-key");
   assert.deepEqual(JSON.parse(requests[1].options.body), { action: "approve" });
@@ -692,41 +665,6 @@ test("consentimento OAuth usa a sessão renovável e os endpoints oficiais do Au
     () => auth.getOAuthAuthorizationDetails("../invalido"),
     /Identificador de autorização OAuth inválido/u
   );
-});
-
-test("consentimento de Actions usa sessão normal em transporte OAuth separado", async () => {
-  const requests = [];
-  const auth = new SupabaseAuthClient({
-    projectUrl: "https://projeto.supabase.co",
-    publishableKey: "public-key",
-    sessionStore: createSessionStore(),
-    fetchImpl: async (url, options) => {
-      requests.push({ url, options });
-      return response(200, options.method === "GET" ? {
-        authorization_id: "action-123",
-        client: { id: "client-1", name: "AraLearn Actions" },
-        user: { id: "user-1", email: "pessoa@example.com" },
-        scope: "openid email"
-      } : {
-        redirect_url: "https://chatgpt.com/oauth/callback?code=resultado"
-      });
-    },
-    clock: () => 1_700_000_000_000
-  });
-  await auth.persistSession(session());
-
-  const details = await auth.getActionOAuthAuthorizationDetails("action-123");
-  const decision = await auth.decideActionOAuthAuthorization("action-123", "approve");
-
-  assert.equal(details.client.name, "AraLearn Actions");
-  assert.equal(decision.redirect_url, "https://chatgpt.com/oauth/callback?code=resultado");
-  assert.equal(
-    requests[0].url,
-    "https://projeto.supabase.co/functions/v1/aralearn-authoring-action/oauth/authorizations/action-123"
-  );
-  assert.equal(requests[1].url, requests[0].url);
-  assert.equal(requests[0].options.headers.get("Authorization"), "Bearer access-token");
-  assert.deepEqual(JSON.parse(requests[1].options.body), { action: "approve" });
 });
 
 test("callback sem verifier não encerra uma sessão válida nem propaga logout", async () => {

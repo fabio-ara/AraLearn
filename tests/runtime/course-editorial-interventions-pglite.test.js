@@ -115,7 +115,7 @@ test("fonte da explicação registra intervenção sem violar proveniência rese
   try {
     await db.query("insert into private.course_entities(course_id,entity_type,entity_id,content,version) values($1,'microsequence','m1',$2,3)", [course, { explanation: { content: [] } }]);
     const command = { type: "set_target_sources", targetKind: "microsequence_explanation", targetId: "m1" };
-    for (const channel of ["application", "actions"]) {
+    for (const channel of ["application", "mcp"]) {
       await db.query("select private.execute_course_source_command_core_v1($1,$2,1,$3,$4,'source-explanation')", [actor, course, command, channel]);
     }
     const row = (await db.query("select editorial_interventions,created_origin,last_revision_origin,version from private.course_entities where entity_id='m1'")).rows[0];

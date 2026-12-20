@@ -633,7 +633,6 @@ function renderSettings(root, authClient, controller, {
       assistant: "Conectar assistente", photo: "Foto do perfil", maintenance: "Manutenção" };
     const nextView = Object.hasOwn(labels, view) && (view !== "maintenance" || !maintenance.hidden) ? view : "main";
     const previousView = activeSettingsView;
-    if (previousView === "assistant" && nextView !== "assistant") assistantSettings.clear();
     const content = root.querySelector(".account-settings-content");
     settingsScrollPositions.set(previousView, content.scrollTop);
     activeSettingsView = nextView;
@@ -1044,7 +1043,7 @@ function renderSettings(root, authClient, controller, {
       onAdopted: onVisitorStateAdopted
     }
   ) : null;
-  const assistantSettings = mountAssistantConnectionSettings(root.querySelector("[data-assistant-connection]"), { authClient });
+  mountAssistantConnectionSettings(root.querySelector("[data-assistant-connection]"));
   syncTheme();
   return Object.freeze({
     loadProfile,
@@ -1052,7 +1051,6 @@ function renderSettings(root, authClient, controller, {
       settingsDestroyed = true;
       profileReadGeneration += 1;
       deviceSettings?.destroy();
-      assistantSettings.destroy();
       if (avatarUrl) globalThis.URL?.revokeObjectURL?.(avatarUrl);
     },
     open() {
@@ -1642,8 +1640,7 @@ async function start(root) {
     await renderOAuthAuthorizationConsent({
       root,
       authClient,
-      authorizationId: oauthAuthorizationRequest.authorizationId,
-      channel: oauthAuthorizationRequest.channel
+      authorizationId: oauthAuthorizationRequest.authorizationId
     });
     return;
   }

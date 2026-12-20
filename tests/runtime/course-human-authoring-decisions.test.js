@@ -10,7 +10,7 @@ import { toolErrorData } from "../../supabase/functions/_shared/aralearn-authori
 const actorId = "10000000-0000-4000-8000-000000000001";
 const courseId = "20000000-0000-4000-8000-000000000002";
 const annotationId = "30000000-0000-4000-8000-000000000003";
-const principal = { actorId, authenticationKind: "action", scopes: ["authoring:read", "authoring:write"] };
+const principal = { actorId, authenticationKind: "oauth", scopes: ["authoring:read", "authoring:write"] };
 const report = { summary: "Base e relações examinadas.", outcome: "consistent", findings: [],
   checks: ["alignment", "evidence", "representation", "feedback", "sufficiency", "configuration"].map(dimension => ({
     dimension, result: "sufficient", reason: "A explicação desenvolve a relação solicitada.", evidence: ["O nome identifica o destino."] })) };

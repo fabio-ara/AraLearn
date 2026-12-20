@@ -26,10 +26,6 @@ $RequiredApplicationOrigins = @(
   'https://fabio-ara.github.io',
   'https://appassets.androidplatform.net'
 )
-$RequiredActionOrigins = @(
-  'https://chatgpt.com',
-  'https://chat.openai.com'
-)
 
 function Invoke-AraLearnSupabase {
   param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Arguments)
@@ -112,14 +108,9 @@ function Resolve-ProjectRefFromUrl {
 Push-Location $repositoryRoot
 try {
   Write-Host 'Validando as tarefas humanas de Autoria antes da implantação...'
-  & node .\scripts\buildChatGptActionOpenApi.mjs --check
-  if ($LASTEXITCODE -ne 0) {
-    throw 'O OpenAPI de Actions não corresponde ao protocolo público corrente.'
-  }
   & node --test `
-    .\tests\runtime\chatgpt-action-human-schema.test.js `
+    .\tests\runtime\course-human-mcp-schema.test.js `
     .\tests\runtime\course-authoring-contract-runtime.test.js `
-    .\tests\runtime\course-action-server.test.js `
     .\tests\runtime\course-human-task-executor.test.js `
     .\tests\runtime\course-human-materialization.test.js `
     .\tests\runtime\course-human-corrections.test.js `
@@ -163,35 +154,16 @@ try {
       @($RequiredApplicationOrigins) + @($AllowedOrigin)
     )
     $origins = $applicationOrigins -join ','
-    $actionOrigins = @(
-      $applicationOrigins + $RequiredActionOrigins | Select-Object -Unique
-    ) -join ','
     Invoke-AraLearnSupabase secrets set "ARALEARN_AUTHORING_MCP_ALLOWED_ORIGINS=$origins" --project-ref $resolvedProjectRef
     Invoke-AraLearnSupabase secrets set "ARALEARN_COURSE_API_ALLOWED_ORIGINS=$origins" --project-ref $resolvedProjectRef
-    Invoke-AraLearnSupabase secrets set "ARALEARN_AUTHORING_ACTION_ALLOWED_ORIGINS=$actionOrigins" --project-ref $resolvedProjectRef
     Invoke-AraLearnSupabase secrets set "ARALEARN_PUBLIC_APP_URL=$PublicAppUrl" --project-ref $resolvedProjectRef
 
-    Write-Host 'Implantando MCP, API de Cursos e Actions...'
+    Write-Host 'Implantando MCP e API de Cursos...'
     Invoke-AraLearnSupabase functions deploy aralearn-authoring-mcp --project-ref $resolvedProjectRef --no-verify-jwt
     Invoke-AraLearnSupabase functions deploy aralearn-course-api --project-ref $resolvedProjectRef --no-verify-jwt
-    Invoke-AraLearnSupabase functions deploy aralearn-authoring-action --project-ref $resolvedProjectRef --no-verify-jwt
 
     Write-Host 'Validando a configuração CORS da API de Cursos...'
     $resolvedProjectUrl = "https://$resolvedProjectRef.supabase.co"
-    $contractIdentitySource = @'
-import {
-  COURSE_HUMAN_TASK_CATALOG_HEADER
-} from "./supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js";
-process.stdout.write(COURSE_HUMAN_TASK_CATALOG_HEADER);
-'@
-    $expectedAuthoringContractHeader = [string](
-      & node --input-type=module --eval $contractIdentitySource
-    )
-    if ($LASTEXITCODE -ne 0 -or
-        [string]::IsNullOrWhiteSpace($expectedAuthoringContractHeader)) {
-      throw 'Não foi possível obter a identidade canônica local da Autoria.'
-    }
-    $expectedAuthoringContractHeader = $expectedAuthoringContractHeader.Trim()
     $courseApiPreflight = Invoke-WebRequest `
       -Uri "$resolvedProjectUrl/functions/v1/aralearn-course-api/v1/courses" `
       -Method Options `
@@ -207,35 +179,13 @@ process.stdout.write(COURSE_HUMAN_TASK_CATALOG_HEADER);
       throw 'O preflight hospedado da API de Cursos falhou após o deploy; interrompa a publicação e verifique ou recupere o backend conforme o plano de implantação.'
     }
 
-    foreach ($actionOrigin in $RequiredActionOrigins) {
-      Write-Host "Validando a configuração CORS de Actions para $actionOrigin..."
-      $actionPreflight = Invoke-WebRequest `
-        -Uri "$resolvedProjectUrl/functions/v1/aralearn-authoring-action/retomar_curso" `
-        -Method Options `
-        -Headers @{
-          Origin = $actionOrigin
-          'Access-Control-Request-Method' = 'POST'
-        } `
-        -UseBasicParsing
-      if ($actionPreflight.StatusCode -lt 200 -or
-          $actionPreflight.StatusCode -ge 300 -or
-          $actionPreflight.Headers['Access-Control-Allow-Origin'] -ne
-            $actionOrigin) {
-        throw "O preflight hospedado de Actions falhou para $actionOrigin; a publicação deve ser interrompida."
-      }
-      if ([string]$actionPreflight.Headers['X-AraLearn-Authoring-Contract'] -ne
-          $expectedAuthoringContractHeader) {
-        throw 'A Action hospedada não corresponde ao contrato canônico local da Autoria.'
-      }
-    }
-
     Write-Host 'Validando o MCP OAuth hospedado...'
     & node .\scripts\runHostedMcpOAuthSmoke.mjs
     if ($LASTEXITCODE -ne 0) {
       throw 'O smoke hospedado do runtime de Cursos falhou após o deploy; interrompa a publicação e verifique ou recupere o backend conforme o plano de implantação.'
     }
 
-    Write-Host 'As três funções foram atualizadas. A publicação do site depende dos gates restantes; este script não executa rollback automático.'
+    Write-Host 'As duas funções foram atualizadas. A publicação do site depende dos gates restantes; este script não executa rollback automático.'
   }
 
   Write-Host 'Implantação concluída.'

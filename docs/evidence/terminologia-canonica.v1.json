@@ -3226,7 +3226,7 @@
       ],
       "productTerm": "Estado de autoria do curso",
       "technicalSymbol": "course_authoring_state",
-      "definition": "Conjunto dos dados salvos que descrevem o curso e seu processo de autoria. Inclui o planejamento e o conteúdo, com as fontes e os registros necessários à continuidade do trabalho. Interface, MCP e Actions operam sobre esse estado segundo as permissões da conta.",
+      "definition": "Conjunto dos dados salvos que descrevem o curso e seu processo de autoria. Inclui o planejamento e o conteúdo, com as fontes e os registros necessários à continuidade do trabalho. A interface e o MCP operam sobre esse estado segundo as permissões da conta.",
       "decision": "manter",
       "layers": [
         "interface",
@@ -3255,7 +3255,7 @@
       "ambiguityRisk": "Sem esta delimitação, “estado de autoria do curso” pode ser confundido com workspace, histórico de chat, knowledge base, produzindo decisões de interface, dados ou pesquisa sobre conceitos diferentes.",
       "alternativesAssessment": "compared",
       "alternativesConsidered": [
-        "“Workspace”: nomeia um contêiner abstrato e esconde que o objeto compartilhado entre interface, MCP e Actions é o estado concreto do curso em autoria."
+        "“Workspace”: nomeia um contêiner abstrato e esconde que o objeto compartilhado entre a interface e o MCP é o estado concreto do curso em autoria."
       ],
       "status": "vigente"
     },
@@ -3435,7 +3435,7 @@
         {
           "status": "decisao-produto",
           "ref": "docs/assistencia-por-ia.md",
-          "supports": "Define a sessão contextual, a confirmação humana e a separação entre provedor, API, MCP e Actions"
+          "supports": "Define a sessão contextual, a confirmação humana e a separação entre provedor, API e MCP"
         },
         {
           "status": "padrao-externo",
@@ -3447,14 +3447,13 @@
         "API",
         "provedor",
         "MCP",
-        "Actions",
         "chat genérico"
       ],
       "interfaceTerm": "Assistência por IA",
       "domainTerm": "Assistência contextual por modelo de linguagem",
       "englishEquivalent": "contextual AI assistance for authoring (descrição técnica própria)",
       "araLearnExample": "Na unidade de estudo, a pessoa abre Assistência por IA, discute o pedido, confirma um plano e só aplica a proposta depois de conferir a prévia na apresentação real do aplicativo.",
-      "ambiguityRisk": "O rótulo anterior nomeava o meio de transporte e podia sugerir que a API prestava a assistência, além de misturar a sessão situada com MCP e Actions, que são integrações de autoria distintas. A tradução inglesa registrada descreve o conceito próprio do AraLearn e não reivindica terminologia internacional estabelecida.",
+      "ambiguityRisk": "O rótulo anterior nomeava o meio de transporte e podia sugerir que a API prestava a assistência, além de misturar a sessão situada com a autoria pelo MCP. A tradução inglesa registrada descreve o conceito próprio do AraLearn e não reivindica terminologia internacional estabelecida.",
       "alternativesAssessment": "compared",
       "alternativesConsidered": [
         "“Assistência por API”: rejeitado na interface porque API é o meio de acesso, não quem ou o que presta assistência.",

@@ -21,6 +21,19 @@ v10](revisao-v10-estudo-implementacao.md) situa a publicação da versão 0.0.10
 Outros termos recorrentes estão no
 [glossário técnico](glossario-tecnico.md).
 
+## 20261220120100 — retirada da integração de autoria por Actions
+
+A integração de autoria externa passa a usar somente o OAuth do MCP. A migração
+retira as funções públicas exclusivas do OAuth de Actions e remove as tabelas de
+clientes, autorizações e tokens desse canal, sem `CASCADE`: uma dependência
+inesperada interrompe a transação. O controle de reenvios de criação deixa de
+consultar tokens de Actions, as origens `actions` saem da aplicação de
+configuração de desenho e o inventário de resíduos deixa de classificar
+`legacyOAuth`. O manifesto do runtime avança para `20261220120100` e perde a
+capacidade `gpt-actions-openapi-v1`. Permanecem as funções remotas
+`aralearn-course-api` e `aralearn-authoring-mcp`. O histórico do curso e a
+geração que bloqueia reenvios não são reescritos.
+
 ## 20261220120000 — evidências da inspeção pedagógica
 
 A suficiência da Explicação exige uma passagem do capítulo. Quando há prática, a tarefa e o comentário precisam de trechos da mesma atividade, separados conforme o momento em que aparecem. O percurso só aceita como conhecimento prévio uma passagem do repertório declarado no mapa. A mudança reavalia a validade das inspeções e das leituras sem reescrever cursos, recibos ou decisões humanas. A função de registro conserva as verificações de permissão, revisão e repetição de pedidos.

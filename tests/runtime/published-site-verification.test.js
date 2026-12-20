@@ -14,13 +14,11 @@ import {
   DEVELOPMENT_VENDOR_ASSIST_ORIGINS
 } from "../../src/assist/providerRuntimeSecurity.js";
 const BASE_URL = "https://site.example.test/AraLearn/";
-const ACTIONS_OPENAPI = readFileSync(
-  new URL("../../docs/downloads/aralearn-chatgpt-action-openapi.yaml", import.meta.url),
+const PROJECT_URL = "https://example.supabase.co";
+const VERSION = JSON.parse(readFileSync(
+  new URL("../../package.json", import.meta.url),
   "utf8"
-);
-const ACTIONS_OPENAPI_DOCUMENT = JSON.parse(ACTIONS_OPENAPI);
-const PROJECT_URL = new URL(ACTIONS_OPENAPI_DOCUMENT.servers[0].url).origin;
-const VERSION = ACTIONS_OPENAPI_DOCUMENT.info.version;
+)).version;
 const REVISION = "0123456789abcdef0123";
 const ASSIST_ORIGINS = [...DEFAULT_ASSIST_ALLOWED_ORIGINS];
 const INDEX = `<!doctype html>
@@ -42,7 +40,6 @@ const ASSETS = [
   "./styles.css",
   "./main.js",
   "./service-worker.js",
-  "./docs/downloads/aralearn-chatgpt-action-openapi.yaml",
   "./assets/brand/aralearn-mark.png",
   "./src/render/renderPackageStudyUnit.js",
   "./src/resources/kernel/studyUnitEnvelope.js"
@@ -95,10 +92,6 @@ function createPublishedSiteFetch({
       body: 'const CACHE_PREFIX = "aralearn-shell-";\nconst CACHE_NAME = `${CACHE_PREFIX}0123456789abcdef0123`;\nself.addEventListener("fetch", () => {});',
       type: "text/javascript"
     }],
-    ["/AraLearn/docs/downloads/aralearn-chatgpt-action-openapi.yaml", {
-      body: ACTIONS_OPENAPI,
-      type: "application/yaml"
-    }],
     ["/AraLearn/assets/brand/aralearn-mark.png", { body: Buffer.from([137, 80, 78, 71, 255, 254]), type: "image/png" }],
     ["/AraLearn/src/render/renderPackageStudyUnit.js", {
       body: 'import "../resources/kernel/studyUnitEnvelope.js";',
@@ -149,7 +142,7 @@ test("verifica integralmente um site publicado usando somente GET", async () => 
     version: VERSION,
     artifactRevision: REVISION,
     projectUrl: PROJECT_URL,
-    resourcesChecked: 15,
+    resourcesChecked: 14,
     callbackChecked: true
   });
   assert.ok(calls.length >= ASSETS.length + 2);
@@ -453,126 +446,21 @@ test("recusa recurso ausente ou servido com MIME incorreto", async (context) => 
   });
 });
 
-test("recusa OpenAPI de Actions hospedado com versão divergente", async () => {
-  const incompatible = JSON.parse(ACTIONS_OPENAPI);
-  incompatible.info.version = "0.0.30";
-  const { fetchImpl } = createPublishedSiteFetch({
-    overrides: {
+test("recusa artefato legado de Actions/OpenAPI publicado", async () => {
+  const legacyAsset = "./docs/downloads/aralearn-chatgpt-action-openapi.yaml";
+  const { fetchImpl, candidateManifest } = createPublishedSiteFetch({
+    assets: [...ASSETS, legacyAsset],
+    additionalFiles: {
       "/AraLearn/docs/downloads/aralearn-chatgpt-action-openapi.yaml": {
-        body: incompatible,
+        body: "openapi: 3.1.0\n",
         type: "application/yaml"
       }
     }
   });
   await assert.rejects(
-    () => verifyPublishedSite({ siteUrl: BASE_URL, fetchImpl }),
-    /OpenAPI publicado de Actions não corresponde/u
+    () => verifyPublishedSite({ siteUrl: BASE_URL, fetchImpl, candidateManifest }),
+    /artefato legado de Actions\/OpenAPI/u
   );
-});
-
-test("recusa OpenAPI hospedado sem a tarefa de salvar uma Parte", async () => {
-  const incomplete = JSON.parse(ACTIONS_OPENAPI);
-  delete incomplete.paths["/salvar_parte"];
-  const { fetchImpl } = createPublishedSiteFetch({
-    overrides: {
-      "/AraLearn/docs/downloads/aralearn-chatgpt-action-openapi.yaml": {
-        body: `${JSON.stringify(incomplete)}\n`,
-        type: "application/yaml"
-      }
-    }
-  });
-  await assert.rejects(
-    () => verifyPublishedSite({ siteUrl: BASE_URL, fetchImpl }),
-    /não contém a projeção de transporte corrente/u
-  );
-});
-
-test("recusa OpenAPI de Actions hospedado com fingerprint divergente", async () => {
-  const incompatible = JSON.parse(ACTIONS_OPENAPI);
-  incompatible.info["x-aralearn-task-catalog-fingerprint"] = `sha256:${"0".repeat(64)}`;
-  const { fetchImpl } = createPublishedSiteFetch({
-    overrides: {
-      "/AraLearn/docs/downloads/aralearn-chatgpt-action-openapi.yaml": {
-        body: incompatible,
-        type: "application/yaml"
-      }
-    }
-  });
-  await assert.rejects(
-    () => verifyPublishedSite({ siteUrl: BASE_URL, fetchImpl }),
-    /outro catálogo de tarefas humanas/iu
-  );
-});
-
-test("recusa OpenAPI hospedado que perde uma operação agrupada ou uma de suas tarefas", async (context) => {
-  await context.test("operação agrupada ausente", async () => {
-    const incomplete = JSON.parse(ACTIONS_OPENAPI);
-    delete incomplete.paths["/observacoes_autorais"];
-    const { fetchImpl } = createPublishedSiteFetch({
-      overrides: {
-        "/AraLearn/docs/downloads/aralearn-chatgpt-action-openapi.yaml": {
-          body: `${JSON.stringify(incomplete, null, 2)}\n`,
-          type: "application/yaml"
-        }
-      }
-    });
-    await assert.rejects(
-      () => verifyPublishedSite({ siteUrl: BASE_URL, fetchImpl }),
-      /não contém a projeção de transporte corrente/u
-    );
-  });
-  await context.test("tarefa ausente conserva os identificadores das operações OpenAPI", async () => {
-    const incomplete = JSON.parse(ACTIONS_OPENAPI);
-    const groupSchema = incomplete.paths["/observacoes_autorais"].post.requestBody
-      .content["application/json"].schema;
-    groupSchema.properties.tarefa.enum = groupSchema.properties.tarefa.enum
-      .filter(name => name !== "editar_observacao");
-    groupSchema.oneOf = groupSchema.oneOf
-      .filter(branch => !branch.properties.tarefa.enum.includes("editar_observacao"));
-    const { fetchImpl } = createPublishedSiteFetch({
-      overrides: {
-        "/AraLearn/docs/downloads/aralearn-chatgpt-action-openapi.yaml": {
-          body: `${JSON.stringify(incomplete, null, 2)}\n`,
-          type: "application/yaml"
-        }
-      }
-    });
-    await assert.rejects(
-      () => verifyPublishedSite({ siteUrl: BASE_URL, fetchImpl }),
-      /não corresponde ao artefato gerado local desta revisão/u
-    );
-  });
-});
-
-test("recusa projeção OpenAPI defasada mesmo com metadata corrente", async () => {
-  const staleProjection = JSON.parse(ACTIONS_OPENAPI);
-  staleProjection.paths["/salvar_parte"].post.requestBody
-    .content["application/json"].schema.properties.microssequencias.maxItems = 31;
-  const { fetchImpl } = createPublishedSiteFetch({
-    overrides: {
-      "/AraLearn/docs/downloads/aralearn-chatgpt-action-openapi.yaml": {
-        body: `${JSON.stringify(staleProjection, null, 2)}\n`,
-        type: "application/yaml"
-      }
-    }
-  });
-  await assert.rejects(
-    () => verifyPublishedSite({ siteUrl: BASE_URL, fetchImpl }),
-    /não corresponde ao artefato gerado local desta revisão/u
-  );
-});
-
-test("aceita o OpenAPI gerado com finais de linha normalizados pelo host", async () => {
-  const { fetchImpl } = createPublishedSiteFetch({
-    overrides: {
-      "/AraLearn/docs/downloads/aralearn-chatgpt-action-openapi.yaml": {
-        body: ACTIONS_OPENAPI.replace(/\r?\n/gu, "\r\n"),
-        type: "application/yaml"
-      }
-    }
-  });
-  const result = await verifyPublishedSite({ siteUrl: BASE_URL, fetchImpl });
-  assert.equal(result.version, VERSION);
 });
 
 test("recusa manifesto cacheado de outra versão ou revisão divergente", async (context) => {

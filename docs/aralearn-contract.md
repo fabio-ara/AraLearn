@@ -9,9 +9,8 @@ No servidor, funções executadas na infraestrutura hospedada — as
 [Edge Functions](supabase.md) — validam cada pedido antes de consultar ou alterar o
 banco.
 
-A interface, o [MCP](autoria-mcp.md), protocolo de comunicação com clientes de IA,
-e [Actions](autoria-actions.md), acesso descrito em OpenAPI para o cliente usado
-nos testes, chegam a essas mesmas regras de autorização e controle de versões.
+A interface e o [MCP](autoria-mcp.md), protocolo de comunicação com clientes de IA,
+chegam a essas mesmas regras de autorização e controle de versões.
 
 Os identificadores abaixo servem para implementação e diagnóstico. Na conversa
 de autoria, a pessoa trabalha com títulos, conteúdo e decisões; o serviço resolve
@@ -320,7 +319,7 @@ públicas. A continuidade de um exemplo e a redução gradual do apoio, por
 exemplo, dependem da composição do percurso e dos parâmetros pertinentes.
 Sua adequação é examinada no conteúdo e nas atividades.
 
-### Campos de configuração nos canais
+### Campos de configuração no MCP
 
 A interface usa rótulos legíveis; os clientes enviam os campos abaixo. São as
 mesmas decisões do [catálogo de parâmetros](desenho-instrucional-parametrizado.md#catálogo-corrente),
@@ -619,12 +618,11 @@ contas, sem enviar estado pessoal à nuvem nem registrar observações.
 
 ## Catálogo humano de Autoria
 
-MCP e Actions compartilham o catálogo `aralearn.human-authoring-tasks`, versão
-**13.0.0**, definido em
+O catálogo `aralearn.human-authoring-tasks`, versão **13.0.0**, é definido em
 [courseHumanTasks.js](../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js).
 O catálogo contém **49 tarefas**, classificadas como leitura ou escrita, sem perfis
-nem preferências pessoais de autoria. A fonte canônica identifica a versão e o hash
-do catálogo.
+nem preferências pessoais de autoria. O MCP publica cada tarefa como uma ferramenta.
+A fonte canônica identifica a versão e o hash do catálogo.
 
 Em conta protegida, `criar_curso` e `copiar_curso` preparam a intenção e só
 executam na chamada seguinte com a confirmação vinculada à conta autenticada, à
@@ -658,23 +656,6 @@ usado no cliente externo [ChatGPT](https://chatgpt.com) precisa de **Refresh**, 
 conversa deve ser nova. Renovar o login OAuth é
 necessário somente se a autorização ou a conta também mudar. Não há aliases de
 ferramentas antigas.
-
-## Projeção Actions
-
-O gerador `buildChatGptActionOpenApi.mjs` projeta as **49 tarefas** do catálogo em
-**28 operações HTTP**, ou formas de pedido ao serviço: quatro grupos com argumentos
-validados e 24 operações diretas. O mapeamento
-`courseActionBindings.js` vincula `tarefa` e `argumentos` nos grupos e conserva
-os argumentos na raiz das operações diretas. A validação e os casos de uso
-continuam compartilhados com o MCP; o OpenAPI preserva a autorização OAuth, as
-indicações ao cliente e os schemas
-específicos de cada tarefa. Os grupos estão descritos em
-[Autoria por Actions](autoria-actions.md#operações).
-
-`incorporar_pdf_como_fonte` adapta `openaiFileIdRefs` fornecido pelo ChatGPT. A
-URL temporária do transporte é aceita apenas de origem autorizada e não entra no
-schema que o modelo precisa preencher. A tarefa recebe exatamente um destino:
-`fonte` anexa ou reanexa o PDF a uma fonte existente; `titulo` cria uma nova.
 
 ## Erros
 
@@ -760,23 +741,18 @@ distintas.
 ## Verificação
 
 ```powershell
-npm run actions:openapi:check
 npm run test:focal -- `
-  tests/runtime/chatgpt-action-human-schema.test.js `
   tests/runtime/course-authoring-contract-runtime.test.js `
   tests/runtime/course-human-task-executor.test.js `
   tests/runtime/course-human-materialization.test.js `
   tests/runtime/course-human-mcp.test.js `
-  tests/runtime/course-human-corrections.test.js `
-  tests/runtime/course-action-server.test.js
+  tests/runtime/course-human-corrections.test.js
 npm run validate:course-runtime
 ```
 
-O verificador de gerados confere o OpenAPI, e a união focal executa uma vez o contrato
-compartilhado, o MCP e o Actions. Os scripts `test:authoring:contract`,
-`test:authoring:mcp` e `test:authoring:actions` permanecem disponíveis para o recorte
-de um canal.
+O contrato compartilhado e o servidor MCP são executados uma vez nessa união focal.
+O script `test:authoring:mcp` já inclui o contrato para o recorte do canal.
 
-Os testes conferem catálogo, schemas, autorização, erros retomáveis, paridade de
-transportes e integração com os casos de uso. O cliente real é validado em uma
-conexão e conversa novas depois da publicação.
+Os testes conferem catálogo, schemas, autorização, erros retomáveis e integração
+com os casos de uso. O cliente real é validado em uma conexão e conversa novas
+depois da publicação.

@@ -1,5 +1,5 @@
 {
-  "schemaRevision": "20261220120000",
+  "schemaRevision": "20261220120100",
   "contractVersion": 1,
   "requiredFeatures": [
     "object-content-review-v1",
@@ -53,7 +53,6 @@
     "single-authoring-runtime-v1",
     "course-product-operations-v1",
     "current-administrative-maintenance-v1",
-    "gpt-actions-openapi-v1",
     "course-study-destinations-v1",
     "shared-microsequence-explanation-v1",
     "human-content-review-v1",

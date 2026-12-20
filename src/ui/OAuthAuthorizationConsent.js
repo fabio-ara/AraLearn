@@ -2,9 +2,7 @@ import { renderUiIcon } from "./renderUiIcons.js";
 import { publicErrorMessage } from "./publicErrorMessage.js";
 
 const SCOPE_LABELS = Object.freeze({
-  offline_access: "Manter a conexão ativa até você revogá-la",
-  openid: "Identificar sua conta AraLearn nesta conexão",
-  email: "Confirmar a conta AraLearn conectada"
+  offline_access: "Manter a conexão ativa até você revogá-la"
 });
 export const OAUTH_AUTHORING_PERMISSION_LABELS = Object.freeze([
   "Ler seus cursos, planejamento e conteúdo na autoria",
@@ -24,13 +22,7 @@ export function readOAuthAuthorizationId(locationValue = globalThis.location) {
 
 export function readOAuthAuthorizationRequest(locationValue = globalThis.location) {
   const query = new URLSearchParams(text(locationValue?.search).replace(/^\?/u, ""));
-  const actionAuthorizationId = text(query.get("action_authorization_id"));
-  if (actionAuthorizationId) {
-    return Object.freeze({ authorizationId: actionAuthorizationId, channel: "actions" });
-  }
-  const value = new URLSearchParams(text(locationValue?.search).replace(/^\?/u, ""))
-    .get("authorization_id");
-  return Object.freeze({ authorizationId: text(value), channel: "mcp" });
+  return Object.freeze({ authorizationId: text(query.get("authorization_id")) });
 }
 
 function parsedOAuthRedirect(rawUrl) {
@@ -56,8 +48,8 @@ export function redirectToOAuthClient(rawUrl, locationValue = globalThis.locatio
   return target;
 }
 
-export function assertOAuthAuthoringScope(scope, channel = "mcp") {
-  const expected = channel === "actions" ? "openid email" : "offline_access";
+export function assertOAuthAuthoringScope(scope) {
+  const expected = "offline_access";
   if (text(scope) !== expected) {
     throw new Error(
       "A conexão pediu permissões incompatíveis com a autoria protegida do AraLearn."
@@ -111,16 +103,11 @@ export async function renderOAuthAuthorizationConsent({
   root,
   authClient,
   authorizationId,
-  channel = "mcp",
   locationValue = globalThis.location
 } = {}) {
   if (!root) throw new TypeError("Elemento raiz do consentimento OAuth ausente.");
-  const getDetails = channel === "actions"
-    ? authClient?.getActionOAuthAuthorizationDetails?.bind(authClient)
-    : authClient?.getOAuthAuthorizationDetails?.bind(authClient);
-  const decideAuthorization = channel === "actions"
-    ? authClient?.decideActionOAuthAuthorization?.bind(authClient)
-    : authClient?.decideOAuthAuthorization?.bind(authClient);
+  const getDetails = authClient?.getOAuthAuthorizationDetails?.bind(authClient);
+  const decideAuthorization = authClient?.decideOAuthAuthorization?.bind(authClient);
   if (!getDetails || !decideAuthorization) {
     throw new TypeError("Cliente OAuth do AraLearn ausente.");
   }
@@ -139,13 +126,13 @@ export async function renderOAuthAuthorizationConsent({
         || !details?.client || typeof details.client !== "object") {
       throw new Error("O servidor OAuth devolveu uma solicitação incompatível.");
     }
-    assertOAuthAuthoringScope(details.scope, channel);
+    assertOAuthAuthoringScope(details.scope);
   } catch (error) {
     renderFailure(root, error);
     return { redirected: false, error };
   }
 
-  const scopes = assertOAuthAuthoringScope(details.scope, channel);
+  const scopes = assertOAuthAuthoringScope(details.scope);
   root.innerHTML = `
     <main class="auth-shell">
       <section class="auth-card">

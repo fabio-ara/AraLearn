@@ -40,7 +40,7 @@ Retirar uma observação remove-a da consulta corrente, conforme as regras de [r
 
 A pessoa proprietária pode manter uma observação autoral pelo assistente conectado, usando `registrar_observacao` e `editar_observacao`. A tarefa aceita a explicação, uma unidade ou um conjunto de alvos quando o mesmo apontamento se aplica a esses objetos. A referência devolvida identifica a entrada e suas incidências; o texto não altera o conteúdo do curso.
 
-Os canais [MCP](autoria-mcp.md) e [Actions/OpenAPI](autoria-actions.md) consultam a fila por `consultar_observacoes` e recuperam a base anterior com `preparar_revisao`. A pessoa também pode abrir a unidade no Estudo, examinar os vínculos e as fontes e editar diretamente os campos permitidos antes de pedir uma nova leitura.
+O [MCP](autoria-mcp.md) consulta a fila por `consultar_observacoes` e recupera a base anterior com `preparar_revisao`. A pessoa também pode abrir a unidade no Estudo, examinar os vínculos e as fontes e editar diretamente os campos permitidos antes de pedir uma nova leitura.
 
 A seleção cria **uma única observação com vários alvos**. A central conta essa entrada uma vez, mesmo quando ela aparece em mais de um objeto. Cada alvo conserva sua própria pendência: a decisão sobre uma unidade se aplica àquela unidade, enquanto os demais alvos aguardam decisão. Incluir ou retirar um alvo muda o alcance do apontamento e conserva o conteúdo vigente, inclusive edições já salvas.
 
@@ -77,9 +77,9 @@ Quando há exigência de inspeção por IA, a aprovação aguarda um parecer atu
 
 A decisão sobre uma observação registra o tratamento daquele apontamento. A [revisão autoral](explicacao-e-revisao-humana.md#revisão-independente-por-objeto) tem outro alcance: declara que a pessoa inspecionou a explicação ou unidade salva. Cada ação conserva seu próprio registro.
 
-### Operações nos canais conectados
+### Operações pelo MCP
 
-As integrações [MCP](autoria-mcp.md) e [Actions/OpenAPI](autoria-actions.md) oferecem as mesmas operações de revisão. As referências retornadas pelo serviço identificam os objetos e as versões apresentados para a decisão.
+A integração [MCP](autoria-mcp.md) oferece as operações de revisão. As referências retornadas pelo serviço identificam os objetos e as versões apresentados para a decisão.
 
 | Operação | Função |
 | --- | --- |

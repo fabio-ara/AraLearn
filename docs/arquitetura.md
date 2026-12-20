@@ -13,11 +13,10 @@ de arquivos, conserva os documentos e as gravações de áudio em áreas privada
 registra a que curso pertencem e quem pode abri-los. No dispositivo, o navegador
 apresenta **Estudo** e um **Perfil** reservado, sem coleta, e mantém os dados locais.
 
-Aplicações externas de IA chegam ao mesmo servidor por dois canais. O
-[Model Context Protocol (MCP)](autoria-mcp.md) permite descobrir e chamar ferramentas;
-o canal [Actions](autoria-actions.md) usa operações descritas em OpenAPI, um formato
-para documentar pedidos e respostas de uma interface de programação. Nos dois casos,
-as regras de conteúdo e autorização são as mesmas aplicadas à interface do AraLearn.
+Aplicações externas de IA chegam ao mesmo servidor pelo
+[Model Context Protocol (MCP)](autoria-mcp.md), que permite descobrir e chamar
+ferramentas de autoria. As regras de conteúdo e autorização são as mesmas
+aplicadas à interface do AraLearn.
 
 A [matriz técnica](matriz-conformidade-tecnica.md) relaciona capacidades e
 verificações. A [história do esquema](schema-change-log.md) registra sua evolução.
@@ -76,7 +75,7 @@ Cada explicação e unidade tem seu próprio `contentReview`, separado do conte�
 editável. A declaração de revisão compara uma impressão digital do conteúdo e das
 fontes inspecionados com o estado corrente. Uma mudança material torna a marca
 anterior desatualizada. O proprietário registra ou retira sua declaração pela tarefa
-`declarar_revisao` nos canais MCP e Actions, após manifestação expressa.
+`declarar_revisao` pelo MCP, após manifestação expressa.
 A declaração é uma operação própria, distinta de gerar, corrigir ou importar o
 conteúdo. Se o resultado da gravação ficar incerto, o pedido conserva sua identidade
 para [recuperação e conferência](persistencia-relacional.md#escritas-concorrentes).
@@ -137,7 +136,7 @@ preserva os cursos criados por versões anteriores.
 
 O curso pode ser criado pelo diálogo **Criar curso privado**, com título e objetivo, e
 continuar por um assistente conectado. Não há uma área separada de Autoria no
-aplicativo. O assistente externo consulta e altera o mesmo curso por MCP e Actions,
+aplicativo. O assistente externo consulta e altera o mesmo curso pelo MCP,
 enquanto o proprietário pode editar diretamente no Estudo. A declaração de revisão e
 as decisões sobre observações são tarefas próprias do catálogo.
 
@@ -146,26 +145,24 @@ as decisões sobre observações são tarefas próprias do catálogo.
 As rotas públicas usam `#/estudo/<curso>[/<módulo>/<lição>/<microssequência>/<unidade>]`.
 Os parâmetros opcionais `alvo`, `id` e `revisao` selecionam um objeto, como uma
 unidade ou a explicação de uma microssequência, e a versão do curso. Links devolvidos
-por MCP e Actions usam esse formato. Um destino inválido, indisponível ou sem
+por MCP usam esse formato. Um destino inválido, indisponível ou sem
 autorização mostra erro e oferece voltar ao início de Estudo sem selecionar outro
 curso. O aplicativo Android executa a mesma rota na `WebView` e usa o botão nativo
 Voltar para fechar sobreposições, sair do Perfil, retornar no Estudo e encerrar o app
 depois de confirmar o envio local.
 
-<a id="um-catálogo-humano-para-mcp-e-actions"></a>
+<a id="um-catálogo-humano-para-o-mcp"></a>
 
-## Um catálogo de tarefas para MCP e Actions
+## Um catálogo de tarefas para o MCP
 
-MCP e Actions são formas distintas de comunicar pedidos ao mesmo catálogo de 49
-tarefas de autoria; Actions as projeta em 28 operações. O arquivo `courseHumanTasks.js` define, para cada tarefa, seu nome, seus
-argumentos e o efeito esperado. O MCP publica essa definição diretamente. Para
-Actions, um gerador a converte em OpenAPI, formato que descreve operações HTTP,
-usadas na comunicação entre o cliente e o serviço. Os dois canais derivam, assim,
-da mesma definição.
+O arquivo `courseHumanTasks.js` define, para cada uma das 49 tarefas de autoria,
+seu nome, seus argumentos e o efeito esperado. O MCP publica essa definição
+diretamente como ferramentas. A interface e o servidor usam o mesmo catálogo e
+as mesmas regras de execução.
 
 O catálogo acompanha o percurso inteiro de criação. Retomar um curso, planejar e
 gravar as unidades de uma parte e tratar uma observação são exemplos de tarefas que
-chegam aos mesmos casos de uso da aplicação e a MCP ou Actions. Ele cobre tarefas de acesso, estrutura, desenho, observações, fontes, áudio e
+chegam aos mesmos casos de uso da aplicação e ao MCP. Ele cobre tarefas de acesso, estrutura, desenho, observações, fontes, áudio e
 operações sobre o curso completo, como copiar, comparar e exportar, sempre com a
 autorização própria da operação.
 
@@ -202,9 +199,8 @@ acesso privado ocorrem no contexto do curso do proprietário; o aplicativo não 
 um diretório geral de contas. O Storage permanece privado, inclusive para cursos públicos.
 
 OAuth permite que a pessoa conecte uma aplicação à sua conta sem entregar a senha da
-conta a essa aplicação. O MCP usa `aralearn-authoring-mcp` e OAuth 2.1. Actions usa
-`aralearn-authoring-action` e uma autorização própria para a aplicação externa.
-Cada canal aceita somente as credenciais emitidas para ele.
+conta a essa aplicação. O MCP usa `aralearn-authoring-mcp` e OAuth 2.1. O servidor
+aceita somente as credenciais emitidas pelo fluxo OAuth do MCP.
 
 ## Estrutura e leitura paginada
 
@@ -328,7 +324,7 @@ Observações autorais pendentes podem conservar uma base anterior para compara�
 incluindo vínculos e arquivos. Essas bases são liberadas conforme as decisões sobre
 os alvos.
 
-Na autoria por MCP e Actions, uma ocorrência nova é declarada pelo recurso e pelo
+Na autoria pelo MCP, uma ocorrência nova é declarada pelo recurso e pelo
 trecho literal. O servidor encontra a folha textual no registro do componente.
 Assim, o assistente identifica a passagem por seu conteúdo, e o servidor resolve o
 campo interno. Ausência ou ambiguidade impede gravar essa ocorrência e devolve o
@@ -379,8 +375,8 @@ observação.
 
 ## Dados de autoria
 
-As tarefas `exportar_autoria` e `comparar_cursos`, disponíveis em MCP e
-Actions, produzem contagens derivadas do estado salvo, chamadas de *analytics* no
+As tarefas `exportar_autoria` e `comparar_cursos`, disponíveis pelo MCP,
+produzem contagens derivadas do estado salvo, chamadas de *analytics* no
 código. A exportação reúne a análise, o documento literal do curso e os metadados de
 suas fontes; estado pessoal, contas e bytes de arquivos ficam nos serviços
 responsáveis por eles. Não há painel de análise na interface principal.
@@ -486,9 +482,9 @@ a gravação, a leitura e a remoção dos bytes pela API do Storage.
 | controlador e cliente Supabase | `src/supabase/` |
 | Estudo e réplica local | `src/study/` e `src/persistence/` |
 | interface de Estudo, diálogos e edição direta | `src/study/CourseStudyApplication.js`, `src/study/studyExplanation.js`, `src/ui/manualStudyUnitEdit.js` e diálogos de curso |
-| catálogo MCP/Actions | `supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js` |
+| catálogo humano de autoria | `supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js` |
 | resolução confiável | `courseHumanTaskExecutor.js` e casos de uso focais |
-| bordas HTTP | `courseApiServer.js`, `mcpServer.js` e `courseActionServer.js` |
+| bordas HTTP | `courseApiServer.js` e `mcpServer.js` |
 | persistência remota | `courseSupabaseAdapter.js` e migrations |
 | contratos de componentes | `src/resources/` e cópia compartilhada em `supabase/functions/_shared/aralearn/runtime/` |
 | inspeção pedagógica por IA | `src/domain/courseContentInspection.js`, `coursePedagogicalAudit.js` e base focal nas migrações |

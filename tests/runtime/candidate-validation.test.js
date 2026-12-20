@@ -90,7 +90,7 @@ test("seleção E2E conserva contratos, scripts e raízes desconhecidas; demais 
     "tests/runtime/local-integration-runner.test.js"];
   const relevant = ["public/styles.css", "src/ui/Example.js", "tests/e2e/example.spec.js",
     "scripts/runE2eTests.mjs", "scripts/new.mjs", "package-lock.json", "playwright.config.js",
-    "docs/autoria-mcp.md", "docs/downloads/aralearn-chatgpt-action-openapi.yaml",
+    "docs/autoria-mcp.md", "docs/conectar-assistente.md",
     "supabase/functions/_shared/example.js", "unknown/input.txt", ".github/actions/custom/action.yml"];
   const files = [...irrelevant, ...relevant];
   assert.deepEqual(selectGateInputs(files, "frontend-e2e", null, root), relevant);

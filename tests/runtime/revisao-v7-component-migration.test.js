@@ -69,7 +69,7 @@ test("corte migra conteúdo, links, PDF e políticas, conserva eventos e elimina
     }]);
     const editorialQuery = "select entity_id,last_revision_origin,editorial_interventions from private.course_entities order by entity_id";
     const editorialBefore = (await db.query(editorialQuery)).rows;
-    await db.exec("set aralearn.editorial_origin='ai'; set aralearn.editorial_actor='current-actor'; set aralearn.editorial_channel='actions';");
+    await db.exec("set aralearn.editorial_origin='ai'; set aralearn.editorial_actor='current-actor'; set aralearn.editorial_channel='mcp';");
     const oldOccurrences = [
       ["content", "table", "prompt", "Compare os casos."],
       ["content", "table", "caption", "Amostra limitada."],

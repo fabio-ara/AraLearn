@@ -3,7 +3,7 @@ import { sha256Hex } from './security.js';
 import { canonicalAuthoringValue } from '../aralearn/runtime/domain/courseAuthoringBasis.js';
 import { COURSE_AUTHORING_EXPORT_MAX_BYTES } from '../aralearn/runtime/domain/courseAuthoringComparison.js';
 
-// Internal focal budget, below the Actions envelope limit. Larger literal data
+// Focal budget for a single MCP reply. Larger literal data
 // remains recoverable through contiguous JSON fragments, never through a summary.
 const MAX_CONTEXT_CHARACTERS = 12_000;
 const MAX_CONTEXT_BYTES = 16 * 1024;

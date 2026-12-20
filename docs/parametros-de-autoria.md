@@ -9,7 +9,7 @@ A criação de um curso usa decisões de desenho e um processo de trabalho. Esse
 | Configuração aplicada | Quais decisões orientaram a produção desta unidade? | Registro da unidade produzida |
 | Base explicativa aplicada | Qual versão da explicação e de suas fontes foi usada nessa produção? | Registro da unidade produzida |
 
-O [capítulo de autoria contextual](autoria-contextual.md) relaciona esses registros às tarefas de MCP e Actions. Uma mudança na configuração do curso orienta trabalhos seguintes; o conteúdo já salvo conserva sua configuração aplicada até ser produzido novamente.
+O [capítulo de autoria contextual](autoria-contextual.md) relaciona esses registros às tarefas do MCP. Uma mudança na configuração do curso orienta trabalhos seguintes; o conteúdo já salvo conserva sua configuração aplicada até ser produzido novamente.
 
 ## Dimensões independentes
 
@@ -41,7 +41,7 @@ A **calibração** explicita os valores escolhidos para parâmetros automáticos
 
 Mudar a intenção orienta a próxima produção. Para relacioná-la às unidades existentes, `aplicar_configuracao_instrucional` registra expressamente a configuração aplicável ao recorte inspecionado. A operação preserva o texto e a base explicativa aplicada; uma diferença material de desenho pode desatualizar a declaração anterior de revisão.
 
-A configuração admite escolhas no escopo do curso, da lição, da microssequência ou da unidade, conforme o parâmetro. O catálogo único define os valores aceitos, os locais de aplicação e os rótulos usados pela interface, pelos canais e pelo banco. Valores, motivos e origens são validados em conjunto antes de salvar; uma escolha incompatível desfaz o lote inteiro.
+A configuração admite escolhas no escopo do curso, da lição, da microssequência ou da unidade, conforme o parâmetro. O catálogo único define os valores aceitos, os locais de aplicação e os rótulos usados pela interface, pelo MCP e pelo banco. Valores, motivos e origens são validados em conjunto antes de salvar; uma escolha incompatível desfaz o lote inteiro.
 
 ## Base explicativa aplicada às unidades
 
@@ -65,7 +65,7 @@ A base aplicada participa da identificação do conteúdo inspecionado na revis�
 
 Uma escolha aplicada precisa ser comparada com o material que ela orientou. Se a configuração pede contraste, por exemplo, a inspeção localiza os casos e a diferença que o texto permite compreender. Se pede variação, reúne as práticas do mesmo requisito na microssequência e examina o que muda entre elas. Esse trabalho forma a dimensão **realização da configuração**, `configuration`, do parecer de IA.
 
-A leitura focal dos canais oferece os valores, motivos e origens aplicados, junto das definições do catálogo. O parecer usa como evidência trechos e valores presentes na base salva. Um parâmetro histórico desconhecido conserva seu nome e a ausência de definição.
+A leitura focal pelo MCP oferece os valores, motivos e origens aplicados, junto das definições do catálogo. O parecer usa como evidência trechos e valores presentes na base salva. Um parâmetro histórico desconhecido conserva seu nome e a ausência de definição.
 
 A inspeção distingue uma escolha automática contextual de uma condição fixada. A primeira pode ser calibrada com justificativa após examinar o conteúdo; a segunda exige preservar a decisão de quem a fixou. Quando a realização está insuficiente ou carece de evidência relevante, o parecer registra `insufficient` e indica se cabe corrigir o material, reconciliar a declaração ou calibrar a escolha automática. `not_applicable` corresponde à ausência de parâmetro pedagógico observável aplicável àquele alvo.
 
@@ -73,6 +73,6 @@ O percurso aceita uma confirmação expressa ou um achado por problema no confro
 
 ## Como verificar o processo, a configuração e a base aplicada
 
-Os testes do [servidor de Actions](../tests/runtime/course-action-server.test.js) conferem as 49 tarefas, as 28 operações e a rejeição das antigas tarefas de perfis e preferências pessoais. Os [testes de desenho](../tests/runtime/course-human-design-tasks.test.js) e os [testes de parâmetros de desenho](../tests/runtime/course-design-parameters.test.js) examinam o catálogo, os escopos e as tarefas de configuração.
+Os [testes do MCP](../tests/runtime/course-human-mcp.test.js) conferem o catálogo de 49 ferramentas e os esquemas publicados. Os [testes de desenho](../tests/runtime/course-human-design-tasks.test.js) e os [testes de parâmetros de desenho](../tests/runtime/course-design-parameters.test.js) examinam o catálogo, os escopos e as tarefas de configuração.
 
-Os [testes do contrato de base aplicada](../tests/runtime/applied-explanation-basis.test.js) verificam formato, ausência de registro e origem na exportação. Os [testes de gravação](../tests/runtime/applied-explanation-basis-pglite.test.js) exercitam captura, preservação em edições, reaplicação, cópias sucessivas e reversão de operações inválidas. A [prova dos canais](prova-local-canais-autoria.md) examina separadamente os clientes com o serviço local completo.
+Os [testes do contrato de base aplicada](../tests/runtime/applied-explanation-basis.test.js) verificam formato, ausência de registro e origem na exportação. Os [testes de gravação](../tests/runtime/applied-explanation-basis-pglite.test.js) exercitam captura, preservação em edições, reaplicação, cópias sucessivas e reversão de operações inválidas. A [prova local do MCP](prova-local-canais-autoria.md) exercita o cliente com o serviço local completo.

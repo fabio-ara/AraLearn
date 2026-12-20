@@ -473,33 +473,11 @@ function reviewSnapshot(courseId, representation, fingerprint) {
     fingerprint, notModified: false, representation };
 }
 
-test("RPCs OAuth não convertem falhas de concessão em erro de Curso", async () => {
+test("RPCs de Curso preservam falha de domínio e indisponibilidade", async () => {
   const value = adapter(async () => json({
     code: "22023",
-    message: "O callback OAuth não é um endereço oficial vinculado ao cliente."
+    message: "O comando não corresponde ao contrato corrente."
   }, 422));
-
-  await assert.rejects(
-    () => value.createActionOAuthAuthorization({
-      clientId: MCP_CLIENT_ID,
-      redirectUri: "https://example.test/callback",
-      state: "estado-oauth",
-      scope: "openid"
-    }),
-    (error) => error.status === 400 && error.code === "invalid_request"
-  );
-  await assert.rejects(
-    () => value.exchangeActionOAuthCode({
-      clientId: MCP_CLIENT_ID,
-      clientSecretHash: "a".repeat(64),
-      codeHash: "b".repeat(64),
-      redirectUri: "https://example.test/callback",
-      accessTokenHash: "c".repeat(64),
-      refreshTokenHash: "d".repeat(64),
-      grantId: COURSE_ID
-    }),
-    (error) => error.status === 400 && error.code === "invalid_grant"
-  );
   await assert.rejects(
     () => value.rpc("course_command_fixture", {}),
     (error) => error.status === 422 && error.code === "invalid_course_command"
@@ -510,15 +488,6 @@ test("RPCs OAuth não convertem falhas de concessão em erro de Curso", async ()
     message: "Falha interna."
   }, 500));
   await assert.rejects(
-    () => unavailable.createActionOAuthAuthorization({
-      clientId: MCP_CLIENT_ID,
-      redirectUri: "https://chatgpt.com/aip/g-real-callback/oauth/callback",
-      state: "estado-oauth",
-      scope: "openid"
-    }),
-    (error) => error.status === 503 && error.code === "temporarily_unavailable"
-  );
-  await assert.rejects(
     () => unavailable.rpc("course_command_fixture", {}),
     (error) => error.status === 503 && error.code === "course_service_unavailable"
   );
@@ -527,14 +496,8 @@ test("RPCs OAuth não convertem falhas de concessão em erro de Curso", async ()
     throw new TypeError("network down");
   });
   await assert.rejects(
-    () => unreachable.exchangeActionOAuthRefresh({
-      clientId: MCP_CLIENT_ID,
-      clientSecretHash: "a".repeat(64),
-      refreshTokenHash: "b".repeat(64),
-      accessTokenHash: "c".repeat(64),
-      newRefreshTokenHash: "d".repeat(64)
-    }),
-    (error) => error.status === 503 && error.code === "temporarily_unavailable"
+    () => unreachable.rpc("course_command_fixture", {}),
+    (error) => error.status === 503 && error.code === "course_service_unavailable"
   );
 });
 
@@ -779,8 +742,7 @@ test("observação ou alvo ausente não apagam o sinal distinto de acesso revoga
 test("canal autoral deriva somente da principal e criação liga alvo confirmado", async () => {
   for (const [authenticationKind, expectedChannel, suffix] of [
     ["application", "authoring_interface", "app"],
-    ["oauth", "authoring_chat", "chat"],
-    ["action", "authoring_chat", "actions"]
+    ["oauth", "authoring_chat", "chat"]
   ]) {
     let request = null;
     const requestId = `request-annotation-${suffix}-1`;
@@ -815,6 +777,28 @@ test("canal autoral deriva somente da principal e criação liga alvo confirmado
     assert.equal(Object.hasOwn(request.p_command, "channel"), false);
     assert.equal(Object.hasOwn(request.p_command, "origin"), false);
   }
+
+  let legacyRequests = 0;
+  const legacy = adapter(async () => { legacyRequests += 1; return json({}); });
+  await assert.rejects(
+    () => legacy.executeCourseAnchoredAnnotationCommand({
+      principal: { actorId: USER_ID, authenticationKind: "action" },
+      courseId: COURSE_ID,
+      requestId: "request-annotation-action-1",
+      expectedCourseRevision: 7,
+      command: {
+        type: "create_anchored_annotation",
+        annotationId: ANNOTATION_ID,
+        target: { kind: "study_unit", id: "unit-a" },
+        rawText: "Possível erro.",
+        category: "possible_error",
+        capturedAt: null,
+        briefSummary: null
+      }
+    }),
+    (error) => error.status === 401 && error.code === "authentication_required"
+  );
+  assert.equal(legacyRequests, 0, "origem Action retirada não alcança o serviço");
 
   const mismatched = adapter(async () => json(anchoredChange(
     anchoredAnnotation({ targetId: "unit-b", contributorKind: "self" }),

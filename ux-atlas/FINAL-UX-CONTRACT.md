@@ -42,8 +42,8 @@ alternativa de arquitetura pendente.
    único rolador vertical principal.
 6. **Observar materializações externas.** Materialização é objeto de primeira
    classe: Parte → histórico completo → execução → etapas e fatos → objetos
-   produzidos. Canal de origem é atributo da execução. Aplicativo, MCP e Actions
-   convergem para o mesmo histórico visual; não criam experiências paralelas.
+   produzidos. Canal de origem é atributo da execução. O aplicativo e o MCP
+   compartilham o mesmo histórico visual.
 
 Fontes consultadas e encerradas:
 
@@ -75,8 +75,8 @@ modelo de linguagem** é uma descrição técnica válida.
 RMF sustenta somente a distinção geral entre sistema de IA e meio técnico; não é
 autoridade para o rótulo desta interface.
 
-`API` é meio de acesso; `provider` é o serviço configurado; MCP e Actions são
-integrações de autoria distintas. Por isso `Assistência por API`, `Assistente de
+A `API` é o meio de acesso e o `provider` é o serviço configurado. O MCP
+permite a autoria externa. Por isso `Assistência por API`, `Assistente de
 IA` e `Copiloto` não são rótulos correntes. Os demais termos estabilizados em
 `docs/vocabulario-controlado.md` permanecem inalterados.
 
@@ -141,7 +141,7 @@ Depois de abrir um Curso, a pessoa precisa conseguir:
 - triar Observações, Auditorias, Achados, correções, verificação e reversão;
 - criar e comparar Variantes e examinar Pesquisa com seus limites;
 - administrar Pessoas e acessos;
-- usar ChatGPT/MCP/Actions conservando Curso, Parte ou objeto de referência;
+- usar o ChatGPT pelo MCP conservando Curso, Parte ou objeto de referência;
 - operar o ciclo de vida do Curso e acessar Manutenção pela conta quando o papel
   real autorizar.
 
@@ -179,7 +179,7 @@ Fluxo normativo:
 `Curso → Visão geral → Planejamento → Parte → Materializações → execução → etapas e resultados → objeto produzido`.
 
 O detalhe da Parte lista todas as execuções em ordem decrescente de início, com
-estado, canal (`Aplicativo`, `MCP` ou `Actions`), início, término e resumo. O
+estado, canal (`Aplicativo` ou `MCP`), início, término e resumo. O
 detalhe da execução traduz etapas e fatos para linguagem de produto, identifica
 falha acionável sem stack trace e fornece links para Módulos, Lições,
 Microssequências e Unidades produzidos ou alterados. O link abre Conteúdo no
@@ -204,7 +204,7 @@ deep link usa Curso, Parte, materialização e alvo canônicos quando disponíve
 - executar as jornadas A–G de #153 por clique e teclado;
 - validar mais de uma materialização por Parte, incluindo falha anterior;
 - abrir um objeto produzido e voltar à execução;
-- confirmar que MCP e Actions aparecem no mesmo histórico visual;
+- confirmar que o aplicativo e o MCP aparecem no mesmo histórico visual;
 - confirmar que Conteúdo não duplica Estrutura e Inspeção.
 
 ## Invariantes executáveis

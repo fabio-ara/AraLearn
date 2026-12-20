@@ -12,7 +12,7 @@ Os arquivos são servidos por [`WebViewAssetLoader`](https://developer.android.c
 
 O APK contém a aplicação, e o serviço remoto fornece o catálogo e o conteúdo dos cursos. Depois que um curso é carregado, sua cópia local e o estado de estudo podem ser usados sem conexão. No modo automático, as filas voltam a ser enviadas quando o serviço fica disponível; no manual, aguardam a ação de sincronizar. Essa preferência pertence ao dispositivo. A interface principal é **Estudo**, com o seletor **Estudo / Perfil**; **Perfil** é uma página reservada, sem coleta. O menu **Ações deste curso** abre compartilhamento, fontes e arquivos, áudio, cópia, progresso e ciclo de vida, e o proprietário pode editar diretamente textos de unidades e da explicação.
 
-Documentos e arquivos de áudio são autorizados a cada abertura e ficam fora da cópia persistente do curso. A edição direta de unidades e da explicação e as tarefas de criação conduzidas por MCP ou Actions exigem conexão. Visitantes podem abrir cursos públicos e conservar seu progresso local. Uma conta permite sincronizar o estado pessoal e receber acesso a cursos compartilhados.
+Documentos e arquivos de áudio são autorizados a cada abertura e ficam fora da cópia persistente do curso. A edição direta de unidades e da explicação e as tarefas de criação conduzidas pelo MCP exigem conexão. Visitantes podem abrir cursos públicos e conservar seu progresso local. Uma conta permite sincronizar o estado pessoal e receber acesso a cursos compartilhados.
 
 ## Limites de segurança
 

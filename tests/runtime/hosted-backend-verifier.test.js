@@ -32,11 +32,9 @@ function response(status, body, headers = {}) {
 
 function createHostedFetch({
   mcpContract = EXPECTED_AUTHORING_CONTRACT_HEADER,
-  actionContract = EXPECTED_AUTHORING_CONTRACT_HEADER,
-  mcpCatalog = COURSE_HUMAN_TASK_CATALOG_HEADER,
-  actionCorsOrigin = null
+  mcpCatalog = COURSE_HUMAN_TASK_CATALOG_HEADER
 } = {}) {
-  return async (url, options = {}) => {
+  return async url => {
     if (url.endsWith("/.well-known/jwks.json")) {
       return response(200, { keys: [{
         kty: "EC", alg: "ES256", crv: "P-256", kid: "key-a",
@@ -51,12 +49,6 @@ function createHostedFetch({
       }, {
         "X-AraLearn-Authoring-Contract": mcpContract,
         "X-AraLearn-Authoring-Mcp-Catalog": mcpCatalog
-      });
-    }
-    if (url.endsWith("/aralearn-authoring-action/retomar_curso")) {
-      return response(204, null, {
-        "Access-Control-Allow-Origin": actionCorsOrigin || options.headers?.Origin,
-        "X-AraLearn-Authoring-Contract": actionContract
       });
     }
     return response(200, {
@@ -131,21 +123,16 @@ test("verificação remota usa PostgREST sem sessão ou segredo", async () => {
     }
   });
   assert.equal(result.schemaRevision, EXPECTED_REVISION);
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 3);
   assert.equal(calls[0].url, "https://example.supabase.co/rest/v1/rpc/get_aralearn_runtime_manifest");
   assert.equal(calls[0].options.headers.apikey, PUBLIC_KEY);
   assert.equal("Authorization" in calls[0].options.headers, false);
-  assert.deepEqual(
-    calls.slice(3).map(({ url }) => url),
-    Array(2).fill(
-      "https://example.supabase.co/functions/v1/aralearn-authoring-action/retomar_curso"
-    )
-  );
-  assert.deepEqual(calls.slice(3).map(({ options }) => options.method), ["OPTIONS", "OPTIONS"]);
-  assert.deepEqual(calls.slice(3).map(({ options }) => options.headers.Origin), [
-    "https://chatgpt.com",
-    "https://chat.openai.com"
+  assert.deepEqual(calls.slice(1).map(({ url }) => new URL(url).pathname), [
+    "/auth/v1/.well-known/jwks.json",
+    "/functions/v1/aralearn-authoring-mcp/.well-known/oauth-protected-resource"
   ]);
+  assert.ok(calls.every(({ options }) => options.method !== "OPTIONS"));
+  assert.ok(calls.every(({ url }) => !/(?:authoring-action|chatgpt|openai)/iu.test(url)));
   assert.deepEqual(result.oauth, {
     algorithms: ["ES256"],
     resource: "https://example.supabase.co/functions/v1/aralearn-authoring-mcp",
@@ -155,15 +142,22 @@ test("verificação remota usa PostgREST sem sessão ou segredo", async () => {
   assert.deepEqual(result.mcpCatalog, COURSE_HUMAN_TASK_CATALOG_METADATA);
 });
 
-test("verificador exige CORS para os dois hosts oficiais de Actions", async () => {
-  await assert.rejects(
-    () => verifyHostedBackend({
-      projectUrl: "https://example.supabase.co",
-      publishableKey: PUBLIC_KEY,
-      fetchImpl: createHostedFetch({ actionCorsOrigin: "https://chatgpt.com" })
-    }),
-    /não confirmou CORS para https:\/\/chat[.]openai[.]com/u
-  );
+test("verificador não consulta nem aceita o canal legado de Actions", async () => {
+  const requested = [];
+  const hostedFetch = createHostedFetch();
+  const result = await verifyHostedBackend({
+    projectUrl: "https://example.supabase.co",
+    publishableKey: PUBLIC_KEY,
+    fetchImpl: async (url, options) => {
+      requested.push(url);
+      if (/aralearn-authoring-action|chatgpt[.]com|chat[.]openai[.]com/u.test(url)) {
+        throw new Error("canal legado de Actions consultado");
+      }
+      return hostedFetch(url, options);
+    }
+  });
+  assert.equal(result.mcpCatalog.hash, COURSE_HUMAN_TASK_CATALOG_METADATA.hash);
+  assert.equal(requested.length, 3);
 });
 
 test("verificador bloqueia MCP hospedado com fingerprint defasado", async () => {
@@ -174,17 +168,6 @@ test("verificador bloqueia MCP hospedado com fingerprint defasado", async () => 
       fetchImpl: createHostedFetch({ mcpContract: "aralearn.human-authoring-tasks; version=0.9.0; hash=sha256:old" })
     }),
     /MCP hospedado não corresponde ao contrato público corrente/u
-  );
-});
-
-test("verificador bloqueia Action hospedada com fingerprint defasado", async () => {
-  await assert.rejects(
-    () => verifyHostedBackend({
-      projectUrl: "https://example.supabase.co",
-      publishableKey: PUBLIC_KEY,
-      fetchImpl: createHostedFetch({ actionContract: "aralearn.human-authoring-tasks; version=0.9.0; hash=sha256:old" })
-    }),
-    /Action hospedada não corresponde ao contrato público corrente/u
   );
 });
 

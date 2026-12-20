@@ -937,7 +937,7 @@ Acervo de referência relativamente estável que pode ser consultado durante uma
 
 #### Estado de autoria do curso
 
-Conjunto dos dados salvos que descrevem o curso e seu processo de autoria. Inclui o planejamento e o conteúdo, com as fontes e os registros necessários à continuidade do trabalho. Interface, MCP e Actions operam sobre esse estado segundo as permissões da conta. Ao retomar um curso, o assistente lê o planejamento e o material já produzido. Uma alteração autorizada passa a integrar o mesmo estado que a pessoa consulta no aplicativo.
+Conjunto dos dados salvos que descrevem o curso e seu processo de autoria. Inclui o planejamento e o conteúdo, com as fontes e os registros necessários à continuidade do trabalho. A interface e o MCP operam sobre esse estado segundo as permissões da conta. Ao retomar um curso, o assistente lê o planejamento e o material já produzido. Uma alteração autorizada passa a integrar o mesmo estado que a pessoa consulta no aplicativo.
 
 **Domínio e implementação.** Estado de autoria do curso; equivalente internacional: course authoring state; símbolo: `course_authoring_state`.
 
@@ -991,9 +991,9 @@ Sessão em que a pessoa discute uma alteração com um assistente e examina a pr
 
 **Domínio e implementação.** Assistência contextual por modelo de linguagem; equivalente internacional: contextual AI assistance for authoring (descrição técnica própria); símbolo: `course_provider_assistance`.
 
-**Uso.** `restringir`; formas técnicas ou históricas: `Assistência por API`. Distinguir de `API`, `provedor`, `MCP`, `Actions`, `chat genérico`.
+**Uso.** `restringir`; formas técnicas ou históricas: `Assistência por API`. Distinguir de `API`, `provedor`, `MCP`, `chat genérico`.
 
-**Base.** [decisão de produto](assistencia-por-ia.md): Define a sessão contextual, a confirmação humana e a separação entre provedor, API, MCP e Actions; [padrão externo](https://www.nist.gov/itl/ai-risk-management-framework): Sustenta somente a distinção geral entre sistema de inteligência artificial e os mecanismos técnicos que o disponibilizam; não prescreve o rótulo da interface.
+**Base.** [decisão de produto](assistencia-por-ia.md): Define a sessão contextual, a confirmação humana e a separação entre provedor, API e MCP; [padrão externo](https://www.nist.gov/itl/ai-risk-management-framework): Sustenta somente a distinção geral entre sistema de inteligência artificial e os mecanismos técnicos que o disponibilizam; não prescreve o rótulo da interface.
 
 <!-- referências locais: início -->
 

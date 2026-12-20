@@ -425,8 +425,7 @@ test("catálogo MCP e recursos Edge respeitam orçamentos locais de regressão",
   // Catálogo 11.1.0 acrescenta o pacote transacional de Fonte e o contrato de saída
   // sucesso+erro. Baseline medida: 157.148 bytes registry / 165.293 tools/list. São
   // budgets locais preventivos, arredondados ao próximo múltiplo de 8 KiB; o registry
-  // coincide com o orçamento aprovado de 160 KiB e o limite externo de 100k por
-  // chamada Actions permanece no guard próprio.
+  // coincide com o orçamento aprovado de 160 KiB.
   const registryBytes = byteLength(COURSE_HUMAN_TASKS);
   assert.ok(registryBytes <= 160 * 1024, `Registry: ${registryBytes} bytes UTF-8.`);
   const tools = courseHumanTasksForPrincipal({ actorId: "synthetic-catalog-reader",
@@ -441,13 +440,13 @@ test("catálogo MCP e recursos Edge respeitam orçamentos locais de regressão",
   assert.ok(source.files.includes(localValidator));
   assert.deepEqual(runtime.files, source.files.filter((file) => file !== localValidator));
   // Parser TeX, faixa/viewport e a medição/reserva HTML dos cabeçalhos C4
-  // compõem este orçamento local de fontes; contexto MCP/Actions não muda.
+  // compõem este orçamento local de fontes; contexto MCP não muda.
   // O SDK de viewport (sdk/diagramViewport.js) passou a preservar estado e somou
   // +1.034 B numa revisão anterior. O retorno autoral de erro da prática
   // (sdk/responseFeedback.js com o renderer de lacuna/ordenação e a
   // interação/autoria) soma +9.241 B, com consumidores atuais: medido 701.337 B
   // (692.096 B antes). O orçamento local arredonda ao próximo múltiplo de 8 KiB
-  // (688 KiB), sem alterar os limites externos de MCP/Actions nem o orçamento do
+  // (688 KiB), sem alterar os limites externos de MCP nem o orçamento do
   // registry.
   assert.ok(runtime.bytes <= 688 * 1024, `Runtime de recursos: ${runtime.bytes} bytes; limite ${688 * 1024}.`);
 });

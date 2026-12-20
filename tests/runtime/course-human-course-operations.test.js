@@ -7,8 +7,6 @@ import { CourseSupabaseAdapter } from "../../supabase/functions/_shared/aralearn
 import { courseAuthoringAnalyticsFixture } from "../helpers/courseAuthoringAnalyticsFixture.js";
 import { assembleCourseAuthoringExport, buildCourseAuthoringComparison, serializeCourseAuthoringExport } from "../../src/domain/courseAuthoringComparison.js";
 import { exportHumanCourse } from "../../supabase/functions/_shared/aralearn-authoring/courseHumanCourseOperations.js";
-import { createAuthoringActionHandler } from "../../supabase/functions/_shared/aralearn-authoring/courseActionServer.js";
-import { encodeCourseActionTaskRequest } from "../../supabase/functions/_shared/aralearn-authoring/courseActionBindings.js";
 import { ARALEARN_MCP_PROTOCOL_VERSION, createAuthoringMcpHandler } from "../../supabase/functions/_shared/aralearn-authoring/mcpServer.js";
 import { preparedReadDatabase } from "../support/preparedHumanReadPglite.js";
 import { preparedReadFixture } from "../support/preparedReadFixture.js";
@@ -25,7 +23,6 @@ function readers({ preparedRead = true } = {}) {
   const adapter = { publicAppUrl: "https://app.example", calls,
     ...(preparedRead ? preparedReadFixture() : {}),
     resolvePrincipal: async () => readPrincipal,
-    resolveActionPrincipal: async () => ({ ...readPrincipal, authenticationKind: "action" }),
     getCourseCreationGeneration: async () => null,
     listCourses: async request => { calls.push(["list", request]); return { items: [{ courseId: request.query === "Direita" ? RIGHT : LEFT, title: request.query }], hasMore: false }; },
     getCourse: async request => { calls.push(["get", request]); return { courseId: request.courseId, title: request.courseId === RIGHT ? "Direita" : "Esquerda", revision: 7, annotationSetVersion: 1, deepLink: `https://app.example/#/estudo/${request.courseId}?revisao=7` }; }
@@ -319,36 +316,33 @@ test("seleção compacta mantém ambiguidade explícita para títulos repetidos"
   assert.equal(oldScans, 0); assert.equal(exportReads, 0);
 });
 
-for (const channel of ["actions", "mcp"]) for (const large of [false, true]) {
-  test(`exportação ${channel} ${large ? "paginada" : "pequena"} conserva texto e hash sob troca de hífen no envelope`, async () => {
+for (const large of [false, true]) {
+  test(`exportação MCP ${large ? "paginada" : "pequena"} conserva texto e hash sob troca de hífen no envelope`, async () => {
     const adapter = readers(); const exported = exportValue({ large });
     const original = structuredClone(exported); const reads = [];
     adapter.getCourseAuthoringExport = async request => { reads.push(request); return exported; };
     const origin = "https://chatgpt.com";
-    const base = `https://project.example/functions/v1/aralearn-authoring-${channel === "actions" ? "action" : "mcp"}`;
-    const handler = channel === "actions"
-      ? createAuthoringActionHandler({ adapter, allowedOrigins: new Set([origin]), actionBaseUrl: base, publicAppUrl: adapter.publicAppUrl })
-      : createAuthoringMcpHandler({ adapter, allowedOrigins: new Set([origin]), resourceUrl: base, authorizationServer: "https://project.example/auth/v1" });
+    const base = "https://project.example/functions/v1/aralearn-authoring-mcp";
+    const handler = createAuthoringMcpHandler({ adapter, allowedOrigins: new Set([origin]), resourceUrl: base, authorizationServer: "https://project.example/auth/v1" });
     let continuation, rawLiteral = "", retainedLiteral = "", pages = 0;
     const digests = new Set(); let allFragmented = true;
     do {
       const args = { recorte: { curso: "Esquerda" }, ...(continuation ? { continuacao: continuation } : {}) };
-      const action = channel === "actions" ? encodeCourseActionTaskRequest("exportar_autoria", args) : null;
-      const response = await handler(new Request(action ? `${base}/${action.operationName}` : base, {
+      const response = await handler(new Request(base, {
         method: "POST", headers: { Origin: origin, Authorization: "Bearer synthetic-export-token",
           "Content-Type": "application/json", Accept: "application/json, text/event-stream",
           "MCP-Protocol-Version": ARALEARN_MCP_PROTOCOL_VERSION },
-        body: JSON.stringify(action ? action.arguments : { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "exportar_autoria", arguments: args } })
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "exportar_autoria", arguments: args } })
       }));
       const raw = await response.text();
       assert.equal(response.status, 200, raw);
       // Simulação local da conversão observada no histórico, não prova do cliente real.
       const retained = raw.replaceAll("\u2011", "-");
       const rawPayload = JSON.parse(raw), retainedPayload = JSON.parse(retained);
-      if (channel === "mcp") assert.equal(rawPayload.result.isError, false);
-      const value = channel === "actions" ? rawPayload : rawPayload.result.structuredContent;
-      const received = channel === "actions" ? retainedPayload : retainedPayload.result.structuredContent;
-      if (channel === "mcp") assert.ok(retainedPayload.result.content[0].text.startsWith(received.result));
+      assert.equal(rawPayload.result.isError, false);
+      const value = rawPayload.result.structuredContent;
+      const received = retainedPayload.result.structuredContent;
+      assert.ok(retainedPayload.result.content[0].text.startsWith(received.result));
       assert.ok(JSON.stringify(value).length < 99_999);
       assert.ok(JSON.stringify(value.context).length <= 12_000);
       assert.ok(Buffer.byteLength(JSON.stringify(value.context)) <= 16 * 1024);

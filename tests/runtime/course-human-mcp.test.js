@@ -32,8 +32,6 @@ import { AuthoringApiError } from
   "../../supabase/functions/_shared/aralearn-authoring/errors.js";
 import { createContentReviewReference } from
   "../../supabase/functions/_shared/aralearn-authoring/courseContentReviewReference.js";
-import { createAuthoringActionHandler } from "../../supabase/functions/_shared/aralearn-authoring/courseActionServer.js";
-import { encodeCourseActionTaskRequest } from "../../supabase/functions/_shared/aralearn-authoring/courseActionBindings.js";
 import { applyCurricularMapSlice, inspectCurricularMapCompleteness } from
   "../../src/domain/courseCurricularMapSlices.js";
 import { CourseSupabaseAdapter } from "../../supabase/functions/_shared/aralearn-authoring/courseSupabaseAdapter.js";
@@ -704,27 +702,19 @@ function incrementalCurricularMapAdapter() {
   };
 }
 
-test("escrita de mapa grande confirma e recupera referência sem repetir a escrita em MCP e Actions", async () => {
-  for (const channel of ["mcp", "actions"]) {
-    const value = incrementalCurricularMapAdapter();
-    value.resolveActionPrincipal = async () => PRINCIPAL;
-    const handler = channel === "mcp" ? createAuthoringMcpHandler({ adapter: value,
-      allowedOrigins: new Set([ORIGIN]), resourceUrl: RESOURCE_URL,
-      authorizationServer: "https://project.example/auth/v1" }) : createAuthoringActionHandler({ adapter: value,
-      allowedOrigins: new Set([ORIGIN]), actionBaseUrl: "https://edge.example/functions/v1/aralearn-authoring-action",
-      publicAppUrl: value.publicAppUrl });
-    const call = async (name, args) => {
-      const binding = encodeCourseActionTaskRequest(name, args);
-      const response = await handler(channel === "mcp" ? request("tools/call", { name, arguments: args })
-        : new Request(`https://edge.example/functions/v1/aralearn-authoring-action/${binding.operationName}`, {
-          method: "POST", headers: { Origin: ORIGIN, Authorization: "Bearer synthetic-token", "Content-Type": "application/json" },
-          body: JSON.stringify(binding.arguments) }));
+test("escrita de mapa grande confirma e recupera referência sem repetir a escrita no MCP", async () => {
+  const value = incrementalCurricularMapAdapter();
+  const handler = createAuthoringMcpHandler({ adapter: value,
+    allowedOrigins: new Set([ORIGIN]), resourceUrl: RESOURCE_URL,
+    authorizationServer: "https://project.example/auth/v1" });
+  const call = async (name, args) => {
+    const response = await handler(request("tools/call", { name, arguments: args }));
       const serialized = await response.text();
       assert.equal(response.status, 200, serialized);
       assert.ok(serialized.length < 4000, "a confirmação independe do tamanho do mapa");
       const body = JSON.parse(serialized);
       assert.notEqual(body.result?.isError, true, serialized);
-      return channel === "mcp" ? body.result.structuredContent : body;
+      return body.result.structuredContent;
     };
     const args = curricularMapArguments("mapa-global-v1");
     args.modulos = [args.modulos[0]];
@@ -746,7 +736,6 @@ test("escrita de mapa grande confirma e recupera referência sem repetir a escri
     assert.equal(complete.context.mapaCurricular.modulos[0].licoes[0].microssequencias.length, 20);
     assert.equal(complete.context.mapaCurricular.modulos[0].licoes[0].microssequencias[19].objetivo,
       args.modulos[0].licoes[0].microssequencias[19].objetivo);
-  }
 });
 
 test("mapa incremental começa pelo contexto e preserva detalhes, cobertura e dependências por ramos", async () => {
@@ -1652,7 +1641,7 @@ test("#272 outputSchema tem raiz objeto e o envelope tools/list segue o protocol
     assert.equal(tool.outputSchema?.type, "object",
       `${tool.name}: outputSchema sem type object na raiz`);
   }
-  // O gerador de Actions exige o mesmo contrato de saída compartilhado pelas tarefas.
+  // As tarefas MCP compartilham o mesmo contrato de saída.
   assert.equal(
     new Set(payload.result.tools.map((tool) => JSON.stringify(tool.outputSchema))).size,
     1,
@@ -4155,43 +4144,34 @@ function contextualSourceAdapter() {
 const sourceTask = (sourceAdapter, args) => executeHumanCourseTask({adapter:sourceAdapter,principal:PRINCIPAL,name:'manter_fonte',
   rawArguments:{curso:'Redes para iniciantes',...args}});
 
-test("Actions e MCP recusam sustentação vazia e expõem âncoras reutilizáveis com o mesmo diagnóstico", async () => {
-  for (const channel of ["mcp", "actions"]) {
-    const value = contextualSourceAdapter();
-    value.resolveActionPrincipal = async () => PRINCIPAL;
-    const handler = channel === "mcp" ? createAuthoringMcpHandler({ adapter: value,
-      allowedOrigins: new Set([ORIGIN]), resourceUrl: RESOURCE_URL,
-      authorizationServer: "https://project.example/auth/v1" }) : createAuthoringActionHandler({ adapter: value,
-      allowedOrigins: new Set([ORIGIN]), actionBaseUrl: "https://edge.example/functions/v1/aralearn-authoring-action",
-      publicAppUrl: value.publicAppUrl });
-    const call = async (name, args) => {
-      const binding = encodeCourseActionTaskRequest(name, args);
-      const response = await handler(channel === "mcp" ? request("tools/call", { name, arguments: args })
-        : new Request(`https://edge.example/functions/v1/aralearn-authoring-action/${binding.operationName}`, {
-          method: "POST", headers: { Origin: ORIGIN, Authorization: "Bearer synthetic-token", "Content-Type": "application/json" },
-          body: JSON.stringify(binding.arguments) }));
-      const body = await response.json();
-      return channel === "mcp" ? body.result.structuredContent : body;
-    };
-    const args = { curso: "Redes para iniciantes", fonte: 1 };
-    const source = await call("consultar_fontes", args);
-    assert.equal(source.context.sources.items[0].anchors[0].posicao, 1);
-    const target = await call("consultar_fontes", { curso: args.curso, unidade: 1 });
-    assert.equal(target.context.sources.items[0].sourceLinks[1].evidencia.located, false);
-    assert.deepEqual(target.context.sources.items[0].sourceLinks[1].evidencia.issues, ["missing_occurrence", "missing_anchor"]);
-    const invalid = await call("manter_fonte", { ...args, vinculos: [{ unidade: 1,
-      relacao: "supported_by", papeis: ["tecnica_conceitual"] }] });
-    assert.equal(invalid.error.code, "incomplete_course_source_evidence", channel);
-    assert.match(invalid.error.message, /ocorrência.*âncora/u);
-    assert.equal(value.commands.length, 0);
-    await call("manter_fonte", { ...args, vinculos: [{ unidade: 1, relacao: "supported_by",
-      papeis: ["tecnica_conceitual"], ancoras: [source.context.sources.items[0].anchors[0].posicao],
-      ocorrencias: [{ lugar: "conteudo", recurso: 1, trecho: "literal" }] }] });
-    assert.deepEqual(
-      sourceBundleCommand(value.commands[0], "set_target_sources").sourceLinks.at(-1).anchors,
-      [{ anchorId: "anchor-context" }]
-    );
-  }
+test("MCP recusa sustentação vazia e expõe âncoras reutilizáveis com o mesmo diagnóstico", async () => {
+  const value = contextualSourceAdapter();
+  const handler = createAuthoringMcpHandler({ adapter: value,
+    allowedOrigins: new Set([ORIGIN]), resourceUrl: RESOURCE_URL,
+    authorizationServer: "https://project.example/auth/v1" });
+  const call = async (name, args) => {
+    const response = await handler(request("tools/call", { name, arguments: args }));
+    const body = await response.json();
+    return body.result.structuredContent;
+  };
+  const args = { curso: "Redes para iniciantes", fonte: 1 };
+  const source = await call("consultar_fontes", args);
+  assert.equal(source.context.sources.items[0].anchors[0].posicao, 1);
+  const target = await call("consultar_fontes", { curso: args.curso, unidade: 1 });
+  assert.equal(target.context.sources.items[0].sourceLinks[1].evidencia.located, false);
+  assert.deepEqual(target.context.sources.items[0].sourceLinks[1].evidencia.issues, ["missing_occurrence", "missing_anchor"]);
+  const invalid = await call("manter_fonte", { ...args, vinculos: [{ unidade: 1,
+    relacao: "supported_by", papeis: ["tecnica_conceitual"] }] });
+  assert.equal(invalid.error.code, "incomplete_course_source_evidence");
+  assert.match(invalid.error.message, /ocorrência.*âncora/u);
+  assert.equal(value.commands.length, 0);
+  await call("manter_fonte", { ...args, vinculos: [{ unidade: 1, relacao: "supported_by",
+    papeis: ["tecnica_conceitual"], ancoras: [source.context.sources.items[0].anchors[0].posicao],
+    ocorrencias: [{ lugar: "conteudo", recurso: 1, trecho: "literal" }] }] });
+  assert.deepEqual(
+    sourceBundleCommand(value.commands[0], "set_target_sources").sourceLinks.at(-1).anchors,
+    [{ anchorId: "anchor-context" }]
+  );
 });
 
 test('#302 fonte permite metadados estruturados e estilo sem reinterpretar referência manual', async () => {
@@ -5015,18 +4995,16 @@ test("criação pelo MCP anuncia a releitura obrigatória e separa as duas etapa
 });
 
 test("registrar_inspecao orienta cada etapa no fim da paginação e mantém ordem e recibos", async () => {
-  for (const channel of ["mcp", "actions"]) {
-    const explanation = await inspectPaginatedScreen(channel, "explicacao");
-    const practice = await inspectPaginatedScreen(channel, "atividade");
-    const reference = await inspectPaginatedScreen(channel, "consulta");
-    assert.doesNotMatch(explanation, /cópia|copiar|inver|formato/iu);
-    assert.match(practice, /cópia|copiar|inver/iu);
-    assert.match(reference, /consulta|dúvida/iu);
-    assert.equal(new Set([explanation, practice, reference]).size, 3);
-  }
+  const explanation = await inspectPaginatedScreen("explicacao");
+  const practice = await inspectPaginatedScreen("atividade");
+  const reference = await inspectPaginatedScreen("consulta");
+  assert.doesNotMatch(explanation, /cópia|copiar|inver|formato/iu);
+  assert.match(practice, /cópia|copiar|inver/iu);
+  assert.match(reference, /consulta|dúvida/iu);
+  assert.equal(new Set([explanation, practice, reference]).size, 3);
 });
 
-async function inspectPaginatedScreen(channel, role) {
+async function inspectPaginatedScreen(role) {
   let principal = READ_PRINCIPAL;
   const isReference = role === "consulta";
   const response = role === "atividade" ? {
@@ -5045,7 +5023,6 @@ async function inspectPaginatedScreen(channel, role) {
   const service = {
     ...adapter(),
     async resolvePrincipal() { return principal; },
-    async resolveActionPrincipal() { return principal; },
     async getCourseLearnerPass() {
       return { courseId: COURSE_ID, courseRevision: 7, structureComplete: true, targets: [structuredClone(target)] };
     },
@@ -5069,21 +5046,10 @@ async function inspectPaginatedScreen(channel, role) {
       return saved;
     }
   };
-  const actionBaseUrl = "https://edge.example/functions/v1/aralearn-authoring-action";
   const allowedOrigins = new Set([ORIGIN]);
-  const handler = channel === "actions"
-    ? createAuthoringActionHandler({ adapter: service, allowedOrigins, actionBaseUrl, publicAppUrl: service.publicAppUrl })
-    : createAuthoringMcpHandler({ adapter: service, allowedOrigins,
-      resourceUrl: RESOURCE_URL, authorizationServer: "https://project.example/auth/v1" });
+  const handler = createAuthoringMcpHandler({ adapter: service, allowedOrigins,
+    resourceUrl: RESOURCE_URL, authorizationServer: "https://project.example/auth/v1" });
   const call = async (name, args) => {
-    if (channel === "actions") {
-      const binding = encodeCourseActionTaskRequest(name, args);
-      const response = await handler(new Request(actionBaseUrl + "/" + binding.operationName, {
-        method: "POST", headers: { Origin: ORIGIN, Authorization: "Bearer synthetic-token", "Content-Type": "application/json" },
-        body: JSON.stringify(binding.arguments)
-      }));
-      return response.json();
-    }
     const { result } = await (await handler(request("tools/call", { name, arguments: args }))).json();
     if (!result.isError) assert.ok(result.content[0].text.includes(result.structuredContent.nextDecision));
     return result.structuredContent;

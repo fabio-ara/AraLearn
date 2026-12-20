@@ -1,6 +1,6 @@
 # Autoria contextual: responsabilidades, escopos e estados
 
-A autoria contextual reúne cada decisão ao conteúdo a que ela se aplica. O curso é a raiz; módulos, lições, microssequências, explicações e unidades são localizados por referências humanas ou por referências opacas devolvidas pelo serviço. O assistente externo consulta e altera esses mesmos registros pelos canais MCP e Actions, enquanto o proprietário pode editar diretamente textos no Estudo.
+A autoria contextual reúne cada decisão ao conteúdo a que ela se aplica. O curso é a raiz; módulos, lições, microssequências, explicações e unidades são localizados por referências humanas ou por referências opacas devolvidas pelo serviço. O assistente externo consulta e altera esses mesmos registros pelo MCP, enquanto o proprietário pode editar diretamente textos no Estudo.
 
 A pessoa define a intenção, discute propostas com o assistente e confere o resultado salvo. A revisão humana permanece uma declaração explícita sobre cada objeto inspecionado. O [guia da pessoa autora](guia-professor-autor.md) apresenta o percurso de uso.
 
@@ -62,11 +62,11 @@ No Android, o botão Voltar fecha primeiro diálogos e painéis, depois sai do P
 
 | Propriedade | Onde verificar |
 | --- | --- |
-| Mapa salvo por recortes e proteção de dependências | [Planejamento contextual](planejamento-contextual.md), testes das tarefas estruturais e do servidor de Actions. |
-| Processo por tarefa e configuração aplicada | [Processo por tarefa](parametros-de-autoria.md), testes de desenho, de parâmetros e do servidor de Actions. |
+| Mapa salvo por recortes e proteção de dependências | [Planejamento contextual](planejamento-contextual.md), testes das tarefas estruturais e do servidor MCP. |
+| Processo por tarefa e configuração aplicada | [Processo por tarefa](parametros-de-autoria.md), testes de desenho, de parâmetros e do servidor MCP. |
 | Edição direta e ausência de foco vazio nos cartões | [Uso do aplicativo](uso-do-app.md#editar-uma-unidade-no-próprio-conteúdo) e testes de estudo. |
 | Rotas, Perfil reservado e retorno no Android | [Uso do aplicativo](uso-do-app.md), testes de rotas e de navegação de retorno. |
-| Equivalência entre MCP e Actions | [MCP](autoria-mcp.md), [Actions](autoria-actions.md) e testes do catálogo compartilhado. |
+| Contrato e ferramentas do MCP | [MCP](autoria-mcp.md) e testes do catálogo e do servidor MCP. |
 | Recuperação de resposta incerta | [Fluxos e contratos](fluxos-prompts-e-contratos.md) e [observações](observacoes-pedagogicas.md). |
 
 Testes de domínio verificam regras; testes com banco verificam persistência e concorrência; testes de interface exercitam interação e continuidade. Uma conversa conectada e a inspeção visual da versão publicada completam recortes diferentes. Cada resultado precisa identificar a versão, o ambiente e as ações executadas.

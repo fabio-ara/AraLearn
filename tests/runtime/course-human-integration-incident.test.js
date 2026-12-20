@@ -106,7 +106,6 @@ function createAdapter(options = {}) {
   const adapter = {
     calls, state, revision: COURSE.revision, publicAppUrl: "https://app.example/",
     async resolvePrincipal() { return { ...PRINCIPAL, authenticationKind: "oauth" }; },
-    async resolveActionPrincipal() { return { ...PRINCIPAL, authenticationKind: "action" }; },
     ...prepared,
     async readPreparedHumanRead(request) {
       calls.resumed = (calls.resumed ?? 0) + 1;

@@ -40,9 +40,7 @@ async function fixture(t, options = {}) {
       { status: 401, headers: { "content-type": "application/json" } });
     else if (input.includes("aralearn-authoring-mcp")) response = Response.json({ resource: `${URL}/functions/v1/aralearn-authoring-mcp` },
       { headers: { "x-aralearn-authoring-contract": "synthetic-local-contract" } });
-    else if (init.method === "OPTIONS") response = new Response(null, { status: 200, headers: { "access-control-allow-origin": "*" } });
-    else response = Response.json({ error: { code: "method_not_allowed" } }, { status: 405,
-      headers: { "access-control-allow-origin": "*", "x-aralearn-authoring-contract": "synthetic-local-contract" } });
+    else response = new Response("unexpected probe", { status: 500 });
     return await options.probe?.({ input, init, response, call: probes.length, stop: () => { alive = false; } }) ?? response;
   };
   const start = (command, args, settings) => {
@@ -181,14 +179,17 @@ test("integração prepara ambiente uma vez, executa todas as provas locais seri
   assert.ok(e2e.args.includes("--retries=0"));
   assert.ok(e2e.env.PLAYWRIGHT_JSON_OUTPUT_NAME.startsWith(path.join(f.cwd, ".validation/private")));
   assert.deepEqual(report.cleanup, { fixtures: "completed", functions: "stopped" });
-  assert.ok(f.probes.filter(probe => probe.input.includes("aralearn-authoring-action")).every(probe => probe.method === "GET"));
-  assert.equal(report.readiness.channel_contracts_match, true);
+  assert.ok(f.probes.every(probe => probe.input.includes("aralearn-course-api") || probe.input.includes("aralearn-authoring-mcp")));
+  assert.ok(f.probes.every(probe => probe.method === "GET"));
+  assert.equal(report.readiness.mcp_ready, true);
+  assert.equal(report.readiness.mcp_contract_present, true);
+  assert.equal(report.readiness.mcp_resource_matches, true);
   for (const ref of report.log_refs) assert.ok(!(await fs.readFile(path.join(f.cwd, ref), "utf8")).includes(HOSTED_SECRET));
 });
 
 test("disponibilidade admite resposta íntegra após 1,5 s sem mudar o contrato ou repetir a etapa", async t => {
   const f = await fixture(t, { probe: ({ call, response, init }) => {
-    if (call === 7) {
+    if (call === 5) {
       const text = response.text.bind(response);
       response.text = async () => {
         await new Promise(resolve => setTimeout(resolve, 1650));
@@ -210,10 +211,10 @@ test("timeout em headers ou no body conserva o diagnóstico atual e impede inici
     const mock = t.mock.method(AbortSignal, "timeout", milliseconds => {
       requestedTimeouts.push(milliseconds);
       // A mesma sinalização real de prazo, abreviada somente no probe da etapa.
-      return timeout(requestedTimeouts.length === 7 ? 5 : milliseconds);
+      return timeout(requestedTimeouts.length === 5 ? 5 : milliseconds);
     });
     const f = await fixture(t, { probe: async ({ call, init, response }) => {
-      if (call !== 7) return;
+      if (call !== 5) return;
       const expire = () => new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error("O sinal de prazo não chegou.")), 1000);
         const aborted = () => { clearTimeout(timer); reject(init.signal.reason); };
@@ -248,17 +249,17 @@ test("timeout em headers ou no body conserva o diagnóstico atual e impede inici
   }
 });
 
-test("status incorreto ou contratos divergentes na etapa continuam bloqueando após prontidão válida", async t => {
+test("status incorreto ou contrato MCP ausente na etapa continuam bloqueando após prontidão válida", async t => {
   for (const mismatch of ["status", "contract"]) {
     const f = await fixture(t, { probe: ({ call, response }) => {
-      if (mismatch === "status" && call === 7) return Response.json({ error: { code: "authentication_required" } }, { status: 200 });
-      if (mismatch === "contract" && call === 9) response.headers.set("x-aralearn-authoring-contract", "different-contract");
+      if (mismatch === "status" && call === 5) return Response.json({ error: { code: "authentication_required" } }, { status: 200 });
+      if (mismatch === "contract" && call === 6) response.headers.delete("x-aralearn-authoring-contract");
     } });
     const report = await f.execute();
     assert.equal(report.result, "failed");
     assert.equal(report.availability.reason, "probe_failed");
     assert.equal(report.readiness.api_status, mismatch === "status" ? 200 : 401);
-    assert.equal(report.readiness.channel_contracts_match, mismatch !== "contract");
+    assert.equal(report.readiness.mcp_contract_present, mismatch !== "contract");
     assert.ok(Object.values(report.readiness.requests).every(request => request.body_complete));
     assert.equal(report.cleanup.fixtures, "not_started");
   }
@@ -268,7 +269,7 @@ test("cancelamento e processo encerrado são distintos, inclusive durante o prob
   for (const phase of ["before", "during"]) for (const failure of ["signal", "process"]) {
     const controller = new AbortController();
     const f = await fixture(t, { signal: controller.signal, probe: ({ call, response, stop }) => {
-      if (call !== (phase === "before" ? 6 : 9)) return;
+      if (call !== (phase === "before" ? 4 : 6)) return;
       const text = response.text.bind(response);
       response.text = async () => {
         const body = await text();
@@ -284,8 +285,8 @@ test("cancelamento e processo encerrado são distintos, inclusive durante o prob
     assert.equal(report.availability.signal_aborted, failure === "signal");
     assert.equal(report.availability.process_alive, failure !== "process");
     if (phase === "before") assert.equal(report.readiness, null, "nenhum probe da etapa executou");
-    else assert.equal(report.readiness.channel_contracts_match, true, "HTTP íntegro não ignora interrupção concorrente");
-    assert.equal(f.probes.length, phase === "before" ? 6 : 9);
+    else assert.equal(report.readiness.mcp_ready, true, "HTTP íntegro não ignora interrupção concorrente");
+    assert.equal(f.probes.length, phase === "before" ? 4 : 6);
     assert.equal(report.cleanup.fixtures, "not_started");
     assert.equal(f.calls.some(call => call.args[0] === "scripts/runLocalMcpOAuthSmoke.mjs"), false);
   }

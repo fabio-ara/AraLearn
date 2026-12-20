@@ -114,7 +114,7 @@ A explicação conserva a largura da coluna de celular também no computador. O 
 
 ### Limites de carga e verificação
 
-Uma explicação pode ser mais extensa do que o conteúdo transmitido em uma única chamada ao serviço. Os canais oferecem continuações para obter o restante; uma leitura ou exportação completa precisa percorrê-las. A divisão da transmissão conserva o desenvolvimento pedagógico integral. Os limites e a recuperação são descritos nos guias de [MCP](autoria-mcp.md) e [Actions/OpenAPI](autoria-actions.md).
+Uma explicação pode ser mais extensa do que o conteúdo transmitido em uma única chamada ao serviço. O MCP oferece continuações para obter o restante; uma leitura ou exportação completa precisa percorrê-las. A divisão da transmissão conserva o desenvolvimento pedagógico integral. Os limites e a recuperação são descritos no guia de [MCP](autoria-mcp.md).
 
 ## Fundamentos e conjectura
 

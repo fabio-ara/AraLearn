@@ -146,7 +146,7 @@ usados nessa recuperação. A rotina de retenção remove os recibos expirados; 
 conjunto disponível corresponde à janela de recuperação, e não a um histórico
 integral de autoria.
 
-A camada de execução de MCP e Actions gera esses controles. A interface e o
+A camada de execução do MCP gera esses controles. A interface e o
 assistente identificam o conteúdo por título, posição e escopo e apresentam à pessoa
 o efeito esperado da operação.
 
@@ -168,15 +168,15 @@ Na preparação de uma intenção nova, o aplicativo consulta
 O cliente conserva a geração junto com o pedido, inclusive ao reconectar.
 Uma retomada preserva o valor original. Obter outro identificador de pedido
 ou renovar a credencial não atualiza a geração. Em uma conta protegida,
-MCP e Actions preparam a criação e aguardam confirmação da pessoa antes da escrita.
+a criação prepara a intenção e aguarda confirmação da pessoa antes da escrita.
 A cópia também vincula a confirmação à geração da conta.
 
 Os dois escritores do banco conferem a geração sob o mesmo bloqueio transacional
 por titular, antes da consulta aos recibos. A suspensão ou reabertura exige
 o bloqueio exclusivo correspondente. Uma suspensão impede a escrita (HTTP 409).
 Após a reabertura, uma solicitação antiga perde a validade (410) e uma sessão
-anterior não pode preparar uma nova criação (403). O instante da autorização de
-Actions acompanha as renovações. As demais contas continuam com criação direta.
+anterior não pode preparar uma nova criação (403). As contas fora dessa condição
+continuam com criação direta.
 O mecanismo não apaga dados nem altera o acesso de leitura ou o estudo offline.
 
 ## Cópia independente

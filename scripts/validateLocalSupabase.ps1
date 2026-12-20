@@ -106,7 +106,7 @@ try {
   Invoke-CheckedCommand 'Testes Deno do gateway MCP' $deno @(
     'test', '--config', 'supabase/functions/deno.json', 'supabase/functions/tests/aralearn-authoring-mcp.test.ts'
   )
-  foreach ($entry in @('aralearn-authoring-mcp', 'aralearn-course-api', 'aralearn-authoring-action')) {
+  foreach ($entry in @('aralearn-authoring-mcp', 'aralearn-course-api')) {
     Invoke-CheckedCommand "Verificação Deno: $entry" $deno @(
       'check', '--config', 'supabase/functions/deno.json', "supabase/functions/$entry/index.ts"
     )

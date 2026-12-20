@@ -66,7 +66,7 @@ como referência para interpretar um dado ou uma regra.
 ## Curso e composição
 
 **Curso (`course`).** Objeto que reúne o conteúdo e as relações mantidas pela
-interface e pelos canais de autoria conectados. Sua identidade e propriedade
+interface e pelo MCP conectado. Sua identidade e propriedade
 delimitam o objeto; o plano organiza o percurso e a composição guarda o conteúdo.
 Os demais registros relacionam esse conteúdo à configuração, às fontes e às
 observações. O [modelo didático](modelo-didatico.md) explica essa organização.
@@ -298,7 +298,7 @@ com a transação.
 específico. Uma conta autenticada ainda precisa ter o acesso exigido pela operação.
 
 **Proprietário (`owner`).** Conta que possui o curso, pode editá-lo na interface
-ou pelos canais MCP/Actions e consultar seus indicadores de autoria.
+ou pelo MCP e consultar seus indicadores de autoria.
 
 **Acesso direto.** Relação curso–pessoa que concede estudo. A edição do original
 continua sendo atribuição do proprietário; copiar exige permissão própria.
@@ -346,13 +346,13 @@ políticas. O [guia de Supabase](supabase.md) explica esse caminho de acesso ao 
 processo ou servidor. No acesso ao banco do AraLearn, chama uma função PostgreSQL
 que confere autorização e confirma alterações relacionadas na mesma transação.
 
-**Edge Function.** Função HTTP executada no Supabase. API de curso, MCP e Actions
+**Edge Function.** Função HTTP executada no Supabase. A API de curso e o MCP
 autenticam o pedido recebido e delegam aos mesmos casos de uso.
 
 **Roteador de curso.** Camada que associa cada pedido HTTP ao caso de uso que o
-atende, sem duplicar regras entre interface, MCP e Actions.
+atende, sem duplicar regras entre interface, API de curso e MCP.
 
-## MCP e Actions
+## MCP
 
 **Model Context Protocol (MCP).** Protocolo pelo qual um cliente de IA descobre as
 ferramentas de um serviço e solicita sua execução. Cada ferramenta informa os
@@ -360,26 +360,20 @@ argumentos que aceita; o servidor valida o pedido antes de operar sobre o curso.
 A [referência do MCP](autoria-mcp.md) descreve sua utilização no AraLearn.
 
 **Tarefa humana.** Operação de autoria descrita por sua finalidade e por referências
-reconhecíveis, como título e posição. O catálogo é compartilhado por MCP e Actions; a
-[referência do MCP](autoria-mcp.md) informa as tarefas atuais e a [referência de
-Actions](autoria-actions.md) mostra sua projeção HTTP.
+reconhecíveis, como título e posição. O catálogo é compartilhado entre a interface e o
+MCP; a [referência do MCP](autoria-mcp.md) informa as tarefas atuais.
 
 **Ferramenta MCP.** Forma pela qual uma tarefa do catálogo é oferecida no MCP, com
 o schema de seus argumentos e a indicação de leitura ou escrita.
-
-**Action.** Operação HTTP descrita em OpenAPI que encaminha uma ou mais tarefas ao
-catálogo comum. OpenAPI descreve os caminhos, argumentos e respostas de uma API para
-que clientes possam utilizá-la. No envio de arquivos, o canal pode adaptar a
-referência temporária a um documento sem mudar a operação de autoria correspondente.
 
 **Recurso MCP.** No AraLearn, conhecimento estável carregado sob demanda. O estado
 mutável do curso é lido por tarefas próprias, conservando o recurso como referência
 para compreender o trabalho.
 
 **OAuth.** Protocolo de autorização usado para conectar a conta individual ao
-cliente sem lhe entregar a senha. MCP e Actions possuem concessões próprias e
-usam credenciais, chamadas de tokens, que não são intercambiáveis. Veja as
-[integrações e seus acessos](privacidade.md#integrações-conversacionais).
+cliente sem lhe entregar a senha. O MCP possui concessão própria, distinta do login
+no site, e suas credenciais, chamadas de tokens, não são intercambiáveis com a sessão
+do aplicativo. Veja as [integrações e seus acessos](privacidade.md#integrações-conversacionais).
 
 **PKCE (*Proof Key for Code Exchange*).** Proteção da troca do código de
 autorização. O cliente guarda um valor ao iniciar o acesso e precisa apresentá-lo

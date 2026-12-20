@@ -16,8 +16,6 @@ import { materializeHumanCoursePart as materializeCompletePart, humanMaterializa
   humanMaterializationRecovery } from
   "../../supabase/functions/_shared/aralearn-authoring/courseHumanMaterialization.js";
 import { toolErrorData } from "../../supabase/functions/_shared/aralearn-authoring/toolErrorEnvelope.js";
-import { createAuthoringActionHandler } from "../../supabase/functions/_shared/aralearn-authoring/courseActionServer.js";
-import { encodeCourseActionTaskRequest } from "../../supabase/functions/_shared/aralearn-authoring/courseActionBindings.js";
 import { inspectExplanationReconciliation } from "../../src/domain/courseExplanationReconciliation.js";
 import { createDefaultCourseAudioConfig, COURSE_MEDIA_COURSE_MAX_BYTES } from "../../src/domain/courseMedia.js";
 import { bpmnInstance } from "../helpers/bpmnFixture.js";
@@ -26,7 +24,6 @@ import { preparedReadDatabase } from "../support/preparedHumanReadPglite.js";
 const COURSE_ID = "10000000-0000-4000-8000-000000000001";
 const CHANNEL_ORIGIN = "https://chatgpt.com";
 const CHANNEL_MCP_URL = "https://edge.example/functions/v1/aralearn-authoring-mcp";
-const CHANNEL_ACTION_URL = "https://edge.example/functions/v1/aralearn-authoring-action";
 function attachPreparedRead(adapter, database) {
   const prepared = database.adapter();
   for (const name of ["getPreparedHumanReadStamp", "savePreparedHumanRead", "readPreparedHumanRead"]) {
@@ -34,24 +31,17 @@ function attachPreparedRead(adapter, database) {
   }
   return adapter;
 }
-async function materializationChannel(channel, adapter, name, args) {
-  const handler = channel === "actions"
-    ? createAuthoringActionHandler({ adapter, allowedOrigins: new Set([CHANNEL_ORIGIN]),
-      actionBaseUrl: CHANNEL_ACTION_URL, publicAppUrl: adapter.publicAppUrl ?? "https://app.example/" })
-    : createAuthoringMcpHandler({ adapter, resourceUrl: CHANNEL_MCP_URL,
-      allowedOrigins: new Set([CHANNEL_ORIGIN]), authorizationServer: "https://project.example/auth/v1" });
-  const action = channel === "actions" ? encodeCourseActionTaskRequest(name, args) : null;
-  const body = channel === "actions" ? action.arguments
-    : { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } };
-  const response = await handler(new Request(channel === "actions"
-    ? `${CHANNEL_ACTION_URL}/${action.operationName}` : CHANNEL_MCP_URL, {
+async function materializationChannel(adapter, name, args) {
+  const handler = createAuthoringMcpHandler({ adapter, resourceUrl: CHANNEL_MCP_URL,
+    allowedOrigins: new Set([CHANNEL_ORIGIN]), authorizationServer: "https://project.example/auth/v1" });
+  const body = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } };
+  const response = await handler(new Request(CHANNEL_MCP_URL, {
     method: "POST", headers: { Origin: CHANNEL_ORIGIN, Authorization: "Bearer synthetic-token",
       "Content-Type": "application/json", Accept: "application/json, text/event-stream",
       "MCP-Protocol-Version": ARALEARN_MCP_PROTOCOL_VERSION }, body: JSON.stringify(body) }));
   const envelope = await response.text();
   const payload = JSON.parse(envelope);
-  return { status: response.status, envelope,
-    value: channel === "actions" ? payload : payload.result?.structuredContent, payload };
+  return { status: response.status, envelope, value: payload.result?.structuredContent, payload };
 }
 function explanationFixtures() {
   return [{ microssequencia: "DNS", conteudo: dnsExplanation(), fontes: [] }];
@@ -109,7 +99,6 @@ async function prepareMaterialization(adapter, units, options = {}) {
 function publicCalibrationAdapter({ pendingIds = [], pendingValue = null, malformed = false } = {}) {
   const adapter = adapterFixture();
   adapter.resolvePrincipal = async () => ({ ...PRINCIPAL, authenticationKind: "oauth" });
-  adapter.resolveActionPrincipal = async () => ({ ...PRINCIPAL, authenticationKind: "action" });
   const readDesign = adapter.getCourseDesign;
   const pending = new Set(pendingIds);
   adapter.getCourseDesign = async request => {
@@ -262,47 +251,38 @@ test("conclui o acumulado salvo com unidades vazias sem regravar conteúdo", asy
   };
 
   adapter.resolvePrincipal = async () => ({ ...PRINCIPAL, authenticationKind: "oauth" });
-  adapter.resolveActionPrincipal = async () => ({ ...PRINCIPAL, authenticationKind: "action" });
-  const channelError = (channel, response) => channel === "actions"
-    ? response.payload?.error : response.payload?.result?.structuredContent?.error;
-  for (const channel of ["mcp", "actions"]) {
-    const response = await materializationChannel(channel, adapter, "preparar_materializacao", {
-      curso: "Curso de Redes", microssequencia: "DNS", unidades: [], concluir: true });
-    assert.equal(response.status, 200, response.envelope);
-    assert.equal(response.value.context.preflight.state, "ready", channel);
-    assert.match(response.value.result, /verificações estruturais do conteúdo salvo passaram/u);
-    assert.doesNotMatch(response.value.result, /parecer pedagógico|qualidade pedagógica/iu);
-  }
+  const response = await materializationChannel(adapter, "preparar_materializacao", {
+    curso: "Curso de Redes", microssequencia: "DNS", unidades: [], concluir: true });
+  assert.equal(response.status, 200, response.envelope);
+  assert.equal(response.value.context.preflight.state, "ready");
+  assert.match(response.value.result, /verificações estruturais do conteúdo salvo passaram/u);
+  assert.doesNotMatch(response.value.result, /parecer pedagógico|qualidade pedagógica/iu);
   assert.equal(adapter.calls.length, 1, "preparar a conclusão não grava");
 
   const incomplete = structuredClone(saved);
   incomplete.designApplication = null;
   incomplete.designSnapshot = null;
   adapter.listCourseStudyUnits = async () => ({ items: [incomplete], hasMore: false, nextCursor: null });
-  for (const channel of ["mcp", "actions"]) {
-    const response = await materializationChannel(channel, adapter, "preparar_materializacao", {
-      curso: "Curso de Redes", microssequencia: "DNS", unidades: [], concluir: true });
-    assert.equal(response.status, 200, response.envelope);
-    assert.equal(response.value.context.preflight.state, "blocked", channel);
-    assert.ok(response.value.context.preflight.blockers.some(item =>
-      item.code === "human_materialization_existing_application_missing"), channel);
-  }
+  const blockedResponse = await materializationChannel(adapter, "preparar_materializacao", {
+    curso: "Curso de Redes", microssequencia: "DNS", unidades: [], concluir: true });
+  assert.equal(blockedResponse.status, 200, blockedResponse.envelope);
+  assert.equal(blockedResponse.value.context.preflight.state, "blocked");
+  assert.ok(blockedResponse.value.context.preflight.blockers.some(item =>
+    item.code === "human_materialization_existing_application_missing"));
   adapter.listCourseStudyUnits = async () => ({ items: [structuredClone(saved)],
     hasMore: false, nextCursor: null });
   assert.equal(adapter.calls.length, 1, "preparo bloqueado também não grava");
 
   for (const name of ["preparar_materializacao", "materializar_parte"]) {
-    for (const channel of ["mcp", "actions"]) {
-      const partialResponse = await materializationChannel(channel, adapter, name, {
-        curso: "Curso de Redes", microssequencia: "DNS", unidades: [], concluir: false });
-      assert.equal(channelError(channel, partialResponse).code,
-        "invalid_human_materialization_empty_partial", `${channel}:${name}:partial`);
-      const changedSupport = await materializationChannel(channel, adapter, name, {
-        curso: "Curso de Redes", microssequencia: "DNS", unidades: [], concluir: true,
-        explicacoes: explanationFixtures() });
-      assert.equal(channelError(channel, changedSupport).code,
-        "human_materialization_empty_complete_has_content", `${channel}:${name}:explanation`);
-    }
+    const partialResponse = await materializationChannel(adapter, name, {
+      curso: "Curso de Redes", microssequencia: "DNS", unidades: [], concluir: false });
+    assert.equal(partialResponse.value.error.code,
+      "invalid_human_materialization_empty_partial", `${name}:partial`);
+    const changedSupport = await materializationChannel(adapter, name, {
+      curso: "Curso de Redes", microssequencia: "DNS", unidades: [], concluir: true,
+      explicacoes: explanationFixtures() });
+    assert.equal(changedSupport.value.error.code,
+      "human_materialization_empty_complete_has_content", `${name}:explanation`);
   }
   assert.equal(adapter.calls.length, 1, "entradas vazias inválidas não alcançam o escritor");
 
@@ -314,14 +294,13 @@ test("conclui o acumulado salvo com unidades vazias sem regravar conteúdo", asy
   assert.deepEqual(adapter.calls[1].units, []);
   assert.equal(adapter.calls[1].complete, true);
 
-  for (const channel of ["mcp", "actions"]) {
-    const response = await materializationChannel(channel, adapter, "materializar_parte", {
-      curso: "Curso de Redes", microssequencia: "DNS", unidades: [], concluir: true });
-    assert.equal(response.status, 200, response.envelope);
-    assert.match(response.value.result, /conteúdo já salvo/iu);
-  }
-  assert.equal(adapter.calls.length, 4);
-  assert.ok(adapter.calls.slice(2).every(call => call.units.length === 0 && call.complete === true));
+  const savedResponse = await materializationChannel(adapter, "materializar_parte", {
+    curso: "Curso de Redes", microssequencia: "DNS", unidades: [], concluir: true });
+  assert.equal(savedResponse.status, 200, savedResponse.envelope);
+  assert.match(savedResponse.value.result, /conteúdo já salvo/iu);
+  assert.equal(adapter.calls.length, 3, "uma única conclusão adicional pelo MCP");
+  assert.deepEqual(adapter.calls[2].units, []);
+  assert.equal(adapter.calls[2].complete, true);
 
   const withNewContent = adapterFixture();
   const produced = await prepareAndMaterialize({ adapter: withNewContent, principal: PRINCIPAL,
@@ -851,14 +830,14 @@ test("#272 materializa Parte com Fonte/Âncora sem IDs, fences, steps ou request
   assert.equal(JSON.stringify({ ...receipt, deepLink: null, links: [] }).includes(COURSE_ID), false);
 });
 
-for (const authenticationKind of ["oauth", "action"]) test(`materialização ${authenticationKind} devolve a parte em conteúdo sem herdar link de observações`, async () => {
+test("materialização oauth devolve a parte em conteúdo sem herdar link de observações", async () => {
   const adapter = adapterFixture();
   adapter.publicAppUrl = "https://aralearn.example/app/";
   const materialize = adapter.materializeCourseAuthoringPart;
   adapter.materializeCourseAuthoringPart = async (request) => ({
     ...await materialize(request), deepLink: `${adapter.publicAppUrl}#/authoring/courses/${COURSE_ID}?section=review`
   });
-  const receipt = await prepareAndMaterialize({ adapter, principal: { ...PRINCIPAL, authenticationKind },
+  const receipt = await prepareAndMaterialize({ adapter, principal: { ...PRINCIPAL, authenticationKind: "oauth" },
     course: "Curso de Redes", part: 1, units: [unit()] });
   assert.equal(receipt.deepLink,
     `https://aralearn.example/app/#/estudo/${COURSE_ID}?alvo=study_unit&id=${adapter.calls[0].units[0].studyUnitId}&revisao=9`);
@@ -1023,21 +1002,21 @@ test("calibração nova pelos handlers públicos não cria 503 secundário", asy
     "minimum_distinct_practice_opportunities_per_evidence_requirement",
     "required_practice_variation_dimensions"
   ];
-  for (const channel of ["actions", "mcp"]) for (const pendingValue of [null, undefined])
+  for (const pendingValue of [null, undefined])
     for (const pendingId of centralIds) {
       const { adapter } = publicCalibrationAdapter({ pendingIds: [pendingId], pendingValue });
-      const response = await materializationChannel(channel, adapter, "preparar_materializacao", {
+      const response = await materializationChannel(adapter, "preparar_materializacao", {
         curso: "Curso de Redes", unidades: [unit()]
       });
-      assert.equal(response.status, 200, `${channel}:${pendingId}:${pendingValue} ${response.envelope}`);
+      assert.equal(response.status, 200, `${pendingId}:${pendingValue} ${response.envelope}`);
       assert.equal(response.value.context.preflight.state, "ready", JSON.stringify(response.value.context.preflight.blockers));
-      assert.equal(adapter.calls.length, 0, `${channel}:${pendingId}:${pendingValue}: sem escrita`);
+      assert.equal(adapter.calls.length, 0, `${pendingId}:${pendingValue}: sem escrita`);
     }
 
   const allIds = COURSE_DESIGN_PARAMETER_DEFINITIONS.map(({ id }) => id);
-  for (const channel of ["actions", "mcp"]) {
+  {
     const { adapter, readDesign } = publicCalibrationAdapter({ pendingIds: allIds });
-    const derived = await materializationChannel(channel, adapter, "preparar_materializacao", {
+    const derived = await materializationChannel(adapter, "preparar_materializacao", {
       curso: "Curso de Redes", unidades: [unit()]
     });
     assert.equal(derived.status, 200);
@@ -1051,12 +1030,12 @@ test("calibração nova pelos handlers públicos não cria 503 secundário", asy
     partial.configuracao = { motivo: "Calibração parcial conforme o contexto da unidade.", parametros: {
       [partialDefinition.humanField]: structuredClone(partialValue)
     } };
-    const partialResponse = await materializationChannel(channel, adapter, "preparar_materializacao", {
+    const partialResponse = await materializationChannel(adapter, "preparar_materializacao", {
       curso: "Curso de Redes", unidades: [partial]
     });
-    assert.equal(partialResponse.value.context.preflight.state, "ready", `${channel}:parcial`);
+    assert.equal(partialResponse.value.context.preflight.state, "ready", "parcial");
     assert.equal(partialResponse.value.context.preflight.blockers.some(({ code }) =>
-      code === "course_service_unavailable"), false, `${channel}:parcial: nenhum 503 derivado`);
+      code === "course_service_unavailable"), false, "parcial: nenhum 503 derivado");
 
     const complete = unit();
     complete.configuracao = { motivo: "Calibração completa conforme público, objetivo e conteúdo.", parametros:
@@ -1064,25 +1043,25 @@ test("calibração nova pelos handlers públicos não cria 503 secundário", asy
         COURSE_DESIGN_PARAMETER_DEFINITIONS.find(({ id }) => id === parameter.parameterId).humanField,
         structuredClone(parameter.effectiveAssignment.value)
       ])) };
-    const ready = await materializationChannel(channel, adapter, "preparar_materializacao", {
+    const ready = await materializationChannel(adapter, "preparar_materializacao", {
       curso: "Curso de Redes", unidades: [complete]
     });
-    assert.equal(ready.value.context.preflight.state, "ready", `${channel}:completo`);
-    assert.doesNotMatch(ready.value.nextDecision, /inverter as relações|distratores/iu, channel);
-    assert.ok(ready.value.nextDecision.length <= 1000, channel);
+    assert.equal(ready.value.context.preflight.state, "ready", "completo");
+    assert.doesNotMatch(ready.value.nextDecision, /inverter as relações|distratores/iu);
+    assert.ok(ready.value.nextDecision.length <= 1000);
     assert.match(ready.value.context.preflight.referencia, /^materialization-v1:[a-f0-9]{64}$/u);
-    assert.equal(adapter.calls.length, 0, `${channel}:completo: preparo sem escrita`);
+    assert.equal(adapter.calls.length, 0, "completo: preparo sem escrita");
   }
 
-  for (const channel of ["actions", "mcp"]) {
+  {
     const { adapter } = publicCalibrationAdapter({ malformed: true });
-    const response = await materializationChannel(channel, adapter, "preparar_materializacao", {
+    const response = await materializationChannel(adapter, "preparar_materializacao", {
       curso: "Curso de Redes", unidades: [unit()]
     });
-    assert.equal(response.value.context.preflight.state, "blocked", `${channel}:configuração inválida`);
+    assert.equal(response.value.context.preflight.state, "blocked", "configuração inválida");
     assert.ok(response.value.context.preflight.blockers.some(({ code }) =>
-      code === "course_service_unavailable"), `${channel}:503 genuíno preservado`);
-    assert.equal(adapter.calls.length, 0, `${channel}:configuração inválida sem escrita`);
+      code === "course_service_unavailable"), "503 genuíno preservado");
+    assert.equal(adapter.calls.length, 0, "configuração inválida sem escrita");
   }
 });
 
@@ -1267,11 +1246,10 @@ test("MCP aceita escolha contextual explícita e distingue indisponibilidade de 
     }
   }
 });
-test("bloqueio de forma explicativa nomeia o alvo e encaminha a recalibração nos dois canais", async () => {
-  for (const channel of ["actions", "mcp"]) {
+test("bloqueio de forma explicativa nomeia o alvo e encaminha a recalibração pelo MCP", async () => {
+  {
     const adapter = pedagogicalAdapter({ ceiling: 1, analysisCount: 1 });
     adapter.resolvePrincipal = async () => ({ ...PRINCIPAL, authenticationKind: "oauth" });
-    adapter.resolveActionPrincipal = async () => ({ ...PRINCIPAL, authenticationKind: "action" });
     const baseDesign = adapter.getCourseDesign;
     adapter.getCourseDesign = async (request) => {
       const base = courseDesignFixture({ courseId: COURSE_ID, moduleId: "module-network",
@@ -1282,40 +1260,39 @@ test("bloqueio de forma explicativa nomeia o alvo e encaminha a recalibração n
     };
     const candidate = pedagogicalUnit(1, { novelty: [1],
       explanations: [{ ideia: 1, formas: ["plain_definition"] }] });
-    const prepared = await materializationChannel(channel, adapter, "preparar_materializacao", {
+    const prepared = await materializationChannel(adapter, "preparar_materializacao", {
       curso: "Curso de Redes", unidades: [candidate], concluir: true });
     assert.equal(prepared.status, 200, prepared.envelope);
     const preflight = prepared.value.context.preflight;
-    assert.equal(preflight.state, "blocked", channel + ": a forma ausente precisa bloquear o preparo");
+    assert.equal(preflight.state, "blocked", "a forma ausente precisa bloquear o preparo");
     const blocker = preflight.blockers.find(item =>
       item.code === "human_materialization_missing_explanation_form");
-    assert.ok(blocker, channel + ": o preparo precisa expor a forma ausente");
+    assert.ok(blocker, "o preparo precisa expor a forma ausente");
     assert.equal(blocker.microsequence, "DNS");
     assert.equal(blocker.idea, "Novidade 1.");
     assert.equal(blocker.studyUnit, "Unidade 1");
     assert.match(blocker.message, /configuração aplicada e as declarações de ensino das unidades/u);
     const exitPath = String(prepared.value.nextDecision ?? "");
     for (const tool of ["consultar_configuracao", "aplicar_configuracao_instrucional"]) {
-      assert.ok(exitPath.includes(tool), channel + ": o preparo orienta " + tool);
+      assert.ok(exitPath.includes(tool), "o preparo orienta " + tool);
     }
-    assert.match(exitPath, /calibração e aplicação real juntas/u, channel + ": orienta a escrita conjunta");
-    const rejected = await materializationChannel(channel, adapter, "materializar_parte", {
+    assert.match(exitPath, /calibração e aplicação real juntas/u, "orienta a escrita conjunta");
+    const rejected = await materializationChannel(adapter, "materializar_parte", {
       curso: "Curso de Redes", unidades: [candidate], explicacoes: explanationFixtures(), concluir: true });
-    const error = channel === "actions"
-      ? rejected.payload?.error : rejected.payload?.result?.structuredContent?.error;
-    assert.ok(error, channel + ": a materialização bloqueada devolve erro");
+    const error = rejected.value?.error;
+    assert.ok(error, "a materialização bloqueada devolve erro");
     const projectedPreflight = error.details?.preflight;
-    assert.equal(projectedPreflight?.state, "blocked", channel);
+    assert.equal(projectedPreflight?.state, "blocked");
     const projected = projectedPreflight.blockers.find(item =>
       item.code === "human_materialization_missing_explanation_form");
     assert.equal(projected.microsequence, "DNS");
     assert.equal(projected.idea, "Novidade 1.");
     assert.equal(projected.studyUnit, "Unidade 1");
-    assert.ok(String(projectedPreflight.orientacao).includes("consultar_configuracao"), channel);
-    assert.ok(String(projectedPreflight.orientacao).includes("aplicar_configuracao_instrucional"), channel);
+    assert.ok(String(projectedPreflight.orientacao).includes("consultar_configuracao"));
+    assert.ok(String(projectedPreflight.orientacao).includes("aplicar_configuracao_instrucional"));
     assert.equal(JSON.stringify(error).split("aplicar_configuracao_instrucional").length - 1, 1,
       "o guia de recuperação aparece uma vez no erro, fora dos blockers");
-    assert.equal(adapter.calls.length, 0, channel + ": o bloqueio não grava");
+    assert.equal(adapter.calls.length, 0, "o bloqueio não grava");
   }
 });
 

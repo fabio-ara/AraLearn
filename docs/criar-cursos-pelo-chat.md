@@ -2,7 +2,7 @@
 
 Uma conversa pode ajudar a transformar materiais em curso e a discutir mudanças no que já foi produzido. O assistente trabalha fora do AraLearn; o curso permanece no aplicativo para que você inspecione a estrutura, o conteúdo e as fontes. Também é possível editar diretamente no Estudo, pelo proprietário, os textos de uma unidade e da explicação.
 
-Para consultar ou alterar esse curso, a aplicação de conversa precisa de uma conexão autorizada. O [Model Context Protocol (MCP)](autoria-mcp.md) permite que uma aplicação compatível descubra as 49 tarefas disponíveis no AraLearn e as execute. O canal de [OpenAPI e Actions](autoria-actions.md) oferece as mesmas tarefas em 28 operações, a partir de uma descrição padronizada do serviço. Os guias de cada canal explicam a conexão, a autorização e as aplicações verificadas.
+Para consultar ou alterar esse curso, a aplicação de conversa precisa de uma conexão autorizada. O [Model Context Protocol (MCP)](autoria-mcp.md) permite que uma aplicação compatível descubra as 49 ferramentas disponíveis no AraLearn e as execute. O guia do MCP explica a conexão, a autorização e as aplicações verificadas.
 
 ## Comece pelo contexto que muda o desenho
 
@@ -92,6 +92,6 @@ Na conversa atual ou em outra conversa com o assistente conectado, indique o cur
 
 Uma proposta de correção deve identificar o que será alterado e os pontos usados apenas como contexto. Depois da alteração autorizada, volte ao curso para conferir o resultado. O [fluxo de observações](observacoes-pedagogicas.md#da-observação-à-revisão) explica como uma contribuição é vinculada à correção e quando permanece pendente.
 
-Se a resposta se perder depois de uma alteração, peça primeiro que o assistente verifique se aquele envio já foi gravado. Essa conferência evita aplicar a mesma mudança duas vezes. [Solução de problemas](solucao-de-problemas.md) apresenta a recuperação e encaminha aos detalhes dos canais.
+Se a resposta se perder depois de uma alteração, peça primeiro que o assistente verifique se aquele envio já foi gravado. Essa conferência evita aplicar a mesma mudança duas vezes. [Solução de problemas](solucao-de-problemas.md) apresenta a recuperação e encaminha aos detalhes do MCP.
 
 Quando tiver inspecionado uma explicação ou unidade, declare a revisão pela tarefa \`declarar_revisao\` no canal conectado, com uma escolha expressa. A marca fica vinculada à versão salva que você examinou. Corrigir o texto, inclusive pela edição direta no Estudo, registra uma alteração; declarar revisão registra sua decisão após examinar o resultado.

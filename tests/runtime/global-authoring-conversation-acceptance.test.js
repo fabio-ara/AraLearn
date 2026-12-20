@@ -16,19 +16,10 @@ import {
 import {
   COURSE_DESIGN_PARAMETER_DEFINITIONS
 } from "../../src/domain/courseDesignParameters.js";
-import {
-  projectHumanAuthoringTasksForActions
-} from "../../scripts/projectHumanAuthoringActions.mjs";
-
 const fixture = JSON.parse(await fs.readFile(new URL(
   "../fixtures/global-authoring-conversation.v1.json",
   import.meta.url
 ), "utf8"));
-const openApi = JSON.parse(await fs.readFile(new URL(
-  "../../docs/downloads/aralearn-chatgpt-action-openapi.yaml",
-  import.meta.url
-), "utf8"));
-const actionTools = projectHumanAuthoringTasksForActions(COURSE_HUMAN_TASKS);
 
 function taskFrom(tools, name) {
   return tools.find((candidate) => candidate.name === name) || null;
@@ -395,7 +386,7 @@ test("o chat é curto, leigo e trata o autor como autor", () => {
   assert.match(fixture.conversation.find(({ turn }) => turn === 18).text, /^Segunda parte produzida\./u);
 });
 
-test("MCP e Actions expõem o mapa curricular inteiro e lotes por referência humana", () => {
+test("MCP expõe o mapa curricular inteiro e lotes por referência humana", () => {
   const proposedMap = mapArguments("mapa-global-v1");
   const revisedMap = mapArguments("mapa-global-v2");
   const approval = fixture.toolTrace.find(item => item.task === "aprovar_mapa_curricular").arguments;
@@ -403,7 +394,8 @@ test("MCP e Actions expõem o mapa curricular inteiro e lotes por referência hu
   const secondPart = partArguments("parte-2-v2");
   const sourceCall = fixture.toolTrace.find(({ task }) => task === "manter_fonte").arguments;
 
-  for (const tools of [COURSE_HUMAN_TASKS, actionTools]) {
+  {
+    const tools = COURSE_HUMAN_TASKS;
     validate(tools, "salvar_mapa_curricular", proposedMap);
     validate(tools, "salvar_mapa_curricular", revisedMap);
     validate(tools, "aprovar_mapa_curricular", approval);
@@ -440,13 +432,10 @@ test("MCP e Actions expõem o mapa curricular inteiro e lotes por referência hu
     );
   }
 
-  assert.ok(openApi.paths["/salvar_mapa_curricular"]);
-  assert.ok(openApi.paths["/aprovar_mapa_curricular"]);
-  assert.ok(openApi.paths["/consultar_planejamento"]);
-  assert.ok(openApi.paths["/salvar_parte"]);
-  assert.ok(openApi.paths["/preparar_materializacao"]);
-  assert.ok(openApi.paths["/materializar_parte"]);
-  assert.ok(openApi.paths["/manter_fonte"]);
+  for (const name of ["salvar_mapa_curricular", "aprovar_mapa_curricular", "consultar_planejamento",
+    "salvar_parte", "preparar_materializacao", "materializar_parte", "manter_fonte"]) {
+    assert.ok(taskFrom(COURSE_HUMAN_TASKS, name), name);
+  }
 });
 
 test("a fonte técnica e o repertório acumulado chegam à segunda parte no papel correto", () => {

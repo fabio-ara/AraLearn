@@ -83,20 +83,20 @@ test("o inventário exato cobre os onze casos correntes, incluindo áudio e cóp
   ]));
   const learnerPass = inventory.objects.filter(({ object }) => object.includes("course_learner_pass"));
   assert.equal(learnerPass.length, 20);
-  assert.equal(inventory.objects.length - learnerPass.length, 824);
-  assert.equal(inventory.objects.length, 844);
+  assert.equal(inventory.objects.length - learnerPass.length, 780);
+  assert.equal(inventory.objects.length, 800);
   assert.equal(assignments.get("rls:private.course_learner_passes=enabled"), "course-authoring-experience");
   assert.equal(assignments.get("rls:private.course_learner_pass_basis_cache=enabled"), "course-authoring-experience");
   assert.deepEqual(counts, {
     "study-course-experience": 39,
-    "course-authoring-experience": 311,
+    "course-authoring-experience": 312,
     "course-source-provenance": 139,
     "course-anchored-annotations": 89,
     "course-authoring-research": 2,
     "current-data-lifecycle": 20,
     "person-profile-and-course-access": 43,
     "didactic-component-runtime": 1,
-    "course-shared-transports": 129,
+    "course-shared-transports": 84,
     "course-audio-media": 60,
     "course-independent-copy": 11
   });
@@ -195,10 +195,9 @@ test("o inventário exato cobre os onze casos correntes, incluindo áudio e cóp
     assignments.get("function:public.aralearn_mcp_access_token_hook(event jsonb)"),
     "course-shared-transports"
   );
-  assert.equal(
-    assignments.get("table:private.authoring_action_oauth_clients"),
-    "course-shared-transports"
-  );
+  assert.equal(inventory.objects.some(({ object }) => object.includes("authoring_action_oauth")), false);
+  assert.equal(assignments.get("function:private.course_declared_support_v1(p_course_id uuid, p_reading jsonb)"),
+    "course-authoring-experience");
 });
 
 test("o registro acompanha o editor direto, a observação no Estudo, os diálogos e o MCP restrito", async () => {
@@ -283,7 +282,7 @@ test("o inventário de 20261219 retira parâmetros pessoais e exige as três ver
   for (const object of added) assert.equal(objects.has(object), true, object);
   assert.equal(removed.length, 28);
   for (const object of removed) assert.equal(objects.has(object), false, object);
-  assert.equal(inventory.objects.length, 844);
+  assert.equal(inventory.objects.length, 800);
 });
 
 test("o workflow compara o inventário completo logo após reconstruir o banco", async () => {

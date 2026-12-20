@@ -8,10 +8,6 @@ import { COURSE_DESIGN_PARAMETER_DEFINITIONS } from "../../src/domain/courseDesi
 import { executeHumanCourseTask } from "../../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js";
 import { createAuthoringMcpHandler, ARALEARN_MCP_PROTOCOL_VERSION } from
   "../../supabase/functions/_shared/aralearn-authoring/mcpServer.js";
-import { createAuthoringActionHandler } from
-  "../../supabase/functions/_shared/aralearn-authoring/courseActionServer.js";
-import { encodeCourseActionTaskRequest } from
-  "../../supabase/functions/_shared/aralearn-authoring/courseActionBindings.js";
 import { AuthoringApiError } from "../../supabase/functions/_shared/aralearn-authoring/errors.js";
 import { completeFocalMaterialization } from
   "../../supabase/functions/_shared/aralearn-authoring/courseFocalMaterialization.js";
@@ -199,12 +195,6 @@ function sqlAdapter(db, writes, options = {}) {
     async resolvePrincipal() {
       return { ...PRINCIPAL, authenticationKind: "oauth" };
     },
-    // Stub explícito da autenticação do canal Actions: confere apenas a forma do
-    // hash do token. Não é prova de OAuth hospedado.
-    async resolveActionPrincipal(hash) {
-      assert.match(hash, /^[0-9a-f]{64}$/u);
-      return { ...PRINCIPAL, authenticationKind: "action" };
-    },
     async getCourseAnchoredAnnotations() {
       return { items: [], annotationSetVersion: 1, hasMore: false, nextCursor: null };
     },
@@ -381,26 +371,6 @@ async function prepareMcp(adapter, args) {
     { ...args, ...(continuacao ? { continuacao } : {}) })).payload.result.structuredContent.context);
 }
 
-async function viaActionsHandler(adapter, name, args) {
-  const actionBaseUrl = "https://project.example/functions/v1/aralearn-authoring-action";
-  const handler = createAuthoringActionHandler({ adapter, allowedOrigins: new Set(["https://chatgpt.com"]),
-    actionBaseUrl, publicAppUrl: "https://app.example/" });
-  const encoded = encodeCourseActionTaskRequest(name, args);
-  const response = await handler(new Request(actionBaseUrl + "/" + encoded.operationName, { method: "POST",
-    headers: { Origin: "https://chatgpt.com", Authorization: "Bearer stub-action-token",
-      "Content-Type": "application/json" },
-    body: JSON.stringify(encoded.arguments) }));
-  const texto = await response.text();
-  let payload;
-  try { payload = JSON.parse(texto); } catch { payload = undefined; }
-  return { status: response.status, payload, texto };
-}
-
-async function prepareActions(adapter, args) {
-  return readPreparation(async continuacao => (await viaActionsHandler(adapter, "preparar_materializacao",
-    { ...args, ...(continuacao ? { continuacao } : {}) })).payload.context);
-}
-
 async function snapshot(db) {
   const partes = (await db.query("select id, title, position from private.course_authoring_parts where course_id=$1 order by position, title", [COURSE])).rows;
   const unidades = (await db.query("select entity_id id, parent_id micro, position from private.course_entities" +
@@ -572,26 +542,6 @@ test("mapa aprovado dispensa autonomia para a Parte derivada", async () => {
     assert.equal(estado.partes.length, 1);
     assert.equal(estado.unidades.length, 1);
     assert.deepEqual(writes.map(item => item.allowDraftMap), [false, false]);
-  } finally { await db.close(); }
-});
-
-test("mesmo núcleo pelo HANDLER Actions, com autenticação stub rotulada, persiste a primeira prática", async () => {
-  const { db, adapter } = await setup();
-  try {
-    const retomada = await viaActionsHandler(adapter, "retomar_curso", RETOMADA);
-    assert.ok(retomada.payload?.context, "status=" + retomada.status + " texto=" + retomada.texto.slice(0, 260));
-    const referencia = retomada.payload.context.referenciaProcesso;
-    assert.ok(typeof referencia === "string" && referencia.length > 8);
-    const preparo = await prepareActions(adapter, { ...ARGS, processo: referencia });
-    assert.equal(preparo.preflight.state, "ready", JSON.stringify(preparo.preflight.blockers));
-    const salida = await viaActionsHandler(adapter, "materializar_parte", { ...ARGS, processo: referencia,
-      preparationReference: preparo.preflight.referencia });
-    assert.ok(salida.payload?.context, "status=" + salida.status + " texto=" + salida.texto.slice(0, 300));
-    const estado = await snapshot(db);
-    assert.equal(estado.partes.length, 1);
-    assert.equal(estado.partes[0].title, MICRO_TITLE);
-    assert.equal(estado.unidades.length, 1);
-    assert.equal(estado.estado, "draft");
   } finally { await db.close(); }
 });
 

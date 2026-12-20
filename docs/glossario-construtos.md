@@ -560,7 +560,7 @@ As definições desta seção e do [modelo didático](modelo-didatico.md) orient
 autoria contextual. Elas estabelecem o significado dos objetos e as relações
 que as operações devem preservar. O [contrato de autoria
 contextual](autoria-contextual.md) especifica os controles, sua disponibilidade
-e seus efeitos na interface e nos canais. O [fundamento e o alcance da leitura
+e seus efeitos na interface e no MCP. O [fundamento e o alcance da leitura
 bibliográfica](fundamentos-pesquisa-e-governanca.md#revisão-focal-da-autoria-contextual)
 situam a literatura usada para formular essas decisões.
 

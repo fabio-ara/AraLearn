@@ -5,9 +5,8 @@ práticas, distribuir o texto e organizar a produção de um curso. A pessoa
 autora pode defini-los, delegar escolhas ao assistente e comparar a intenção
 atual com a configuração aplicada, registro das escolhas usadas na produção
 das unidades salvas. Essas decisões podem ser ajustadas na interface ou por uma
-conversa externa conectada ao AraLearn. [MCP](autoria-mcp.md) e
-[Actions/OpenAPI](autoria-actions.md) são os dois meios de integração usados
-nessas conversas; ambos seguem as mesmas definições.
+conversa externa conectada ao AraLearn. O [MCP](autoria-mcp.md) é o meio de
+integração usado nessas conversas e segue as mesmas definições.
 
 Esses parâmetros tornam o [modelo didático](modelo-didatico.md) inspecionável
 em escolhas locais. Seus valores são decisões de projeto ou condições de
@@ -53,11 +52,11 @@ as escolhas aplicadas no contexto em que foi produzida.
 ## Catálogo corrente
 
 O catálogo 1.2.1 contém doze decisões. Elas cobrem o desenho do material e a
-organização do trabalho de autoria. A interface, as duas integrações e o banco
-de dados que preserva a configuração usam as mesmas definições.
+organização do trabalho de autoria. A interface, o MCP e o banco de dados que
+preserva a configuração usam as mesmas definições.
 Cada escolha possui uma definição comum, usada para consultar e salvar os valores.
 Os [identificadores técnicos](#identificadores-para-integração) permitem reconhecer
-essas mesmas decisões nos dados trocados pelos canais de autoria.
+essas mesmas decisões nos dados trocados pelo MCP.
 
 | Parâmetro | Forma e exemplos de valores | Escopos | Decisão representada |
 | --- | --- | --- | --- |
@@ -425,7 +424,7 @@ a ser calibrada no contexto; a escolha aplicada a uma produção anterior perman
 Considere o teto `2` definido no curso e o teto `1` definido na
 microssequência A. Suas unidades recebem `1`. Ao limpar essa definição, a
 microssequência volta a herdar `2` do curso. Se também não houver definição no
-curso, volta ao estado contextual. Interface, MCP e Actions apresentam a mesma
+curso, volta ao estado contextual. A interface e o MCP apresentam a mesma
 precedência.
 
 ## Repertório por microssequência
@@ -471,8 +470,8 @@ até 64 referências. Bloqueio prevalece sobre permissão; preferência apenas
 orienta a escolha entre componentes permitidos e adequados. Disponibilidade,
 preferência e uso materializado são fatos diferentes.
 
-O catálogo apresentado pela interface, pelo MCP e por Actions vem da mesma fonte
-usada na função remota. Na produção seguinte, o servidor registra a revisão do
+O catálogo apresentado pela interface e pelo MCP vem da mesma fonte usada na
+função remota. Na produção seguinte, o servidor registra a revisão do
 catálogo e a política efetiva de cada microssequência. Componente desconhecido,
 bloqueado ou fora de uma lista restrita faz a gravação inteira ser revertida.
 
@@ -541,10 +540,10 @@ ausência de escolha enquanto ela não for definida nesses escopos. Uma atribui�
 vigente, inclusive uma nova fixação humana, prevalece na resolução; a aplicação
 anterior continua inspecionável separadamente e não é reescrita por essa leitura.
 
-## Configuração do curso, MCP e Actions
+## Configuração do curso e MCP
 
 Não há uma tela de **Parâmetros** na interface principal. A configuração do curso
-é consultada e ajustada pelas tarefas do catálogo compartilhado. Em MCP e Actions,
+é consultada e ajustada pelas tarefas do catálogo compartilhado. Pelo MCP,
 `consultar_configuracao` lê valores efetivos e escopos, enquanto
 `ajustar_configuracao`, `ajustar_orientacao` e `ajustar_componentes` registram
 fixações, delegações automáticas ou restauração de herança em um lote atômico. A
@@ -566,7 +565,7 @@ Uma fixação nova pode divergir do valor aplicado; salvar não atualiza esse hi
 Valores iguais também não atestam que o conteúdo realiza adequadamente a intenção.
 
 `consultar_configuracao` lê valores efetivos e `ajustar_configuracao` define ou
-restaura herança. MCP e Actions chegam ao mesmo domínio de proprietários autorizados.
+restaura herança. O MCP chega ao mesmo domínio de proprietários autorizados.
 O campo opcional `motivo` preserva a justificativa da escolha e pode identificar uma
 condição de pesquisa em linguagem humana.
 

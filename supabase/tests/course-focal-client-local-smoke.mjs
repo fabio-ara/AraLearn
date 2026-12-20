@@ -9,8 +9,7 @@ import { completeHumanContent } from "../functions/_shared/aralearn-authoring/co
 import { explanationReconciliationTargets } from "../../src/domain/courseExplanationReconciliation.js";
 import {
   localSupabaseConfiguration, createConfirmedLocalUser, signInLocalUser, removeLocalUser,
-  authorizeLocalMcpSession, authorizeLocalActionSession, cleanupLocalMcpSession,
-  LOCAL_APPLICATION_ORIGIN
+  authorizeLocalMcpSession, cleanupLocalMcpSession
 } from "../../tests/support/localSupabaseE2e.js";
 
 const EXPERIMENT_URL = new URL("../../docs/experimentos/revisao-v7/corrected-B-2/final.json", import.meta.url);
@@ -235,24 +234,6 @@ function currentReport(batch, restoredThird) {
   ] };
 }
 
-async function anonymousActionMustFail(config) {
-  const response = await fetch(`${config.projectUrl}/functions/v1/aralearn-authoring-action/criar_curso`, {
-    method: "POST", headers: { "Content-Type": "application/json", Origin: "https://chatgpt.com" },
-    body: JSON.stringify({ arguments: { titulo: "sem autenticação", objetivo: "deve falhar" } })
-  });
-  assert.ok([401, 403].includes(response.status), `A Action anônima não foi recusada: HTTP ${response.status}`);
-  await response.arrayBuffer();
-}
-
-async function warmActionWorker(config) {
-  const response = await fetch(`${config.projectUrl}/functions/v1/aralearn-authoring-action`, {
-    method: "OPTIONS", headers: { Origin: "https://chatgpt.com", "Access-Control-Request-Method": "POST",
-      "Access-Control-Request-Headers": "authorization,content-type" }
-  });
-  assert.equal(response.status, 200, `Aquecimento do worker Actions: HTTP ${response.status}`);
-  await response.arrayBuffer();
-}
-
 export async function runFocalClientProof(environment = process.env) {
   const config = localSupabaseConfiguration(environment);
   assert.equal(new URL(config.projectUrl).port, String(STACK_PORT), "A prova exige a porta isolada 44221.");
@@ -262,7 +243,6 @@ export async function runFocalClientProof(environment = process.env) {
   const password = `B2-${marker}-Aa1!`;
   const measurements = [];
   const mcpLifecycle = {};
-  const actionLifecycle = {};
   let userId;
   let primaryError = null;
   const result = { contract: "aralearn.revisao-v7.focal-client-proof.v3", stack: {
@@ -275,16 +255,9 @@ export async function runFocalClientProof(environment = process.env) {
     const signedIn = await signInLocalUser(config, { email, password });
     assert.equal(signedIn.response.status, 200);
     const userAccessToken = signedIn.payload.access_token;
-    await warmActionWorker(config);
-    await anonymousActionMustFail(config);
-    result.authorization.anonymousAction = "rejected";
     await authorizeLocalMcpSession(config, { userAccessToken, userId, lifecycle: mcpLifecycle });
-    await authorizeLocalActionSession(config, { userAccessToken, userId, lifecycle: actionLifecycle,
-      applicationOrigin: LOCAL_APPLICATION_ORIGIN });
-    result.authorization.mcp = { oauth: true, userId };
-    result.authorization.actions = { oauth: true, userId };
-    const mcp = wireClient(config, "mcp", mcpLifecycle.accessToken, measurements);
-    const actions = wireClient(config, "actions", actionLifecycle.accessToken, measurements);
+    result.authorization.mcp = { oauth: true, userId, anonymous: "rejected" };
+    const mcp = wireClient(config, mcpLifecycle.accessToken, measurements);
     await mcp.initialize();
 
     const courseTitle = `${batch.curso} — prova local B-2 ${marker.slice(0, 8)}`;
@@ -316,7 +289,7 @@ export async function runFocalClientProof(environment = process.env) {
     const pristineBasisHash = decodeBasisHash(pristine.explanation.referenciaInspecao);
 
     const degradedContent = syntheticNegativeControl(pristineThird);
-    await actions.call("aplicar_correcoes", { curso: courseTitle, correcoes: [{
+    await mcp.call("aplicar_correcoes", { curso: courseTitle, correcoes: [{
       unidade: degradedContent.title, conteudo: degradedContent
     }] });
     const degraded = await readFocalReview(mcp, courseTitle, batch);
@@ -326,7 +299,7 @@ export async function runFocalClientProof(environment = process.env) {
     const degradedBasisHash = decodeBasisHash(degraded.explanation.referenciaInspecao);
     assert.notEqual(degradedBasisHash, pristineBasisHash, "A degradação controlada precisa gerar nova base.");
 
-    const needs = await actions.call("registrar_inspecao", { referencia: degraded.explanation.referenciaInspecao,
+    const needs = await mcp.call("registrar_inspecao", { referencia: degraded.explanation.referenciaInspecao,
       parecer: initialNeedsAttentionReport(batch, degraded) });
     assert.equal(needs.context.inspecaoIA.state, "current");
     assert.equal(needs.context.inspecaoIA.report.outcome, "needs_attention");
@@ -334,7 +307,7 @@ export async function runFocalClientProof(environment = process.env) {
     const restoredContent = structuredClone(pristineThird);
     delete restoredContent.id;
     delete restoredContent.position;
-    await actions.call("aplicar_correcoes", { curso: courseTitle, correcoes: [{
+    await mcp.call("aplicar_correcoes", { curso: courseTitle, correcoes: [{
       unidade: restoredContent.title, conteudo: restoredContent
     }] });
 
@@ -348,7 +321,7 @@ export async function runFocalClientProof(environment = process.env) {
       "O feedback geral restaurado deve coincidir com o B-2 original.");
     const restoredBasisHash = decodeBasisHash(restored.explanation.referenciaInspecao);
     assert.notEqual(restoredBasisHash, degradedBasisHash, "A restauração precisa gerar nova base, não reciclar a base degradada.");
-    const current = await actions.call("registrar_inspecao", { referencia: restored.explanation.referenciaInspecao,
+    const current = await mcp.call("registrar_inspecao", { referencia: restored.explanation.referenciaInspecao,
       parecer: currentReport(batch, restoredThird) });
     assert.equal(current.context.inspecaoIA.state, "current");
     assert.equal(current.context.inspecaoIA.report.outcome, "consistent");
@@ -372,7 +345,7 @@ export async function runFocalClientProof(environment = process.env) {
       initialOutcome: "needs_attention", finalOutcome: "consistent",
       practiceCount: final.explanation.auditoriaPedagogica.units.length,
       checks: final.explanation.inspecaoIA.report.checks.map(check => ({ dimension: check.dimension, result: check.result })),
-      crossChannel: "MCP create/materialize/read + Actions inspect/repair/inspect", sourceStackTouched: false };
+      workflow: "MCP create/materialize/read/inspect/repair/inspect", sourceStackTouched: false };
   } catch (error) {
     primaryError = error;
   }

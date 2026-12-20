@@ -82,7 +82,7 @@ Na **Explicação**, **Editar explicação** altera o título e os campos textua
 
 Nos níveis superiores, **Editar** permite alterar título, objetivo e ordem dos elementos filhos. A edição estrutural e a edição textual pertencem ao proprietário. Quem tem apenas acesso ao estudo pode ler, responder e registrar observações.
 
-Links devolvidos pelos canais conectados abrem diretamente uma unidade ou a explicação no Estudo. Se o endereço apontar para algo indisponível ou sem autorização, o aplicativo informa o problema sem selecionar outro curso. O [uso do aplicativo](uso-do-app.md#editar-uma-unidade-no-próprio-conteúdo) reúne os controles.
+Links devolvidos pelo MCP abrem diretamente uma unidade ou a explicação no Estudo. Se o endereço apontar para algo indisponível ou sem autorização, o aplicativo informa o problema sem selecionar outro curso. O [uso do aplicativo](uso-do-app.md#editar-uma-unidade-no-próprio-conteúdo) reúne os controles.
 
 ## Revisar como estudante
 

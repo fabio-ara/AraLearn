@@ -5,11 +5,6 @@ import {
   DEFAULT_ASSIST_ALLOWED_ORIGINS,
   readAssistAllowedOrigins
 } from "../src/assist/providerRuntimeSecurity.js";
-import {
-  COURSE_HUMAN_TASK_CATALOG_METADATA,
-  COURSE_HUMAN_TASKS
-} from "../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js";
-import { courseActionOperationName } from "../supabase/functions/_shared/aralearn-authoring/courseActionBindings.js";
 import { fileURLToPath } from "node:url";
 
 const REQUEST_TIMEOUT_MS = 20_000;
@@ -27,14 +22,6 @@ const CALLBACK_PARAMETERS = Object.freeze({
   auth_state: "aralearn-publication-check",
   code: "aralearn-publication-check"
 });
-const ACTIONS_OPENAPI_ASSET = "./docs/downloads/aralearn-chatgpt-action-openapi.yaml";
-const EXPECTED_ACTIONS_OPENAPI_SOURCE = readFileSync(
-  new URL(`../${ACTIONS_OPENAPI_ASSET.replace(/^\.\//u, "")}`, import.meta.url),
-  "utf8"
-);
-const ACTIONS_OPERATION_IDS = Object.freeze(
-  [...new Set(COURSE_HUMAN_TASKS.map(({ name }) => courseActionOperationName(name)))].sort()
-);
 const REQUIRED_ASSETS = Object.freeze([
   "./index.html",
   "./runtime-config.js",
@@ -45,7 +32,6 @@ const REQUIRED_ASSETS = Object.freeze([
   "./styles.css",
   "./main.js",
   "./service-worker.js",
-  ACTIONS_OPENAPI_ASSET,
   "./assets/brand/aralearn-mark.png",
   "./src/render/renderPackageStudyUnit.js",
   "./src/resources/kernel/studyUnitEnvelope.js"
@@ -432,48 +418,13 @@ function validateAssetManifest(source, siteUrl, expectedVersion, approvedFiles) 
   if (catalogFiles.length) {
     throw new Error(`O site contém curso, fixture ou catálogo operacional: ${catalogFiles[0]}.`);
   }
+  const legacyActionFiles = assets
+    .map(({ asset }) => asset)
+    .filter((asset) => /(?:^|\/)(?:aralearn-chatgpt-action-openapi\.yaml|aralearn-chatgpt-knowledge\.md|autoria-actions\.md)$/iu.test(asset));
+  if (legacyActionFiles.length) {
+    throw new Error(`O site contém artefato legado de Actions/OpenAPI: ${legacyActionFiles[0]}.`);
+  }
   return { assets, revision: manifest.revision };
-}
-
-function validatePublishedActionsOpenApi(source, expectedVersion, projectOrigin) {
-  let document;
-  try {
-    document = JSON.parse(source);
-  } catch {
-    throw new Error("O OpenAPI publicado de Actions não contém o documento gerado válido.");
-  }
-  if (document?.openapi !== "3.1.0" || document?.info?.version !== expectedVersion) {
-    throw new Error(`O OpenAPI publicado de Actions não corresponde à versão ${expectedVersion}.`);
-  }
-  if (document.info["x-aralearn-task-catalog"] !== COURSE_HUMAN_TASK_CATALOG_METADATA.id ||
-      document.info["x-aralearn-task-catalog-version"] !==
-        COURSE_HUMAN_TASK_CATALOG_METADATA.version ||
-      document.info["x-aralearn-task-catalog-fingerprint"] !==
-        COURSE_HUMAN_TASK_CATALOG_METADATA.hash) {
-    throw new Error("O OpenAPI publicado de Actions usa outro catálogo de tarefas humanas.");
-  }
-  const expectedServer = new URL(
-    "/functions/v1/aralearn-authoring-action",
-    projectOrigin
-  ).href;
-  if (document?.servers?.length !== 1 || document.servers[0]?.url !== expectedServer) {
-    throw new Error("O OpenAPI publicado de Actions não aponta para a função hospedada corrente.");
-  }
-  const actionNames = Object.values(document.paths || {})
-    .map((entry) => entry?.post?.operationId)
-    .filter((value) => typeof value === "string")
-    .sort();
-  if (JSON.stringify(actionNames) !== JSON.stringify(ACTIONS_OPERATION_IDS)) {
-    throw new Error(
-      "O OpenAPI publicado de Actions não contém a projeção de transporte corrente."
-    );
-  }
-  const normalizeEndOfLines = (value) => String(value).replace(/\r\n?/gu, "\n");
-  if (normalizeEndOfLines(source) !== normalizeEndOfLines(EXPECTED_ACTIONS_OPENAPI_SOURCE)) {
-    throw new Error(
-      "O OpenAPI publicado de Actions não corresponde ao artefato gerado local desta revisão."
-    );
-  }
 }
 
 function cacheBustedUrl(value, key) {
@@ -584,13 +535,6 @@ export async function verifyPublishedSite({
     }
     assertNoSecrets(source, asset);
     if (asset === "./service-worker.js") assertVersionedServiceWorker(source, revision);
-    if (asset === ACTIONS_OPENAPI_ASSET) {
-      validatePublishedActionsOpenApi(
-        source,
-        normalizedExpectedVersion,
-        runtimeConfig.projectOrigin
-      );
-    }
   }
 
   await verifyCallback(baseUrl, fetchImpl, waitImpl, approvedFiles?.get("index.html"));
