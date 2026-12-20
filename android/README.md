@@ -173,6 +173,8 @@ A pesquisa dentro do APK não produz resultado. O verificador confirma manifesto
 
 ## Verificação automatizada de instalação e atualização
 
+Na atualização de uma instalação antiga, a WebView pode ter um banco de visitante incompatível. Nesse caso, a abertura separa o armazenamento anterior e cria o atual na mesma transação do IndexedDB. O Estudo avisa que os dados anteriores continuam no dispositivo. O aplicativo não interpreta essas linhas nem as envia ao servidor. A preferência de tema fica disponível em Configurações. Uma conta autenticada com banco incompatível recebe um aviso e mantém o banco intacto.
+
 Uma atualização precisa ser reconhecida como continuação do aplicativo instalado e preservar suas preferências. Antes da publicação, o teste automatizado instala o APK candidato do zero e também sobre a versão pública 0.0.67, código 213. A versão candidata vem do manifesto aprovado e precisa avançar em relação a essa base. O teste confere a identidade do pacote e da assinatura, as versões, a impressão digital SHA-256 e o identificador atribuído à instalação pelo Android.
 
 A impressão digital SHA-256 é calculada a partir dos bytes do arquivo e permite conferir sua identidade. O script `scripts/androidNativeGate.py` usa um emulador descartável. O conjunto de ferramentas Android (SDK) e suas licenças precisam estar disponíveis; o script mantém a entrada padrão fechada e verifica que não houve alteração de licenças. A execução Linux exige aceleração de virtualização KVM. A ausência dessa aceleração interrompe o ensaio.
