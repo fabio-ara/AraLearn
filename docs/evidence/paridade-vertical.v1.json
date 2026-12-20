@@ -20,6 +20,7 @@
       "objects": {
         "manifestFeatures": [
           "course-personal-state-v2",
+          "learner-study-history-v1",
           "public-course-study-v1",
           "owned-course-copy-recovery-v1",
           "course-product-operations-v1",
@@ -27,6 +28,7 @@
           "course-study-destinations-v1"
         ],
         "databasePatterns": [
+          "^(?:table|constraint|index|rls):private\\.learner_study_history(?:[/=].*)?$",
           "^table:(?:public\\.course_personal_states|private\\.course_personal_state_receipts)$",
           "^function:private\\.(?:valid_course_personal_state_v2|list_course_review_items_for_actor_v1)\\(.*\\)$",
           "^function:public\\.(?:list_course_review_items_v1|load_course_personal_state_v2|mutate_course_personal_state_v2)\\(.*\\)$",

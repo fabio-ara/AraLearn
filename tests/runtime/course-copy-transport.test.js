@@ -84,7 +84,7 @@ test("exclusão final espera claims exatos de PDF e áudio; nenhum prefixo é li
     const body = JSON.parse(init.body); calls.push({ url, body });
     if (url.endsWith("/maintain_course_for_actor_v1")) return Response.json(++lifecycle === 1 ? {
       contract: "aralearn.course-lifecycle-preparation.v1", courseId: target, operation: "delete_owned_course",
-      requestId: "copy-delete-target", status: "files_pending"
+      requestId: "copy-delete-target", status: "files_pending", revision: 6
     } : { contract: "aralearn.course-lifecycle.v1", courseId: target, operation: "delete_owned_course",
       requestId: "copy-delete-target", status: "completed", changed: true });
     if (url.endsWith("/claim_pending_course_pdf_delete_for_actor_v1")) return Response.json(++pdfClaim === 1 ? { requestId: "original-pdf-claim", storagePath: pdf } : null);
@@ -95,9 +95,11 @@ test("exclusão final espera claims exatos de PDF e áudio; nenhum prefixo é li
     if (url.endsWith("/object/course-media")) { assert.deepEqual(body, { prefixes: [audio] }); return Response.json({}); }
     assert.fail(url);
   });
-  const result = await value.maintainCourse({ principal, courseId: target, operation: "delete_owned_course", confirmed: true, requestId: "copy-delete-target" });
+  const result = await value.maintainCourse({ principal, courseId: target, operation: "delete_owned_course", confirmed: true, expectedRevision: 5, requestId: "copy-delete-target" });
   assert.equal(result.fileCleanupPending, false);
   assert.equal(lifecycle, 2);
+  assert.deepEqual(calls.filter(({ url }) => url.endsWith("/maintain_course_for_actor_v1"))
+    .map(({ body }) => body.p_expected_revision), [5, 6]);
   assert.ok(!calls.some(call => call.url.includes("/object/list/")));
   const pdfComplete = calls.find(call => call.url.includes("/complete_course_source_pdf"));
   assert.equal(pdfComplete.body.p_request_id, "original-pdf-claim");

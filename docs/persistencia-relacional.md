@@ -150,6 +150,10 @@ A camada de execução de MCP e Actions gera esses controles. A interface e o
 assistente identificam o conteúdo por título, posição e escopo e apresentam à pessoa
 o efeito esperado da operação.
 
+### Histórico do estudante
+
+Quando o proprietário exclui um curso público, o progresso de cada outro estudante passa para `private.learner_study_history` na mesma transação da exclusão. A relação pertence ao estudante, com os dados de progresso, os títulos legíveis, a revisão pessoal e as datas originais. Ela não guarda o material didático e não concede acesso ao curso. O banco bloqueia a operação quando não consegue relacionar cada conclusão a uma unidade legível da lição indicada. A lista `list_courses_v1` devolve os títulos e a última posição por lição em `studyHistory` apenas à pessoa autenticada que realizou o estudo.
+
 ### Validade de uma criação ou cópia
 
 A exclusão de um curso pode remover o recibo que identificava sua criação.

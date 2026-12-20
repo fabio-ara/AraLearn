@@ -201,7 +201,29 @@ select throws_ok($$select pg_temp.run_copy('stale')$$,'PT409',null,'cópia exige
 
 update private.course_entities set content=jsonb_set(content,'{content,0,data,text}','"Texto independente."'),version=version+1 where course_id=pg_temp.copy_target() and entity_id='u';
 select is((select content#>>'{content,0,data,text}' from private.course_entities where course_id=pg_temp.copy_source() and entity_id='u'),'Uma ligação une dois pontos.','editar destino não altera conteúdo da origem');
+select throws_ok($$select public.maintain_course_for_actor_v1(pg_temp.copy_owner(),pg_temp.copy_source(),
+  'delete_owned_course',true,'copy306-delete-source',0)$$,'PT409',null,'uma revisão divergente impede a remoção');
+insert into public.course_personal_states(user_id,course_id,revision,state) values(pg_temp.copy_recipient(),pg_temp.copy_source(),3,
+  '{"version":2,"progress":{"version":3,"lessons":{"ausente":{"cursorStudyUnitId":"u","completedStudyUnitIds":["u"]}}},"reviewMarks":{}}');
+select throws_ok($$select public.maintain_course_for_actor_v1(pg_temp.copy_owner(),pg_temp.copy_source(),
+  'delete_owned_course',true,'copy306-delete-source')$$,'PT409',null,'uma lição não identificada impede a perda de progresso');
+update public.course_personal_states set state=jsonb_set(state,'{progress,lessons}',
+  '{"l":{"cursorStudyUnitId":"u","completedStudyUnitIds":["u"]}}')
+  where user_id=pg_temp.copy_recipient() and course_id=pg_temp.copy_source();
+update public.courses set content_review_policy='saved' where id=pg_temp.copy_source();
 select is(public.maintain_course_for_actor_v1(pg_temp.copy_owner(),pg_temp.copy_source(),'delete_owned_course',true,'copy306-delete-source')->>'status','completed','origem pode ser excluída sem apagar arquivos compartilhados');
+select is((select count(*) from private.learner_study_history where user_id=pg_temp.copy_recipient()
+  and revision=3 and state#>>'{progress,lessons,l,cursorStudyUnitId}'='u'),1::bigint,'progresso conserva versão e posição');
+select ok(not has_table_privilege('authenticated','private.learner_study_history','select'),'nenhum acesso direto ao histórico');
+select set_config('request.jwt.claim.sub',pg_temp.copy_recipient()::text,true);
+select is(public.list_courses_v1()#>>'{studyHistory,0,units,0,lesson}','Lição','estudante reconhece a lição');
+select is(public.list_courses_v1()#>>'{studyHistory,0,units,0,title}','Unidade anterior','estudante reconhece a unidade');
+select is(public.list_courses_v1()#>>'{studyHistory,0,units,0,cursor}','true','posição exibida no histórico');
+select set_config('request.jwt.claim.sub',pg_temp.copy_owner()::text,true);
+select ok(not (public.list_courses_v1() ? 'studyHistory'),'o antigo dono não vê o histórico do estudante');
+select set_config('request.jwt.claim.sub','',true);
+select is(public.maintain_course_for_actor_v1(pg_temp.copy_owner(),pg_temp.copy_source(),'delete_owned_course',true,
+  'copy306-delete-source')->>'status','already_absent','repetição não transfere o estado de novo');
 select is((select count(*) from storage.objects where name in(pg_temp.copy_source()::text||'/'||repeat('a',64)||'.wav',pg_temp.copy_source()::text||'/'||repeat('f',64)||'.pdf')),2::bigint,'bytes ainda referenciados permanecem no inventário Storage');
 select is(private.current_object_orphan_classification_v1('course-media',pg_temp.copy_source()::text||'/'||repeat('a',64)||'.wav'),null::text,'prefixo de áudio sem curso não torna referência sobrevivente órfã');
 select is(private.current_object_orphan_classification_v1('course-source-pdfs',pg_temp.copy_source()::text||'/'||repeat('f',64)||'.pdf'),null::text,'prefixo PDF sem curso não torna referência sobrevivente órfã');

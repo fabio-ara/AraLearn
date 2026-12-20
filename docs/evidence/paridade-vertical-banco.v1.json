@@ -1011,6 +1011,22 @@
       "caseId": "course-source-provenance"
     },
     {
+      "object": "constraint:private.learner_study_history/learner_study_history_pkey[primary_key]",
+      "caseId": "study-course-experience"
+    },
+    {
+      "object": "constraint:private.learner_study_history/learner_study_history_state_check[check]",
+      "caseId": "study-course-experience"
+    },
+    {
+      "object": "constraint:private.learner_study_history/learner_study_history_units_check[check]",
+      "caseId": "study-course-experience"
+    },
+    {
+      "object": "constraint:private.learner_study_history/learner_study_history_user_id_fkey[foreign_key]",
+      "caseId": "study-course-experience"
+    },
+    {
       "object": "constraint:private.person_profile_identity_migration_backup/person_profile_identity_migration_backup_pkey[primary_key]",
       "caseId": "person-profile-and-course-access"
     },
@@ -2227,7 +2243,7 @@
       "caseId": "study-course-experience"
     },
     {
-      "object": "function:public.maintain_course_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_operation text, p_confirmed boolean, p_request_id text)",
+      "object": "function:public.maintain_course_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_operation text, p_confirmed boolean, p_request_id text, p_expected_revision bigint)",
       "caseId": "current-data-lifecycle"
     },
     {
@@ -2711,6 +2727,14 @@
       "caseId": "course-source-provenance"
     },
     {
+      "object": "index:private.learner_study_history/learner_study_history_by_user",
+      "caseId": "study-course-experience"
+    },
+    {
+      "object": "index:private.learner_study_history/learner_study_history_pkey",
+      "caseId": "study-course-experience"
+    },
+    {
       "object": "index:private.person_profile_identity_migration_backup/person_profile_identity_migration_backup_pkey",
       "caseId": "person-profile-and-course-access"
     },
@@ -2943,6 +2967,10 @@
       "caseId": "course-source-provenance"
     },
     {
+      "object": "rls:private.learner_study_history=enabled",
+      "caseId": "study-course-experience"
+    },
+    {
       "object": "rls:private.person_profile_identity_migration_backup=forced",
       "caseId": "person-profile-and-course-access"
     },
@@ -3109,6 +3137,10 @@
     {
       "object": "table:private.course_sources",
       "caseId": "course-source-provenance"
+    },
+    {
+      "object": "table:private.learner_study_history",
+      "caseId": "study-course-experience"
     },
     {
       "object": "table:private.person_profile_identity_migration_backup",

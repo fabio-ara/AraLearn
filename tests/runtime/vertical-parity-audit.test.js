@@ -83,12 +83,12 @@ test("o inventário exato cobre os onze casos correntes, incluindo áudio e cóp
   ]));
   const learnerPass = inventory.objects.filter(({ object }) => object.includes("course_learner_pass"));
   assert.equal(learnerPass.length, 20);
-  assert.equal(inventory.objects.length - learnerPass.length, 816);
-  assert.equal(inventory.objects.length, 836);
+  assert.equal(inventory.objects.length - learnerPass.length, 824);
+  assert.equal(inventory.objects.length, 844);
   assert.equal(assignments.get("rls:private.course_learner_passes=enabled"), "course-authoring-experience");
   assert.equal(assignments.get("rls:private.course_learner_pass_basis_cache=enabled"), "course-authoring-experience");
   assert.deepEqual(counts, {
-    "study-course-experience": 31,
+    "study-course-experience": 39,
     "course-authoring-experience": 311,
     "course-source-provenance": 139,
     "course-anchored-annotations": 89,
@@ -283,7 +283,7 @@ test("o inventário de 20261219 retira parâmetros pessoais e exige as três ver
   for (const object of added) assert.equal(objects.has(object), true, object);
   assert.equal(removed.length, 28);
   for (const object of removed) assert.equal(objects.has(object), false, object);
-  assert.equal(inventory.objects.length, 836);
+  assert.equal(inventory.objects.length, 844);
 });
 
 test("o workflow compara o inventário completo logo após reconstruir o banco", async () => {

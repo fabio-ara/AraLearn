@@ -996,7 +996,7 @@ function validateAccessChange(body, request, operation) {
 }
 
 function validateCourseLifecycle(body, request) {
-  exactFields(body, new Set(["requestId", "operation", "confirmed"]));
+  exactFields(body, new Set(["requestId", "operation", "confirmed", "expectedRevision"]));
   const operation = text(body.operation, "operation", { maximum: 40 });
   if (!new Set(["delete_owned_course", "leave_shared_course"]).has(operation) ||
       body.confirmed !== true) {
@@ -1005,6 +1005,8 @@ function validateCourseLifecycle(body, request) {
   return {
     requestId: requestIdFrom(request, body),
     operation,
+    ...(Object.hasOwn(body, "expectedRevision")
+      ? { expectedRevision: positiveInteger(body.expectedRevision, "expectedRevision") } : {}),
     confirmed: true
   };
 }

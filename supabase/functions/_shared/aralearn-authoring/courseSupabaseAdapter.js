@@ -3252,25 +3252,29 @@ export class CourseSupabaseAdapter {
     operation,
     confirmed,
     requestId,
+    expectedRevision = null,
     deadlineAt = null
   }) {
-    const execute = () => this.rpc("maintain_course_for_actor_v1", {
+    const execute = (revision) => this.rpc("maintain_course_for_actor_v1", {
       p_actor_id: principal.actorId,
       p_course_id: courseId,
       p_operation: operation,
       p_confirmed: confirmed,
-      p_request_id: requestId
+      p_request_id: requestId,
+      ...(revision == null ? {} : { p_expected_revision: revision })
     }, { deadlineAt, timeoutMs: 60_000, retry: false });
-    let result = first(await execute());
+    let result = first(await execute(expectedRevision));
     if (result?.contract === "aralearn.course-lifecycle-preparation.v1") {
-      if (!exactRecord(result, new Set(["contract", "courseId", "operation", "requestId", "status"])) ||
+      if (!exactRecord(result, new Set(["contract", "courseId", "operation", "requestId", "status", "revision"])) ||
+          !Number.isSafeInteger(result.revision) || result.revision < 1 ||
+          (expectedRevision != null && ![expectedRevision, expectedRevision + 1].includes(result.revision)) ||
           result.courseId !== courseId || result.operation !== operation || operation !== "delete_owned_course" ||
           confirmed !== true || result.requestId !== requestId || result.status !== "files_pending") {
         throw accountDeletionUnavailable();
       }
       await this.resumeCourseSourcePdfDeletes({ principal, courseId, deadlineAt });
       await this.resumeCourseMediaDeletes({ principal, courseId, deadlineAt });
-      result = first(await execute());
+      result = first(await execute(result.revision));
     }
     if (!exactRecord(result, new Set([
       "contract", "courseId", "operation", "status", "changed", "requestId"

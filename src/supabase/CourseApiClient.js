@@ -1796,6 +1796,7 @@ export class CourseApiClient {
     courseId,
     operation,
     confirmed,
+    expectedRevision = null,
     requestId = createUuid()
   } = {}) {
     const normalizedOperation = String(operation || "").trim();
@@ -1811,6 +1812,7 @@ export class CourseApiClient {
       body: {
         operation: normalizedOperation,
         confirmed: true,
+        ...(expectedRevision == null ? {} : { expectedRevision: positiveInteger(expectedRevision, "Revisão") }),
         requestId: normalizedRequestId
       }
     });

@@ -55,6 +55,7 @@ const REQUIRED_FEATURES = Object.freeze([
   "course-anchored-annotations-atomic-create-v1",
   "course-annotation-subject-classification-v1",
   "course-personal-state-v2",
+  "learner-study-history-v1",
   "course-authoring-analytics-v4",
   "course-independent-copy-v1",
   "course-authoring-comparison-v1",
@@ -304,7 +305,7 @@ export async function validateRuntimeManifestRevision(
 async function validateManifest() {
   const manifest = JSON.parse(await read("supabase/runtime-manifest.json"));
   const required = [...REQUIRED_FEATURES];
-  if (manifest.schemaRevision !== "20261219000300" ||
+  if (manifest.schemaRevision !== "20261220014751" ||
       manifest.contractVersion !== 1 ||
       !Array.isArray(manifest.requiredFeatures) ||
       manifest.requiredFeatures.length !== required.length ||
