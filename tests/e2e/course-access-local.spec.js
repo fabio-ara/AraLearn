@@ -581,6 +581,9 @@ test.describe("acesso direto de Curso no Supabase local", () => {
     testInfo.setTimeout(60_000);
     const failures = [];
     let preserveOwner = false;
+    // A revogação mantém o progresso do estudante no curso privado.
+    // Encerre a identidade sintética que o registrou antes de remover o curso.
+    try { await removeUser(learner?.id); } catch (error) { failures.push(error); }
     for (const id of new Set([publicCourseId, courseId].filter(Boolean))) {
       try {
         const removed = await courseApi(`/v1/courses/${id}`, {
@@ -591,7 +594,7 @@ test.describe("acesso direto de Curso no Supabase local", () => {
     }
     try { await removeOwnerAvatar(); }
     catch (error) { failures.push(error); preserveOwner = true; }
-    for (const user of [learner, outsider, ...(preserveOwner ? [] : [owner])]) {
+    for (const user of [outsider, ...(preserveOwner ? [] : [owner])]) {
       try { await removeUser(user?.id); } catch (error) { failures.push(error); }
     }
     if (failures.length) throw new AggregateError(failures,

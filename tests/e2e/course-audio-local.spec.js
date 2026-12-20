@@ -264,6 +264,14 @@ test.describe("áudio persistido no Supabase local", () => {
       await info.attach("primary-failure.txt", { body: String(error.message), contentType: "text/plain" });
     } finally {
       await Promise.all(contexts.map(context => context.close()));
+      // A navegação pode ter gravado progresso antes da revogação.
+      const removePerson = async (user) => {
+        const deleted = await removeLocalUser(FIXTURE_CONFIG, user.id);
+        expect([200, 204, 404]).toContain(deleted.response.status);
+      };
+      for (const user of createdUsers) {
+        if (user.id !== owner?.id) await removePerson(user);
+      }
       let cleanupCompleted = !courseId;
       if (courseId && owner) {
         try {
@@ -275,10 +283,7 @@ test.describe("áudio persistido no Supabase local", () => {
           await info.attach("cleanup-failure.txt", { body: String(error.message), contentType: "text/plain" });
         }
       }
-      if (cleanupCompleted) for (const user of createdUsers.toReversed()) {
-        const deleted = await removeLocalUser(FIXTURE_CONFIG, user.id);
-        expect([200, 204, 404]).toContain(deleted.response.status);
-      }
+      if (cleanupCompleted && owner) await removePerson(owner);
     }
     if (primaryError) throw primaryError;
     if (cleanupError) throw cleanupError;
