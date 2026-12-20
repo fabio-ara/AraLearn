@@ -1,4 +1,4 @@
-const CACHE_PREFIX = "aralearn-shell-v2-";
+const CACHE_PREFIX = "aralearn-shell-v3-";
 const OBSOLETE_CACHE_PREFIXES = ["aralearn-shell-"];
 const CACHE_NAME = `${CACHE_PREFIX}__ARALEARN_CACHE_REVISION__`;
 const SHELL = [
