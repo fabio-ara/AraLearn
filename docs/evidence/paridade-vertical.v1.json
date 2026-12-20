@@ -1345,7 +1345,7 @@
         "tests/runtime/course-trusted-write-recovery.test.js",
         "tests/runtime/course-prepared-human-read-pglite.test.js"
       ],
-      "justification": "O aplicativo e o MCP operam o mesmo curso. As 49 ferramentas do catálogo 13.0.0 usam a identidade OAuth do MCP e preservam a delimitação das leituras, das escritas e dos recibos."
+      "justification": "O aplicativo e o MCP operam o mesmo curso. As 49 tarefas do catálogo 13.0.0 usam a identidade OAuth do MCP e preservam a delimitação das leituras, das escritas e dos recibos."
     },
     {
       "id": "course-independent-copy",
