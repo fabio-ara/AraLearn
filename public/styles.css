@@ -6091,7 +6091,7 @@ button.account-settings-back[hidden] {
   display: none;
 }
 
-body:has([role="dialog"], [role="alertdialog"]) .study-home-feedback-layer {
+body:has(:is([role="dialog"], [role="alertdialog"]):not([hidden], [hidden] *)) .study-home-feedback-layer {
   display: none;
 }
 

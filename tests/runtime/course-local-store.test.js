@@ -242,6 +242,19 @@ for (const previousVersion of [1, 2, 3]) {
   });
 }
 
+test("visitante com pendência junto ao catálogo mantém o banco intacto", async () => {
+  const indexedDb = new IDBFactory();
+  const name = `${COURSE_LOCAL_DATABASE_PREFIX}-visitor`;
+  const rows = [
+    { key: "course.v1.list::start", value: { items: [] } },
+    { key: "pending", value: { requestId: "nao-reenviar" } }
+  ];
+  await createRawDatabase(indexedDb, name, 2, [["course_cache", "key"]], rows);
+  await assert.rejects(CourseLocalStore.open(indexedDb, { visitor: true }),
+    error => error.code === "course_local_cache_incompatible");
+  assert.deepEqual(await readRawDatabase(indexedDb, name, 2, "course_cache"), { version: 2, rows });
+});
+
 test("recusa banco de versão mais nova sem alterar versão ou registros", async () => {
   const indexedDb = new IDBFactory();
   const name = `${COURSE_LOCAL_DATABASE_PREFIX}-${USER_ID}`;

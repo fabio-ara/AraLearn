@@ -5,6 +5,11 @@ const DATABASE_VERSION = 4;
 const CACHE_STORE = "course_cache";
 const CACHE_INCOMPATIBLE_CODE = "course_local_cache_incompatible";
 
+function isVisitorNavigationKey(key) {
+  return key === "course.v1.accessible-course-ids" || key === "course.v1.study-navigation" ||
+    key === "course.v1.review-page" || typeof key === "string" && key.startsWith("course.v1.list:");
+}
+
 function cacheCompatibilityError(message, cause = null) {
   const error = new Error(message, cause ? { cause } : undefined);
   error.code = CACHE_INCOMPATIBLE_CODE;
@@ -60,21 +65,39 @@ export class CourseLocalStore {
     const name = databaseName(userId, visitor);
     return new Promise((resolve, reject) => {
       let incompatibleError = null;
+      let separatedVisitorCache = false;
       const request = indexedDb.open(name, DATABASE_VERSION);
+      const refuseUpgrade = () => {
+        incompatibleError = cacheCompatibilityError(
+          "O cache local de Cursos pertence a uma versão anterior incompatível com este aplicativo. " +
+          "Os dados foram preservados neste dispositivo."
+        );
+        request.transaction.abort();
+      };
       request.onupgradeneeded = (event) => {
         const database = request.result;
-        const oldVersion = Number(event.oldVersion) || 0;
-        if (oldVersion !== 0) {
-          incompatibleError = cacheCompatibilityError(
-            "O cache local de Cursos pertence a uma versão anterior incompatível com este aplicativo. " +
-            "Os dados foram preservados; atualize o aplicativo ou faça uma cópia antes de continuar."
-          );
-          request.transaction.abort();
+        if (event.oldVersion === 0) {
+          database.createObjectStore(CACHE_STORE, { keyPath: "key" });
           return;
         }
-        if (!database.objectStoreNames.contains(CACHE_STORE)) {
+        if (visitor !== true || database.objectStoreNames.length !== 1 ||
+            !database.objectStoreNames.contains(CACHE_STORE)) return refuseUpgrade();
+        const store = request.transaction.objectStore(CACHE_STORE);
+        if (store.keyPath !== "key" || store.autoIncrement) return refuseUpgrade();
+        // Só o catálogo e a navegação de visitante podem ser separados.
+        // Não abrir valores antigos nem avançar o banco se houver outros dados.
+        const keys = store.openKeyCursor();
+        keys.onsuccess = () => {
+          const cursor = keys.result;
+          if (cursor) {
+            if (!isVisitorNavigationKey(cursor.key)) return refuseUpgrade();
+            cursor.continue();
+            return;
+          }
+          store.name = "incompatible_visitor_cache";
           database.createObjectStore(CACHE_STORE, { keyPath: "key" });
-        }
+          separatedVisitorCache = true;
+        };
       };
       request.onerror = () => {
         if (incompatibleError) {
@@ -110,7 +133,8 @@ export class CourseLocalStore {
         resolve(new CourseLocalStore({
           indexedDb,
           database,
-          name
+          name,
+          separatedVisitorCache
         }));
       };
     });
@@ -123,10 +147,11 @@ export class CourseLocalStore {
     return databaseDeletionPromise(indexedDb.deleteDatabase(databaseName(userId, visitor)));
   }
 
-  constructor({ indexedDb, database, name }) {
+  constructor({ indexedDb, database, name, separatedVisitorCache = false }) {
     this.indexedDb = indexedDb;
     this.database = database;
     this.name = name;
+    this.separatedVisitorCache = separatedVisitorCache;
     this.invalidated = false;
     this.invalidationListeners = new Set();
     database.onversionchange = () => {
