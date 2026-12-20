@@ -328,8 +328,13 @@ test("registrar_inspecao ancora no texto apresentado, inclusive o retorno por al
       error => error.code === "invalid_pedagogical_audit");
     assert.equal(recorded, null);
   }
-  await execute(adapter, "registrar_inspecao", { referencia: reference, parecer: reportWith(optionFeedback) });
-  assert.deepEqual(recorded, reportWith(optionFeedback));
+  await assert.rejects(execute(adapter, "registrar_inspecao", { referencia: reference, parecer: reportWith(optionFeedback) }),
+    error => error.code === "invalid_pedagogical_audit");
+  assert.equal(recorded, null, "o retorno sozinho não demonstra o ensino antes da resposta");
+  const supported = reportWith(content.response.data.question);
+  supported.checks.find(check => check.dimension === "feedback").evidence = [optionFeedback];
+  await execute(adapter, "registrar_inspecao", { referencia: reference, parecer: supported });
+  assert.deepEqual(recorded, supported);
 });
 
 test("decisão explícita encaminha somente alvos inspecionados e respectivas bases", async () => {

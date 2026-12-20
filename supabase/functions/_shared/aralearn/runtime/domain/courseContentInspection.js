@@ -32,12 +32,12 @@ export function normalizeCourseContentInspectionReport(value) {
     fail("findings registra pendências. consistent exige findings: []; registre observações positivas em summary ou em checks[].reason. Se houver pendências, preserve-as e reveja outcome.");
   }
   const checks = normalizePedagogicalAudit(value.checks);
+  if (checks.some(check => check.result === "insufficient") && value.outcome !== "needs_attention") {
+    fail("Um check insufficient exige outcome: needs_attention e pendências em findings. Preserve as insuficiências constatadas ao reconciliar o parecer.");
+  }
   if (value.outcome === "consistent" && !checks.some(check =>
     check.result === "sufficient" && check.reason !== value.summary)) {
     fail("O resumo repetido em todos os critérios não constitui demonstração. Identifique o parecer de conjunto no percurso.");
-  }
-  if (checks.some(check => check.result === "insufficient") && value.outcome !== "needs_attention") {
-    fail("Um check insufficient exige outcome: needs_attention e pendências em findings. Preserve as insuficiências constatadas ao reconciliar o parecer.");
   }
   return { summary: value.summary, outcome: value.outcome, findings: [...value.findings], checks };
 }
