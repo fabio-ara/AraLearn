@@ -3,6 +3,15 @@ import { publicErrorMessage } from "./publicErrorMessage.js";
 
 const pendingKey = "course.v1.pending-create";
 
+function sameCreatePending(left, right) {
+  return Boolean(left && right) &&
+    left.requestId === right.requestId &&
+    left.title === right.title &&
+    left.objective === right.objective &&
+    Object.hasOwn(left, "creationGeneration") === Object.hasOwn(right, "creationGeneration") &&
+    left.creationGeneration === right.creationGeneration;
+}
+
 export function createPrivateCourseDialog({ root, controller, store, onCreated }) {
   const dialog = root.ownerDocument.createElement("dialog");
   dialog.className = "course-authoring-confirm-dialog course-copy-dialog";
@@ -21,12 +30,14 @@ export function createPrivateCourseDialog({ root, controller, store, onCreated }
   const submit = dialog.querySelector("[type='submit']");
   const title = form.elements.namedItem("title");
   const objective = form.elements.namedItem("objective");
+  let presentedPending = null;
   function close() {
     if (!dialog.open) return false;
     if (!submit.disabled) dialog.close();
     return true;
   }
   function display(pending) {
+    presentedPending = pending ?? null;
     title.readOnly = objective.readOnly = Boolean(pending);
     title.value = pending?.title ?? "";
     objective.value = pending?.objective ?? "";
@@ -38,19 +49,57 @@ export function createPrivateCourseDialog({ root, controller, store, onCreated }
   form.onsubmit = async event => {
     event.preventDefault();
     if (submit.disabled) return;
-    if (!title.value.trim() || !objective.value.trim()) {
+    const requestedTitle = title.value.trim();
+    const requestedObjective = objective.value.trim();
+    if (!requestedTitle || !requestedObjective) {
       status.textContent = "Preencha o título e o objetivo.";
       return;
     }
     submit.disabled = true;
     let command = null;
     try {
-      command = await store.updateCache(pendingKey, previous => previous ?? {
-        requestId: createUuid(), title: title.value.trim(), objective: objective.value.trim()
-      });
-      if (command.title !== title.value.trim() || command.objective !== objective.value.trim()) {
-        display(command);
-        return;
+      if (presentedPending) {
+        const pending = presentedPending;
+        const cached = await store.getCache(pendingKey);
+        if (!sameCreatePending(pending, cached)) {
+          display(pending);
+          status.textContent = "O pedido pendente foi removido ou substituído. Feche e reabra para conferir a criação.";
+          return;
+        }
+        // Confirmation keeps the exact command presented in memory and its captured generation.
+        command = pending;
+      } else {
+        const existing = await store.getCache(pendingKey);
+        if (existing) {
+          display(existing);
+          return;
+        }
+        let creationGeneration;
+        try {
+          if (typeof controller?.getCourseCreationGeneration !== "function") {
+            throw new TypeError("Consulta de autorização de criação indisponível.");
+          }
+          creationGeneration = await controller.getCourseCreationGeneration();
+          if (creationGeneration !== null &&
+              (typeof creationGeneration !== "string" || !UUID_PATTERN.test(creationGeneration))) {
+            throw new TypeError("Geração de criação de curso inválida.");
+          }
+        } catch (error) {
+          const fallback = "Não foi possível preparar a criação do curso. Nada foi enviado. Tente novamente.";
+          status.textContent = publicErrorMessage(error, fallback, { conflict: fallback });
+          return;
+        }
+        const candidate = {
+          requestId: createUuid(),
+          ...(creationGeneration === null ? {} : { creationGeneration }),
+          title: requestedTitle,
+          objective: requestedObjective
+        };
+        command = await store.updateCache(pendingKey, previous => previous ?? candidate);
+        if (!sameCreatePending(candidate, command)) {
+          display(command);
+          return;
+        }
       }
       title.readOnly = objective.readOnly = true;
       const course = await controller.createCourse(command);
@@ -59,12 +108,19 @@ export function createPrivateCourseDialog({ root, controller, store, onCreated }
       dialog.close();
       await onCreated(course);
     } catch (error) {
-      if (command && error.status >= 400 && error.status < 500 &&
-          ![408, 425, 429].includes(error.status) && error.code !== "course_write_uncertain") {
+      const statusCode = Number(error?.status);
+      const staleGeneration = statusCode === 410;
+      const definitiveRejection = staleGeneration || statusCode >= 400 && statusCode < 500 &&
+        ![408, 425, 429].includes(statusCode) && error?.code !== "course_write_uncertain";
+      if (command && definitiveRejection) {
         await store.updateCache(pendingKey, prior => prior?.requestId === command.requestId ? null : prior);
+        presentedPending = null;
         title.readOnly = objective.readOnly = false;
+        submit.textContent = "Criar curso";
       } else if (command) display(command);
-      status.textContent = publicErrorMessage(error, "Não foi possível confirmar a criação. Tente de novo com o mesmo pedido.");
+      status.textContent = staleGeneration
+        ? "O pedido anterior expirou. Revise os dados e inicie uma nova criação."
+        : publicErrorMessage(error, "Não foi possível confirmar a criação. Tente de novo com o mesmo pedido.");
     } finally {
       submit.disabled = false;
     }

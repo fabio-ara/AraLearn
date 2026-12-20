@@ -237,6 +237,7 @@ function jwt(payload) {
 }
 
 const APPLICATION_TOKEN = jwt({
+  session_id: MCP_SOURCE_SESSION_ID,
   aud: "authenticated",
   exp: 2_000_000_000,
   iat: 1_700_000_000,
@@ -1073,6 +1074,7 @@ test("autentica sessão do aplicativo sem resolver governança paralela", async 
 
   assert.deepEqual(principal, {
     actorId: USER_ID,
+    sessionId: MCP_SOURCE_SESSION_ID,
     authenticationKind: "application",
     scopes: ["authoring:read", "authoring:write"]
   });
@@ -1166,6 +1168,7 @@ test("autentica o MCP pela assinatura e pela autorização viva sem reutilizar o
 
   assert.deepEqual(principal, {
     actorId: USER_ID,
+    sessionId: MCP_SOURCE_SESSION_ID,
     authenticationKind: "oauth",
     scopes: ["authoring:read", "authoring:write"],
     oauthClientId: MCP_CLIENT_ID

@@ -8,9 +8,10 @@ export class CourseCopyError extends TypeError {
   constructor(message) { super(message); this.name = "CourseCopyError"; this.code = "invalid_course_copy"; }
 }
 const fail = (message) => { throw new CourseCopyError(message); };
-function exact(value, fields) {
+function exact(value, fields, optional = []) {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
-      Object.keys(value).length !== fields.length || fields.some(field => !Object.hasOwn(value, field))) {
+      fields.some(field => !Object.hasOwn(value, field)) ||
+      Object.keys(value).some(field => !fields.includes(field) && !optional.includes(field))) {
     fail("O pedido de cópia contém campos ausentes ou desconhecidos.");
   }
 }
@@ -36,13 +37,25 @@ export function createCourseCopyRequestIdentity({ now = Date.now(), randomUUID =
 }
 
 export function normalizeCourseCopyRequest(value) {
-  exact(value, ["sourceCourseId", "expectedSourceRevision", "title", "confirmed", "requestId", "requestedAt"]);
+  exact(value, ["sourceCourseId", "expectedSourceRevision", "title", "confirmed", "requestId", "requestedAt"],
+    ["creationGeneration"]);
   uuid(value.sourceCourseId); requestIdentity(value);
   if (!Number.isSafeInteger(value.expectedSourceRevision) || value.expectedSourceRevision < 1) fail("Releia o curso antes de copiar.");
   if (value.confirmed !== true) fail("Confirme a criação da cópia independente.");
   if (typeof value.title !== "string" || !value.title.trim() || [...value.title].length > 300 ||
       /\p{Cc}/u.test(value.title)) fail("Informe um título válido para a cópia.");
+  if (Object.hasOwn(value, "creationGeneration") &&
+      (typeof value.creationGeneration !== "string" || !UUID_PATTERN.test(value.creationGeneration))) {
+    fail("Geração de criação da cópia inválida.");
+  }
   return { ...value, title: value.title.trim() };
+}
+
+export function sameCourseCopyRequest(left, right) {
+  return Boolean(left && right) && [
+    "sourceCourseId", "expectedSourceRevision", "title", "confirmed",
+    "requestId", "requestedAt", "creationGeneration"
+  ].every((field) => left[field] === right[field]);
 }
 
 export function normalizeCourseCopyResult(value, request) {

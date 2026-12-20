@@ -646,9 +646,11 @@ function validateEntity(value, index, validateCourseEntityContent) {
 }
 
 function validateCreate(body, request) {
-  exactFields(body, new Set(["requestId", "title", "objective"]));
+  exactFields(body, new Set(["requestId", "title", "objective", "creationGeneration"]));
   return {
     requestId: requestIdFrom(request, body),
+    ...(Object.hasOwn(body, "creationGeneration")
+      ? { creationGeneration: courseUuid(body.creationGeneration, "creationGeneration") } : {}),
     title: text(body.title, "title", { maximum: 300, allowLayoutWhitespace: true }),
     objective: text(body.objective, "objective", {
       maximum: 2_000,
@@ -1118,6 +1120,11 @@ export async function executeCourseRoute({ request, route, adapter, principal, d
         deadlineAt
       })
     };
+  }
+  if (route.name === "getCourseCreationGeneration") {
+    assertApplicationPrincipal(principal, { write: true });
+    const generation = await adapter.getCourseCreationGeneration({ principal, deadlineAt });
+    return { requestId: null, data: { generation } };
   }
   if (route.name === "listCourses") {
     assertPrincipal(principal);

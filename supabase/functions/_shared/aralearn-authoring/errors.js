@@ -54,6 +54,7 @@ const AUTHORING_RPC_NAMES = new Set([
   "get_course_ai_inspection_for_actor_v1",
   "get_course_ai_inspection_receipt_for_actor_v1",
   "get_course_change_receipt_for_actor_v1",
+  "get_course_creation_generation_for_actor_v1",
   "get_course_design_recovery_receipt_for_actor_v1",
   "get_course_content_review_for_actor_v1",
   "get_course_explanation_media_download_for_actor_v1",

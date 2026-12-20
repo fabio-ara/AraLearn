@@ -28,6 +28,7 @@ export function routeCourseRequest(method, pathname) {
     if (verb === "GET") return { name: "getPersonProfile" };
     if (verb === "PATCH") return { name: "updatePersonProfile" };
   }
+  if (path === "/v1/course-creation" && verb === "GET") return { name: "getCourseCreationGeneration" };
   if (path === "/v1/courses") {
     if (verb === "GET") return { name: "listCourses" };
     if (verb === "POST") return { name: "createCourse" };

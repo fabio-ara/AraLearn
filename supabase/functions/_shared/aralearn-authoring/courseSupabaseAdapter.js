@@ -619,6 +619,15 @@ function databaseError(status, body, { administrative = false } = {}) {
         : "O alvo situado não existe neste Curso."
     );
   }
+  if (code === "PC409") {
+    return new AuthoringApiError(409, "course_creation_paused", "A criação de cursos está suspensa temporariamente.");
+  }
+  if (code === "PC403") {
+    return new AuthoringApiError(403, "course_creation_session_expired", "Entre novamente para iniciar a criação ou cópia de um curso.");
+  }
+  if (code === "PC410") {
+    return new AuthoringApiError(410, "course_creation_expired", "Este pedido perdeu a validade. Inicie um novo pedido se ainda quiser criar o curso.");
+  }
   if (code === "PT404") {
     return new AuthoringApiError(404, "PT404", "O recurso solicitado não foi encontrado.");
   }
@@ -2024,6 +2033,7 @@ export class CourseSupabaseAdapter {
     }
     return {
       actorId,
+      sessionId: strictUuid(decodeJwtClaims(jwt)?.session_id),
       authenticationKind: "application",
       scopes: ["authoring:read", "authoring:write"]
     };
@@ -2154,6 +2164,7 @@ export class CourseSupabaseAdapter {
     }
     return {
       actorId,
+      sessionId: strictUuid(principal.grantId),
       authenticationKind: "action",
       scopes: ["authoring:read", "authoring:write"],
       oauthClientId: principal.oauthClientId || principal.oauth_client_id
@@ -2247,6 +2258,7 @@ export class CourseSupabaseAdapter {
     }
     return {
       actorId: resolved.actorId,
+      sessionId: identity.sourceSessionId,
       authenticationKind: "oauth",
       scopes: ["authoring:read", "authoring:write"],
       oauthClientId: resolved.oauthClientId
@@ -3283,6 +3295,7 @@ export class CourseSupabaseAdapter {
     catch (error) { if (!(error instanceof CourseCopyError)) throw error; throw new AuthoringApiError(422, error.code, error.message); }
     const raw = first(await this.rpc("copy_course_for_actor_v1", {
       p_actor_id: principal.actorId, p_source_course_id: request.sourceCourseId,
+      p_session_id: principal.sessionId ?? null, p_creation_generation: request.creationGeneration ?? null,
       p_expected_source_revision: request.expectedSourceRevision, p_title: request.title,
       p_confirmed: request.confirmed, p_request_id: request.requestId, p_requested_at: request.requestedAt
     }, { deadlineAt, timeoutMs: 40_000, responseLimitBytes: 16384, retry: false }));
@@ -3372,9 +3385,22 @@ export class CourseSupabaseAdapter {
     };
   }
 
-  async createCourse({ principal, requestId, title, objective, deadlineAt = null }) {
+  async getCourseCreationGeneration({ principal, deadlineAt = null }) {
+    const value = first(await this.rpc("get_course_creation_generation_for_actor_v1", {
+      p_actor_id: principal.actorId,
+      p_session_id: principal.sessionId ?? null
+    }, { deadlineAt }));
+    if (value?.generation !== null && !strictUuid(value?.generation)) {
+      throw new AuthoringApiError(503, "invalid_course_creation_generation", "Não foi possível iniciar um pedido de curso.");
+    }
+    return value.generation;
+  }
+
+  async createCourse({ principal, requestId, title, objective, creationGeneration = null, deadlineAt = null }) {
     const result = first(await this.rpc("create_course_for_actor_v1", {
       p_actor_id: principal.actorId,
+      p_session_id: principal.sessionId ?? null,
+      p_creation_generation: creationGeneration,
       p_title: title,
       p_objective: objective,
       p_request_id: requestId

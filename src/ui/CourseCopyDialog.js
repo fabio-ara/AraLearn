@@ -1,4 +1,5 @@
-import { createCourseCopyRequestIdentity, normalizeCourseCopyRequest } from "../domain/courseCopy.js";
+import { createCourseCopyRequestIdentity, normalizeCourseCopyRequest, sameCourseCopyRequest } from "../domain/courseCopy.js";
+import { UUID_PATTERN } from "../domain/identifiers.js";
 import { renderUiIcon } from "./renderUiIcons.js";
 import { publicErrorMessage } from "./publicErrorMessage.js";
 
@@ -87,28 +88,85 @@ export function createCourseCopyDialog({ root, controller, onCopied }) {
   dialog.addEventListener("submit", event => {
     event.preventDefault();
     if (state.busy || state.loading || !state.source && !state.pending) return;
-    let request;
-    try {
-      request = state.pending || normalizeCourseCopyRequest({
-        sourceCourseId: state.sourceCourseId, expectedSourceRevision: state.source.revision,
-        title: state.title, confirmed: true, ...createCourseCopyRequestIdentity()
-      });
-    } catch (error) { state.failure = publicErrorMessage(error, "Revise o título da cópia."); render(); return; }
+    const current = epoch;
+    let pendingRequest = state.pending;
+    let provisional = null;
+    if (!pendingRequest) {
+      try {
+        provisional = normalizeCourseCopyRequest({
+          sourceCourseId: state.sourceCourseId, expectedSourceRevision: state.source.revision,
+          title: state.title, confirmed: true, ...createCourseCopyRequestIdentity()
+        });
+      } catch (error) { state.failure = publicErrorMessage(error, "Revise o título da cópia."); render(); return; }
+    }
     state.busy = true; state.failure = ""; render();
-    void controller.copyCourse(request).then(result => {
-      state.busy = false;
-      close();
-      onCopied(result.course);
-    }, async error => {
-      state.failure = publicErrorMessage(error, "Cópia não confirmada. Tente novamente.");
-      // The controller clears only a definitive rejection. An uncertain response
-      // retains its original identity across this dialog and application reloads.
-      try { state.pending = await controller.loadPendingCourseCopy(request.sourceCourseId); }
-      catch { state.pending = request; }
-      if (!state.pending) state.source = null;
-      state.busy = false; render();
-      dialog.querySelector("button[type=submit]")?.focus();
-    });
+    const submitRequest = request => {
+      void controller.copyCourse(request).then(result => {
+        state.busy = false;
+        close();
+        onCopied(result.course);
+      }, async error => {
+        const staleGeneration = Number(error?.status) === 410;
+        state.failure = staleGeneration
+          ? "O pedido de cópia anterior expirou. Confira o curso e inicie uma nova cópia."
+          : publicErrorMessage(error, "Cópia não confirmada. Tente novamente.");
+        if (staleGeneration) {
+          // A stale generation request is obsolete; a new copy must be started
+          // from a fresh permission/source read and a new request identity.
+          state.pending = null;
+          state.source = null;
+        } else {
+          // The controller clears only a definitive rejection. An uncertain response
+          // retains its original identity across this dialog and application reloads.
+          try { state.pending = await controller.loadPendingCourseCopy(request.sourceCourseId); }
+          catch { state.pending = request; }
+          if (!state.pending) state.source = null;
+        }
+        state.busy = false; render();
+        dialog.querySelector(staleGeneration ? "button[data-copy-reload]" : "button[type=submit]")?.focus();
+      });
+    };
+    if (pendingRequest) {
+      void (async () => {
+        const presented = pendingRequest;
+        let cached;
+        try { cached = await controller.loadPendingCourseCopy(presented.sourceCourseId); }
+        catch { cached = null; }
+        if (epoch !== current) return;
+        if (!sameCourseCopyRequest(presented, cached)) {
+          state.failure = "O pedido de cópia pendente foi removido ou substituído. Feche e reabra para conferir o estado atual.";
+          state.busy = false; render();
+          dialog.querySelector("button[type=submit]")?.focus();
+          return;
+        }
+        submitRequest(presented);
+      })();
+      return;
+    }
+    void (async () => {
+      let request;
+      try {
+        if (typeof controller.getCourseCreationGeneration !== "function") {
+          throw new TypeError("Consulta de autorização de criação indisponível.");
+        }
+        const creationGeneration = await controller.getCourseCreationGeneration();
+        if (creationGeneration !== null &&
+            (typeof creationGeneration !== "string" || !UUID_PATTERN.test(creationGeneration))) {
+          throw new TypeError("Geração de criação de curso inválida.");
+        }
+        request = creationGeneration === null ? provisional
+          : normalizeCourseCopyRequest({ ...provisional, creationGeneration });
+      } catch (error) {
+        if (epoch !== current) return;
+        const fallback = "Não foi possível preparar a cópia do curso. Nada foi enviado. Tente novamente.";
+        state.failure = publicErrorMessage(error, fallback, { conflict: fallback });
+        state.busy = false; render();
+        dialog.querySelector("button[type=submit]")?.focus();
+        return;
+      }
+      if (epoch !== current) return;
+      submitRequest(request);
+    })();
   });
   return { open, close, destroy() { epoch += 1; dialog.remove(); } };
 }

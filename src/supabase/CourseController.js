@@ -5,7 +5,7 @@ import { normalizeMicrosequenceExplanation } from "../domain/courseExplanation.j
 import { normalizeCourseContentReview, normalizeCourseContentReviewChange,
   normalizeCourseContentReviewPolicyChange } from "../domain/courseContentReview.js";
 import { normalizeCourseContentInspection } from "../domain/courseContentInspection.js";
-import { normalizeCourseCopyRequest, normalizeCourseCopyResult } from "../domain/courseCopy.js";
+import { normalizeCourseCopyRequest, normalizeCourseCopyResult, sameCourseCopyRequest } from "../domain/courseCopy.js";
 import { courseMediaReadRequest, courseMediaDownloadRequest, courseMediaWriteRequest,
   boundCourseMediaRead, boundCourseMediaDownload, boundCourseMediaChange } from "./courseMediaRequests.js";
 import {
@@ -2694,6 +2694,13 @@ export class CourseController {
     return this.api.createCourse(values);
   }
 
+  async getCourseCreationGeneration() {
+    if (typeof this.api?.getCourseCreationGeneration !== "function") {
+      throw new TypeError("Consulta de autorização de criação indisponível.");
+    }
+    return this.api.getCourseCreationGeneration();
+  }
+
   async loadPendingCourseCopy(sourceCourseId) {
     if (!UUID_PATTERN.test(String(sourceCourseId || ""))) throw new TypeError("Curso inválido.");
     const pending = cachedPayload(await this.store.getCache(`course-copy.pending.v1:${sourceCourseId}`));
@@ -2710,18 +2717,22 @@ export class CourseController {
     const request = normalizeCourseCopyRequest(value);
     const key = `course-copy.pending.v1:${request.sourceCourseId}`;
     const pending = await this.loadPendingCourseCopy(request.sourceCourseId);
-    if (pending && JSON.stringify(pending) !== JSON.stringify(request)) {
+    if (pending && !sameCourseCopyRequest(pending, request)) {
       throw new TypeError("Confirme o resultado da cópia pendente antes de criar outra.");
     }
     // CourseLocalStore is partitioned by account. Persist before dispatch so a lost
     // response or reload cannot turn a retry into a second independent course.
     await this.store.putCache(key, request);
+    const clearPending = () => this.store.updateCache(key, (cached) => {
+      const current = cachedPayload(cached);
+      return current?.requestId === request.requestId ? null : cached;
+    });
     let receipt;
     try {
       receipt = await this.api.copyCourse(request);
     } catch (error) {
       if ([400, 401, 403, 404, 409, 410, 422].includes(Number(error?.status))) {
-        await this.store.putCache(key, null);
+        await clearPending();
       }
       throw error;
     }
@@ -2734,7 +2745,7 @@ export class CourseController {
     }
     await this.store.deleteCachePrefix(`${CACHE_PREFIX}.list:`);
     await this.store.deleteCachePrefix("course-authoring.v1.list:");
-    await this.store.putCache(key, null);
+    await clearPending();
     return { ...receipt, course };
   }
 

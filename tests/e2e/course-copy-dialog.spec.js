@@ -14,6 +14,7 @@ test("cópia mantém quadro e ações entre carregamento, recusa e repetição d
       let pending = null;
       window.copyProbe = { requests: [], copied: [], denied: false, loseReply: true };
       const controller = {
+        async getCourseCreationGeneration() { return null; },
         async loadPendingCourseCopy() { return pending; },
         async loadCourseCopySource() {
           if (window.copyProbe.denied) throw Object.assign(new Error("Sem permissão."), { status: 403 });

@@ -1445,18 +1445,34 @@ export class CourseApiClient {
     );
   }
 
+  async getCourseCreationGeneration() {
+    const result = await this.requestCourseApi("/v1/course-creation");
+    const source = exactObject(result, new Set(["generation"]), "Geração de criação de Curso");
+    if (!Object.hasOwn(source, "generation")) {
+      throw new TypeError("Geração de criação de Curso inválida.");
+    }
+    return source.generation === null
+      ? null
+      : uuid(source.generation, "Geração de criação de Curso");
+  }
+
   createCourse({
     requestId = createUuid(),
     title,
-    objective
+    objective,
+    creationGeneration = null
   } = {}) {
+    const body = {
+      requestId: uuid(requestId, "Identidade da criação"),
+      title: requiredText(title, "Título do Curso", 300),
+      objective: requiredText(objective, "Objetivo do Curso", 2_000)
+    };
+    if (creationGeneration !== null && creationGeneration !== undefined) {
+      body.creationGeneration = uuid(creationGeneration, "Geração de criação do Curso");
+    }
     return this.requestCourseApi("/v1/courses", {
       method: "POST",
-      body: {
-        requestId: uuid(requestId, "Identidade da criação"),
-        title: requiredText(title, "Título do Curso", 300),
-        objective: requiredText(objective, "Objetivo do Curso", 2_000)
-      }
+      body
     });
   }
 

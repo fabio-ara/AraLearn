@@ -62,10 +62,13 @@ test("Adapter encaminha um writer e rejeita recibo divergente sem vazar estado i
     calls.push({ url, body: JSON.parse(init.body) });
     return Response.json(wrong ? { ...receipt, targetCourseId: source, secret: "internal" } : receipt);
   });
-  assert.deepEqual(await value.copyCourse({ principal, ...command }), receipt);
+  const sessionId = "30600000-0000-4000-8000-000000000004";
+  const creationGeneration = "30600000-0000-4000-8000-000000000005";
+  assert.deepEqual(await value.copyCourse({ principal: { ...principal, sessionId }, ...command, creationGeneration }), receipt);
   assert.ok(calls[0].url.endsWith("/copy_course_for_actor_v1"));
   assert.deepEqual(calls[0].body, { p_actor_id: actor, p_source_course_id: source, p_expected_source_revision: 7,
-    p_title: command.title, p_confirmed: true, p_request_id: command.requestId, p_requested_at: command.requestedAt });
+    p_title: command.title, p_confirmed: true, p_request_id: command.requestId, p_requested_at: command.requestedAt,
+    p_session_id: sessionId, p_creation_generation: creationGeneration });
   wrong = true;
   await assert.rejects(value.copyCourse({ principal, ...command }), error =>
     error.status === 503 && error.code === "invalid_course_copy_result" && !/secret|internal/u.test(error.message));
