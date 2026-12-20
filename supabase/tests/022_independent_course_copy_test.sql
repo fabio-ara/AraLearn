@@ -221,8 +221,8 @@ select set_config('storage.allow_delete_query','false',true);
 select public.complete_course_media_delete_for_actor_v1(pg_temp.copy_recipient(),pg_temp.copy_target(),repeat('a',64));
 select public.complete_course_source_pdf_delete_for_actor_v1(pg_temp.copy_recipient(),pg_temp.copy_target(),'lifecycle:'||md5(pg_temp.copy_source()::text||'/'||repeat('f',64)||'.pdf'),pg_temp.copy_source()::text||'/'||repeat('f',64)||'.pdf');
 select is(public.maintain_course_for_actor_v1(pg_temp.copy_recipient(),pg_temp.copy_target(),'delete_owned_course',true,'copy306-delete-target')->>'status','completed','limpeza confirmada permite concluir exclusão da última cópia');
-select ok(not has_function_privilege('anon','public.copy_course_for_actor_v1(uuid,uuid,bigint,text,boolean,text,timestamptz)','EXECUTE'),'anon não forja ator no writer de cópia');
-select ok(not has_function_privilege('authenticated','public.copy_course_for_actor_v1(uuid,uuid,bigint,text,boolean,text,timestamptz)','EXECUTE'),'authenticated não ignora o principal verificado da Edge');
+select ok(not has_function_privilege('anon','public.copy_course_for_actor_v1(uuid,uuid,bigint,text,boolean,text,timestamptz,uuid,uuid)','EXECUTE'),'anon não forja ator no writer de cópia');
+select ok(not has_function_privilege('authenticated','public.copy_course_for_actor_v1(uuid,uuid,bigint,text,boolean,text,timestamptz,uuid,uuid)','EXECUTE'),'authenticated não ignora o principal verificado da Edge');
 select ok(not has_table_privilege('authenticated','private.course_media','SELECT'),'cópia não abre catálogo Storage privado');
 
 -- Mapa preparado pelo writer, separado do inventário histórico de uma única UA.

@@ -1300,9 +1300,13 @@
           "course-business-conflicts-http-409-v1",
           "oauth-only-authoring-mcp",
           "gpt-actions-openapi-v1",
-          "durable-prepared-human-reads-v1"
+          "durable-prepared-human-reads-v1",
+          "course-creation-generation-v1"
         ],
         "databasePatterns": [
+          "^(?:table|constraint|index|rls):private\\.course_creation_fences(?:[/=].*)?$",
+          "^function:private\\.course_creation_generation_v1\\(.*\\)$",
+          "^function:public\\.get_course_creation_generation_for_actor_v1\\(.*\\)$",
           "^function:private\\.(?:request_role|require_service_role)\\(\\)$",
           "^function:public\\.aralearn_mcp_access_token_hook\\(.*\\)$",
           "^(?:table|constraint|index|rls):private\\.authoring_action_oauth_(?:clients|authorizations|tokens)(?:[/=].*)?$",

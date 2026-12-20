@@ -19,6 +19,7 @@ const REQUIRED_FEATURES = Object.freeze([
   "paged-live-course-composition-v1",
   "direct-course-access-v1",
   "course-cas-idempotency-v1",
+  "course-creation-generation-v1",
   "course-business-conflicts-http-409-v1",
   "oauth-only-authoring-mcp",
   "course-study-destinations-v1",
@@ -303,7 +304,7 @@ export async function validateRuntimeManifestRevision(
 async function validateManifest() {
   const manifest = JSON.parse(await read("supabase/runtime-manifest.json"));
   const required = [...REQUIRED_FEATURES];
-  if (manifest.schemaRevision !== "20261219000200" ||
+  if (manifest.schemaRevision !== "20261219000300" ||
       manifest.contractVersion !== 1 ||
       !Array.isArray(manifest.requiredFeatures) ||
       manifest.requiredFeatures.length !== required.length ||

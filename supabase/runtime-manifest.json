@@ -1,5 +1,5 @@
 {
-  "schemaRevision": "20261219000200",
+  "schemaRevision": "20261219000300",
   "contractVersion": 1,
   "requiredFeatures": [
     "object-content-review-v1",
@@ -9,6 +9,7 @@
     "paged-live-course-composition-v1",
     "direct-course-access-v1",
     "course-cas-idempotency-v1",
+    "course-creation-generation-v1",
     "course-business-conflicts-http-409-v1",
     "oauth-only-authoring-mcp",
     "isolated-mcp-oauth-principal-v1",
