@@ -136,6 +136,7 @@ function fixture({ units = [], sources = [], totalUnits = units.length } = {}) {
     calls, revision: COURSE.revision, publicAppUrl: "https://app.example/",
     async resolvePrincipal() { return { ...PRINCIPAL, authenticationKind: "oauth" }; },
     async resolveActionPrincipal() { return { ...PRINCIPAL, authenticationKind: "action" }; },
+    async getCourseCreationGeneration() { return null; },
     async listCourses() {
       return { items: [{ courseId: COURSE.id, title: TITLE },
         { courseId: OTHER_COURSE, title: "Outro curso" }], hasMore: false, nextCursor: null };

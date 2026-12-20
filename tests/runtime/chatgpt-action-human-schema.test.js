@@ -343,7 +343,7 @@ test("#357 OpenAPI preserva 49 tarefas em quatro grupos e 24 operações diretas
     openApi.info["x-aralearn-task-catalog-version"],
     COURSE_HUMAN_TASK_CATALOG_METADATA.version
   );
-  assert.equal(COURSE_HUMAN_TASK_CATALOG_METADATA.version, "12.0.0");
+  assert.equal(COURSE_HUMAN_TASK_CATALOG_METADATA.version, "12.1.0");
   assert.equal(
     openApi.info["x-aralearn-task-catalog-fingerprint"],
     COURSE_HUMAN_TASK_CATALOG_METADATA.hash

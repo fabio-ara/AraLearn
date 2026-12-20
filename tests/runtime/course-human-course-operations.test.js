@@ -26,6 +26,7 @@ function readers({ preparedRead = true } = {}) {
     ...(preparedRead ? preparedReadFixture() : {}),
     resolvePrincipal: async () => readPrincipal,
     resolveActionPrincipal: async () => ({ ...readPrincipal, authenticationKind: "action" }),
+    getCourseCreationGeneration: async () => null,
     listCourses: async request => { calls.push(["list", request]); return { items: [{ courseId: request.query === "Direita" ? RIGHT : LEFT, title: request.query }], hasMore: false }; },
     getCourse: async request => { calls.push(["get", request]); return { courseId: request.courseId, title: request.courseId === RIGHT ? "Direita" : "Esquerda", revision: 7, annotationSetVersion: 1, deepLink: `https://app.example/#/estudo/${request.courseId}?revisao=7` }; }
   };
@@ -139,8 +140,14 @@ test("preparação de cópia relê a origem autorizada pela RPC corrente sem toc
   const adapter = new CourseSupabaseAdapter({ supabaseUrl: "https://project.example",
     serverApiKey: "sb_secret_fixture", publishableKey: "sb_publishable_fixture", publicAppUrl: "https://app.example",
     fetchImpl: async (url, options) => {
-      assert.equal(new URL(url).pathname, "/rest/v1/rpc/list_copyable_courses_for_actor_v1");
-      const input = JSON.parse(options.body); requests.push(input);
+      const pathname = new URL(url).pathname;
+      const input = JSON.parse(options.body);
+      if (pathname === "/rest/v1/rpc/get_course_creation_generation_for_actor_v1") {
+        assert.equal(input.p_actor_id, principal.actorId);
+        return Response.json({ generation: null });
+      }
+      assert.equal(pathname, "/rest/v1/rpc/list_copyable_courses_for_actor_v1");
+      requests.push(input);
       assert.equal(input.p_actor_id, principal.actorId);
       return Response.json({ contract: "aralearn.course-list.v2", items: [course], hasMore: false, nextCursor: null });
     }

@@ -620,11 +620,16 @@ contas, sem enviar estado pessoal à nuvem nem registrar observações.
 ## Catálogo humano de Autoria
 
 MCP e Actions compartilham o catálogo `aralearn.human-authoring-tasks`, versão
-**12.0.0**, definido em
+**12.1.0**, definido em
 [courseHumanTasks.js](../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js).
 O catálogo contém **49 tarefas**, classificadas como leitura ou escrita, sem perfis
 nem preferências pessoais de autoria. A fonte canônica identifica a versão e o hash
 do catálogo.
+
+Em conta protegida, `criar_curso` e `copiar_curso` preparam a intenção e só
+executam na chamada seguinte com a confirmação vinculada à conta autenticada, à
+geração corrente do servidor e à intenção. Sessão e ator não são aceitos nos
+argumentos das tarefas; a geração é obtida pelo servidor.
 
 Cada definição contém:
 

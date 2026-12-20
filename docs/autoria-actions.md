@@ -2,7 +2,7 @@
 
 O canal **Actions** permite que um aplicativo de conversa chame operações do AraLearn a partir de uma descrição **OpenAPI**. OpenAPI é um formato padronizado para documentar pedidos e respostas de uma interface de programação. O documento importável está em [`downloads/aralearn-chatgpt-action-openapi.yaml`](downloads/aralearn-chatgpt-action-openapi.yaml).
 
-As operações expõem as mesmas **49 tarefas** do catálogo compartilhado com o [MCP](autoria-mcp.md#tarefas-disponíveis), na versão **12.0.0**, com o mesmo conteúdo salvo e as mesmas regras de autorização. A pessoa autoriza o assistente, que executa as tarefas permitidas; a edição direta de unidades e da explicação permanece disponível no **Estudo** para o proprietário.
+As operações expõem as mesmas **49 tarefas** do catálogo compartilhado com o [MCP](autoria-mcp.md#tarefas-disponíveis), na versão **12.1.0**, com o mesmo conteúdo salvo e as mesmas regras de autorização. A pessoa autoriza o assistente, que executa as tarefas permitidas; a edição direta de unidades e da explicação permanece disponível no **Estudo** para o proprietário.
 
 Para configurar a conexão no ChatGPT, siga o [manual ilustrado](chatgpt.md#actions-em-um-gpt-personalizado), que reúne a importação do arquivo, a autorização da conta e o teste de leitura.
 
@@ -59,6 +59,10 @@ Práticas novas exigem resposta avaliável pelo aplicativo e retorno explicativo
 ## Processo por tarefa
 
 Cada chamada que inicia ou retoma produção pode levar `processo`, referência do mandato corrente, ou `autonomo: true`. O mandato é calculado a partir da conta, do curso e das condições atuais; ele não cria um perfil nem altera preferências pessoais. A configuração pedagógica continua pertencendo ao curso e aos seus objetos. O [processo por tarefa](parametros-de-autoria.md#resolução-com-curso-e-mandato) descreve essa fronteira.
+
+## Criação e cópia protegidas
+
+Em conta protegida, `criar_curso` prepara a intenção e só cria na chamada seguinte, com a confirmação devolvida e depois da decisão da pessoa titular. A confirmação é compacta, não expõe título, objetivo, ator ou geração e vincula a operação, a conta autenticada, a geração corrente do servidor, o `requestId` estável e a intenção. `copiar_curso` obtém a geração no preparo e confere o vínculo da confirmação com a geração corrente antes de copiar, sem expor a geração no valor devolvido. Payload antigo com título e objetivo não cria automaticamente após o corte. As duas operações seguem as mesmas regras no [MCP](autoria-mcp.md#confirmação-da-criação).
 
 ## Observações, revisão e acesso
 

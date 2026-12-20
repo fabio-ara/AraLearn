@@ -8,7 +8,7 @@ No AraLearn, as ferramentas permitem criar cursos, planejar o percurso, produzir
 
 ## Tarefas disponíveis
 
-O catálogo público `aralearn.human-authoring-tasks`, na versão **12.0.0** do código local, está definido em [courseHumanTasks.js](../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js) e contém **49 ferramentas**. O ambiente publicado mantém a versão do catálogo efetivamente implantada até que a mesma revisão seja promovida. O protocolo MCP anunciado pelo servidor é `2025-11-25`. Cada definição reúne nome, argumentos e resultado; os schemas estruturados são gerados dessa fonte.
+O catálogo público `aralearn.human-authoring-tasks`, na versão **12.1.0** do código local, está definido em [courseHumanTasks.js](../supabase/functions/_shared/aralearn-authoring/courseHumanTasks.js) e contém **49 ferramentas**. O ambiente publicado mantém a versão do catálogo efetivamente implantada até que a mesma revisão seja promovida. O protocolo MCP anunciado pelo servidor é `2025-11-25`. Cada definição reúne nome, argumentos e resultado; os schemas estruturados são gerados dessa fonte.
 
 `consultar_componentes` aceita `{}` para descobrir o catálogo em páginas de oito. A primeira consulta dispensa `continuacao`; quando a decisão exige a lista completa, o cliente segue `temMais` e `continuacao` até a última página. Operações extensas também retornam continuações, que devem ser percorridas antes de considerar a leitura completa.
 
@@ -54,8 +54,8 @@ Há 36 ferramentas de escrita:
 | `duplicar_ramo_curricular` | Duplicar conteúdo, descendentes e vínculos úteis no mesmo curso. |
 | `remover_ramo_curricular` | Remover um ramo e seus descendentes, preservando fontes compartilhadas. |
 | `reordenar_unidades` | Salvar a ordem completa das unidades de uma microssequência. |
-| `copiar_curso` | Preparar e confirmar uma cópia privada independente. |
-| `criar_curso` | Criar um curso privado com título e objetivo. |
+| `copiar_curso` | Preparar e confirmar uma cópia privada independente, vinculada à geração corrente da conta. |
+| `criar_curso` | Criar um curso privado com título e objetivo; em conta protegida, preparar e confirmar na chamada seguinte. |
 | `aprovar_mapa_curricular` | Registrar a aprovação humana expressa sobre a versão do mapa inspecionada. |
 | `salvar_mapa_curricular` | Salvar o rascunho do mapa curricular e devolver a referência de aprovação. |
 | `salvar_parte` | Dividir, reunir ou reordenar partes de produção sem mudar o currículo. |
@@ -145,6 +145,14 @@ A exclusão de um curso exige confirmação e um resultado verificável do servi
 
 A conferência do curso e dos arquivos usa o acesso do proprietário e conserva a confirmação original. Uma recusa explícita deve ser respeitada e não autoriza repetir a exclusão por outro canal. A exclusão também existe no menu **Ações deste curso** e em [Actions](autoria-actions.md), com seus controles próprios. Antes de iniciar outro pedido, é necessário resolver a incerteza sobre a tentativa anterior.
 
+## Confirmação da criação
+
+Em conta sem corte, `criar_curso` cria diretamente com título e objetivo. Em conta protegida, a primeira chamada apenas prepara a criação e devolve uma confirmação compacta. A criação só ocorre numa chamada seguinte, com a mesma intenção e a confirmação recebida, depois da decisão da pessoa titular; o assistente não deve confirmar por iniciativa própria.
+
+A confirmação não contém título, objetivo, identidade do ator nem geração em claro. Ela reúne o `requestId` estável e um resumo calculado sobre a operação, a conta autenticada, a geração obtida pelo servidor, o `requestId` e a intenção. Assim, um payload antigo de `criar_curso` continua apenas preparando mesmo após o corte e com nova identidade de tentativa. Alterar o `requestId`, a intenção ou a geração invalida o valor e exige nova preparação.
+
+`copiar_curso` obtém a geração no preparo e vincula a confirmação à geração corrente, sem expor a geração no valor devolvido. A chamada interna inclui a geração somente quando a conta tem corte. Sessão e ator nunca são aceitos nos argumentos das tarefas; o servidor os obtém da autenticação. O corte é administrado pelo serviço, fora das operações humanas de autoria.
+
 ## Autenticação e atualização
 
 O MCP usa [OAuth 2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1), que permite autorizar um cliente a acessar o serviço sem entregar a senha da conta. O servidor confere pessoa, sessão, cliente, escopo e consentimento em cada chamada. Uma recusa de acesso à operação (`not_authorized`) não pede nova conexão; o desafio OAuth fica reservado a autenticação inválida ou escopo insuficiente.
@@ -167,7 +175,7 @@ Quando cliente e servidor usam descrições de campos diferentes, um argumento o
 
 1. Em ambiente autorizado, valide a revisão de origem, o backup e o manifesto de compatibilidade antes de aplicar as migrações.
 2. Sincronize o runtime Edge, execute os testes dos canais e confira o OpenAPI. Implante juntos MCP e Actions com o mesmo código compartilhado e atualize a versão publicada do aplicativo web e do Android.
-3. Atualize a conexão e reimporte o OpenAPI em Actions. Confira o catálogo `12.0.0`, as 49 ferramentas MCP e as 28 operações de Actions em uma conversa nova.
+3. Atualize a conexão e reimporte o OpenAPI em Actions. Confira o catálogo `12.1.0`, as 49 ferramentas MCP e as 28 operações de Actions em uma conversa nova.
 4. Em conta descartável, crie um curso curto, leia o percurso, registre uma inspeção, aplique uma correção autorizada e confira o resultado no Estudo pelo `deepLink`. Interrompa uma continuação e confirme a retomada sem duplicar efeitos.
 5. Para reverter, restaure os serviços, a interface e o OpenAPI da mesma versão anterior, atualize os clientes e preserve os dados privados necessários à recuperação. Confira a compatibilidade com o manifesto do banco instalado.
 

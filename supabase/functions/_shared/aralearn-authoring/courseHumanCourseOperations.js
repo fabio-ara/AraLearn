@@ -1,5 +1,8 @@
 import { AuthoringApiError } from "./errors.js";
 import { resolveHumanCourseContext } from "./courseHumanTaskExecutor.js";
+import { readCourseCreationGeneration } from "./courseCreationIntent.js";
+import { sha256Hex } from "./security.js";
+import { canonicalAuthoringValue } from "../aralearn/runtime/domain/courseAuthoringBasis.js";
 import { openHumanReadContinuation, paginateHumanReadContext, paginatePreparedHumanReadLiteral,
   prepareSerializedAuthoringExportLiteral } from "./courseHumanReadContext.js";
 import { createCourseCopyRequestIdentity, normalizeCourseCopyRequest } from "../aralearn/runtime/domain/courseCopy.js";
@@ -11,6 +14,7 @@ import { presentPersistedHumanRead } from "./coursePreparedHumanRead.js";
 
 const fail = message => { throw new AuthoringApiError(422, "invalid_human_course_operation", message); };
 const MAX_CACHED_EXPORT_LITERAL_CHARACTERS = 12 * 1024 * 1024;
+const COPY_CONFIRMATION_BINDING = /^[a-f0-9]{64}$/u;
 const humanExportCache = new WeakMap();
 function humanText(value, field) {
   if (typeof value !== "string" || !value.trim() || [...value].length > 300 || /\p{Cc}/u.test(value)) fail(`Informe ${field}.`);
@@ -20,25 +24,53 @@ function encodeCopy(value) {
   return btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(value))))
     .replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "");
 }
-function decodeCopy(value, principal, courseTitle, title) {
+
+function copyConfirmationBinding({ principal, courseTitle, generation, request }) {
+  return sha256Hex(canonicalAuthoringValue({
+    operation: "copiar_curso",
+    actor: principal.actorId,
+    generation,
+    courseTitle,
+    request
+  }));
+}
+
+async function decodeCopy(value, principal, courseTitle, title, generation) {
+  const invalid = () => fail("A confirmação da cópia não corresponde à conta ou à intenção, nem à geração corrente. Prepare novamente se ainda quiser copiar.");
+  let decoded, request;
   try {
     if (typeof value !== "string" || value.length > 4096 || !/^[A-Za-z0-9_-]+$/u.test(value)) throw Error();
-    const decoded = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(
+    decoded = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(
       atob(value.replaceAll("-", "+").replaceAll("_", "/")), character => character.charCodeAt(0))));
-    if (!decoded || Object.keys(decoded).sort().join(",") !== "actor,courseTitle,request" ||
-        decoded.actor !== principal.actorId || decoded.courseTitle !== courseTitle || decoded.request?.title !== title) throw Error();
-    return normalizeCourseCopyRequest(decoded.request);
-  } catch { fail("A confirmação da cópia não corresponde à conta ou à intenção. Reutilize o valor original sem editá-lo."); }
+    if (!decoded || typeof decoded !== "object" || Array.isArray(decoded) ||
+        Object.keys(decoded).sort().join(",") !== "actor,binding,courseTitle,request" ||
+        decoded.actor !== principal.actorId || decoded.courseTitle !== courseTitle ||
+        typeof decoded.binding !== "string" || !COPY_CONFIRMATION_BINDING.test(decoded.binding) ||
+        !decoded.request || typeof decoded.request !== "object" || Array.isArray(decoded.request) ||
+        Object.hasOwn(decoded.request, "creationGeneration") ||
+        decoded.request.title !== title) throw Error();
+    request = normalizeCourseCopyRequest(decoded.request);
+  } catch { invalid(); }
+  const binding = await copyConfirmationBinding({ principal, courseTitle, generation, request });
+  if (binding !== decoded.binding) invalid();
+  return request;
 }
 
 // The opaque preparation is not an authorization credential. The single SQL
 // writer verifies current permission/CAS or the original owned-copy proof.
 export async function copyHumanCourse({ adapter, principal, args, deadlineAt }) {
   const courseTitle = humanText(args.curso, "o curso"), title = humanText(args.titulo, "o título da cópia");
+  const generation = await readCourseCreationGeneration({ adapter, principal, deadlineAt });
   if (args.confirmacao === undefined) {
     const resolved = await resolveHumanCourseContext({ adapter, principal, course: courseTitle, copySourcesOnly: true, deadlineAt });
-    const request = normalizeCourseCopyRequest({ sourceCourseId: resolved.course.id, expectedSourceRevision: resolved.course.revision,
-      title, confirmed: true, ...createCourseCopyRequestIdentity() });
+    const request = normalizeCourseCopyRequest({
+      sourceCourseId: resolved.course.id,
+      expectedSourceRevision: resolved.course.revision,
+      title,
+      confirmed: true,
+      ...createCourseCopyRequestIdentity()
+    });
+    const binding = await copyConfirmationBinding({ principal, courseTitle, generation, request });
     return { result: "Preparei uma cópia independente, privada e com arquivos restritos.",
       ...buildHumanNavigationEnvelope(createHumanNavigation(adapter, { courseId: resolved.course.id,
         relation: "content", revision: resolved.course.revision })),
@@ -46,9 +78,13 @@ export async function copyHumanCourse({ adapter, principal, args, deadlineAt }) 
       context: { curso: resolved.course.title, titulo: title,
         inclui: "Mapa, conteúdo, configuração, fontes, PDFs e áudios autorizados.",
         preservaNaOrigem: "Acessos, progresso e anotações pessoais.",
-        confirmacao: encodeCopy({ actor: principal.actorId, courseTitle, request }) } };
+        confirmacao: encodeCopy({ actor: principal.actorId, courseTitle, binding, request }) } };
   }
-  const request = decodeCopy(args.confirmacao, principal, courseTitle, title);
+  const confirmation = await decodeCopy(args.confirmacao, principal, courseTitle, title, generation);
+  const request = normalizeCourseCopyRequest({
+    ...confirmation,
+    ...(generation === null ? {} : { creationGeneration: generation })
+  });
   const receipt = await adapter.copyCourse({ principal, ...request, deadlineAt });
   return { result: receipt.idempotent ? "Recuperei a mesma cópia já criada." : "Criei a cópia independente.",
     ...buildHumanNavigationEnvelope(createHumanNavigation(adapter, { courseId: receipt.targetCourseId,

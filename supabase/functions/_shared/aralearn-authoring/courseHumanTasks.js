@@ -59,6 +59,7 @@ import { materializeHumanCoursePart, HUMAN_SOURCE_ROLES, resolveHumanSourceRoles
 import { completeFocalMaterialization } from "./courseFocalMaterialization.js";
 import { applyHumanCourseCorrections, resumeHumanCourseObservationCorrection } from "./courseHumanCorrections.js";
 import { sha256Hex } from "./security.js";
+import { readCourseCreationGeneration } from "./courseCreationIntent.js";
 import { resolveCourseMandate, AUTHORING_PROCESS_REFERENCE_SCHEMA } from "./courseAuthoringProcessReference.js";
 import { openHumanReadContinuation, paginateHumanReadContext } from './courseHumanReadContext.js';
 
@@ -923,10 +924,12 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
   task(
     "criar_curso",
     "Criar um curso",
-    "Cria curso autorizado. Não copia.",
+    "Cria curso privado com título e objetivo. Em conta protegida, prepara e só cria na chamada seguinte com a confirmação devolvida, após decisão da pessoa titular.",
     inputSchema({
       titulo: Object.freeze({ type: "string", minLength: 1, maxLength: 300 }),
-      objetivo: Object.freeze({ type: "string", minLength: 1, maxLength: 2000 })
+      objetivo: Object.freeze({ type: "string", minLength: 1, maxLength: 2000 }),
+      confirmacao: Object.freeze({ type: "string", maxLength: 512,
+        description: "Valor opaco da preparação; não editar nem confirmar por iniciativa própria." })
     }, ["titulo", "objetivo"]),
     { readOnly: false }
   ),
@@ -1301,9 +1304,9 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
 ]);
 
 export const COURSE_HUMAN_TASK_CATALOG_ID = "aralearn.human-authoring-tasks";
-export const COURSE_HUMAN_TASK_CATALOG_VERSION = "12.0.0";
+export const COURSE_HUMAN_TASK_CATALOG_VERSION = "12.1.0";
 export const COURSE_HUMAN_TASK_CATALOG_HASH =
-  "sha256:a0ade8ead6461d91090d229b1142a91e0250d859b6901c38ef87bd37033ca8bb";
+  "sha256:f72f79d16ddc12f49bab681680d70bfe60938002b3e7cc780fcb1e2e6f5bc534";
 export const COURSE_HUMAN_TASK_CATALOG_METADATA = Object.freeze({
   id: COURSE_HUMAN_TASK_CATALOG_ID,
   version: COURSE_HUMAN_TASK_CATALOG_VERSION,
@@ -3939,12 +3942,76 @@ HUMAN_TASK_HANDLERS.consultar_componentes = async ({ args }) => {
   });
 };
 
+const CREATION_CONFIRMATION_PREFIX = "aralearn.criar-curso.v1";
+const CREATION_CONFIRMATION_MAX_LENGTH = 512;
+const CREATION_REQUEST_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/u;
+const CREATION_CONFIRMATION_DIGEST = /^[a-f0-9]{64}$/u;
+
+function creationIntent(title, objective) {
+  return { title, objective };
+}
+
+function newCreationRequestId() {
+  if (typeof globalThis.crypto?.randomUUID !== "function") {
+    throw new TypeError("Gerador seguro de requestId indisponível.");
+  }
+  return globalThis.crypto.randomUUID();
+}
+
+async function creationConfirmationDigest({ principal, generation, requestId, title, objective }) {
+  return sha256Hex(canonicalAuthoringValue({
+    operation: "criar_curso",
+    actor: principal.actorId,
+    generation,
+    requestId,
+    intent: creationIntent(title, objective)
+  }));
+}
+
+function invalidCreationConfirmation() {
+  fail("invalid_human_creation_confirmation",
+    "A confirmação da criação não corresponde à conta, à geração ou à intenção. Prepare novamente se ainda quiser criar o curso.");
+}
+
+async function openCreationConfirmation(value, principal, generation, title, objective) {
+  if (typeof value !== "string" || value.length > CREATION_CONFIRMATION_MAX_LENGTH ||
+      !value.startsWith(`${CREATION_CONFIRMATION_PREFIX}:`)) invalidCreationConfirmation();
+  const parts = value.slice(CREATION_CONFIRMATION_PREFIX.length + 1).split(":");
+  if (parts.length !== 2 || !CREATION_REQUEST_ID.test(parts[0]) ||
+      !CREATION_CONFIRMATION_DIGEST.test(parts[1])) invalidCreationConfirmation();
+  const [requestId, digest] = parts;
+  const expected = await creationConfirmationDigest({ principal, generation, requestId, title, objective });
+  if (digest !== expected) invalidCreationConfirmation();
+  return requestId;
+}
+
 HUMAN_TASK_HANDLERS.criar_curso = async ({ adapter, principal, args, deadlineAt }) => {
   const title = text(args.titulo, "titulo", 300);
   const objective = text(args.objetivo, "objetivo", 2000);
+  const generation = await readCourseCreationGeneration({ adapter, principal, deadlineAt });
+  let confirmationRequestId = null;
+  if (args.confirmacao !== undefined) {
+    confirmationRequestId = await openCreationConfirmation(
+      args.confirmacao, principal, generation, title, objective);
+  } else if (generation !== null) {
+    const requestId = newCreationRequestId();
+    const digest = await creationConfirmationDigest({ principal, generation, requestId, title, objective });
+    const confirmacao = `${CREATION_CONFIRMATION_PREFIX}:${requestId}:${digest}`;
+    return result(
+      `Preparei a criação do curso privado “${title}”. A criação só ocorre na chamada seguinte, após a confirmação da pessoa titular.`,
+      {
+        nextDecision: "Após a decisão da pessoa titular, repita criar_curso com o mesmo título, objetivo e a confirmação devolvida. Não confirme por iniciativa própria.",
+        context: { titulo: title, objetivo: objective, confirmacao }
+      }
+    );
+  }
   const receipt = await executeTrustedCourseWrite({
     load: async () => ({ title, objective }),
-    build: async (state) => state,
+    build: async (state) => ({
+      ...state,
+      ...(generation === null ? {} : { creationGeneration: generation })
+    }),
+    ...(confirmationRequestId === null ? {} : { requestIdFactory: async () => confirmationRequestId }),
     commit: async ({ requestId, ...value }) => await adapter.createCourse({
       principal,
       ...value,
@@ -3962,7 +4029,11 @@ HUMAN_TASK_HANDLERS.criar_curso = async ({ adapter, principal, args, deadlineAt 
   return result(`Criei o curso privado “${course.title}”.`, {
     deepLink: courseDeepLink(adapter, course, "content"),
     nextDecision: "Ao planejar, preserve a dúvida que motivou o pedido, se houver. Pergunte só se faltar uma decisão que mude o curso.",
-    context: { curso: { titulo: course.title, objetivo: objective }, criteriosDeEntrega: COURSE_AUTHORING_DELIVERY_CORE }
+    context: {
+      curso: { titulo: course.title, objetivo: objective },
+      criteriosDeEntrega: COURSE_AUTHORING_DELIVERY_CORE,
+      ...(confirmationRequestId === null ? {} : { confirmacao: args.confirmacao })
+    }
   });
 };
 

@@ -194,7 +194,7 @@ a revisão do texto e inclui a verificação da atividade se houver uma resposta
 a avaliar. Para gravar sem essa consulta, envie `revisaoDoCurso` com as unidades em `materializar_parte`. Se consultou a projeção, use a `preparationReference` exata com o mesmo candidato. A escrita confere a base nos dois caminhos. Conclusão sem unidades e recuperação somente leitura não exigem
 preparação.
 
-O contrato de autoria corrente é o catálogo **12.0.0**, com 49 tarefas no MCP e 28 operações em Actions. `materializar_parte`
+O contrato de autoria corrente é o catálogo **12.1.0**, com 49 tarefas no MCP e 28 operações em Actions. `materializar_parte`
 recebe o foco de **uma microssequência** e somente unidades novas ou
 explicitamente alteradas desse foco. A parte é resolvida pelo servidor; ela
 continua sendo agrupamento operacional, não alvo pedagógico. IDs de instâncias,

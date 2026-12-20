@@ -116,6 +116,9 @@ function adapter(principal = PRINCIPAL) {
       const course = await this.getCourse({ courseId });
       return courseDesignFixture({ courseId }, { scope: scopeKind, revision: course.revision });
     },
+    async getCourseCreationGeneration() {
+      return null;
+    },
     async listCourseStudyUnits() {
       return { items: [], hasMore: false, nextCursor: null };
     },
@@ -443,7 +446,7 @@ test("catálogo MCP publica somente as tarefas humanas correntes", () => {
     .update(JSON.stringify(COURSE_HUMAN_TASKS))
     .digest("hex");
   assert.equal(COURSE_HUMAN_TASK_CATALOG_HASH, `sha256:${actualHash}`);
-  assert.equal(COURSE_HUMAN_TASK_CATALOG_METADATA.version, "12.0.0");
+  assert.equal(COURSE_HUMAN_TASK_CATALOG_METADATA.version, "12.1.0");
   // A inspeção anuncia no próprio catálogo como recuperar uma resposta perdida:
   // a mesma referência e o mesmo parecer, sem recompor a tentativa.
   assert.match(COURSE_HUMAN_TASKS.find(({ name }) => name === "registrar_inspecao").description,

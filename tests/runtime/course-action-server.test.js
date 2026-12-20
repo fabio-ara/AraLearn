@@ -48,6 +48,9 @@ function adapterFixture(overrides = {}, scopes = ["authoring:read", "authoring:w
       assert.match(hash, /^[0-9a-f]{64}$/u);
       return { actorId: ACTOR_ID, authenticationKind: "action", scopes };
     },
+    async getCourseCreationGeneration() {
+      return null;
+    },
     ...preparedReadFixture(),
     async listCourses() {
       return coursePage();
