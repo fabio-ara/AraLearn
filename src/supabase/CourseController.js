@@ -332,6 +332,33 @@ function invalidCourseList() {
   return new TypeError("Resposta da lista de Cursos inválida.");
 }
 
+function plainObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function normalizeStudyHistory(value) {
+  if (!Array.isArray(value)) throw invalidCourseList();
+  return value.map((entry) => {
+    if (!plainObject(entry)) throw invalidCourseList();
+    const title = typeof entry.title === "string" ? entry.title.trim() : "";
+    const updatedAt = typeof entry.updatedAt === "string" ? entry.updatedAt.trim() : "";
+    if (!title || !updatedAt || !Number.isFinite(Date.parse(updatedAt)) ||
+        !Array.isArray(entry.units) || !entry.units.length) {
+      throw invalidCourseList();
+    }
+    const units = entry.units.map((unit) => {
+      if (!plainObject(unit)) throw invalidCourseList();
+      const lesson = typeof unit.lesson === "string" ? unit.lesson.trim() : "";
+      const unitTitle = typeof unit.title === "string" ? unit.title.trim() : "";
+      if (!lesson || !unitTitle || typeof unit.cursor !== "boolean") {
+        throw invalidCourseList();
+      }
+      return { lesson, title: unitTitle, cursor: unit.cursor };
+    });
+    return { title, updatedAt, units };
+  });
+}
+
 function projectListItem(value) {
   const courseId = String(value?.courseId || "").trim().toLowerCase();
   const title = String(value?.title || "").trim();
@@ -371,7 +398,7 @@ function projectListItem(value) {
   };
 }
 
-function normalizeCourseListPage(value) {
+function normalizeCourseListPage(value, { includeStudyHistory = false } = {}) {
   const cursor = value?.nextCursor;
   const cursorIsValid = cursor && typeof cursor === "object" && !Array.isArray(cursor) &&
     typeof cursor.beforeUpdatedAt === "string" && !Number.isNaN(Date.parse(cursor.beforeUpdatedAt)) &&
@@ -390,7 +417,10 @@ function normalizeCourseListPage(value) {
     contract: value.contract,
     items,
     hasMore: value.hasMore,
-    nextCursor: cursor
+    nextCursor: cursor,
+    ...(includeStudyHistory && value.studyHistory != null
+      ? { studyHistory: normalizeStudyHistory(value.studyHistory) }
+      : {})
   };
 }
 
@@ -1288,6 +1318,8 @@ export class CourseController {
 
   async listCourses({ query = "", limit = 24, cursor = null } = {}) {
     const key = listCacheKey(query, cursor, this.cachePrefix);
+    const includeStudyHistory = !this.ownerOnly && !String(query || "").trim() && cursor == null;
+    const normalize = (value) => normalizeCourseListPage(value, { includeStudyHistory });
     const page = await this.#readThrough(
       key,
       async () => {
@@ -1303,7 +1335,7 @@ export class CourseController {
         return page;
       },
       {
-        normalize: normalizeCourseListPage
+        normalize
       }
     );
     await this.#observeAccessibleCoursePage(page, { query, cursor });
@@ -1313,7 +1345,8 @@ export class CourseController {
   async listCachedCourses({ query = "", cursor = null } = {}) {
     const cached = cachedPayload(await this.store.getCache(listCacheKey(query, cursor, this.cachePrefix)));
     if (!cached?.data) return { contract: "aralearn.course-list.v2", items: [], hasMore: false, nextCursor: null };
-    return this.#overlayPendingCourseList(normalizeCourseListPage(cached.data));
+    const includeStudyHistory = !this.ownerOnly && !String(query || "").trim() && cursor == null;
+    return this.#overlayPendingCourseList(normalizeCourseListPage(cached.data, { includeStudyHistory }));
   }
 
   async checkCourseAccess(courseId) {

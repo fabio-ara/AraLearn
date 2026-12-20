@@ -3220,6 +3220,7 @@ export function createCourseStudyApplication({
       reviewHasMore: repository.hasMoreReviewItems?.() === true,
       reviewQueueOpen: state.reviewQueueOpen,
       reviewUndo: state.reviewUndo,
+      studyHistory: repository.loadStudyHistory?.() ?? null,
       runtimeStatus,
       coursePermissionsById: byCourseId,
       selectedCourseId: state.selection.courseId,

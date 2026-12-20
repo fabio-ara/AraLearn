@@ -259,6 +259,7 @@ export class CourseStudyRepository {
     this.annotationsByCourseId = new Map();
     this.loadedCourseById = new Map();
     this.courseList = [];
+    this.studyHistory = [];
     this.reviewItems = [];
     this.reviewHasMore = false;
     this.reviewCursor = null;
@@ -382,6 +383,7 @@ export class CourseStudyRepository {
     let cursor = null;
     let offline = false;
     let stale = false;
+    let studyHistory = [];
     for (let pageIndex = 0; pageIndex < MAX_LIST_PAGES; pageIndex += 1) {
       const page = cacheOnly
         ? await this.bridge.listCachedCourses({ limit: 50, cursor })
@@ -390,7 +392,10 @@ export class CourseStudyRepository {
       items.push(...page.items);
       offline ||= page.offline === true;
       stale ||= page.stale === true;
-      if (page.hasMore !== true) return { items, offline, stale };
+      if (pageIndex === 0 && !this.visitor && Array.isArray(page.studyHistory)) {
+        studyHistory = clone(page.studyHistory);
+      }
+      if (page.hasMore !== true) return { items, offline, stale, studyHistory };
       if (!page.nextCursor) throw new TypeError("A lista de cursos omitiu o cursor seguinte.");
       const cursorKey = JSON.stringify(page.nextCursor);
       if (cursors.has(cursorKey)) throw new TypeError("A lista de cursos repetiu o cursor.");
@@ -475,7 +480,9 @@ export class CourseStudyRepository {
   async refreshCourses({ explicit = false } = {}) {
     await this.refreshPendingCourseLifecycles();
     if (this.synchronizationMode === "manual" && !explicit) {
-      if (!this.courseList.length) this.courseList = (await this.#listAllCourses({ cacheOnly: true })).items;
+      const listed = await this.#listAllCourses({ cacheOnly: true });
+      if (!this.courseList.length) this.courseList = listed.items;
+      this.studyHistory = listed.studyHistory;
       const cached = await this.cache.getCache(REVIEW_PAGE_CACHE_KEY);
       this.reviewItems = Array.isArray(cached?.items) ? clone(cached.items) : [];
       this.reviewHasMore = cached?.hasMore === true;
@@ -484,6 +491,7 @@ export class CourseStudyRepository {
       return this.loadProject();
     }
     const listed = await this.#listAllCourses();
+    this.studyHistory = listed.studyHistory;
     this.listRuntimeStatus = {
       offline: listed.offline === true,
       stale: listed.stale === true,
@@ -1458,6 +1466,10 @@ export class CourseStudyRepository {
         personal.loadReviewItems())
     ].sort((left, right) =>
       String(right.reviewMarkedAt).localeCompare(String(left.reviewMarkedAt)));
+  }
+
+  loadStudyHistory() {
+    return this.visitor ? [] : clone(this.studyHistory);
   }
 
   hasMoreReviewItems() {

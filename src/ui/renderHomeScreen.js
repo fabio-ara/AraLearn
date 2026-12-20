@@ -267,6 +267,43 @@ function renderReviewQueue(
   );
 }
 
+function formatStudyHistoryDate(value) {
+  if (typeof value !== "string" || !value.trim()) return "";
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return value.trim();
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit", month: "long", year: "numeric"
+  }).format(date);
+}
+
+function renderStudyHistory(studyHistory, visitor) {
+  if (visitor || !Array.isArray(studyHistory) || !studyHistory.length) return "";
+  return (
+    '<details class="study-review-queue clean-card study-history-receipts">' +
+    '<summary aria-label="Comprovantes de estudo: ' + studyHistory.length +
+    (studyHistory.length === 1 ? ' comprovante' : ' comprovantes') + '">' +
+    '<span>' + renderUiIcon("study", "home-tab-icon") + '</span>' +
+    '<strong>Comprovantes de estudo</strong>' +
+    '<span class="muted tiny">' + String(studyHistory.length) + '</span></summary>' +
+    '<div class="study-review-list study-history-list">' +
+    studyHistory.map((entry) =>
+      '<article class="study-history-course">' +
+      '<div class="study-history-course-heading">' +
+      '<h3 class="study-history-course-title">' + escapeHtml(entry?.title ?? "") + '</h3>' +
+      '<time class="study-history-date muted tiny" datetime="' + escapeHtml(entry?.updatedAt ?? "") + '">' +
+      escapeHtml(formatStudyHistoryDate(entry?.updatedAt)) + '</time></div>' +
+      '<ul class="study-history-units">' +
+      (Array.isArray(entry?.units) ? entry.units : []).map((unit) =>
+        '<li class="study-history-unit" data-cursor="' + String(unit?.cursor === true) + '">' +
+        '<span class="study-history-lesson">' + escapeHtml(unit?.lesson ?? "") + '</span>' +
+        '<span class="study-history-unit-title">' + escapeHtml(unit?.title ?? "") + '</span>' +
+        (unit?.cursor === true ? '<span class="study-history-cursor">Última posição desta lição</span>' : "") +
+        '</li>').join("") +
+      '</ul></article>').join("") +
+    '</div></details>'
+  );
+}
+
 export function renderRuntimeStatusControl(status = {}, {
   popoverId = "study-runtime-status-popover"
 } = {}) {
@@ -375,6 +412,7 @@ export function renderHomeScreen({
   reviewItems = [],
   reviewHasMore = false,
   reviewQueueOpen = false,
+  studyHistory = null,
   runtimeStatus = {},
   selectedCourseId = null,
   homeLoadingCourseId = "",
@@ -393,6 +431,7 @@ export function renderHomeScreen({
   const selected = presentations.find((item) => entityId(item.course) === selectedCourseId) ||
     presentations[0] || null;
   const labels = optionLabels(presentations);
+  const studyHistoryMarkup = renderStudyHistory(studyHistory, visitor);
   const selectedId = selected ? entityId(selected.course) : "";
   const loading = Boolean(selectedId && homeLoadingCourseId === selectedId);
   const topbarRuntimeStatus = selected
@@ -436,6 +475,7 @@ export function renderHomeScreen({
     (visitor ? "" : '<button type="button" class="icon-ghost" data-action="create-private-course" title="Criar curso privado" aria-label="Criar curso privado">' +
       renderUiIcon("add", "home-tab-icon") + '</button>') +
     renderReviewQueue(reviewItems, reviewHasMore, selectedId, reviewQueueOpen) +
+    studyHistoryMarkup +
     "</main></section>"
   );
 }
