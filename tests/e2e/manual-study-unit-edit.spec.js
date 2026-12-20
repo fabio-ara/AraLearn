@@ -223,7 +223,7 @@ async function openStudyUnit(page, ownership, { duplicateMicrosequence = false, 
       loadCourse: async (courseId) => canonicalProject.courses.find(({ id }) =>
         id === courseId),
       loadProject: () => structuredClone(canonicalProject),
-      loadCourseDesign: async (courseId, { scope }) => {
+      loadAssistanceConfiguration: async (courseId, { scope }) => {
         const result = structuredClone(configuration);
         const path = [...result.scopeContext.ancestors, result.scopeContext.current];
         const index = path.findIndex(({ kind, ref }) => kind === scope.kind && ref === scope.ref);

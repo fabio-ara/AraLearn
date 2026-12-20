@@ -84,7 +84,7 @@ async function mountStudy(page, { savedView = "course", projectValue = fixture, 
       },
       loadCourse: async () => structuredClone(canonicalProject),
       loadProject: () => structuredClone(canonicalProject),
-      loadCourseDesign: async (courseId, { scope }) => {
+      loadAssistanceConfiguration: async (courseId, { scope }) => {
         const result = structuredClone(configuration);
         const path = [...result.scopeContext.ancestors, result.scopeContext.current];
         const index = path.findIndex(({ kind, ref }) => kind === scope.kind && ref === scope.ref);
