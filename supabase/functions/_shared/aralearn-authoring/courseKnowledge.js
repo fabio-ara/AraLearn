@@ -4,7 +4,7 @@ export const COURSE_AUTHORING_ALIGNMENT_GUIDANCE = "Relacione objetivo, operaç�
 
 const READING_GUIDANCE = "Registre o que entendeu antes de ver a resposta. Só depois use auditoria:true no percurso. Confira objetivo, fontes, solução, cada retorno e a retomada das sondagens. Uma regra só no comentário ou na consulta fechada não fundamenta a aplicação. Corrija a causa dentro do mandato e releia o que depende dela. Relate pendências e distinga releitura de revisão humana.";
 export const EDITORIAL_REVIEW_GUIDANCE =
-  "Reconstrua a conclusão só com o que o aluno já sabe. Que passagem a justifica? Tente outra história com a mesma evidência. Se a resposta mudar, explicite a condição ou restrinja a conclusão. Distinga o possível do garantido. Algo pode ser verdade sem que os dados permitam afirmá-lo. Teste a regra geral e sua recíproca em outro exemplo. Preserve a incerteza em estudo. Resolva as perguntas da exposição.";
+  "Releia a frase literalmente. O sujeito pode fazer o que o verbo diz? Antes de dizer como algo ocorreu, confirme se ocorreu. Que passagem o garante? Tente outro caso com os mesmos dados. Se a resposta mudar, explicite a condição ou limite a conclusão. Nas retomadas, o que mudou e o que continua incerto? Teste a regra e a recíproca se couber. Responda às perguntas da exposição. Deixe a prática para as unidades. Aguarde a tentativa.";
 export const SCOPE_GUIDANCE =
   "Parta do que o aluno sabe. Introduza poucas noções por vez, sem escondê-las sob um rótulo amplo. Ensine juntas as que dependem uma da outra e mostre a relação.";
 export const UNIT_WRITING_GUIDANCE =
@@ -22,7 +22,7 @@ export const COURSE_AUTHORING_CALIBRATION_RECOVERY =
 
 // A redação antecede a descrição das escolhas automáticas no mesmo candidato.
 export const COURSE_AUTHORING_DELIVERY_CORE = Object.freeze([
-  "Escreva em português brasileiro natural. Situe o leitor. Ligue o fato à representação e à conclusão. Defina os termos quando fizerem falta.",
+  "Escreva em português brasileiro natural. Situe o leitor. Se houver um registro, mostre num exemplo o que aconteceu e como isso foi registrado. Defina os termos quando fizerem falta.",
   SCOPE_GUIDANCE,
   "A Explicação é um capítulo autônomo, mais extenso e conceitual. Nas unidades, ensine todo o programa ao aplicar os conceitos, sem abrir o capítulo. Prefira um caminho breve. Deixe a tela rolar sem cortar premissas.",
   "Ensine antes de cobrar. Retome sondagens. Aproxime os dados a comparar. Use table para tabelas e code para código.",
@@ -41,7 +41,7 @@ const SOURCE_ANCHOR_INSPECTION_GUIDANCE = "Confronte cada ocorrência local com 
 
 const WRITING_GUIDANCE = Object.freeze([
   ...COURSE_AUTHORING_DELIVERY_CORE,
-  "Explique com suas palavras. Diga o que cada número ou símbolo designa. Repita o termo se a referência ficar ambígua. Distinga fatos de hipóteses pelos tempos e modos verbais. Use o subjuntivo quando a construção o pedir. O ensino essencial deve estar disponível offline.",
+  "Entregue só o texto pedido nesta etapa. Ensine o assunto sem narrar a escrita ou a revisão. Mantenha o que ajuda a entender, fazer ou consultar. Explique valores e símbolos no contexto. Se houver um código relevante, diga o que identifica. Repita o termo para evitar ambiguidade. Distinga fatos de hipóteses pelos tempos e modos verbais. Use o subjuntivo quando a construção o pedir. O ensino essencial deve estar disponível offline.",
   EDITORIAL_REVIEW_GUIDANCE,
   SUBSTANTIVE_EVIDENCE_GUIDANCE
 ]);

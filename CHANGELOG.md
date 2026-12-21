@@ -7,6 +7,13 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.144] - 2026-12-21
+
+### Alterado
+
+- Ao escrever uma aula, o assistente recebe orientação para explicar o assunto diretamente, apresentar valores e símbolos no contexto e esclarecer o que um código identifica quando isso for relevante.
+- Na revisão, o assistente confere o que as fontes permitem concluir, a função de cada passagem e o sentido dos títulos e das retomadas. Ao corrigir uma aula, deve preservar as explicações necessárias e manter os pareceres fora do texto de estudo.
+
 ## [0.0.143] - 2026-12-20
 
 ### Alterado

@@ -33,7 +33,7 @@ export const inspectionReportGuide = "Em parecer, envie summary não vazio, outc
   "Cada dimension uma vez (" + PEDAGOGICAL_AUDIT_DIMENSIONS.join(", ") + "). " +
   "Julgue sempre alignment, representation e sufficiency e, com prática, evidence e feedback. Cite a tarefa e o retorno da mesma prática nos respectivos critérios e a suficiência do capítulo nele próprio.";
 
-const comparisonGuide = "Em registrar_inspecao, cite leitura.trecho no confronto. Compare a interpretação com a solução e cada retorno. Onde se ensinou a premissa? A fonte a sustenta? O capítulo aprofunda o que as unidades ensinam? " +
+const comparisonGuide = "Em registrar_inspecao, cite leitura.trecho no confronto. Compare a interpretação com a solução e cada retorno. Onde se ensinou a premissa? A fonte a sustenta? O capítulo aprofunda a teoria? Que falta faz esta frase? " +
   "Julgue os seis critérios. Em parecer use {outcome:\"consistent\",verified:true,evidence:[trechos]} ou {outcome:\"needs_attention\",findings:[{dimension,reason,evidence?}]}. " +
   "Cite tarefa e retorno da mesma prática. Na Explicação cite o capítulo. Sem prática, pode omitir evidence.";
 
@@ -131,7 +131,7 @@ export async function prepareLearnerPass({ adapter, principal, args, resolved, d
   } else if (status.etapa === "correcao") {
     context.falha = { leitura: target.reading, parecer: inspection.report, alvo: target.targetKind === "study_unit"
       ? basis.studyUnits.find(unit => unit.id === target.targetId)?.content?.title : basis.microsequence.title };
-    decision = "Repare a primeira causa dentro do mandato. Preserve decisões humanas e o que já se entendia. Confira na fonte se a revisão mantém os referentes, as hipóteses e os limites da afirmação. Reteste o caso, uma variação que mude a resposta e o que já funcionava. Confira os retornos e reinicie o percurso. Não repita a mesma inspeção sem progresso.";
+    decision = "Repare a primeira causa dentro do mandato. Preserve decisões humanas e o que já se entendia. Confira na fonte se a revisão preserva os referentes, as hipóteses e os limites da conclusão. Releia títulos e retomadas. Alguma abreviação mudou o sentido? Deixe o parecer fora da aula. Preserve as explicações e os limites necessários. Reteste o caso, uma variação que mude a resposta e o que já funcionava. Confira os retornos e reinicie o percurso. Não repita a mesma inspeção sem progresso.";
   } else {
     context.leitura = target.reading;
     if (target.reading.origem === "sondagem") {
