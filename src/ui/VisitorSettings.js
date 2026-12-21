@@ -19,12 +19,8 @@ export function renderVisitorSettings(root, {
       </div></header>
       <div class="account-settings-content">
         <nav class="account-settings-view account-settings-groups" data-visitor-view="main" aria-label="Grupos de Configurações">
-          ${groups.map(([view, icon, label]) => `<button class="account-settings-subview-entry" type="button" data-visitor-open-view="${view}"><span>${renderUiIcon(icon, "account-settings-action-icon")}<strong>${label}</strong></span>${renderUiIcon("arrow-right", "account-settings-action-icon")}</button>`).join("")}
+          ${groups.map(([view, icon, label]) => `<button class="account-settings-subview-entry" type="button" ${view === "account" ? "data-visitor-signin" : `data-visitor-open-view="${view}"`}><span>${renderUiIcon(icon, "account-settings-action-icon")}<strong>${label}</strong></span>${renderUiIcon("arrow-right", "account-settings-action-icon")}</button>`).join("")}
         </nav>
-        <section class="account-settings-view" data-visitor-view="account" hidden aria-label="Conta">
-          <p class="account-settings-group-copy">Você está estudando sem conta. Seu progresso e as marcas Rever ficam neste dispositivo.</p>
-          <button class="account-settings-subview-entry" type="button" data-visitor-signin title="Entrar ou criar conta" aria-label="Entrar ou criar conta"><span>${renderUiIcon("sign-in", "account-settings-action-icon")}</span>${renderUiIcon("arrow-right", "account-settings-action-icon")}</button>
-        </section>
         <section class="account-settings-view" data-visitor-view="appearance" hidden aria-label="Aparência">
 
           <div class="theme-choice" role="group" aria-label="Aparência">
@@ -45,6 +41,7 @@ export function renderVisitorSettings(root, {
   const dialog = root.querySelector("[role='dialog']");
   const back = root.querySelector("[data-visitor-back]");
   const title = root.querySelector("#visitor-settings-title");
+  title.parentElement.dataset.sizingTitle = root.querySelector('[data-visitor-view="device"]').ariaLabel;
   const content = root.querySelector(".account-settings-content");
   const status = root.querySelector("[data-visitor-status]");
   const openers = new Map();

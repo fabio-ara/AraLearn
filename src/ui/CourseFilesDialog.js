@@ -1,12 +1,15 @@
 import { createCourseAudioPanel } from "./CourseAudioPanel.js";
 import { createCourseSourcesPanel } from "./CourseSourcesPanel.js";
 import { publicErrorMessage } from "./publicErrorMessage.js";
+import { renderUiIcon } from "./renderUiIcons.js";
 
 export function createCourseFilesDialog({ root, controller, onChanged }) {
   const dialog = root.ownerDocument.createElement("dialog");
   dialog.className = "study-course-files";
   dialog.setAttribute("aria-labelledby", "course-files-title");
-  dialog.innerHTML = `<header><h2 id="course-files-title"></h2><button type="button">Fechar</button></header><div></div>`;
+  dialog.innerHTML = `<header><h2 id="course-files-title"></h2>
+    <button class="icon-ghost" type="button" title="Fechar" aria-label="Fechar">${renderUiIcon("remove-state", "account-settings-action-icon")}</button>
+    </header><div></div>`;
   root.append(dialog);
   const host = dialog.querySelector("div");
   let panel = null;

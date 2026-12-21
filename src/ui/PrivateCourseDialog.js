@@ -16,14 +16,25 @@ export function createPrivateCourseDialog({ root, controller, store, onCreated }
   const dialog = root.ownerDocument.createElement("dialog");
   dialog.className = "course-authoring-confirm-dialog course-copy-dialog";
   dialog.setAttribute("aria-labelledby", "private-course-title");
-  dialog.innerHTML = `<form class="course-copy-body">
-    <h2 id="private-course-title">Criar curso privado</h2>
-    <label class="course-copy-field">Título<input name="title" required maxlength="300"></label>
-    <label class="course-copy-field">Objetivo<textarea name="objective" required maxlength="2000"></textarea></label>
-    <p role="status">Você poderá continuar o curso pelo assistente.</p>
+  dialog.innerHTML = `<h2 id="private-course-title">Criar curso privado</h2>
+  <form>
+    <div class="course-copy-body">
+      <div class="course-copy-field">
+        <label for="private-course-name">Título</label>
+        <input id="private-course-name" name="title" required maxlength="300">
+      </div>
+      <div class="course-copy-field">
+        <label for="private-course-objective">Objetivo</label>
+        <textarea id="private-course-objective" name="objective" required maxlength="2000"></textarea>
+      </div>
+      <div class="course-copy-feedback" aria-live="polite">
+        <p role="status">Você poderá continuar o curso pelo assistente.</p>
+      </div>
+    </div>
     <div class="course-authoring-confirm-actions">
       <button type="button">Fechar</button><button type="submit">Criar curso</button>
-    </div></form>`;
+    </div>
+  </form>`;
   root.append(dialog);
   const form = dialog.querySelector("form");
   const status = dialog.querySelector("[role='status']");

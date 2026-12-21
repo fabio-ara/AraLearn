@@ -1,6 +1,8 @@
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
+test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+
 const mainSource = await readFile(new URL("../../public/main.js", import.meta.url), "utf8");
 const settingsModule = mainSource.slice(0, mainSource.indexOf('const root = document.getElementById("app-root");')) +
   "\nexport { renderSettings, clearAraLearnLocalState };";
@@ -57,6 +59,53 @@ async function mount(page, { visitor = false, administrator = false } = {}) {
 }
 
 const groups = ["Conta", "Aparência", "Sincronização e dados deste dispositivo", "Conectar assistente"];
+
+test.describe("Geometria de Configurações", () => {
+  test.use({ isMobile: false, hasTouch: false });
+
+  for (const visitor of [true, false]) test(`a moldura permanece estável com texto ampliado e rolagem (${visitor ? "visitante" : "conta"})`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 450 });
+    await mount(page, { visitor });
+    await page.evaluate(() => { document.documentElement.style.fontSize = "20px"; });
+    const frame = () => Promise.all([".account-settings-sheet", ".account-settings-close", ".account-settings-content"]
+      .map(selector => page.locator(selector).boundingBox()));
+    const initial = await frame();
+    const close = page.locator(".account-settings-close");
+    await close.hover();
+    await page.mouse.down();
+    await close.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
+    expect(await frame()).toEqual(initial);
+    await page.mouse.move(2, 2);
+    await page.mouse.up();
+    await page.getByRole("button", { name: groups[2], exact: true }).click();
+    expect(await frame()).toEqual(initial);
+    const remove = page.locator(visitor ? "[data-visitor-clear-device]" : "[data-settings-clear-device]");
+    const action = await remove.boundingBox();
+    expect(action.x + action.width).toBe(initial[1].x + initial[1].width);
+    expect(action.width).toBe(44);
+    expect(action.height).toBe(44);
+    if (visitor) {
+      const copy = await page.locator(".account-device-data > p").boundingBox();
+      expect(copy.x + copy.width).toBeLessThan(action.x);
+      expect(copy.y + copy.height).toBe(action.y + action.height);
+    } else {
+      const summary = page.getByText("Como sincroniza", { exact: true });
+      const before = await summary.boundingBox();
+      await summary.click();
+      expect(await frame()).toEqual(initial);
+      expect(await summary.boundingBox()).toEqual(before);
+      expect((await remove.boundingBox()).y).toBeGreaterThan(action.y);
+      const content = page.locator(".account-settings-content");
+      expect(await content.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true);
+      await remove.scrollIntoViewIfNeeded();
+      await expect(remove).toBeInViewport();
+      expect(await frame()).toEqual(initial);
+    }
+    await page.keyboard.press("Escape");
+    expect(await frame()).toEqual(initial);
+    await expect(page.getByRole("button", { name: groups[2], exact: true })).toBeFocused();
+  });
+});
 
 async function expectIconOnly(locator, label) {
   await expect(locator).toHaveAttribute("aria-label", label);

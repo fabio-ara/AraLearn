@@ -2,7 +2,7 @@
 
 O AraLearn reúne estudo e criação de cursos em uma única interface pública. Em **Estudo**, a pessoa escolhe um curso, percorre explicações e unidades, responde às práticas, retoma o ponto interrompido e, quando é proprietária, edita textos diretamente. A criação mais ampla pode ser conduzida por um assistente conectado. O seletor **Perfil** está reservado e não coleta dados.
 
-A referência de implementação é **0.0.144**, conferida em **2026-12-21**. A seção de [verificação técnica](#verificação-técnica) encaminha às evidências e aos testes correspondentes.
+A referência de implementação é **0.0.145**, conferida em **2026-12-21**. A seção de [verificação técnica](#verificação-técnica) encaminha às evidências e aos testes correspondentes.
 
 ## Quadro de capacidades
 

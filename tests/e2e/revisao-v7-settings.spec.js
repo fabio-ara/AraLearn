@@ -49,7 +49,7 @@ async function mountAssistant(page) {
 
 test('P004/P005/O002: grupos aprovados permanecem e os dois destinos têm ícones distintos', async ({ page }, info) => {
   await mountVisitor(page);
-  const rows = page.locator('[data-visitor-view="main"] [data-visitor-open-view]');
+  const rows = page.locator('[data-visitor-view="main"] button');
   await expect(rows).toHaveText(approvedGroups);
   const deviceIcon = await rows.nth(2).locator('svg').first().innerHTML();
   const assistantIcon = await rows.nth(3).locator('svg').first().innerHTML();
@@ -61,14 +61,23 @@ test('P004/P005/O002: grupos aprovados permanecem e os dois destinos têm ícone
   await page.screenshot({ path: info.outputPath('configuracoes-grupos.png'), fullPage: true });
 });
 
-test('D001/O035: ações do visitante são icon-only, nomeadas e ainda funcionais', async ({ page }, info) => {
+test('D001/O035: Conta aciona onSignIn direto e as demais ações do visitante são icon-only, nomeadas e funcionais', async ({ page }, info) => {
   await mountVisitor(page);
-  await page.getByRole('button', { name: 'Conta', exact: true }).click();
-  const signIn = page.locator('[data-visitor-view="account"] [data-visitor-signin]');
-  await expectIconOnly(signIn, 'Entrar ou criar conta', { icons: 2 });
-  await signIn.click();
+  const signIn = page.getByRole('button', { name: 'Conta', exact: true });
+  await expect(signIn).toHaveAttribute('data-visitor-signin', '');
+  await expect(signIn).toHaveText('Conta');
+  await expect(page.locator('[data-visitor-view="account"]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Entrar ou criar conta', exact: true })).toHaveCount(0);
+  await signIn.focus();
+  await expect(signIn).toBeFocused();
+  await page.keyboard.press('Enter');
   expect(await page.evaluate(() => window.settingsHarness.signInCalls)).toBe(1);
+  await expect(page.locator('[data-visitor-settings]')).toBeVisible();
+  await expect(page.locator('[data-visitor-view="main"]')).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(page.locator('[data-visitor-settings]')).toBeHidden();
+  await expect(page.locator('#settings-opener')).toBeFocused();
+  await page.locator('#settings-opener').click();
   await page.getByRole('button', { name: 'Sincronização e dados deste dispositivo', exact: true }).click();
   await expectIconOnly(page.locator('[data-visitor-clear-device]'), 'Remover dados sem conta deste dispositivo');
   await page.keyboard.press('Escape');

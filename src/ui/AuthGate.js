@@ -69,6 +69,7 @@ export function renderAuthGate({ root, authClient = null, configured = true, onA
   let statusKind = status ? "error" : "";
 
   const render = () => {
+    const scrollTop = root.querySelector(".auth-shell")?.scrollTop || 0;
     root.innerHTML = `
       <main class="auth-shell">
         <section class="auth-card" aria-label="Acesso ao AraLearn">
@@ -80,6 +81,8 @@ export function renderAuthGate({ root, authClient = null, configured = true, onA
         </section>
       </main>
     `;
+    const shell = root.querySelector(".auth-shell");
+    if (shell) shell.scrollTop = scrollTop;
     const statusNode = root.querySelector("[data-auth-status]");
     if (statusNode) statusNode.textContent = status;
     root.querySelector("[data-auth-cancel]")?.addEventListener("click", () => onCancel?.());

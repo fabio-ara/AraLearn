@@ -1,4 +1,4 @@
-import { renderHomeTopbar, renderAreaNavigation } from "../src/ui/renderHomeScreen.js";
+import { renderHomeArea, renderHomeMessage } from "../src/ui/renderHomeScreen.js";
 import { createCourseFilesDialog } from "../src/ui/CourseFilesDialog.js";
 import { AuthSessionStore } from "../src/persistence/AuthSessionStore.js";
 import { createUuid } from "../src/domain/identifiers.js";
@@ -416,6 +416,7 @@ function renderSettings(root, authClient, controller, {
   const sheet = root.querySelector(".account-settings-sheet");
   const status = root.querySelector("[data-settings-status]");
   const settingsTitle = root.querySelector("[data-settings-title]");
+  settingsTitle.parentElement.dataset.sizingTitle = root.querySelector('[data-settings-view="device"]').ariaLabel;
   const settingsBack = root.querySelector("[data-settings-back]");
   const profileHandle = root.querySelector("[data-profile-handle]");
   const profileFile = root.querySelector("[data-profile-avatar-file]");
@@ -1184,18 +1185,14 @@ async function renderApplication(root, config, authClient, { visitor = false } =
     if (editorApp.hasPendingManualEdit()) return;
     profileOpen = true;
     editorRoot.hidden = true;
-    destinationRoot.innerHTML = `<div class="app-shell"><section class="screen">
-      ${renderHomeTopbar(null)}
-      <main class="screen-content courses-home-screen navigation-screen">
-        ${renderAreaNavigation(true)}
-        <section class="clean-card"><h2 class="card-title" tabindex="-1">Perfil</h2>
-          <p>Você pode estudar sem preencher um perfil. A personalização dos cursos ainda não está disponível.</p>
-        </section>
-      </main></section></div>`;
+    const content = renderHomeMessage("Perfil",
+      "Você pode estudar sem preencher um perfil. A personalização dos cursos ainda não está disponível.",
+      { focusable: true });
+    destinationRoot.innerHTML = `<div class="app-shell">${renderHomeArea({ profile: true, content })}</div>`;
     destinationRoot.hidden = false;
     destinationRoot.querySelector("[data-action=open-study]").onclick = () => history.back();
     destinationRoot.querySelector("[data-action=open-settings]").onclick = () => settings.open();
-    destinationRoot.querySelector("h2").focus();
+    destinationRoot.querySelector("h2").focus({ preventScroll: true });
     if (history.state?.area !== "profile") history.pushState({ area: "profile" }, "", location.href);
   }
   const requestAuthentication = async ({ entityPath = null } = {}) => {

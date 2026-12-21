@@ -3,7 +3,6 @@
 }
 .study-explanation-reading > .editor-head > h2 { margin: 0; min-width: 0; }
 .study-explanation-reading > .editor-head > button { width: var(--tap); height: var(--tap); padding: 0; }
-.study-explanation-overlay.is-without-base .study-explanation-panel { height: auto; }
 .study-reader-line > .study-unit-sources { flex: 0 0 var(--tap); width: var(--tap); height: var(--tap); padding: 0; }
 .study-reader-line > .study-unit-sources:focus-visible { outline-offset: -3px; }
 .study-explanation-body { font-size: var(--type-prose); line-height: var(--leading-prose); color: var(--resource-text); overflow-anchor: none; }

@@ -143,7 +143,20 @@ test("referências distinguem retornos múltiplos em 320px com texto 200%", asyn
   await close.tap(); await expect(openButton(page)).toBeFocused();
 });
 
-test("acervo sem base mantém fontes existentes na folha proporcional ao conteúdo", async ({ page }, info) => {
+test("a moldura da Explicação independe da presença do texto", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mount(page);
+  await openButton(page).click();
+  await expect(overlay(page).locator(".study-explanation-body > h3")).toBeVisible();
+  const frame = () => page.locator(".study-explanation-panel").boundingBox();
+  const full = await frame();
+  await page.goto("/tests/gallery/study-explanation.html?state=missing");
+  await openButton(page).click();
+  await expect(overlay(page)).toContainText("Esta microssequência ainda não tem explicação");
+  expect(await frame()).toEqual(full);
+});
+
+test("acervo sem base mantém fontes existentes na folha da Explicação", async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 }); await mount(page, "?state=missing");
   await expect(page.getByRole("button", { name: "Fontes", exact: true })).toHaveCount(0);
   await openButton(page).tap();
@@ -468,9 +481,12 @@ test("apoio encaixado mantém o último parágrafo e as fontes da explicação a
     await openButton(page).click();
     const launcher = overlay(page).locator(".study-explanation-tools [data-study-tool-id='study-contextual-calculator']");
     await expect(launcher).toBeVisible();
+    const explanation = page.locator(".study-explanation-panel");
+    const beforeTool = await explanation.boundingBox();
     await launcher.click();
     const panel = page.getByRole("dialog", { name: "Calculadora", exact: true });
     await expect(panel).toBeVisible();
+    expect(await explanation.boundingBox(), label).toEqual(beforeTool);
     expect(await panel.getAttribute("aria-modal"), label).toBeNull();
     const layout = await page.evaluate(() => {
       const element = document.querySelector(".study-tools-panel");

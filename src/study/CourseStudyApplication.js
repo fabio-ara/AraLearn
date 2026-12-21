@@ -3077,7 +3077,7 @@ export function createCourseStudyApplication({
     state.pendingPracticeReveal = null;
     const preservedState = preserveFocus || pendingStudyFocus
       ? captureRenderState(root, {
-          trackedScrollSelectors: [".screen-content", ".card-sheet-content"],
+          trackedScrollSelectors: [".screen-content", ".card-sheet-content", ".study-observation-body"],
           includePageScroll: true,
           includeFocus: preserveFocus && !pendingStudyFocus
         })

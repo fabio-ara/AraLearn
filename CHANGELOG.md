@@ -7,6 +7,15 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.145] - 2026-12-21
+
+### Corrigido
+
+- Estudo e Perfil mantêm o cabeçalho, as abas e o cartão inicial na mesma posição. O título e o texto de Perfil seguem o padrão de Estudo.
+- Ao expandir textos nos painéis de estudo e nas configurações, o conteúdo seguinte desce e a rolagem ocorre dentro do painel. A janela e os controles fixos permanecem no lugar.
+- Para quem estuda sem conta, a opção Conta abre diretamente a tela de entrada e cadastro. O botão de remover dados do dispositivo fica à direita do texto, alinhado com Fechar.
+- Os campos e as ações de criação de curso ficam acessíveis em telas pequenas. As janelas de fontes, áudio, cópia e compartilhamento mantêm suas dimensões durante a consulta.
+
 ## [0.0.144] - 2026-12-21
 
 ### Alterado

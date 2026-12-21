@@ -588,7 +588,11 @@ export function createCourseSharingDialog({ root, controller, onChanged = null }
     const preserved = focus || activeDialogFocusSelector();
     const settings = dialog.querySelector?.("[data-course-sharing-settings]");
     if (settings && typeof settings.open === "boolean") state.settingsOpen = settings.open;
+    const scrollTop = dialog.open && settings ? dialog.querySelector(".course-sharing-body")?.scrollTop : 0;
     dialog.innerHTML = renderSharingDialog(state);
+    if (scrollTop && dialog.querySelector("[data-course-sharing-settings]")) {
+      dialog.querySelector(".course-sharing-body").scrollTop = scrollTop;
+    }
     scheduleFeedbackDismissal();
     if (preserved) {
       globalThis.queueMicrotask?.(() => {

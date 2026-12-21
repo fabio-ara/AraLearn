@@ -80,7 +80,7 @@ export function createStudyTools({ root, getStudyUnit, getContextKey, getHost,
     const available = host.clientHeight;
     if (!available) return;
     const value = `${Math.max(0, Math.round(available / 2))}px`;
-    if (panel.style.maxHeight !== value) panel.style.maxHeight = value;
+    if (panel.style.height !== value) panel.style.height = value;
   }
 
   function watchDock() {
