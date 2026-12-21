@@ -9,12 +9,6 @@
 .assistant-connection :is(input, button, a):focus-visible { outline: 2px solid var(--action-primary); outline-offset: 3px; }
 .assistant-connection :is(a, p) { overflow-wrap: anywhere; }
 .assistant-connection [role=status]:empty { display: none; }
-.contextual-settings .account-settings-sheet {
-  height: min(640px, calc(100dvh - max(var(--safe-top), 8px)));
-  grid-template-rows: auto minmax(0, 1fr) auto;
-}
-.contextual-settings .account-settings-content { overscroll-behavior: contain; }
-.contextual-settings .account-settings-title { white-space: normal; overflow-wrap: anywhere; }
 .contextual-settings .account-settings-groups { display: grid; gap: 8px; }
 .contextual-settings .account-settings-groups .account-settings-subview-entry { margin: 0; min-height: 60px; }
 .contextual-settings .account-settings-subview-entry > span { min-width: 0; }
@@ -59,7 +53,7 @@
   gap: 10px;
   width: min(calc(100% - 20px), 410px);
   max-width: 410px;
-  height: min(620px, 100dvh);
+  height: min(620px, calc(100dvh - var(--safe-top)));
   min-height: 0;
   padding: 14px max(14px, env(safe-area-inset-right))
     max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
@@ -449,28 +443,31 @@
 
 dialog.course-copy-dialog:not([open]) { display: none; }
 dialog.course-copy-dialog {
-  inset: auto 0 max(8px, env(safe-area-inset-bottom));
+  inset: auto 0 var(--sheet-bottom);
   margin: auto;
-  width: min(430px, calc(100% - 16px));
-  height: min(430px, calc(100dvh - 32px));
-  max-height: calc(100dvh - 32px);
-  grid-template-rows: 44px minmax(0, 1fr);
+  width: var(--sheet-width);
+  max-width: 100%;
+  height: min(430px, var(--sheet-available-height));
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(var(--tap), auto) minmax(0, 1fr);
   overflow: hidden;
 }
 dialog.course-copy-dialog h2 { display: flex; align-items: center; justify-content: center; font-size: var(--type-base); font-weight: var(--weight-title); }
 dialog.course-copy-dialog::backdrop { background: color-mix(in srgb, var(--surface-overlay) 72%, transparent); }
-.course-copy-dialog form { min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) 44px; gap: 12px; }
+.course-copy-dialog form { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 12px; }
 .course-copy-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: 16px; }
 .course-copy-field { display: grid; gap: 6px; }
 .course-copy-field label { font-size: var(--type-xs); font-weight: var(--weight-label); color: var(--text-primary); }
-.course-copy-dialog input { width: 100%; min-width: 0; height: var(--tap); padding: 8px; border: 1px solid var(--border-default); border-radius: var(--radius-control); color: var(--text-primary); background: var(--input-surface); font: inherit; }
-.course-copy-dialog input:focus-visible { outline-offset: -2px; }
+.course-copy-dialog :is(input, textarea) { width: 100%; min-width: 0; height: var(--tap); padding: 8px; border: 1px solid var(--border-default); border-radius: var(--radius-control); color: var(--text-primary); background: var(--input-surface); font: inherit; }
+.course-copy-dialog textarea { height: 5em; resize: vertical; }
+.course-copy-dialog :is(input, textarea):focus-visible { outline-offset: -2px; }
 .course-copy-feedback { height: 80px; overflow-y: auto; overscroll-behavior: contain; }
-.course-copy-dialog .course-authoring-confirm-actions { height: var(--tap); display: flex; justify-content: flex-end; }
-.course-copy-dialog .course-authoring-confirm-actions button { width: var(--tap); padding: 8px; flex: none; }
+.course-copy-dialog .course-authoring-confirm-actions { min-height: var(--tap); display: flex; justify-content: flex-end; }
+.course-copy-dialog .course-authoring-confirm-actions button[aria-label] { width: var(--tap); padding: 8px; flex: none; }
+.course-copy-dialog .course-authoring-confirm-actions button { overflow-wrap: anywhere; }
 .course-copy-dialog .course-copy-feedback [role="alert"] { color: var(--status-danger); }
 .course-copy-dialog p { font-size: var(--type-xs); font-weight: var(--weight-body); }
-.course-copy-dialog input { font-size: var(--type-sm); font-weight: var(--weight-body); }
+.course-copy-dialog :is(input, textarea) { font-size: var(--type-sm); font-weight: var(--weight-body); }
 
 .course-authoring-confirm-actions {
   display: grid;
@@ -553,6 +550,7 @@ dialog.course-copy-dialog::backdrop { background: color-mix(in srgb, var(--surfa
 .course-source-pdf-picker,
 .course-source-form-actions button,
 .course-source-file-access-form button,
+[data-source-form="bibliography-style"] button,
 .course-source-detail-heading > button,
 .course-source-target-dialog > header > button,
 .course-source-available > header > button,
@@ -610,6 +608,7 @@ dialog.course-copy-dialog::backdrop { background: color-mix(in srgb, var(--surfa
 .course-source-primary-action,
 .course-source-save-target,
 .course-source-form-actions button[type="submit"],
+[data-source-form="bibliography-style"] button[type="submit"],
 .course-source-file-access-form button[type="submit"] {
   border-color: var(--action-primary);
   color: var(--text-on-action);
@@ -654,6 +653,7 @@ dialog.course-copy-dialog::backdrop { background: color-mix(in srgb, var(--surfa
 
 .course-source-form :is(input, select, textarea),
 .course-source-relation select,
+[data-source-form="bibliography-style"] select,
 .course-source-file-access-form select {
   width: 100%;
   min-width: 0;
@@ -805,6 +805,12 @@ dialog.course-copy-dialog::backdrop { background: color-mix(in srgb, var(--surfa
 }
 .source-occurrences li > button { margin-inline-start: 0.4rem; }
 .source-occurrence-editor { display: grid; gap: 0.6rem; }
+[data-source-form="bibliography-style"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--tap);
+  align-items: end;
+  gap: var(--space-copy);
+}
 .source-occurrence-location { margin: 0; overflow-wrap: anywhere; line-height: 1.5; }
 .source-occurrence-editor label,
 [data-source-form="bibliography-style"] label { display: grid; gap: 0.35rem; min-width: 0; }
@@ -1486,7 +1492,7 @@ dialog.course-copy-dialog::backdrop { background: color-mix(in srgb, var(--surfa
 .course-audio-panel > .course-audio-content { min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
 .course-audio-feedback { height: 64px; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
 .course-audio-feedback p { margin: 4px 0; }
-.course-audio-sheet { inset: auto 0 max(8px, env(safe-area-inset-bottom)); width: min(430px, calc(100vw - 16px)); height: min(640px, calc(100dvh - 16px)); max-height: calc(100dvh - 16px); margin: auto; padding: 12px; color: var(--text-primary); background: var(--surface-raised); border: 1px solid var(--border-default); border-radius: var(--radius); }
+.course-audio-sheet { inset: auto 0 var(--sheet-bottom); width: var(--sheet-width); max-width: 100%; height: min(640px, var(--sheet-available-height)); max-height: var(--sheet-available-height); margin: auto; padding: 12px; color: var(--text-primary); background: var(--surface-raised); border: 1px solid var(--border-default); border-radius: var(--radius); }
 .course-audio-sheet[open] { display: grid; grid-template-rows: var(--tap) 64px minmax(0, 1fr) var(--tap); gap: 8px; }
 .course-audio-sheet::backdrop { background: rgb(0 0 0 / 45%); }
 .course-audio-sheet > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -1565,7 +1571,7 @@ dialog.course-copy-dialog::backdrop { background: color-mix(in srgb, var(--surfa
 }
 .course-source-detail-overlay > .course-source-detail {
   width: min(100%, 430px);
-  height: min(640px, calc(100dvh - 24px));
+  height: min(640px, var(--sheet-available-height));
   min-width: 0;
   min-height: 0;
   display: grid;
@@ -1710,7 +1716,7 @@ dialog.course-copy-dialog::backdrop { background: color-mix(in srgb, var(--surfa
 .course-source-target-dialog > header .course-source-target-context { display: grid; gap: 4px; margin-top: var(--space-copy); }
 .course-source-target-context strong { font-size: var(--type-sm); font-weight: var(--weight-title); color: var(--text-primary); }
 .course-source-target-context small { font-size: var(--type-xs); font-weight: var(--weight-body); color: var(--text-secondary); }
-.course-source-target-body { padding: 6px; scrollbar-gutter: auto; }
+.course-source-target-body { padding: 6px; }
 .course-source-target-dialog label { font-weight: var(--weight-label); }
 .course-source-target-dialog :is(input, select, textarea) { font-weight: var(--weight-body); }
 .source-occurrence-editor { gap: var(--space-section); }
@@ -1786,15 +1792,52 @@ dialog.course-copy-dialog::backdrop { background: color-mix(in srgb, var(--surfa
 @media (max-width: 600px) { .study-observation-comparison { grid-template-columns: 1fr; } }
 [data-inspection-observations] { position: relative; }
 
-.study-course-files {
-  width: min(100% - 2rem, 48rem);
-  max-height: calc(100dvh - 2rem);
+dialog.study-course-files[open] {
+  inset: auto 0 var(--sheet-bottom);
+  margin: auto;
+  width: var(--sheet-width);
+  max-width: 100%;
+  height: min(640px, var(--sheet-available-height));
+  max-height: var(--sheet-available-height);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 10px;
+  gap: var(--space-copy);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-control);
   background: var(--surface-raised);
-  color: var(--text-primary);
+  color: var(--text-secondary);
+  font-size: var(--type-sm);
+  line-height: var(--leading-normal);
 }
-.study-course-files > header { display: flex; align-items: center; justify-content: space-between; }
-.study-course-files > header button { min-height: var(--tap); }
-#study-destination { max-width: 100%; padding: var(--space-section); }
-#study-destination .home-product-switch { margin-block-end: var(--space-section); }
+.study-course-files::backdrop { background: var(--surface-overlay); }
+.study-course-files > header {
+  display: grid;
+  grid-template-columns: var(--tap) minmax(0, 1fr) var(--tap);
+  align-items: center;
+  gap: 4px;
+}
+.study-course-files > header h2 {
+  grid-column: 2;
+  text-align: center;
+  font-size: var(--type-base);
+  font-weight: var(--weight-title);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+dialog.study-course-files > div {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+dialog.study-course-files > div > .course-audio-panel { height: 100%; }
+dialog.study-course-files > div,
+.course-copy-body,
+.course-copy-feedback,
+.course-source-detail-body,
+.course-audio-files li > div {
+  scrollbar-gutter: stable;
+  overflow-anchor: none;
+}

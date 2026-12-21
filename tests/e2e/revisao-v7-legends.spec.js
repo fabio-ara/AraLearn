@@ -190,5 +190,10 @@ test("O014/Q008: Explicação interlinear mantém texto legível e abreviações
       contentType: "application/json"
     });
     await page.screenshot({ path: testInfo.outputPath(`gloss-${width}.png`), fullPage: true });
+    await gloss.locator(".runtime-interlinear-form").first().evaluate(node => {
+      node.textContent = "morfema".repeat(30);
+      node.style.fontSize = "200%";
+    });
+    expect(await gloss.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
   }
 });

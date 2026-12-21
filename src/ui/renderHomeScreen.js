@@ -391,7 +391,7 @@ export function renderRuntimeStatusControl(status = {}, {
       : "") + '</div>';
 }
 
-export function renderHomeTopbar(runtimeStatus) {
+function renderHomeTopbar(runtimeStatus) {
   return (
     '<header class="topbar home-topbar">' +
     '<div class="topbar-space"></div>' +
@@ -404,6 +404,18 @@ export function renderHomeTopbar(runtimeStatus) {
     ' title="Configurações" aria-label="Configurações" aria-haspopup="dialog">' +
     renderUiIcon("account", "home-tab-icon") + "</button></div></header>"
   );
+}
+
+export function renderHomeArea({ profile = false, runtimeStatus, content }) {
+  return '<section class="screen">' + renderHomeTopbar(runtimeStatus) +
+    '<main class="screen-content courses-home-screen navigation-screen">' +
+    renderAreaNavigation(profile) + content + "</main></section>";
+}
+
+export function renderHomeMessage(title, text, { focusable = false } = {}) {
+  return '<section class="clean-card home-empty-card"><h2 class="card-title"' +
+    (focusable ? ' tabindex="-1"' : "") + ">" + escapeHtml(title) + "</h2>" +
+    '<p class="empty-state-copy">' + escapeHtml(text) + "</p></section>";
 }
 
 export function renderHomeScreen({
@@ -456,12 +468,9 @@ export function renderHomeScreen({
         loading,
         error: homeError
       }) + "</section>"
-    : '<section class="clean-card home-course-selector-empty"><h2 class="card-title">' + (visitor ? "Cursos públicos" : "Seus cursos") + '</h2>' +
-      '<p class="empty-state-copy">' + (visitor ? "Nenhum curso público está disponível para estudo." : "Nenhum curso está disponível para estudo nesta conta.") + '</p></section>';
-  return (
-    '<section class="screen">' + renderHomeTopbar(topbarRuntimeStatus) +
-    '<main class="screen-content courses-home-screen navigation-screen">' +
-    renderAreaNavigation(false) +
+    : renderHomeMessage(visitor ? "Cursos públicos" : "Seus cursos",
+      visitor ? "Nenhum curso público está disponível para estudo." : "Nenhum curso está disponível para estudo nesta conta.");
+  const content =
     '<div class="study-home-feedback-layer">' +
     (homeNotice ? '<div class="study-home-feedback is-notice" role="status"><span>' +
       escapeHtml(homeNotice) + "</span>" + (reviewUndo
@@ -475,12 +484,11 @@ export function renderHomeScreen({
     (visitor ? "" : '<button type="button" class="icon-ghost" data-action="create-private-course" title="Criar curso privado" aria-label="Criar curso privado">' +
       renderUiIcon("add", "home-tab-icon") + '</button>') +
     renderReviewQueue(reviewItems, reviewHasMore, selectedId, reviewQueueOpen) +
-    studyHistoryMarkup +
-    "</main></section>"
-  );
+    studyHistoryMarkup;
+  return renderHomeArea({ runtimeStatus: topbarRuntimeStatus, content });
 }
 
-export function renderAreaNavigation(profile) {
+function renderAreaNavigation(profile) {
   const choice = (name, icon, active, action) => {
     const label = 'aria-label="' + name + '" title="' + name + '"';
     const symbol = renderUiIcon(icon, "home-tab-icon");

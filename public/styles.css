@@ -10,7 +10,6 @@ body {
 }
 
 html {
-  --study-width: 430px;
   background: var(--surface-canvas);
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
@@ -73,6 +72,7 @@ textarea {
   place-items: stretch;
   overflow-x: hidden;
   overflow-y: auto;
+  scrollbar-gutter: stable both-edges;
   overscroll-behavior: auto;
 }
 
@@ -90,29 +90,22 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 7px;
   margin-bottom: 16px;
-  color: var(--text-primary);
   font-family: var(--font-display);
-  font-size: 0.94rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0;
 }
 
 .auth-brand img {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: 8px;
 }
 
-.auth-panel > .auth-brand {
+.auth-panel > .auth-brand,
+.startup-loading-card .auth-brand,
+.startup-recovery-card .auth-brand {
   margin-bottom: 0;
-  font-size: 1.05rem;
-}
-
-.auth-panel > .auth-brand img {
-  width: 30px;
-  height: 30px;
 }
 
 .auth-panel {
@@ -155,7 +148,7 @@ textarea {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 7px;
 }
 
 .auth-brand-identity > span {
@@ -179,6 +172,28 @@ textarea {
   min-width: 0;
   display: grid;
   gap: 9px;
+}
+
+/* O modo de recuperação usa só o primeiro campo. Preserve o lugar do segundo. */
+[data-auth-form] {
+  grid-template-rows: repeat(2, minmax(var(--tap), auto)) auto;
+}
+
+[data-auth-form] .auth-actions {
+  grid-row: 3;
+  display: grid;
+  grid-template-columns: repeat(3, var(--tap));
+}
+
+[data-auth-form] .auth-actions .is-primary {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+[data-auth-form] + .auth-status {
+  height: 3lh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 
 .auth-screen-reader-title {
@@ -464,18 +479,6 @@ textarea {
   text-align: right;
 }
 
-.startup-loading-card .auth-brand,
-.startup-recovery-card .auth-brand {
-  margin-bottom: 0;
-  font-size: 1.05rem;
-}
-
-.startup-loading-card .auth-brand img,
-.startup-recovery-card .auth-brand img {
-  width: 30px;
-  height: 30px;
-}
-
 .startup-recovery-shell {
   width: 100%;
   flex: 1 1 100%;
@@ -533,14 +536,15 @@ textarea {
 }
 
 .account-settings-sheet {
+  container-type: inline-size;
   position: absolute;
   right: 0;
   bottom: 0;
   width: min(100%, 430px);
-  height: min(396px, calc(100dvh - max(var(--safe-top), 8px)));
-  max-height: calc(100dvh - max(var(--safe-top), 8px));
+  height: min(640px, calc(100dvh - max(var(--safe-top), 8px)));
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   overflow: hidden;
   padding:
     10px
@@ -557,7 +561,11 @@ textarea {
   display: block;
   min-height: 0;
   overflow-y: auto;
-  padding: 5px 6px 10px;
+  margin-inline: -6px -10px;
+  padding: 5px 0 10px 6px;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
   font-size: var(--type-sm);
   line-height: var(--leading-normal);
 }
@@ -578,17 +586,29 @@ textarea {
   gap: 4px;
 }
 
+.account-settings-title-row::before,
 .account-settings-title {
-  grid-column: 2;
+  grid-area: 1 / 2;
   min-width: 0;
   margin: 0;
-  padding: 6px 4px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--type-md);
-  font-weight: 700;
+  padding-inline: 4px;
+  overflow-wrap: anywhere;
+  font-size: var(--type-base);
+  line-height: var(--leading-snug);
+  font-weight: var(--weight-title);
   text-align: center;
+}
+
+/* Reserve a quebra real do título mais longo, inclusive com fonte ampliada. */
+.account-settings-title-row::before {
+  content: attr(data-sizing-title);
+  visibility: hidden;
+}
+
+.account-settings-title {
+  align-self: stretch;
+  display: grid;
+  place-items: center;
 }
 
 .account-settings-close {
@@ -661,7 +681,8 @@ textarea {
   height: 44px;
   min-height: 44px;
   overflow: auto;
-  padding: 2px 4px 0;
+  padding-top: 2px;
+  overflow-wrap: anywhere;
 }
 
 .account-settings-status:empty {
@@ -949,11 +970,6 @@ button.account-settings-back[hidden] {
   text-overflow: ellipsis;
 }
 
-.icon-ghost:active,
-.open-mini:active {
-  transform: translateY(1px);
-}
-
 .icon-ghost:hover,
 .open-mini:hover {
   background: var(--action-secondary-hover);
@@ -974,11 +990,13 @@ button.account-settings-back[hidden] {
   line-height: 1;
   vertical-align: middle;
   cursor: pointer;
-  transition: background 0.2s ease, border-color 0.2s ease, transform 0.05s ease;
+  transition: background 0.2s ease, border-color 0.2s ease;
 }
 
+.icon-ghost:active,
+.open-mini:active,
 .icon-pill:active {
-  transform: translateY(1px);
+  border-color: currentColor;
 }
 
 .icon-pill:hover {
@@ -1443,10 +1461,6 @@ button.account-settings-back[hidden] {
   box-shadow: var(--shadow-card);
   padding: 12px;
   overflow: visible;
-}
-
-.screen-content.courses-home-screen {
-  scrollbar-gutter: auto;
 }
 
 .workbench-surface-pane {
@@ -2123,7 +2137,7 @@ button.account-settings-back[hidden] {
   cursor: pointer;
   font-size: var(--type-base);
   line-height: var(--leading-normal);
-  transition: border-color 0.18s ease, background 0.18s ease, transform 0.05s ease;
+  transition: border-color 0.18s ease, background 0.18s ease;
 }
 
 .multiple-choice-option:focus-visible {
@@ -2131,10 +2145,7 @@ button.account-settings-back[hidden] {
   outline-offset: 2px;
 }
 
-.multiple-choice-option:active {
-  transform: translateY(1px);
-}
-
+.multiple-choice-option:active,
 .multiple-choice-option.active {
   border-color: var(--resource-accent);
   background: var(--resource-accent-subtle);
@@ -3970,12 +3981,29 @@ button.account-settings-back[hidden] {
 
 .account-device-data {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 7px;
   align-content: start;
 }
 
+.account-device-data > .account-device-data-actions {
+  justify-self: end;
+  align-self: end;
+}
+
+.account-device-data[data-visitor-view] {
+  grid-template-columns: minmax(0, 1fr) var(--tap);
+  gap: var(--space-copy);
+}
+
+.account-device-data[data-visitor-view] > .account-settings-group-copy {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .account-settings-view {
   min-height: 0;
+  max-width: min(100%, 100cqw);
 }
 
 .account-settings-view[hidden] {
@@ -5002,10 +5030,11 @@ button.account-settings-back[hidden] {
 }
 
 .editor-sheet {
-  height: min(640px, calc(100dvh - 24px));
+  height: min(640px, 100%);
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   width: min(100%, 430px);
-  max-height: min(94dvh, 860px);
+  max-height: 100%;
   overflow: auto;
   background: var(--surface-raised);
   border: 1px solid var(--border-default);
@@ -5090,13 +5119,11 @@ button.account-settings-back[hidden] {
 .study-observation-sheet {
   width: min(100dvw, 430px);
   max-width: 100%;
-  height: auto;
-  max-height: min(86dvh, 760px, calc(100dvh - max(var(--safe-top), 6px) - var(--safe-bottom-tappable) - 12px));
   overflow: hidden;
 }
 
 .study-observation-sheet > .editor-head {
-  flex: 0 0 auto;
+  grid-template-rows: minmax(48px, auto);
 }
 
 .study-observation-count {
@@ -5422,13 +5449,9 @@ button.account-settings-back[hidden] {
   display: flex;
   flex-direction: column;
   width: min(100%, var(--study-width));
-  max-height: calc(100dvh - 24px);
   min-height: 0;
   overflow: hidden;
 }
-/* Com o apoio encaixado a folha usa a altura disponível: painel e leitura dividem
-   um espaço medido, sem sobreposição e sem esconder o fim do texto. */
-.study-explanation-panel:has(> .study-tools-overlay.is-docked) { height: 100%; }
 .study-explanation-reading {
   display: flex;
   flex: 1 1 auto;
@@ -5494,7 +5517,6 @@ button.account-settings-back[hidden] {
 @media (max-width: 390px) {
   .study-observation-sheet {
     width: 100%;
-    max-height: calc(100dvh - max(10px, var(--safe-top)) - max(8px, var(--safe-bottom)));
     border-radius: 16px 16px 0 0;
     padding-inline: 7px;
   }
@@ -5812,13 +5834,14 @@ button.account-settings-back[hidden] {
   display: inline-grid;
   grid-template-rows: auto auto;
   gap: 2px;
-  min-width: max-content;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .runtime-interlinear-form,
 .runtime-interlinear-unit-gloss {
   display: block;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .runtime-interlinear-unit-gloss {
@@ -5978,7 +6001,7 @@ button.account-settings-back[hidden] {
 }
 
 .home-course-selector-card,
-.home-course-selector-empty {
+.home-empty-card {
   height: 320px;
   flex: 0 0 320px;
   width: 100%;
@@ -6022,7 +6045,22 @@ button.account-settings-back[hidden] {
   opacity: 0.72;
 }
 
+/* Use a margem para a barra de rolagem, sem estreitar a coluna dos cartões. */
+.screen:has(> .courses-home-screen) {
+  container-type: inline-size;
+}
+
+.screen-content.courses-home-screen {
+  width: calc(100% + 10px);
+  max-width: none;
+}
+
+.screen-content.courses-home-screen > * {
+  max-inline-size: min(100%, 100cqw);
+}
+
 .home-product-switch {
+  flex: none;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 3px;
@@ -6092,7 +6130,7 @@ button.account-settings-back[hidden] {
 }
 
 body:has(:is([role="dialog"], [role="alertdialog"]):not([hidden], [hidden] *)) .study-home-feedback-layer {
-  display: none;
+  visibility: hidden;
 }
 
 .study-home-feedback.is-error {
@@ -6482,17 +6520,14 @@ body:has(:is([role="dialog"], [role="alertdialog"]):not([hidden], [hidden] *)) .
   font-size: var(--type-xs);
 }
 
-.home-course-selector-empty {
+.home-empty-card {
   align-content: start;
   overflow-y: auto;
   display: grid;
   gap: 7px;
+  overflow-wrap: anywhere;
   padding: 18px 14px;
   text-align: left;
-}
-
-.home-course-selector-empty .empty-state-copy {
-  margin: 0;
 }
 
 .runtime-ordering-slot {
@@ -6731,9 +6766,19 @@ body:has(:is([role="dialog"], [role="alertdialog"]):not([hidden], [hidden] *)) .
 }
 .study-tools-overlay.is-docked > .study-tools-panel {
   width: min(100%, 430px);
-  height: auto;
   min-height: 0;
   overflow: auto;
+}
+
+/* O conteúdo pode crescer sem deslocar a coluna, o cabeçalho ou o ponto de leitura. */
+.study-tool-body,
+.study-observation-body,
+.study-explanation-body,
+.study-citations-body,
+.home-course-preview-copy,
+.study-home-feedback-layer {
+  scrollbar-gutter: stable;
+  overflow-anchor: none;
 }
 .study-tool-body {
   min-width: 0;
@@ -6860,6 +6905,7 @@ body:has(:is([role="dialog"], [role="alertdialog"]):not([hidden], [hidden] *)) .
 
 /* Interface compacta; a prosa e as convenções dos recursos mantêm seus próprios estilos. */
 :is(.topbar, .account-settings-overlay, .account-device-data, .account-maintenance, .study-device-settings, .editor-head, .auth-panel) :is(h1, h2, h3, h4),
+.auth-brand,
 .topbar-title,
 .study-review-queue strong,
 .account-settings-title,

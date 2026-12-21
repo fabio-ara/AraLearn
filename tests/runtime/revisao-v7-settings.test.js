@@ -34,7 +34,7 @@ test('D001/O035: todo controle de ação das Configurações é icon-only com no
     const found = buttons(source);
     assert.ok(found.length > 0, name + ': nenhum controle de ação encontrado');
     for (const [tag, inner] of found) {
-      if (/data-visitor-open-view=/u.test(tag)) {
+      if (/data-visitor-open-view=|data-visitor-signin/u.test(tag)) {
         // P004: as entradas de grupo da tela inicial aprovada conservam o rótulo visível.
         assert.match(inner, /<strong>[^<]+<\/strong>/u, name + ': grupo sem rótulo aprovado: ' + tag);
         continue;
@@ -57,6 +57,10 @@ test('P004/O002/P005: grupos aprovados permanecem e destinos distintos usam íco
   assert.equal(assistant[2], 'sparkles');
   assert.match(visitorSettings, /data-visitor-open-view="[$][{]view[}]"[\s\S]*?<strong>[$][{]label[}]<\/strong>/u,
     'entrada de grupo precisa manter o rótulo aprovado e o ícone');
+});
+
+test('Conta do visitante dispensa a tela intermediária', () => {
+  assert.doesNotMatch(visitorSettings, /data-visitor-view="account"|Entrar ou criar conta/u);
 });
 
 test('os ícones usados nos hosts de Configurações existem no sistema de ícones', () => {

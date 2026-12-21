@@ -102,6 +102,10 @@
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-bottom-tappable: env(safe-area-inset-bottom, 0px);
+  --study-width: 430px;
+  --sheet-width: min(var(--study-width), 100vw - 2 * max(8px, var(--safe-left), var(--safe-right)));
+  --sheet-bottom: max(8px, var(--safe-bottom-tappable));
+  --sheet-available-height: calc(100dvh - max(8px, var(--safe-top)) - var(--sheet-bottom));
 
   /* Decisões semânticas do modo claro. */
   --surface-canvas: var(--color-gray-25);

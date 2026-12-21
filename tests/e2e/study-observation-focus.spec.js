@@ -6,7 +6,7 @@ const project = JSON.parse(readFileSync(new URL(
   "../fixtures/package/project-minimal.json", import.meta.url
 ), "utf8"));
 
-async function openObservationSheet(page, { existing = false, controlledSave = false } = {}) {
+async function openObservationSheet(page, { existing = "", controlledSave = false } = {}) {
   for (const file of ["styles.css", "study-edit.css"]) {
     await page.route(`**/${file}`, route => route.fulfill({
       path: fileURLToPath(new URL(`../../public/${file}`, import.meta.url)), contentType: "text/css"
@@ -35,11 +35,11 @@ async function openObservationSheet(page, { existing = false, controlledSave = f
     const { createCourseStudyApplication } = await import("/src/study/CourseStudyApplication.js");
     const course = documentValue.courses[0];
     const items = existing ? [{
-      annotationId: "focus-observation", state: "open", rawText: "Observação já registrada.",
+      annotationId: "focus-observation", state: "open", rawText: existing,
       category: "question", capabilities: {}, timestamps: {}
     }] : [];
     globalThis.observationFocusProbe = { saves: [] };
-    createCourseStudyApplication({
+    globalThis.observationFocusProbe.app = createCourseStudyApplication({
       root: document.querySelector("#study-root"), initialProject: documentValue,
       repository: {
         loadProject: () => structuredClone(documentValue),
@@ -85,6 +85,9 @@ async function openObservationSheet(page, { existing = false, controlledSave = f
 
 test("Observações vazias recebem escrita imediatamente e conservam foco após atualizar", async ({ page }) => {
   await openObservationSheet(page);
+  const frame = () => Promise.all([".study-observation-sheet", ".study-observation-sheet > header",
+    ".study-observation-body"].map(selector => page.locator(selector).boundingBox()));
+  const loading = await frame();
   const field = page.getByRole("textbox", { name: "Observação", exact: true });
   await expect(field).toBeFocused();
   await page.keyboard.type("Rascunho durante a leitura.");
@@ -92,6 +95,7 @@ test("Observações vazias recebem escrita imediatamente e conservam foco após 
   await page.keyboard.press("Home");
   await page.evaluate(() => globalThis.observationFocusProbe.finish());
   await expect(page.getByText("Atualizando observações…", { exact: true })).toHaveCount(0);
+  expect(await frame()).toEqual(loading);
   await expect(field).toBeFocused();
   await expect(field).toHaveValue("Rascunho durante a leitura.");
   await page.keyboard.type("Novo ");
@@ -102,8 +106,22 @@ test("Observações vazias recebem escrita imediatamente e conservam foco após 
   await expect(page.getByRole("button", { name: /^Observações/u })).toBeFocused();
 });
 
+test("uma atualização do estudo conserva a rolagem interna de Observações", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 400 });
+  await openObservationSheet(page, { existing: "Quero rever o exemplo e comparar as alternativas. ".repeat(20) });
+  const body = page.locator(".study-observation-body");
+  const offset = await body.evaluate(node => {
+    node.scrollTop = 48;
+    return node.scrollTop;
+  });
+  expect(offset).toBeGreaterThan(0);
+  await page.evaluate(() => globalThis.observationFocusProbe.app.setSynchronizationState({ synchronizing: true }));
+  await expect(page.getByRole("button", { name: "Fechar", exact: true })).toBeFocused();
+  expect(await body.evaluate(node => node.scrollTop)).toBe(offset);
+});
+
 test("Observações existentes preservam consulta e foco escolhido enquanto a leitura falha", async ({ page }) => {
-  await openObservationSheet(page, { existing: true });
+  await openObservationSheet(page, { existing: "Observação já registrada." });
   const close = page.getByRole("button", { name: "Fechar", exact: true });
   await expect(close).toBeFocused();
   const field = page.getByRole("textbox", { name: "Observação", exact: true });

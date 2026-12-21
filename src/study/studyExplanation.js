@@ -822,7 +822,6 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
       '<div class="editor-body study-explanation-body" tabindex="0" data-explanation-reading="body"><div data-explanation-source-markers></div><div data-explanation-references></div></div>' +
       (renderingUnit ? `<footer class="study-explanation-tools">${renderStudyToolActions(renderingUnit, RESOURCE_PACKAGE_REGISTRY, { compact: true, contextual: true })}</footer>` : "") +
       '</div></article>';
-    overlay.classList.toggle("is-without-base", !renderingUnit);
     root.querySelector(".app-shell").append(overlay);
     renderExplanationContent({ focus: false });
     setBackground(true);

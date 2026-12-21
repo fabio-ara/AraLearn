@@ -4,12 +4,12 @@ dialog.course-sharing-dialog:not([open]) {
 
 dialog.course-sharing-dialog {
   position: fixed;
-  inset: auto 0 max(8px, env(safe-area-inset-bottom));
+  inset: auto 0 var(--sheet-bottom);
   z-index: 1220;
-  width: min(430px, calc(100vw - 16px));
-  max-width: calc(100vw - 16px);
-  height: min(760px, calc(100dvh - 16px));
-  max-height: calc(100dvh - 16px);
+  width: var(--sheet-width);
+  max-width: 100%;
+  height: min(760px, var(--sheet-available-height));
+  max-height: var(--sheet-available-height);
   margin: auto;
   padding: 0;
   overflow: hidden;
@@ -114,6 +114,9 @@ dialog.course-sharing-dialog::backdrop {
 .course-sharing-body {
   min-height: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  scrollbar-gutter: stable;
+  overflow-anchor: none;
   align-content: start;
   gap: 12px;
   padding: 12px;
@@ -315,6 +318,7 @@ dialog.course-sharing-dialog::backdrop {
 
 .course-sharing-search-results [role="listbox"] {
   display: grid;
+  scrollbar-gutter: stable;
   max-height: 250px;
   overflow-y: auto;
   gap: 4px;

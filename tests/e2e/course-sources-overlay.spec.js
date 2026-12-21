@@ -1,6 +1,45 @@
 import { test, expect } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 
+test("Fontes e arquivos mantém a moldura desde a abertura até a expansão do catálogo", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 440 });
+  await page.route("**/main.js", route => route.fulfill({ contentType: "application/javascript", body: "" }));
+  await page.goto("/");
+  await page.evaluate(async () => {
+    const { createCourseFilesDialog } = await import("/src/ui/CourseFilesDialog.js");
+    const courseId = "e3060000-0000-4000-8000-000000000021";
+    const unused = () => { throw new Error("Operação fora da consulta ao catálogo."); };
+    const controller = {
+      getCourse: () => new Promise(resolve => {
+        window.finishFiles = () => resolve({ courseId, revision: 1, ownership: "owned", canEdit: true });
+      }),
+      loadCourseSources: async () => ({
+        contract: "aralearn.course-sources.v3", bibliographyStyle: "abnt-2025", courseId,
+        courseRevision: 1, mode: "catalog", query: { sourceId: null, targetKind: null, targetId: null },
+        pdfStorage: { uniqueBytes: 0, maxUniqueBytes: 64 * 1024 * 1024 }, items: [], nextCursor: null
+      }),
+      mutateCourseSources: unused, loadCourseAnchoredAnnotations: unused, mutateCourseAnchoredAnnotations: unused
+    };
+    void createCourseFilesDialog({ root: document.querySelector("#app-root"), controller }).open(courseId, "sources");
+  });
+  const dialog = page.getByRole("dialog", { name: "Fontes e arquivos" });
+  const close = dialog.getByRole("button", { name: "Fechar", exact: true });
+  const bounds = () => Promise.all([dialog.boundingBox(), close.boundingBox()]);
+  await expect(dialog).toContainText("Abrindo");
+  const loading = await bounds();
+  expect(loading[0].width).toBe(344);
+  await page.evaluate(() => window.finishFiles());
+  const summary = dialog.getByText("Estilo das referências", { exact: true });
+  await expect(summary).toBeVisible();
+  expect(await bounds()).toEqual(loading);
+  const position = await summary.boundingBox();
+  await summary.click();
+  expect(await bounds()).toEqual(loading);
+  expect(await summary.boundingBox()).toEqual(position);
+  await close.click();
+  await expect(dialog).toBeHidden();
+});
+
 async function mountSources(page, { theme = "light", mode = "catalog", initialAnchorId = null, fileAccess = false, retired = false,
   deferredTarget = false, deferredUpload = false } = {}) {
   await page.route("**/main.js", route => route.fulfill({ contentType: "application/javascript", body: "" }));

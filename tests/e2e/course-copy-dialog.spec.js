@@ -2,6 +2,44 @@ import { test, expect } from "@playwright/test";
 
 const sourceCourseId = "e3060000-0000-4000-8000-000000000001";
 
+test("criação privada reserva o cabeçalho e as ações enquanto os campos rolam", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 380 });
+  await page.route("**/main.js", route => route.fulfill({ body: "", contentType: "application/javascript" }));
+  await page.goto("/");
+  await page.evaluate(async () => {
+    const { createPrivateCourseDialog } = await import("/src/ui/PrivateCourseDialog.js");
+    const root = document.querySelector("#app-root");
+    document.documentElement.style.setProperty("--safe-top", "32px");
+    document.documentElement.style.setProperty("--safe-left", "16px");
+    document.documentElement.style.setProperty("--safe-bottom-tappable", "28px");
+    await createPrivateCourseDialog({ root, store: { getCache: async () => null } }).open();
+  });
+  const dialog = page.getByRole("dialog", { name: "Criar curso privado" });
+  const title = dialog.getByRole("heading");
+  const actions = dialog.locator(".course-authoring-confirm-actions");
+  const frame = () => Promise.all([dialog.boundingBox(), title.boundingBox(), actions.boundingBox()]);
+  const before = await frame();
+  expect(before[0].x).toBe(16);
+  expect(before[0].width).toBe(288);
+  expect(before[0].y).toBeGreaterThanOrEqual(32);
+  expect(before[0].y + before[0].height).toBeLessThanOrEqual(352);
+  const body = dialog.locator(".course-copy-body");
+  const fields = await body.boundingBox();
+  expect(fields.y).toBeGreaterThanOrEqual(before[1].y + before[1].height);
+  expect(fields.height).toBeGreaterThan(100);
+  expect(fields.y + fields.height).toBeLessThanOrEqual(before[2].y);
+  await dialog.getByLabel("Objetivo").fill("Um objetivo longo. ".repeat(60));
+  await body.evaluate(node => { node.scrollTop = node.scrollHeight; });
+  expect(await body.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+  expect(await frame()).toEqual(before);
+  for (const button of await actions.getByRole("button").all()) {
+    await expect(button).toBeInViewport();
+    expect(await button.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  }
+  await dialog.getByRole("button", { name: "Fechar" }).click();
+  await expect(dialog).toBeHidden();
+});
+
 test("cópia mantém quadro e ações entre carregamento, recusa e repetição da mesma operação", async ({ page }, testInfo) => {
   for (const width of [360, 390, 430, 1280]) for (const theme of ["light", "dark"]) {
     await page.setViewportSize({ width, height: 844 });

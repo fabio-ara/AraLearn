@@ -44,7 +44,19 @@ test("publicar seleciona arquivos disponíveis e permite restrição expressa", 
   await expect(sharing).toBeVisible();
   await sharing.getByText("Acesso e cópia", { exact: true }).click();
   const visibility = sharing.getByRole("combobox", { name: "Acesso ao curso", exact: true });
+  await page.setViewportSize({ width: 360, height: 360 });
+  const scroller = sharing.locator(".course-sharing-body");
+  await visibility.focus();
+  const offset = await scroller.evaluate(node => {
+    node.scrollTop = 36;
+    return node.scrollTop;
+  });
+  expect(offset).toBeGreaterThan(0);
+  const frame = await sharing.boundingBox();
   await visibility.selectOption("public");
+  expect(await scroller.evaluate(node => node.scrollTop)).toBe(offset);
+  expect(await sharing.boundingBox()).toEqual(frame);
+  await page.setViewportSize({ width: 390, height: 844 });
   const files = sharing.getByRole("combobox", { name: "Arquivos para visitantes" });
   await expect(files).toHaveValue("available");
   await expect(sharing).toContainText(
