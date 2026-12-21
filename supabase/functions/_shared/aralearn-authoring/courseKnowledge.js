@@ -2,15 +2,17 @@ const KNOWLEDGE_BASE_URI = "aralearn://authoring";
 
 export const COURSE_AUTHORING_ALIGNMENT_GUIDANCE = "Relacione objetivo, operação do estudante e evidência da resposta.";
 
-const READING_GUIDANCE = "Registre o que entendeu em cada tela antes de ver a resposta. Só depois use auditoria:true no percurso. Confira objetivo, fontes, solução, cada retorno e a retomada das sondagens. Uma regra apresentada só no comentário ou em consulta fechada não fundamenta a aplicação. Corrija a primeira causa dentro do mandato e releia o que depende dela. Informe o que ainda faltar e distinga a segunda leitura de uma revisão humana.";
+const READING_GUIDANCE = "Registre o que entendeu antes de ver a resposta. Só depois use auditoria:true no percurso. Confira objetivo, fontes, solução, cada retorno e a retomada das sondagens. Uma regra só no comentário ou na consulta fechada não fundamenta a aplicação. Corrija a causa dentro do mandato e releia o que depende dela. Relate pendências e distinga releitura de revisão humana.";
 export const EDITORIAL_REVIEW_GUIDANCE =
-  "Considere só o que o estudante já sabe. Onde teria de adivinhar o referente ou a razão da conclusão? Explicite a ligação. Preserve o sentido ao revisar. Se houver duas interpretações possíveis, varie um dado que as distinga. Respeite a ambiguidade que for objeto de estudo. Responda às perguntas da exposição.";
+  "Reconstrua a conclusão só com o que o aluno já sabe. Que passagem a justifica? Tente outra história com a mesma evidência. Se a resposta mudar, explicite a condição ou restrinja a conclusão. Distinga o possível do garantido. Algo pode ser verdade sem que os dados permitam afirmá-lo. Teste a regra geral e sua recíproca em outro exemplo. Preserve a incerteza em estudo. Resolva as perguntas da exposição.";
+export const SCOPE_GUIDANCE =
+  "Parta do que o aluno sabe. Introduza poucas noções por vez, sem escondê-las sob um rótulo amplo. Ensine juntas as que dependem uma da outra e mostre a relação.";
 export const UNIT_WRITING_GUIDANCE =
-  "As unidades são o percurso principal. O aluno precisa alcançar o objetivo com o capítulo fechado. Na teoria, parta de uma situação concreta e explique uma dificuldade por vez, com poucos conceitos novos. Na prática, peça que o aluno aplique o que aprendeu em outro caso, sem dar pistas. Explique a solução e os erros depois da resposta.";
+  "Nas unidades, ensine o essencial com o capítulo fechado. Parta de um caso concreto. Antes de encurtar, veja o que o aluno teria de adivinhar. Se surgir outro problema, conclua o primeiro e retome o dado necessário na unidade seguinte. Na prática, deixe o aluno decidir em outro caso, sem pistas. Explique a solução e os erros após a resposta.";
 export const PRACTICE_REVIEW_GUIDANCE =
   "É preciso raciocinar ou basta copiar uma pista, até do título, ou inverter uma relação? Use alternativas plausíveis. No retorno, explique a decisão e o erro de cada alternativa sem depender da ordem. Aceite respostas equivalentes, salvo se o formato tiver sido ensinado e pedido. Preserve zeros significativos em códigos.";
 
-export const COURSE_AUTHORING_SHARED_REVIEW_GUIDANCE = "Conteúdo ou fontes alterados podem afetar outras unidades pela base compartilhada. preparar_revisao lê o material salvo, não o candidato de preparar_materializacao. resumo:true só faz triagem. Compare o que mudou com a fonte e com o raciocínio anterior. Confira a microssequência inteira com preparar_revisao e percurso:true, sem seleção de unidades. Após registrar as leituras, use auditoria: true. Preserve os pareceres atuais completos. Conclua as continuações e relate o alcance, as pendências e as ressalvas.";
+export const COURSE_AUTHORING_SHARED_REVIEW_GUIDANCE = "Conteúdo ou fontes alterados podem afetar outras unidades pela base compartilhada. preparar_revisao lê o material salvo, não o candidato de preparar_materializacao. resumo:true só faz triagem. Confira a fonte. Repita o caso corrigido e um já resolvido. Uma mudança de estilo preservou as condições e a conclusão? Confira a microssequência inteira com preparar_revisao e percurso:true, sem seleção de unidades. Após registrar as leituras, use auditoria: true. Preserve os pareceres atuais completos. Conclua as continuações e relate o alcance, as pendências e as ressalvas.";
 
 // Caminho de saída único para exigência de forma explicativa divergente da
 // declaração: recalibrar a intenção automática e aplicar na mesma chamada, sem
@@ -20,10 +22,11 @@ export const COURSE_AUTHORING_CALIBRATION_RECOVERY =
 
 // A redação antecede a descrição das escolhas automáticas no mesmo candidato.
 export const COURSE_AUTHORING_DELIVERY_CORE = Object.freeze([
-  "Entenda a fonte e explique em português brasileiro corrente. Situe o leitor. Distinga o que ocorre, como se representa e o que se pode concluir. Explique cada termo técnico ao introduzi-lo. Retome o nome completo se houver dúvida.",
-  "A Explicação é um capítulo autônomo, mais extenso e conceitual. Nas unidades, o aluno aprende ao aplicar os conceitos, sem abrir o capítulo. Cubra nas unidades tudo o que a ementa ou o material exige. Divida a dificuldade ou deixe a tela rolar sem cortar premissas.",
+  "Escreva em português brasileiro natural. Situe o leitor. Ligue o fato à representação e à conclusão. Defina os termos quando fizerem falta.",
+  SCOPE_GUIDANCE,
+  "A Explicação é um capítulo autônomo, mais extenso e conceitual. Nas unidades, ensine todo o programa ao aplicar os conceitos, sem abrir o capítulo. Prefira um caminho breve. Deixe a tela rolar sem cortar premissas.",
   "Ensine antes de cobrar. Retome sondagens. Aproxime os dados a comparar. Use table para tabelas e code para código.",
-  "Respeite as escolhas fixadas. Justifique só exceções necessárias. Vincule afirmações a passagens verificadas. Distinga fatos, hipóteses e exemplos criados.",
+  "Respeite as escolhas fixadas. Justifique exceções necessárias. Vincule afirmações a passagens verificadas. Distinga fatos, hipóteses e exemplos.",
   "Criar inclui revisar. Após salvar use preparar_revisao com percurso:true. Corrija e releia até cobrir o pedido."
 ]);
 
@@ -38,14 +41,14 @@ const SOURCE_ANCHOR_INSPECTION_GUIDANCE = "Confronte cada ocorrência local com 
 
 const WRITING_GUIDANCE = Object.freeze([
   ...COURSE_AUTHORING_DELIVERY_CORE,
-  "Explique com suas palavras. Mostre o que cada termo, número ou símbolo designa e por que uma ideia decorre da anterior. Distinga fatos de hipóteses pelos tempos e modos verbais. Use o subjuntivo quando a construção o pedir. O ensino essencial deve estar disponível offline.",
+  "Explique com suas palavras. Diga o que cada número ou símbolo designa. Repita o termo se a referência ficar ambígua. Distinga fatos de hipóteses pelos tempos e modos verbais. Use o subjuntivo quando a construção o pedir. O ensino essencial deve estar disponível offline.",
   EDITORIAL_REVIEW_GUIDANCE,
   SUBSTANTIVE_EVIDENCE_GUIDANCE
 ]);
 
 const EXPLANATION_GUIDANCE = Object.freeze([
   ...WRITING_GUIDANCE,
-  "Escreva uma Explicação por microssequência como um capítulo de livro para quem começa por ele. Desenvolva a teoria sem limite de uma tela. Apresente os dados necessários, justifique as relações entre os conceitos e mostre o que o exemplo permite generalizar. Em que condições a conclusão mudaria? Responda no próprio texto. O capítulo não exige resposta.",
+  "Escreva uma Explicação por microssequência como um capítulo de livro que possa ser lido primeiro. Desenvolva a teoria, com dados e exemplos próprios. Justifique cada passagem e mostre o que se generaliza. Quando a conclusão mudaria? Responda no texto. O capítulo não exige resposta.",
   "Em salvar_explicacoes, fontes substitui toda a seleção. Releia e reenvie os vínculos, âncoras e ocorrências que devem permanecer. [] remove todos. Confira o texto e as referências salvas."
 ]);
 
@@ -63,8 +66,7 @@ export const COURSE_AUTHORING_GUIDES = Object.freeze({
       "Salvar o mapa devolve confirmação pequena. Se a resposta se perder, consultar_planejamento com resumo: true recupera a situação e a referência vigente sem repetir a escrita. Esse resumo não substitui inspeção quando a aprovação humana fizer parte do mandato: leia o mapa completo por continuacao ou abra-o no AraLearn antes de aprovar. Parte ou microssequência seleciona somente o foco e suas dependências. A aprovação recebe a referência opaca do mapa persistido que a pessoa viu e aprovou; não reenvie uma árvore regenerada. Uma mudança no mapa exige inspecionar sua nova base. Aprovação não declara conteúdo futuro revisado. Com produção autorizada, apresente uma progressão breve e prossiga dentro do mandato, sem confirmação adicional por lote.",
       "Respeite o escopo, as pausas pedidas e as condições da pesquisa. Reutilize referenciaProcesso no mesmo curso. Se as condições mudarem, confira o novo recorte antes de prosseguir.",
       "Quando o pedido humano autorizar produzir sem a revisão curricular, a retomada e as operações de produção recebem autonomo: true por pedido expresso para aquele curso, o mapa pode seguir em rascunho e nenhuma aprovação humana é registrada. O campo não combina com processo; sem esse pedido, apresente o mapa salvo para aprovação. No caso comum autorizado, a autonomia dispensa transportar a referência, que continua útil para conservar um acordo mais completo.",
-      "Reaproveite objetivo, público, restrições, fixações e condições de pesquisa. Só pergunte se a escolha mudar materialmente o curso.",
-      "Conte cada ideia ou relação ainda desconhecida, inclusive as que um único título reúne. Respeite o teto por unidade. Quando duas noções novas precisam ser relacionadas, reserve espaço para ensinar também a relação. Confira o que o aluno já pode usar."
+      "Reaproveite objetivo, público, restrições, fixações e condições de pesquisa. Só pergunte se a escolha mudar materialmente o curso."
     ])
   }),
   materialization: Object.freeze({
@@ -72,14 +74,14 @@ export const COURSE_AUTHORING_GUIDES = Object.freeze({
     instructions: Object.freeze([
       ...WRITING_GUIDANCE,
       UNIT_WRITING_GUIDANCE,
-      "Use o que as unidades anteriores ensinaram. Se surgir outra dificuldade, desenvolva-a na próxima unidade. Preserve os dados e o motivo de cada passo. Na teoria, resolva o exemplo no próprio texto.",
+      "Use o que as unidades anteriores ensinaram. Resolva o exemplo de teoria. Registre a introdução onde o leitor aprende a usar a ideia. Se apenas a mencionou, desenvolva-a ou ajuste a posição.",
       "Ao distribuir o ensino, confronte as passagens da Explicação com ideias introduzidas, retomadas, exemplos, apoios e dependências adiadas com destino explícito. Cubra o objetivo sem copiar o capítulo. Confira as escolhas realizadas e justifique exceções.",
       "A prática verifica o que já foi ensinado. Uma sondagem pode preceder o ensino se o aluno entender a tarefa e houver retomada. Em ideiasUtilizadas só entram ideias estabelecidas. Indique o alvo pelo requisito de evidência, dispensável para consolidação sem avaliação.",
       "Escolha o recurso pela relação a explicar e mantenha o texto livre de instruções internas. Preserve os vínculos das fontes. Use identidades locais únicas. Em práticas avaliadas, prefira resposta verificável offline e retorno que justifique o raciocínio e o erro. Reserve gap.text para respostas curtas com equivalentes conhecidos.",
       PRACTICE_REVIEW_GUIDANCE,
       "Produza uma microssequência por chamada. Envie explicacoes apenas para criar ou rever a base comum. Antes de gravar as unidades, confira a classificação das passagens. Omita o trecho ao classificar um recurso inteiro ou indique um trecho distintivo. Preserve o repertório, os requisitos e os vínculos usados.",
       "Use revisaoDoCurso do planejamento ou da retomada. preparar_materializacao pode conferir o mesmo candidato e devolver preparationReference. Reúna os fragmentos na ordem com curso e continuacao. Uma mudança no candidato exige nova conferência. Reaproveite a configuração válida. Se houver autonomia expressa para este curso, use autonomo: true sem processo. Fora desse caso, respeite a aprovação requerida para o mapa.",
-      "Envie só unidades novas ou alteradas. unidade identifica a que será substituída. Se omitir unidade, o sistema criará uma nova unidade. posicao é a posição final. concluir:false mantém produção parcial. concluir:true verifica o acumulado. Preserve o que já foi salvo. IDs de instâncias, versões atuais e posições omitidas são preenchidos pelo AraLearn.",
+      "Envie só unidades novas ou alteradas. Para desdobrar, identifique a original em unidade e omita unidade na nova. Envie ambas no mesmo lote com posicao final. Em cada unidade, omitir fontes conserva os vínculos. Envie a seleção completa se mover citações. [] remove todos. concluir:false mantém produção parcial. concluir:true verifica o acumulado. IDs de instâncias, versões e posições omitidas são preenchidos pelo AraLearn.",
       "Entregue uma síntese breve com o deepLink devolvido para o objeto e a revisão corretos. Cumpra pausas expressas. Prossiga no mandato sem pedir rotineiramente a revisão da pessoa. Se houver debate previsto, converse sobre o conteúdo. Concilie respostas perdidas antes de qualquer nova escrita.",
       READING_GUIDANCE
     ])
@@ -145,8 +147,8 @@ export const COURSE_AUTHORING_GUIDES = Object.freeze({
       COURSE_AUTHORING_SHARED_REVIEW_GUIDANCE,
       "Para observações humanas, siga o ciclo inspecionar, observar, pedir revisão, analisar o contexto afetado, propor reparo, decidir, aplicar e reinspecionar; considere o percurso, não apenas os alvos anotados.",
       CONTINUATION_READING_GUIDANCE,
-      "A preparação de revisão reúne até 12 unidades por recorte lógico, com observações focais e plano imediato. O contexto de cada resposta entrega, no máximo, 12.000 caracteres e 16 KiB. Leia as continuações necessárias ao percurso afetado antes de concluir o diagnóstico; o limite do contexto não autoriza reduzir conteúdo nem ignorar dependências.",
-      "Julgue a Explicação sem usar as unidades e as unidades sem consultar o capítulo. Compare os percursos. Se faltar um passo, repare a primeira passagem que induziu o erro. Confira se a fonte, a pergunta, a solução e cada retorno continuam coerentes."
+      "Cada recorte reúne até 12 unidades, observações focais e plano imediato. Cada resposta comporta até 12.000 caracteres e 16 KiB. Leia as continuações sem reduzir o conteúdo nem ignorar dependências.",
+      "Julgue a Explicação sem usar as unidades e as unidades sem consultar o capítulo. Compare as interpretações. O capítulo desenvolve a teoria e as unidades oferecem um percurso mais breve? Se faltar um passo, repare a primeira passagem que induziu o erro. A posição declarada de uma ideia coincide com o trecho que permite usá-la? Confira a fonte, a pergunta, a solução e cada retorno."
     ])
   }),
   components: Object.freeze({

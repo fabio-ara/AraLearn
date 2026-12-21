@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 
 import {
-  courseAuthoringGuidanceForCall
+  courseAuthoringGuidanceForCall, SCOPE_GUIDANCE, UNIT_WRITING_GUIDANCE
 } from "../../supabase/functions/_shared/aralearn-authoring/courseKnowledge.js";
 import {
   COURSE_DESIGN_PARAMETER_DEFINITIONS,
@@ -48,12 +48,12 @@ test("#264 entrega ao produtor a fixture semântica sintética sem criar classif
 
   const guidance = courseAuthoringGuidanceForCall("consultar_planejamento");
   assert.equal(guidance.phase, "planning_design");
-  const instructions = guidance.instructions.join(" ");
-  assert.match(instructions, /Conte cada ideia ou relação ainda desconhecida/iu);
-  assert.match(instructions, /inclusive as que um único título reúne/iu);
-  assert.match(instructions, /Respeite o teto por unidade/iu);
-  assert.match(instructions, /duas noções novas precisam ser relacionadas.*ensinar também a relação/iu);
-  assert.match(instructions, /Confira o que o aluno já pode usar/iu);
+  assert.ok(SCOPE_GUIDANCE.trim());
+  assert.equal(guidance.instructions.filter(value => value === SCOPE_GUIDANCE).length, 1);
+  const scoped = courseAuthoringGuidanceForCall("materializar_parte").instructions;
+  assert.ok(UNIT_WRITING_GUIDANCE.trim());
+  assert.ok(scoped.includes(UNIT_WRITING_GUIDANCE));
+  assert.ok(!courseAuthoringGuidanceForCall("salvar_explicacoes").instructions.includes(UNIT_WRITING_GUIDANCE));
 
   const materialization = courseAuthoringGuidanceForCall("preparar_materializacao")
     .instructions.join(" ");
@@ -61,7 +61,6 @@ test("#264 entrega ao produtor a fixture semântica sintética sem criar classif
   assert.match(materialization, /A prática verifica o que já foi ensinado/iu);
   assert.match(materialization, /sondagem pode preceder o ensino se o aluno entender a tarefa/iu);
   assert.match(materialization, /Use o que as unidades anteriores ensinaram/iu);
-  assert.match(materialization, /Se surgir outra dificuldade, desenvolva-a na próxima unidade/iu);
   assert.match(materialization, /resposta verificável offline.*erro/iu);
 
   const definitions = new Map(

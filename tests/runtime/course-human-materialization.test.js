@@ -3681,3 +3681,117 @@ test("páginas posteriores sem a vigente não confirmam nem inventam recuperaç�
   assert.doesNotMatch(later.result, /recuperação devolvida/iu);
   assert.equal(later.deepLink, null);
 });
+
+test("o teto derivado acompanha a ampliação, sem alterar limites vigentes nem dispensar formas de explicação", async () => {
+  function scenario({ existing, origin, inherited, divergent }) {
+    const adapter = pedagogicalAdapter({ ceiling: 2 });
+    const ids = [ANALYSIS_ID, SECOND_ANALYSIS_ID];
+    const id = "70000000-0000-4000-8000-000000000001";
+    const saved = persistedStudyUnit(id, 1, { snapshotAnalysis: ids });
+    for (const item of saved.designSnapshot.parameters) {
+      item.origin = "automatic";
+      item.sourceScopeKind = COURSE_DESIGN_PARAMETER_DEFINITIONS.find(d => d.id === item.parameterId)
+        .supportedScopes.includes("study_unit") ? "study_unit" : "course";
+    }
+    if (existing) {
+      adapter.listCourseStudyUnits = async () => ({ items: [structuredClone(saved)], hasMore: false, nextCursor: null });
+    }
+    const current = courseDesignFixture({ courseId: COURSE_ID, microsequenceId: "micro-dns",
+      ...(existing ? { studyUnitId: id } : {}) }, { revision: 8 });
+    current.targetPlanItems = { instructionalAnalysisUnitIds: ids, evidenceRequirementIds: [] };
+    const cap = current.parameters.find(p => p.parameterId === "new_analysis_unit_ceiling_per_expository_study_unit");
+    if (origin) {
+      const assignment = { mode: origin === "automatic" ? "automatic" : "fixed", origin,
+        value: divergent ? 3 : 1, reason: "Registro de teste independente da justificativa." };
+      cap.effectiveAssignment = { ...assignment, inherited: Boolean(inherited),
+        sourceScope: inherited ? { kind: "course", ref: COURSE_ID } : { kind: "study_unit", ref: id } };
+      if (!inherited) cap.localAssignment = assignment;
+    }
+    const original = adapter.getCourseDesign;
+    adapter.getCourseDesign = async request => !existing || request.scopeKind === "study_unit"
+      ? structuredClone(current) : original(request);
+    const build = (i, novelty) => {
+      const u = pedagogicalUnit(i, { novelty, explanations: novelty.map(ideia =>
+        ({ ideia, formas: ["plain_definition", "mechanism"] })) });
+      if (existing && i === 1) u.unidade = id;
+      delete u.configuracao;
+      return u;
+    };
+    return { adapter, build, id };
+  }
+  for (const options of [
+    { existing: false },
+    { existing: true },
+    { existing: true, origin: "automatic" },
+    { existing: true, origin: "automatic", inherited: true, blocked: true },
+    { existing: true, origin: "automatic", divergent: true, blocked: true },
+    { existing: true, origin: "automatic", explicit: true, blocked: true },
+    { existing: true, origin: "author", blocked: true },
+    { existing: true, origin: "research_condition", inherited: true, blocked: true },
+    { existing: true, missingForm: true },
+    { existing: true, split: true },
+    { existing: true, explicit: true, blocked: true }
+  ]) {
+    const { existing, split, explicit, blocked, missingForm } = options;
+    const { adapter, build, id } = scenario(options);
+    const units = split ? [build(1, [1]), build(2, [2])] : [build(1, [1, 2])];
+    if (missingForm) units[0].aplicacaoPedagogica.explicacoes[1].formas = ["plain_definition"];
+    if (explicit) units[0].configuracao = {
+      motivo: "Manter a decisão aplicada.", parametros: { maximo_ideias_novas_por_unidade: 1 }
+    };
+    const result = await prepareMaterialization(adapter, units, { complete: Boolean(missingForm) });
+    assert.equal(adapter.calls.length, 0);
+    if (blocked || missingForm) {
+      const code = missingForm ? "human_materialization_missing_explanation_form" : "human_materialization_analysis_unit_ceiling_exceeded";
+      assert.ok(result.blockers.some(x => x.code === code),
+        JSON.stringify(result.blockers));
+      continue;
+    }
+    assert.equal(result.state, "ready", JSON.stringify(result.blockers));
+    await prepareAndMaterialize({ adapter, principal: PRINCIPAL, course: "Curso de Redes", part: 1,
+      units, preparationReference: result.referencia });
+    assert.equal(adapter.calls.length, 1);
+    const written = adapter.calls[0].units;
+    assert.equal(written.length, split ? 2 : 1);
+    if (existing) assert.equal(written[0].studyUnitId, id);
+    if (split) assert.notEqual(written[1].studyUnitId, id);
+    assert.deepEqual(written.flatMap(u => u.designApplication.introducedInstructionalAnalysisUnitIds),
+      [ANALYSIS_ID, SECOND_ANALYSIS_ID]);
+    for (const u of written) {
+      const limit = u.designSnapshot.parameters.find(p =>
+        p.parameterId === "new_analysis_unit_ceiling_per_expository_study_unit");
+      assert.equal(limit.value, split && u.studyUnitId === id ? 1 : 2);
+    }
+  }
+});
+
+test("rematerialização mantém a citação omitida, bloqueia deslocamento e distingue a remoção expressa", async () => {
+  const { adapter, replacement } = appliedAutomaticReplacement();
+  const original = adapter.getCourseSources;
+  const quote = replacement.conteudo.content[0].data.text;
+  const links = [{ linkId: "link-rfc", sourceId: "source-rfc-1035", relation: "supported_by",
+    roles: ["technical_conceptual"], anchors: [{ anchorId: "anchor-rfc-1035-section-2" }],
+    occurrences: [{ occurrenceId: "ocorrencia-rfc", slot: "content", resourceId: "dns-paragraph",
+      path: "text", quote, prefix: null, suffix: null }] }];
+  adapter.getCourseSources = async request => request.targetKind === "study_unit"
+    ? { items: [{ sourceLinks: structuredClone(links) }] } : original(request);
+  delete replacement.fontes;
+  const write = () => prepareAndMaterialize({ adapter, principal: PRINCIPAL, course: "Curso de Redes",
+    part: 1, units: [replacement] });
+  await write();
+  assert.deepEqual(adapter.calls[0].units[0].sourceLinks, links);
+  replacement.conteudo.content[0].id = "dns-movido";
+  const blocked = await prepareMaterialization(adapter, [replacement]);
+  assert.ok(blocked.blockers.some(item => item.code === "invalid_human_source_occurrence"));
+  replacement.fontes = [{ fonte: "RFC 1035", relacao: "supported_by", papeis: ["tecnica_conceitual"],
+    ancoras: [1], ocorrencias: [{ lugar: "conteudo", recurso: 1, trecho: quote }] }];
+  await write();
+  const moved = adapter.calls[1].units[0];
+  assert.equal(moved.replaceExisting, true);
+  assert.equal(moved.sourceLinks[0].linkId, links[0].linkId);
+  assert.equal(moved.sourceLinks[0].occurrences[0].resourceId, "dns-movido");
+  replacement.fontes = [];
+  await write();
+  assert.equal(adapter.calls[2].units[0].replaceExisting, true);
+  assert.deepEqual(adapter.calls[2].units[0].sourceLinks, []);
+});

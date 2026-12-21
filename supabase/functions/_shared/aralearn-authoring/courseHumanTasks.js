@@ -637,7 +637,7 @@ const MATERIALIZATION_UNIT_SCHEMA = Object.freeze({
         })
       })
     }),
-    fontes: SOURCE_LINKS_SCHEMA
+    fontes: { ...SOURCE_LINKS_SCHEMA, description: "Seleção completa da unidade. Omitir preserva os vínculos. [] remove todos. Reancore citações movidas." }
   })
 });
 
@@ -811,7 +811,7 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
   task(
     "preparar_materializacao",
     "Preparar a materialização",
-    "Escreva um capítulo autônomo. Ensine tudo também nas unidades, uma dificuldade por vez. Deixe a solução da prática para depois da resposta. Conferência opcional, sem gravar. ready é estrutural. Após uma página, use curso e continuacao.",
+    "Capítulo autônomo. Nas unidades, ensine uma dificuldade por vez sem cortar premissas. Resolva a prática após a resposta. Conferência opcional, sem gravar. ready é estrutural. Após uma página, use curso e continuacao.",
     {
       ...inputSchema({ curso: COURSE_SCHEMA, microssequencia: HUMAN_REFERENCE_SCHEMA, processo: AUTHORING_PROCESS_REFERENCE_SCHEMA,
         autonomo: AUTONOMOUS_PRODUCTION_SCHEMA,
@@ -1308,7 +1308,7 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
 export const COURSE_HUMAN_TASK_CATALOG_ID = "aralearn.human-authoring-tasks";
 export const COURSE_HUMAN_TASK_CATALOG_VERSION = "13.0.0";
 export const COURSE_HUMAN_TASK_CATALOG_HASH =
-  "sha256:681e1a768f0e1dae43b12ca117186569654c52ae406bf3cbb0416d5095aca0ce";
+  "sha256:9f260e7956d00d7c7101542bb76950117f2fb926b013cfbceb76057728262ad4";
 export const COURSE_HUMAN_TASK_CATALOG_METADATA = Object.freeze({
   id: COURSE_HUMAN_TASK_CATALOG_ID,
   version: COURSE_HUMAN_TASK_CATALOG_VERSION,

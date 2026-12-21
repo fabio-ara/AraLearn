@@ -10,7 +10,8 @@ import { validateCourseEntityContent } from
 import { observeCoursePracticeDistribution } from
   "../aralearn/runtime/domain/coursePracticeDistribution.js";
 import { normalizeCourseSourceLinks, requireCourseSourceEvidence } from "../aralearn/runtime/domain/courseSources.js";
-import { normalizeCourseSourceOccurrence, listCourseSourceOccurrenceTargets, locateCourseSourceOccurrenceTargets }
+import { normalizeCourseSourceOccurrence, listCourseSourceOccurrenceTargets, locateCourseSourceOccurrenceTargets,
+  courseSourceOccurrenceResolves }
   from "../aralearn/runtime/domain/courseSourceOccurrences.js";
 import { normalizeMicrosequenceExplanation } from "../aralearn/runtime/domain/courseExplanation.js";
 import { requireCoursePracticeAuthoring } from "../aralearn/runtime/domain/coursePracticeAuthoring.js";
@@ -338,6 +339,49 @@ function resolveAnchor(anchors, value) {
       anchor.verificationExcerpt
     ],
     label: "A âncora"
+  });
+}
+
+export function preserveMatchingSourceIdentities(links, currentLinks, requestedSources) {
+  const binding = (link) => canonicalAuthoringValue({ sourceId: link.sourceId,
+    relation: link.relation, anchors: link.anchors.map(({ anchorId }) => anchorId).sort() });
+  const occurrence = (entry) => {
+    const value = { ...entry };
+    delete value.occurrenceId;
+    return canonicalAuthoringValue(value);
+  };
+  const reuse = (link, previous, index) => {
+    const usedOccurrences = new Set();
+    return { ...link, linkId: previous.linkId,
+      occurrences: requestedSources[index].ocorrencias === undefined
+        ? structuredClone(previous.occurrences) : link.occurrences.map((value) => {
+          const existing = previous.occurrences.find((candidate) =>
+            !usedOccurrences.has(candidate.occurrenceId) && occurrence(candidate) === occurrence(value));
+          if (!existing) return value;
+          usedOccurrences.add(existing.occurrenceId);
+          return { ...value, occurrenceId: existing.occurrenceId };
+        }) };
+  };
+  const used = new Set();
+  return links.map((link, index) => {
+    // Seletor explícito da correção: posição atual do vínculo, com fonte coerente
+    // e uso único. Sem seletor, o guard de ambiguidade abaixo permanece.
+    if (requestedSources[index].vinculo !== undefined) {
+      const selected = currentLinks[requestedSources[index].vinculo - 1];
+      if (!selected || selected.sourceId !== link.sourceId || used.has(selected.linkId)) {
+        fail("ambiguous_human_source_link", "O vínculo indicado não identifica uma posição única e coerente desta fonte; releia os vínculos antes de salvar.");
+      }
+      used.add(selected.linkId);
+      return reuse(link, selected, index);
+    }
+    const matches = currentLinks.filter((current) => binding(current) === binding(link));
+    if (matches.length > 1 || matches.length === 1 && used.has(matches[0].linkId)) {
+      fail("ambiguous_human_source_link", "A seleção não identifica um único vínculo da fonte; inspecione os vínculos antes de salvar.");
+    }
+    const previous = matches[0];
+    if (!previous) return link;
+    used.add(previous.linkId);
+    return reuse(link, previous, index);
   });
 }
 
@@ -702,7 +746,7 @@ export async function reconcileHumanExplanation(content, entries, context) {
 // Preparation and writing consume the same candidate units. The preflight
 // derives structural facts from content instead of maintaining a parallel plan.
 export async function preflightHumanCourseMaterialization({ adapter, principal, context,
-  planUnits = [], explanations = [], complete = false, allowDraftCurricularMap = false,
+  planUnits = [], explanations = [], complete = false, allowDraftCurricularMap = false, preservedLinks = new Map(),
   deadlineAt = null }) {
   const blockers = [];
   const add = (code, message, details = {}) => blockers.push({ code, message, ...details });
@@ -850,12 +894,35 @@ export async function preflightHumanCourseMaterialization({ adapter, principal, 
     }
     if (new Set(curriculumScopeItemIds).size !== curriculumScopeItemIds.length) add("duplicate_human_reference",
       "A unidade de estudo repete o mesmo item de cobertura.", details);
+    // Uma substituição sem seleção mantém a identidade dos vínculos e das citações.
+    // Se o trecho mudou de recurso, o autor precisa indicar o novo destino.
+    if (existing && normalizedContent) {
+      const page = await adapter.getCourseSources({ principal, courseId: context.course.id,
+        expectedRevision: context.course.revision, mode: "target", sourceId: null, targetKind: "study_unit",
+        targetId: existing.studyUnit.id, cursor: null, limit: 1, deadlineAt });
+      if (page?.items?.length !== 1 || !Array.isArray(page.items[0].sourceLinks)) {
+        fail("course_service_unavailable", "Não foi possível reler as fontes da unidade.", 503);
+      }
+      const links = normalizeCourseSourceLinks(page.items[0].sourceLinks);
+      preservedLinks.set(index, links);
+    }
+    const requested = [];
     for (const [sourceIndex, link] of (planned.fontes ?? []).entries()) {
       try {
-        await resolveHumanSourceLinks({ adapter, principal, courseContext: context,
+        requested.push(...await resolveHumanSourceLinks({ adapter, principal, courseContext: context,
           requested: [link], content: normalizedContent ?? planned.conteudo ?? {},
-          newId: key => `preflight-${index}-${sourceIndex}-${key}`, sourceCache, deadlineAt });
+          newId: key => `preflight-${index}-${sourceIndex}-${key}`, sourceCache, deadlineAt }));
       } catch (error) { add(error.code ?? "invalid_human_source", error.message, details); }
+    }
+    const current = preservedLinks.get(index);
+    if (current?.length && requested.length === (planned.fontes?.length ?? 0)) {
+      const links = planned.fontes === undefined ? current :
+        capture(() => preserveMatchingSourceIdentities(requested, current, planned.fontes), details);
+      const targets = listCourseSourceOccurrenceTargets(normalizedContent);
+      if (links?.some(link => link.occurrences.some(occurrence => !courseSourceOccurrenceResolves(targets, occurrence)))) {
+        add("invalid_human_source_occurrence",
+          "Uma citação mudou de lugar. Releia as fontes e reenvie os vínculos com os trechos no destino correto.", details);
+      }
     }
     if (!micro) continue;
     const scopedDesign = existing ? await adapter.getCourseDesign({ principal, courseId: context.course.id,
@@ -1082,7 +1149,7 @@ export async function preflightHumanCourseMaterialization({ adapter, principal, 
   }
   const identity = await sha256Hex(canonicalAuthoringValue({ courseId: context.course.id, courseRevision: context.course.revision,
     part: context.part, plan: context.plan, designs: [...designs], scopedDesigns: [...scopedDesigns],
-    existing: [...existingBySlot], sourceBases: [...sourceCache], savedSourceBases,
+    existing: [...existingBySlot], sourceBases: [...sourceCache], savedSourceBases, preservedLinks: [...preservedLinks],
     explanations: [...suppliedByMicro], planUnits: normalizedPlan, audioLibrary, complete }));
   const unique = [...new Map(blockers.map(blocker => [JSON.stringify(blocker), blocker])).values()];
   return { state: unique.length ? "blocked" : "ready", referencia: unique.length ? null : `materialization-v1:${identity}`,
@@ -1140,7 +1207,7 @@ function validateUnits(units, { complete = false } = {}) {
   }
 }
 
-async function prepareUnits({ adapter, principal, context, units, deadlineAt, newId }) {
+async function prepareUnits({ adapter, principal, context, units, deadlineAt, newId, preservedLinks }) {
   const microsequences = partMicrosequences(context.part);
   if (!microsequences.length) {
     fail("human_part_has_no_microsequences", "A parte ainda não possui microssequências para materializar.");
@@ -1280,17 +1347,17 @@ async function prepareUnits({ adapter, principal, context, units, deadlineAt, ne
       explanations,
       practices,
       content,
-      sourceLinks: await resolveHumanSourceLinks({
+      sourceLinks: unit.fontes === undefined ? preservedLinks.get(unitIndex) ?? [] : preserveMatchingSourceIdentities(await resolveHumanSourceLinks({
         adapter,
         principal,
         courseContext: context,
-        requested: unit.fontes || [],
+        requested: unit.fontes,
         deadlineAt,
         sourceCache,
         newId,
         content,
         identityPrefix: `study-unit:${unitIndex}:source-link`
-      })
+      }), preservedLinks.get(unitIndex) ?? [], unit.fontes)
     };
     if (!groups.has(microsequence.id)) groups.set(microsequence.id, []);
     groups.get(microsequence.id).push(prepared);
@@ -1426,6 +1493,21 @@ function applyUnitContextualCalibration(design, configuration, { noveltyIds, exp
           sourceScope: { kind: applied.sourceScopeKind }, inherited: applied.sourceScopeKind !== "study_unit" };
       } catch {
         // An invalid or obsolete applied value cannot fill a current calibration gap.
+        continue;
+      }
+      if (definition.id !== PARAMETER_IDS.ceiling || applied.sourceScopeKind !== "study_unit" ||
+          Object.hasOwn(configuration?.parametros ?? {}, definition.humanField)) continue;
+      // Na criação o banco também registra a escolha automática na própria unidade.
+      // Só o teto que acompanhava o ensino anterior pode crescer com a revisão.
+      const previous = existing.designApplication?.introducedInstructionalAnalysisUnitIds;
+      if (!Array.isArray(previous) || mechanicalUnitParameter(definition, previous)?.value !== applied.value) continue;
+      if (!unsetAutomatic && (effective.inherited || effective.sourceScope?.kind !== "study_unit" ||
+          effective.sourceScope.ref !== existing.studyUnit.id || effective.value !== applied.value ||
+          parameter.localAssignment?.origin !== "automatic" || parameter.localAssignment.mode !== "automatic" ||
+          parameter.localAssignment.value !== applied.value)) continue;
+      const choice = mechanicalUnitParameter(definition, noveltyIds);
+      if (choice && choice.value > applied.value) {
+        parameter.effectiveAssignment = automaticUnitAssignment(design, definition, choice.value, choice.reason);
       }
     }
   }
@@ -2171,8 +2253,9 @@ export async function materializeHumanCoursePart({
           "A versão mudou. Confira o conteúdo salvo antes de gravar.");
       }
       producedPartPosition = Number(context.part.position) + 1;
+      const preservedLinks = new Map();
       const preflight = await preflightHumanCourseMaterialization({ adapter, principal, context,
-        planUnits: units.map(humanMaterializationUnitPlan), explanations, complete,
+        planUnits: units.map(humanMaterializationUnitPlan), explanations, complete, preservedLinks,
         allowDraftCurricularMap, deadlineAt });
       if (preparationReference && !preparationValidatedBeforeDerivedPart &&
           preflight.referencia !== preparationReference) {
@@ -2188,6 +2271,7 @@ export async function materializeHumanCoursePart({
           "Informe revisaoDoCurso da retomada ou a referência de preparar_materializacao.");
       }
       const prepared = await prepareUnits({
+        preservedLinks,
         adapter,
         principal,
         context,
@@ -2239,6 +2323,7 @@ export async function materializeHumanCoursePart({
             content: structuredClone(unit.content),
             designSnapshot: designSnapshot(unit.design, group.microsequenceId),
             designApplication: unitDesignApplication(unit),
+            ...(existing && unit.source.fontes !== undefined ? { replaceExisting: true } : {}),
             sourceLinks: structuredClone(unit.sourceLinks)
           });
         }
