@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { shareHumanAuditContext, shareLearnerPassDesigns } from "../../supabase/functions/_shared/aralearn-authoring/courseHumanAuditContext.js";
 import { openPreparedHumanRead } from "../../supabase/functions/_shared/aralearn-authoring/coursePreparedHumanRead.js";
 import {
   prepareLearnerPass,
@@ -214,11 +215,16 @@ test("a primeira leitura distingue exposição, atividade e consulta em páginas
 
 test("o confronto paginado reutiliza o literal e só a última página libera o registro", async () => {
   const audience = "A turma já interpreta a ordem de chegada, mas ainda desconhece o conceito de fila de impressão.";
-  const harness = createHarness({ ...syntheticBasis(), audience });
+  const basis = { ...syntheticBasis(), audience };
+  basis.studyUnits[0].design = { contract: "aralearn.study-unit-design-snapshot.v2",
+    parameters: [{ nome: "Carga", value: 2, reason: "💧 e\u0301 ".repeat(3000), origin: "automatic" }] };
+  basis.studyUnits.push({ ...basis.studyUnits[0], id: "outra" });
+  const harness = createHarness(basis);
   harness.snapshot.targets[0].reading = { ...reading, origem: "pre_requisito", apoio: "A turma já interpreta a ordem de chegada" };
   const args = { curso: "Impressão", percurso: true, auditoria: true };
   const preparedRead = { task: "preparar_revisao", stamp: { courseId: COURSE_ID, revision: INITIAL_REVISION } };
   let saved;
+  let revision = INITIAL_REVISION;
   Object.assign(harness.adapter, {
     async getPreparedHumanReadStamp() { assert.fail("Não repita a preparação"); },
     async savePreparedHumanRead(input) {
@@ -229,7 +235,7 @@ test("o confronto paginado reutiliza o literal e só a última página libera o 
       assert.equal(principal, PRINCIPAL);
       assert.equal(readId, saved.readId);
       const text = saved.chunks.join("");
-      return { readId, courseId: COURSE_ID, revision: INITIAL_REVISION, digest: saved.digest,
+      return { readId, courseId: COURSE_ID, revision, digest: saved.digest,
         queryHash: saved.state.q, page: null, nextPage: null, envelope: saved.envelope,
         finalNextDecision: saved.finalNextDecision, start: state.o, text: text.slice(state.o, state.o + 24_000), total: text.length };
     }
@@ -241,12 +247,20 @@ test("o confronto paginado reutiliza o literal e só a última página libera o 
     literal += page.context.fragmento.texto;
     const input = { adapter: harness.adapter, principal: PRINCIPAL, name: preparedRead.task,
       args: { ...args, continuacao: page.context.continuacao } };
+    if (literal.length === page.context.fragmento.texto.length) {
+      revision++;
+      await assert.rejects(openPreparedHumanRead(input), { code: "human_read_context_changed" });
+      revision--;
+    }
     const resumed = await openPreparedHumanRead(input);
     assert.deepEqual(await openPreparedHumanRead(input), resumed);
     page = resumed.response;
   }
   assert.equal(literal + page.context.fragmento.texto, saved.chunks.join(""));
-  assert.equal(JSON.parse(saved.chunks.join("")).auditoriaPedagogica.basis.audience, audience);
+  const audit = JSON.parse(saved.chunks.join("")).auditoriaPedagogica;
+  assert.equal(audit.basis.audience, audience);
+  assert.deepEqual(audit.configuracoesDoConfronto.D1, basis.studyUnits[0].design);
+  assert.deepEqual(audit.basis.studyUnits.map(unit => unit.design.usarConfiguracao), ["D1", "D1"]);
   assert.match(page.context.referencia, /^lp\./u);
   assert.match(page.nextDecision, /confronto.*parecer/u);
   assert.ok(page.nextDecision.length <= 1000);
@@ -400,4 +414,37 @@ test("o conflito de revisão antes do envio não grava e a retomada preserva uma
   assert.equal(Object.hasOwn(resumed.context, "tela"), false);
   assert.match(resumed.nextDecision, /auditoria:true/u);
   assert.equal(harness.calls.recordCourseLearnerPass.length, 1);
+});
+
+test("só configurações completas e idênticas do mesmo confronto se repetem por referência", () => {
+  const design = { contract: "aralearn.study-unit-design-snapshot.v2",
+    parameters: [{ nome: "Repetição", value: 3, origin: "automatic", reason: LONG_TEXT, sourceScopeKind: "study_unit" }] };
+  const variants = [{}, { value: 4 }, { origin: "explicit" }, { reason: "Ênfase 💧" }, { sourceScopeKind: "course" }, {}];
+  const studyUnits = variants.map((changes, i) => ({
+    content: [i % 2 ? paragraph("Água 💧") : { package: "aralearn.resource.table", data: { design } }],
+    design: { ...design, parameters: [{ ...design.parameters[0], ...changes }] }
+  }));
+  const audit = { basis: { studyUnits, citations: [{ title: "Medição" }] }, units: [{ observation: { design } }] };
+  const context = { leitura: reading, auditoriaPedagogica: audit };
+  const original = JSON.stringify(context);
+  assert.equal(shareHumanAuditContext(context, { id: COURSE_ID, revision: 1 }), context);
+  const packed = shareLearnerPassDesigns(context);
+  assert.equal(shareLearnerPassDesigns(packed), packed);
+  assert.equal(JSON.stringify(context), original);
+  const a = clone(packed).auditoriaPedagogica;
+  assert.deepEqual(a.configuracoesDoConfronto, { D1: design });
+  assert.match(a.leituraDasConfiguracoes, /design\.usarConfiguracao.*configuracoesDoConfronto/u);
+  for (const [index, unit] of a.basis.studyUnits.entries()) {
+    if (index === 0 || index === 5) {
+      assert.equal(unit.design.usarConfiguracao, "D1");
+      unit.design = a.configuracoesDoConfronto[unit.design.usarConfiguracao];
+    } else assert.deepEqual(unit.design, studyUnits[index].design);
+  }
+  delete a.configuracoesDoConfronto;
+  delete a.leituraDasConfiguracoes;
+  assert.equal(JSON.stringify(a), JSON.stringify(audit));
+  studyUnits.pop();
+  assert.equal(shareLearnerPassDesigns(context), context);
+  studyUnits.push({});
+  assert.equal(shareLearnerPassDesigns(context), context);
 });
