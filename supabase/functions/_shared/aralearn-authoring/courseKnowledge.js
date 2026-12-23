@@ -10,7 +10,7 @@ export const SCOPE_GUIDANCE =
 export const UNIT_WRITING_GUIDANCE =
   "Nas unidades, ensine o essencial com o capítulo fechado. Parta de um caso concreto. Antes de encurtar, veja o que o aluno teria de adivinhar. Se surgir outro problema, conclua o primeiro e retome o dado necessário na unidade seguinte. Na prática, deixe o aluno decidir em outro caso, sem pistas. Explique a solução e os erros após a resposta.";
 export const PRACTICE_REVIEW_GUIDANCE =
-  "É preciso raciocinar ou basta copiar uma pista, até do título, ou inverter uma relação? Use alternativas plausíveis. No retorno, explique a decisão e o erro de cada alternativa sem depender da ordem. Aceite respostas equivalentes, salvo se o formato tiver sido ensinado e pedido. Preserve zeros significativos em códigos.";
+  "É preciso raciocinar ou basta copiar uma pista, até do título, ou inverter uma relação? Para a representação exigida, confira separadamente presença, correção e uso. Na aplicação, oculte mentalmente o recurso e o equivalente acessível. Se ainda puder responder por pistas, corrija a tarefa. Em escolha entre alternativas, use alternativas plausíveis. Em lacuna ou ordenação, preserve o raciocínio no próprio campo ou ordem, sem converter cada passo em alternativas nem impor cota de formatos. No retorno, explique a decisão e o erro de cada alternativa oferecida sem depender da ordem. Aceite respostas equivalentes, salvo se o formato tiver sido ensinado e pedido. Preserve zeros significativos em códigos.";
 
 export const COURSE_AUTHORING_SHARED_REVIEW_GUIDANCE = "Conteúdo ou fontes alterados podem afetar outras unidades pela base compartilhada. preparar_revisao lê o material salvo, não o candidato de preparar_materializacao. resumo:true só faz triagem. Confira a fonte. Repita o caso corrigido e um já resolvido. Uma mudança de estilo preservou as condições e a conclusão? Confira a microssequência inteira com preparar_revisao e percurso:true, sem seleção de unidades. Após registrar as leituras, use auditoria: true. Preserve os pareceres atuais completos. Conclua as continuações e relate o alcance, as pendências e as ressalvas.";
 
@@ -49,6 +49,7 @@ const WRITING_GUIDANCE = Object.freeze([
 const EXPLANATION_GUIDANCE = Object.freeze([
   ...WRITING_GUIDANCE,
   "Escreva uma Explicação por microssequência como um capítulo de livro que possa ser lido primeiro. Desenvolva a teoria, com dados e exemplos próprios. Justifique cada passagem e mostre o que se generaliza. Quando a conclusão mudaria? Responda no texto. O capítulo não exige resposta.",
+  "Se a pessoa autora enviou uma pergunta útil sobre o assunto, preserve-a como abertura do capítulo. Se o texto já a contiver, não a repita.",
   "Em salvar_explicacoes, fontes substitui toda a seleção. Releia e reenvie os vínculos, âncoras e ocorrências que devem permanecer. [] remove todos. Confira o texto e as referências salvas."
 ]);
 
@@ -58,6 +59,8 @@ export const COURSE_AUTHORING_GUIDES = Object.freeze({
     instructions: Object.freeze([
       ...COURSE_AUTHORING_DELIVERY_CORE,
       "Parta da ementa ou dos materiais de referência e do repertório real do público. Organize módulos, lições e microssequências pelas dependências. Para cada objetivo, confira onde os dois percursos ensinam o que se deve compreender, fazer e justificar. Planejado não significa ensinado.",
+      "Persista pelos campos atuais a operação, a referência estável do recurso de cada percurso e a evidência esperada. Ao retomar, reexamine separadamente o que está realmente visível antes da tentativa. Distinga equivalente de lacuna; adiamento não é cobertura; separe suporte e resposta.",
+      "Consulte o índice curto do repertório antes de selecionar. Quando uma representação for indispensável, ela é compromisso obrigatório do plano: leia a descrição e as capacidades do componente e registre as referências reais em manter_requisito_evidencia.representacoes.explicacao e/ou .unidades, sem escrever marcadores no texto; pode haver mais de uma referência no percurso, sem recurso imposto por tema nem quota. O enunciado expressa a operação observável; em descricao, registre a necessidade didática e, quando houver, a justificativa de equivalência ou perda e a decisão de adiamento.",
       "Use o foco e o mandato vigentes. No foco Conteúdo, prepare a Explicação e suas fontes. No ciclo completo, coordene o mapa, a Explicação, o percurso prático e a revisão.",
       "Para construir um mapa extenso ainda sem módulos, use salvar_mapa_curricular com público, pré-requisitos, escopo completo e modulos: []. Prossiga com salvar_ramo_curricular: primeiro o módulo, depois suas lições e microssequências em ordem de dependência. Preserve os textos completos; divida por objetos e campos independentes quando necessário, sem abreviar o conteúdo para caber numa chamada. Consulte o planejamento completo ao terminar. Se o mandato tiver ponto de revisão curricular, apresente o mapa para aprovação; sem esse ponto, preserve o estado de rascunho e continue pelo lote operacional autorizado.",
       "Se uma chamada falhar na formação do JSON, não atribua um limite de tamanho ou causa ao backend sem evidência. Releia o planejamento antes de escrever: preserve os ramos já salvos e continue somente o que falta. Com recovery ou retomada, reconcilie a tentativa original. Sem módulos, pode iniciar o contexto e prosseguir por ramos; com módulos, não use modulos: [] nem uma árvore parcial para reiniciar o mapa.",
@@ -155,7 +158,8 @@ export const COURSE_AUTHORING_GUIDES = Object.freeze({
     title: "Componentes didáticos",
     instructions: Object.freeze([
       "Na consulta, descreva a função e informe papel e lugar; quando forem conhecidos, acrescente estrutura e operação.",
-      "Escolha pela função representacional, não por variedade estética nem coincidência lexical. Inspecione apenas o contrato dos componentes escolhidos antes de gravar; não carregue todo o catálogo ou corpus preventivamente.",
+      "Use primeiro o índice curto do catálogo instalado, com referência, lugares, finalidade e versão; a busca por termo é atalho opcional e não ranqueia o índice completo.",
+      "Escolha pela função representacional, não por variedade estética nem coincidência lexical. Respeite disponibilidade, capacidades, lacunas e limites; leia o contrato completo apenas dos componentes selecionados antes de gravar e não carregue todo o catálogo ou corpus preventivamente.",
       "Considere também o apoio exigido pela operação: quando o cálculo numérico ou outro encargo desviar o foco do que se pretende aprender, ofereça o recurso que declara ferramenta (ex.: calculadora) e confronte seu uso com a tarefa; a escolha continua funcional e contextual, sem quota de variedade. O apoio não dispensa a justificativa nem substitui o raciocínio-alvo.",
       "A descoberta pode trazer um trecho: confira total, temMais e continuacao; repita os mesmos filtros com a continuação antes de concluir que o catálogo foi coberto. Só leia contratos exatos dos componentes que serão usados.",
       "Se houver condensação evitável, leve uma proposta concreta à revisão e repare a função, não uma quota de diversidade."

@@ -6,7 +6,7 @@ export function mountAssistantConnectionSettings(root) {
   root.innerHTML = `<div class="assistant-connection" data-assistant-mcp>
     <p>Adicione este endereço nas conexões do seu assistente e autorize sua conta AraLearn.</p>
     <label for="assistant-server-address">Endereço MCP</label>
-    <input id="assistant-server-address" data-assistant-address type="url" readonly spellcheck="false">
+    <input class="study-field-control" id="assistant-server-address" data-assistant-address type="url" readonly spellcheck="false">
     <button type="button" data-assistant-copy title="Copiar endereço" aria-label="Copiar endereço">${renderUiIcon("copy", "account-settings-action-icon")}</button>
     <p data-assistant-status role="status" aria-live="polite"></p>
     <a href="https://github.com/fabio-ara/AraLearn/blob/main/docs/conectar-assistente.md" target="_blank" rel="noopener noreferrer">Como conectar (nova aba)</a>

@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
+import { CourseApiClient } from "../../src/supabase/CourseApiClient.js";
+import { createAssistanceFetch } from "../../src/assist/courseProviderSession.js";
+import { STUDY_PROVIDERS } from "../../src/generation/providers/studyUnitAssistanceProviders.js";
+import {
+  GO_STUDY_MODELS,
+  studyAssistanceGo
+} from "../../supabase/functions/_shared/aralearn-authoring/studyAssistanceGo.js";
 import { createCourseApiHandler } from "../../supabase/functions/_shared/aralearn-authoring/courseApiServer.js";
 import { CourseSupabaseAdapter } from
   "../../supabase/functions/_shared/aralearn-authoring/courseSupabaseAdapter.js";
@@ -756,4 +763,121 @@ test("Edge da aplicação nunca reflete requestId hostil rejeitado pela rota", a
   assert.equal(payload.error.recovery.requestIdMode, "none");
   assert.equal(serialized.includes(hostileRequestId), false);
   assert.equal(serialized.includes("token-that-must-not-leak"), false);
+});
+
+function goRequest() {
+  return {
+    apiKey: "go-test-only", sessionId: crypto.randomUUID(),
+    request: {
+      model: "deepseek-v4.1-flash", max_tokens: 1200,
+      messages: [
+        { role: "system", content: "Responda em português." },
+        { role: "user", content: JSON.stringify({
+          contract: "aralearn.course-contextual-assistance.v1", scope: "study_unit"
+        }) }
+      ]
+    }
+  };
+}
+
+function assistanceHandler(assistanceFetch, scopes = ["authoring:write"]) {
+  return createCourseApiHandler({
+    allowedOrigins: new Set([ORIGIN]), assistanceFetch,
+    adapter: {
+      async resolveApplicationPrincipal(token) {
+        assert.equal(token, "session");
+        return { actorId: COURSE_ID, authenticationKind: "application", scopes };
+      }
+    }
+  });
+}
+
+test("o cliente e a função do Go separam a sessão das credenciais e só devolvem a resposta", async () => {
+  const provider = STUDY_PROVIDERS["opencode-go"];
+  assert.deepEqual(Object.keys(provider.models), GO_STUDY_MODELS);
+  const body = goRequest();
+  const choice = { finish_reason: "stop", message: { content: "Resposta." } };
+  let upstream;
+  const handle = assistanceHandler(async (url, init) => {
+    upstream = { url, ...init };
+    return Response.json({ choices: [choice], debug: body.apiKey });
+  });
+  const api = new CourseApiClient({
+    projectUrl: "https://edge.example", publishableKey: "public",
+    authClient: { getAccessToken: async () => "session" },
+    fetchImpl(url, init) {
+      assert.equal(url.pathname, "/functions/v1/aralearn-course-api/app/assistenciaGo");
+      assert.equal(init.redirect, "error");
+      assert.equal(init.cache, "no-store");
+      assert.equal(init.headers.Authorization, "Bearer session");
+      return handle(new Request(url, { ...init, headers: { ...init.headers, Origin: ORIGIN } }));
+    }
+  });
+  const send = createAssistanceFetch(api, () => assert.fail("O Go deve passar pela função."));
+  const response = await send(provider.endpoint, {
+    headers: { authorization: "Bearer " + body.apiKey, "x-opencode-session": body.sessionId },
+    body: JSON.stringify({ ...body.request, tools: ["ignore"], url: "https://invalid.example" })
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { choices: [choice] });
+  assert.equal(upstream.url, provider.endpoint);
+  assert.equal(upstream.redirect, "error");
+  assert.equal(upstream.headers.Authorization, "Bearer " + body.apiKey);
+  assert.equal(upstream.headers["x-opencode-session"], body.sessionId);
+  assert.doesNotMatch(upstream.body, /invalid.example|ignore|go-test-only|session/u);
+  assert.throws(() => send("https://invalid.example", {}), /indisponível/u);
+});
+
+test("o Go exige sessão, escopo, modelo e contrato válidos antes de consumir a cota", async () => {
+  let count = 0;
+  const fetchImpl = async () => { count++; return Response.json({}); };
+  const path = "/app/assistenciaGo";
+  const body = goRequest();
+  const handle = assistanceHandler(fetchImpl);
+  assert.equal((await handle(request(path, { token: "", body }))).status, 401);
+  assert.equal((await assistanceHandler(fetchImpl, [])(request(path, { body }))).status, 403);
+  for (const invalid of [
+    { model: "other" }, { max_tokens: 8001 }, { messages: [] },
+    { messages: [body.request.messages[0], { role: "user", content: "{}" }] }
+  ]) {
+    const response = await handle(request(path, { body: { ...body, request: { ...body.request, ...invalid } } }));
+    assert.equal(response.status, 422);
+    assert.doesNotMatch(await response.text(), /go-test-only/u);
+  }
+  assert.equal(count, 0);
+});
+
+test("o Go descarta mensagens de erro, respostas com chave, excesso e falhas de transporte", async () => {
+  const body = goRequest();
+  for (const [fetchImpl, code, payload] of [
+    [async () => new Response(body.apiKey, { status: 401 }), 401,
+      { error: { code: "provider_auth_failed" } }],
+    [async () => new Response(body.apiKey, { status: 403 }), 403,
+      { error: { code: "provider_auth_failed" } }],
+    [async () => new Response(body.apiKey, { status: 429 }), 429, {}],
+    [async () => new Response(body.apiKey, { status: 504 }), 504,
+      { error: { code: "provider_timeout" } }],
+    [async () => { throw new Error(body.apiKey); }, 502, {}],
+    [async () => Response.json({ choices: [{ finish_reason: "stop", message: { content: body.apiKey } }] }), 502, {}],
+    [async () => new Response("x".repeat(262145)), 502, {}]
+  ]) {
+    const response = await assistanceHandler(fetchImpl)(request("/app/assistenciaGo", { body }));
+    assert.equal(response.status, code);
+    const text = await response.text();
+    assert.deepEqual(JSON.parse(text), payload);
+    assert.doesNotMatch(text, new RegExp(body.apiKey, "u"));
+  }
+});
+
+test("o timeout local do Go mantém 504 classificado", async () => {
+  const body = goRequest();
+  const abort = new AbortController();
+  const pending = studyAssistanceGo(body, abort.signal, (_url, { signal }) => new Promise((_resolve, reject) => {
+    signal.addEventListener("abort", () => reject(new DOMException("abortado", "AbortError")), { once: true });
+  }));
+  abort.abort();
+  assert.deepEqual(await pending, {
+    status: 504,
+    payload: { error: { code: "provider_timeout" } }
+  });
 });

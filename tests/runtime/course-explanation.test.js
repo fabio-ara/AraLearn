@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeMicrosequenceExplanation, normalizeMicrosequenceExplanationPlan } from "../../src/domain/courseExplanation.js";
 import { composeCourseDocument, flattenCourseDocument, validateCourseEntityContent } from "../../src/domain/courseEntities.js";
+import { explanationRenderingUnit } from "../../src/study/studyExplanation.js";
 
 const block = { id: "shared-definition", package: "aralearn.resource.paragraph", version: "1.0.0",
   data: { text: "Um host pode usar duas interfaces. As interfaces pertencem ao mesmo participante." } };
@@ -56,4 +57,11 @@ test("acervo sem apoio permanece válido sem geração ou aprovação implícita
   const flat = flattenCourseDocument(document);
   const restored = composeCourseDocument(flat.course, flat.rows);
   assert.deepEqual(restored.courses[0].modules[0].lessons[0].microsequences[0], ms);
+});
+
+test("leitura isolada conserva o título salvo mesmo após renomear a microssequência", () => {
+  const saved = explanation();
+  const unit = explanationRenderingUnit(saved, "micro-renomeada");
+  assert.equal(unit.title, saved.title);
+  assert.equal(unit.content[0].id, saved.content[0].id);
 });

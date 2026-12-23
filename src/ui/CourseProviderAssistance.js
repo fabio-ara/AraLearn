@@ -1,3 +1,6 @@
+import { studyModelBudget } from "../domain/studyModelBudgets.js";
+import { explanationRenderingUnit } from "../study/studyExplanation.js";
+import { markStudySuggestions } from "./studyAssistanceHighlights.js";
 import {
   buildCourseAssistanceContext,
   prepareCourseAssistanceProposal,
@@ -9,34 +12,12 @@ import { renderUiIcon } from "./renderUiIcons.js";
 import { renderPackageStudyUnitBlocks } from "../render/renderPackageStudyUnit.js";
 import { RESOURCE_PACKAGE_REGISTRY } from "../resources/packages/index.js";
 
-const PROVIDERS = Object.freeze({
-  openai: Object.freeze({
-    label: "OpenAI",
-    keyLabel: "Chave da OpenAI"
-  }),
-  deepseek: Object.freeze({
-    label: "DeepSeek",
-    keyLabel: "Chave da DeepSeek"
-  }),
-  gemini: Object.freeze({
-    label: "Gemini",
-    keyLabel: "Chave do Gemini"
-  })
-});
+import { STUDY_PROVIDERS as PROVIDERS } from "../generation/providers/studyUnitAssistanceProviders.js";
+import { createCourseProviderSession } from "../assist/courseProviderSession.js";
+export { createCourseProviderSession };
 
-const MODEL_PRESETS = Object.freeze([
-  Object.freeze({ value: "gpt-5.6-luna", label: "OpenAI · GPT-5.6 Luna" }),
-  Object.freeze({ value: "gemini-2.5-flash", label: "Gemini · 2.5 Flash" }),
-  Object.freeze({ value: "deepseek-v4-pro", label: "DeepSeek V4 Pro" }),
-  Object.freeze({ value: "deepseek-v4-flash", label: "DeepSeek V4 Flash" })
-]);
-
-const EMPTY_CONFIG = Object.freeze({
-  providerId: "",
-  model: "",
-  apiKey: "",
-  timeoutMs: 45_000
-});
+const MODEL_PRESETS = Object.freeze(Object.entries(PROVIDERS).flatMap(([providerId, provider]) =>
+  Object.entries(provider.models).map(([value, label]) => Object.freeze({ providerId, value, label }))));
 
 const SCOPE_LABELS = Object.freeze({
   study_unit: "Unidade",
@@ -57,20 +38,9 @@ function escapeHtml(value) {
     .replace(/'/gu, "&#39;");
 }
 
-function providerModelPrefix(providerId) {
-  return providerId === "openai" ? "gpt-" : providerId === "gemini" ? "gemini-" : "deepseek-";
-}
-
 function modelOptions(selected, providerId) {
-  const available = providerId
-    ? MODEL_PRESETS.filter(({ value }) => value.startsWith(providerModelPrefix(providerId)))
-    : MODEL_PRESETS;
-  const known = available.some(({ value }) => value === selected);
-  return '<option value="">Escolha o modelo</option>' +
-    (!selected || known ? "" : `<option value="${escapeHtml(selected)}" selected>${escapeHtml(selected)}</option>`) +
-    available.map(({ value, label }) =>
-    `<option value="${escapeHtml(value)}"${selected === value ? " selected" : ""}>` +
-    `${escapeHtml(label)}</option>`).join("");
+  return MODEL_PRESETS.filter(item => item.providerId === providerId)
+    .map(({ value, label }) => `<option value="${value}"${selected === value ? " selected" : ""}>${label}</option>`).join("");
 }
 
 function providerOptions(selected) {
@@ -81,21 +51,25 @@ function providerOptions(selected) {
 
 function conversationHtml(conversation) {
   if (!conversation.length) return "";
-  return '<ol class="course-assistance-conversation" aria-label="Conversa desta sessão">' +
+  return '<ol class="course-assistance-conversation" aria-label="Histórico da conversa">' +
     conversation.map((turn) => `<li class="is-${turn.role}"><span>${turn.role === "user" ? "Você" : "Assistência"}</span>` +
       `<p>${escapeHtml(turn.message)}</p></li>`).join("") + "</ol>";
 }
 
-function proposalHtml(proposal, pending, prepared) {
+function proposalHtml(proposal, pending) {
   if (!proposal) return "";
   return '<section class="course-assistance-plan" aria-labelledby="course-assistance-plan-title">' +
     '<h3 id="course-assistance-plan-title">Proposta</h3>' +
     `<p>${escapeHtml(proposal.summary)}</p>` +
     '<ul aria-label="Mudanças propostas">' + proposal.changes
       .map((change) => `<li>${escapeHtml(change)}</li>`).join("") + '</ul>' +
-    (prepared ? "" : '<button class="open-mini course-authoring-icon-action" type="button" data-course-assistance-accept' +
+    '<div class="course-assistance-preview-actions">' +
+    '<button class="open-mini course-authoring-icon-action" type="button" data-course-assistance-accept' +
     ` aria-label="Preparar prévia" title="Preparar prévia"${pending ? ' disabled aria-disabled="true"' : ""}>` +
-    `${renderUiIcon("preview", "course-authoring-button-icon")}</button>`) +
+    renderUiIcon("preview", "course-authoring-button-icon") + '</button>' +
+    '<button class="course-authoring-icon-action is-danger" type="button" data-course-assistance-discard-plan' +
+    ` aria-label="Descartar proposta" title="Descartar proposta"${pending ? " disabled" : ""}>` +
+    renderUiIcon("remove-state", "course-authoring-button-icon") + '</button></div>' +
     '</section>';
 }
 
@@ -115,21 +89,30 @@ function previewTargetHtml(target, scope) {
 
 function previewHtml(prepared, active, mode, pending) {
   if (!prepared) return "";
-  const original = buildCourseAssistanceContext(active).context.readOnlyContext.target;
+  const original = active.explanationOnly ? active.originalExplanation
+    : buildCourseAssistanceContext(active).context.readOnlyContext.target;
   const target = mode === "original" ? original : prepared.candidate;
+  const differences = prepared.rewrites?.map(({ before, after }) =>
+    `<p tabindex="-1" data-rewrite><del>${escapeHtml(before)}</del><ins>${escapeHtml(after)}</ins></p>`).join("") || "";
+  const content = active.appendOnly && mode !== "original"
+    ? target.studyUnits.slice(original.studyUnits.length).map(unit => previewTargetHtml(unit, "study_unit")).join("")
+    : active.explanationOnly
+      ? previewTargetHtml(explanationRenderingUnit(target, active.selection.microsequenceId), "study_unit")
+      : previewTargetHtml(target, active.scope);
   return '<section class="course-assistance-preview" aria-label="Prévia da alteração">' +
-    '<h3>Prévia da alteração</h3><div class="course-assistance-preview-actions" role="group" aria-label="Comparar conteúdo">' +
+    differences + '<div class="course-assistance-preview-actions" role="group" aria-label="Comparar conteúdo">' +
     [ ["original", "Original"], ["proposed", "Prévia"] ].map(([value, label]) =>
       `<button type="button" data-course-assistance-preview="${value}" aria-pressed="${mode === value}">${label}</button>`
     ).join("") + '</div><fieldset disabled aria-label="Conteúdo para conferência">' +
-    previewTargetHtml(target, active.scope) + '</fieldset>' +
+    content + '</fieldset>' +
     '<div class="course-assistance-preview-actions">' +
     '<button class="course-authoring-icon-action is-danger" type="button" data-course-assistance-discard-preview' +
     ` aria-label="Descartar prévia" title="Descartar prévia"${pending ? " disabled" : ""}>` +
     renderUiIcon("remove-state", "course-authoring-button-icon") + '</button>' +
     '<button class="open-mini course-authoring-icon-action" type="button" data-course-assistance-apply disabled' +
     ' aria-label="Aplicar ao rascunho" title="Aplicar ao rascunho">' +
-    renderUiIcon("ready-state", "course-authoring-button-icon") + '</button></div></section>';
+    renderUiIcon("draft-state", "course-authoring-button-icon") + '</button>' +
+    '</div></section>';
 }
 
 function focusable(sheet) {
@@ -139,47 +122,6 @@ function focusable(sheet) {
     if (element.hidden || element.getAttribute?.("aria-hidden") === "true") return false;
     const closed = element.closest?.("details:not([open])");
     return !closed || element.tagName === "SUMMARY";
-  });
-}
-
-export function createCourseProviderSession() {
-  let config = { ...EMPTY_CONFIG };
-  let destroyed = false;
-  const read = () => {
-    if (destroyed) throw new Error("A sessão de assistência foi encerrada.");
-    return Object.freeze({ ...config });
-  };
-  return Object.freeze({
-    read,
-    update(value = {}) {
-      if (destroyed) throw new Error("A sessão de assistência foi encerrada.");
-      config = {
-        providerId: text(value.providerId),
-        model: text(value.model),
-        apiKey: text(value.apiKey),
-        timeoutMs: Number.isFinite(Number(value.timeoutMs))
-          ? Number(value.timeoutMs)
-          : EMPTY_CONFIG.timeoutMs
-      };
-      return read();
-    },
-    snapshot() {
-      return Object.freeze({
-        providerId: config.providerId,
-        model: config.model,
-        hasCredential: Boolean(config.apiKey),
-        destroyed
-      });
-    },
-    clear() {
-      if (destroyed) return false;
-      config = { ...EMPTY_CONFIG };
-      return true;
-    },
-    destroy() {
-      config = { ...EMPTY_CONFIG };
-      destroyed = true;
-    }
   });
 }
 
@@ -213,6 +155,15 @@ export function createCourseProviderAssistance({
   let pending = false;
   let connectionOpen = false;
   let destroyed = false;
+  let clearArmed = false;
+  const suspended = new Map();
+  let expanded = false;
+  let previousCandidate = null;
+  let settingsDirty = false;
+  let reading = null;
+  let originalScope = null;
+  let sessionId = "";
+  let choosingTargets = false;
 
   function abortPending() {
     requestEpoch += 1;
@@ -222,79 +173,127 @@ export function createCourseProviderAssistance({
   }
 
   function syncForm() {
-    if (!overlay) return;
+    if (!overlay || !active) return;
     const current = session.read();
-    const credential = text(overlay.querySelector("[data-course-assistance-key]")?.value);
-    session.update({
-      ...current,
-      providerId: text(overlay.querySelector("[data-course-assistance-provider]")?.value),
-      model: text(overlay.querySelector("[data-course-assistance-model]")?.value),
-      apiKey: credential || current.apiKey
+    messageDraft = overlay.querySelector("[data-course-assistance-message]")?.value ?? messageDraft;
+    if (!connectionOpen) return;
+    const field = overlay.querySelector("[data-course-assistance-key]");
+    if (!field) return;
+    const model = overlay.querySelector("[data-course-assistance-model]")?.value;
+    if (model && model !== current.model || text(field.value)) {
+      settingsDirty = true;
+      session.update({ ...current, model, apiKey: text(field.value) || current.apiKey });
+    }
+  }
+
+  async function rememberSettings() {
+    if (!settingsDirty) return true;
+    const epoch = requestEpoch;
+    try {
+      await session.remember?.();
+      if (!active || epoch !== requestEpoch) return false;
+      settingsDirty = false;
+      return true;
+    } catch {
+      if (active && epoch === requestEpoch) {
+        settingsDirty = false;
+        error = "Não foi possível guardar a chave neste dispositivo. Ela vale só nesta sessão.";
+        render({ scrollBodyToEnd: true });
+      }
+      return false;
+    }
+  }
+
+  function toggleSettings() {
+    if (pending) return;
+    syncForm();
+    connectionOpen = !connectionOpen;
+    error = "";
+    render({
+      focusSelector: connectionOpen ? "[data-course-assistance-provider]" : "[data-course-assistance-message]",
+      revealSelector: connectionOpen ? ".course-assistance-connection-fields" : ".course-assistance-conversation li:last-child"
     });
-    messageDraft = text(overlay.querySelector("[data-course-assistance-message]")?.value);
+    if (!connectionOpen) void rememberSettings();
+  }
+
+  function revealChange(change) {
+    if (!active || pending) return;
+    syncForm();
+    connectionOpen = false;
+    previewMode = "proposed";
+    render({ revealSelector: ".course-assistance-preview" });
+    const item = [...overlay.querySelectorAll("[data-rewrite]")].find(node =>
+      node.querySelector("del")?.textContent === change.before);
+    item?.focus({ preventScroll: true });
+    if (item) {
+      const body = overlay.querySelector("[data-course-assistance-body]");
+      body.scrollTop += item.getBoundingClientRect().top - body.getBoundingClientRect().top;
+    }
   }
 
   function render({ focusSelector = "", scrollBodyToEnd = false, revealSelector = "" } = {}) {
     if (!overlay || !active) return;
     const previousBody = overlay.querySelector("[data-course-assistance-body]");
     const previousScrollTop = previousBody?.scrollTop || 0;
-    if (!focusSelector && overlay.contains?.(documentValue.activeElement)) {
-      focusSelector = [
-        "data-course-assistance-message",
-        "data-course-assistance-provider",
-        "data-course-assistance-model",
-        "data-course-assistance-key",
-        "data-course-assistance-send",
-        "data-course-assistance-accept"
-      ].find((name) => documentValue.activeElement?.hasAttribute?.(name));
-      if (focusSelector) focusSelector = `[${focusSelector}]`;
-    }
     const config = session.read();
-    const provider = PROVIDERS[config.providerId] || null;
-    const providerField = '<label><span>Serviço</span><select data-course-assistance-provider' +
-      `${pending ? " disabled" : ""}>${providerOptions(config.providerId)}</select></label>`;
-    const credentialField = `<label><span>${escapeHtml(provider?.keyLabel || "Chave de API")}</span>` +
-      `<input type="password" autocomplete="off" data-course-assistance-key ` +
-      `placeholder="${config.apiKey ? "Chave informada nesta sessão" : "Somente nesta sessão"}"` +
-      `${pending ? " disabled" : ""}></label>`;
-    overlay.innerHTML = '<div class="course-assistance-backdrop" data-course-assistance-close></div>' +
-      '<section class="course-assistance-sheet" role="dialog" aria-modal="true" ' +
-      'aria-labelledby="course-assistance-title" aria-describedby="course-assistance-context">' +
-      '<header><span class="course-assistance-header-space" aria-hidden="true"></span>' +
-      '<h2 id="course-assistance-title">Edição com IA</h2>' +
-      '<button class="icon-ghost" type="button" data-course-assistance-close aria-label="Fechar" title="Fechar">' +
-      `${renderUiIcon("remove-state", "course-authoring-button-icon")}</button></header>` +
-      '<p id="course-assistance-context" class="visually-hidden">' +
-      `${escapeHtml(SCOPE_LABELS[active.scope])}: ${escapeHtml(active.targetTitle)}</p>` +
-      '<div class="course-assistance-body" data-course-assistance-body>' +
-      conversationHtml(conversation) + proposalHtml(proposal, pending, prepared) +
-      previewHtml(prepared, active, previewMode, pending) +
-      `<section class="course-assistance-connection" data-open="${connectionOpen ? "true" : "false"}">` +
-      '<button class="icon-ghost" type="button" data-course-assistance-connection-toggle' +
-      ' aria-controls="course-assistance-connection-fields"' +
-      ` aria-expanded="${connectionOpen ? "true" : "false"}"` +
-      ' aria-label="Configurar IA" title="Configurar IA">' +
-      `${renderUiIcon("tags", "course-authoring-button-icon")}</button>` +
-      '<div class="course-assistance-connection-fields" id="course-assistance-connection-fields"' +
-      `${connectionOpen ? "" : " hidden"}>${providerField}` +
-      '<label><span>Modelo</span><select data-course-assistance-model' +
-      `${pending ? " disabled" : ""}>${modelOptions(config.model, config.providerId)}</select></label>` +
-      `${credentialField}</div></section>` +
-      (status
-        ? `<p class="course-assistance-status" tabindex="-1" role="status" aria-live="polite">${escapeHtml(status)}</p>`
-        : "") +
-      (error
-        ? `<p class="course-assistance-error" tabindex="-1" role="alert">${escapeHtml(error)}</p>`
-        : "") + '</div>' +
-      '<form data-course-assistance-form><label class="course-assistance-message"><span class="visually-hidden">Mensagem</span>' +
-      `<textarea data-course-assistance-message maxlength="${COURSE_ASSISTANCE_LIMITS.maximumRequestLength}" ` +
-      `placeholder="Discuta, peça uma explicação ou refine a mudança"${pending ? " disabled" : ""}>` +
+    const provider = PROVIDERS[config.providerId];
+    const keyLabel = config.providerId === "opencode-go" ? "Chave do OpenCode Go" :
+      provider ? "Chave da DeepSeek" : "Chave de API";
+    const busy = pending ? " disabled" : "";
+    const button = (name, icon, label, extra = "") =>
+      `<button type="button" class="${name === "save" ? "open-mini course-authoring-icon-action" : "icon-ghost"}" data-course-assistance-${name} aria-label="${label}" title="${label}"${extra}>` +
+      renderUiIcon(icon, "course-authoring-button-icon") + "</button>";
+    const targets = active.scope === "study_unit" ? active.writeTargetIds.filter(id => id !== "study_unit") : [];
+    const confirming = Boolean(active.getHost && prepared && !connectionOpen);
+    const controls = button("connection-toggle", "key", "Configurar IA",
+      ` aria-expanded="${connectionOpen}" aria-controls="course-assistance-connection-fields"${busy}`) +
+      (active.onChooseTargets && !confirming ? button("targets", "intent", "Escolher trechos",
+        ` aria-pressed="${choosingTargets || Boolean(targets.length) && !active.appendOnly}"${busy}${proposal || active.appendOnly ? " disabled" : ""}`) : "") +
+      (active.loadAppend && !confirming ? button("append", active.appendOnly ? "study-unit" : "add",
+        active.appendOnly ? "Voltar à unidade" : "Acrescentar unidades à microssequência",
+        ` aria-pressed="${Boolean(active.appendOnly)}"${busy}${proposal ? " disabled" : ""}`) : "");
+    const notice = '<p id="course-assistance-notice">A chave fica salva só neste dispositivo e nesta conta. ' +
+      'A chave e a conversa passam pelo servidor do AraLearn a cada envio ao OpenCode Go, sem gravação da chave. ' +
+      'O envio ao DeepSeek é direto.</p>';
+    const settings = '<div class="course-assistance-connection-fields" id="course-assistance-connection-fields"' +
+      (connectionOpen ? ">" : " hidden>") +
+      `<label><span>Serviço</span><select class="study-field-control" data-course-assistance-provider${busy}>${providerOptions(config.providerId)}</select></label>` +
+      notice +
+      `<label><span>Modelo</span><select class="study-field-control" data-course-assistance-model${busy || (!provider ? " disabled" : "")}>` +
+      modelOptions(config.model, config.providerId) + '</select></label>' +
+      '<div class="course-assistance-secret">' +
+      `<label><span>Chave de API</span><input aria-label="${keyLabel}" class="study-field-control" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="512" aria-describedby="course-assistance-notice" data-course-assistance-key` +
+      ` placeholder="${config.apiKey ? "Chave configurada" : "Informe a chave"}"${busy || (!provider ? " disabled" : "")}></label>` +
+      button("forget", "trash", "Apagar chave deste dispositivo", busy || (!config.apiKey ? " disabled" : "")) +
+      button("save-settings", "ready-state", "Guardar configuração", busy || (!provider ? " disabled" : "")) +
+      '</div></div>';
+    const title = '<h2 id="course-assistance-title" class="visually-hidden">Assistência por IA</h2>' +
+      `<p class="visually-hidden" id="course-assistance-context">${SCOPE_LABELS[active.scope]}: ${escapeHtml(active.targetTitle)}</p>`;
+    overlay.classList.toggle("is-expanded", expanded);
+    overlay.innerHTML = (active.getHost ? "" : '<div class="course-assistance-backdrop" data-course-assistance-close></div>') +
+      '<section class="course-assistance-sheet" role="dialog" ' +
+      `aria-modal="${!active.getHost}" aria-labelledby="course-assistance-title" aria-describedby="course-assistance-context">` +
+      title + '<header class="course-assistance-connection study-control-bar">' +
+      controls +
+      (active.getHost ? button("expand", "panel", expanded ? "Dividir a tela" : "Ampliar conversa",
+        ` aria-pressed="${expanded}"`) : "") +
+      (active.history ? button("clear", clearArmed ? "ready-state" : "trash",
+        clearArmed ? "Confirmar exclusão da conversa" : "Apagar conversa",
+        busy || (!conversation.length ? " disabled" : "")) : "") +
+      (confirming ? button("save", "ready-state", "Confirmar e salvar", " disabled") : "") +
+      button("close", "remove-state", "Fechar") + '</header>' +
+      '<div class="course-assistance-body study-scroll-region" data-course-assistance-body>' + settings +
+      (connectionOpen ? "" : conversationHtml(conversation) + (prepared ? "" : proposalHtml(proposal, pending)) +
+        previewHtml(prepared, active, previewMode, pending)) +
+      (status ? `<p class="course-assistance-status" data-course-assistance-status tabindex="-1" role="status">${escapeHtml(status)}</p>` : "") +
+      (error ? `<p class="course-assistance-error" tabindex="-1" role="alert">${escapeHtml(error)}</p>` : "") +
+      '</div><form data-course-assistance-form><label class="course-assistance-message"><span class="visually-hidden">Mensagem</span>' +
+      `<textarea class="study-field-control" rows="1" data-course-assistance-message maxlength="${studyModelBudget(config).messageCharacters}" ` +
+      `placeholder="${active.appendOnly ? "Que unidades acrescentar?" : targets.length ? "Pergunte sobre a seleção" : prepared ? "Refine a sugestão" : "Pergunte sobre o conteúdo"}"${busy}>` +
       `${escapeHtml(messageDraft)}</textarea></label>` +
-      '<button class="icon-ghost" type="submit" data-course-assistance-send ' +
-      `aria-label="${pending ? "Aguarde" : "Enviar"}" title="${pending ? "Aguarde" : "Enviar"}"` +
-      `${pending ? ' disabled aria-disabled="true"' : ""}>` +
-      `${renderUiIcon(pending ? "rotate" : "arrow-right", "course-authoring-button-icon")}` +
-      '</button></form></section>';
+      `<button class="open-mini" type="submit" data-course-assistance-send aria-label="${pending ? "Aguarde" : "Enviar"}"${busy}>` +
+      renderUiIcon(pending ? "rotate" : "arrow-up", "course-authoring-button-icon") + '</button></form></section>';
+    markStudySuggestions(reading, prepared, revealChange);
     bind();
     previewReady = false;
     const previewRoot = overlay.querySelector(".course-assistance-preview");
@@ -303,9 +302,11 @@ export function createCourseProviderAssistance({
       void RESOURCE_PACKAGE_REGISTRY.hydrate(previewRoot).then(() => {
         if (!overlay || overlay.querySelector(".course-assistance-preview") !== previewRoot ||
             prepared !== renderedCandidate) return;
-        previewReady = true;
+        previewReady = previewMode === "proposed";
         const apply = previewRoot.querySelector("[data-course-assistance-apply]");
-        if (apply) apply.disabled = pending;
+        if (apply) apply.disabled = pending || !previewReady;
+        const save = overlay.querySelector("[data-course-assistance-save]");
+        if (save) save.disabled = pending || !previewReady;
       }).catch(() => {
         if (!overlay || overlay.querySelector(".course-assistance-preview") !== previewRoot) return;
         previewReady = false;
@@ -326,16 +327,37 @@ export function createCourseProviderAssistance({
       }
     }
     const focusTarget = focusSelector && overlay.querySelector(focusSelector);
-    if (focusTarget && !focusTarget.disabled) {
+    const avoidKeyboard = active.getHost && focusTarget?.tagName === "TEXTAREA" &&
+      windowValue?.matchMedia?.("(pointer:coarse)").matches;
+    if (focusTarget && !focusTarget.disabled && !avoidKeyboard) {
       try { focusTarget.focus({ preventScroll: true }); } catch { focusTarget.focus(); }
     }
   }
 
-  async function close({ restoreFocus = true } = {}) {
+  async function close({ restoreFocus = true, refresh = true, resume = true } = {}) {
     if (!active) return false;
     const trigger = active.trigger;
     const onClosed = active.onClosed;
+    if (active.history && !destroyed && resume) {
+      const draft = conversation.at(-1)?.role === "user" ? conversation.at(-1).message
+        : overlay.querySelector("[data-course-assistance-message]")?.value || "";
+      const key = active.history.key;
+      suspended.delete(key);
+      if (draft || prepared || proposal) {
+        // As propostas só podem ser retomadas na revisão que as originou.
+        suspended.set(key, {
+          draft, revision: originalScope.configuration?.courseRevision,
+          proposal, prepared, previousCandidate, writeTargetIds: active.writeTargetIds,
+          appendOnly: active.appendOnly
+        });
+        if (suspended.size > 4) suspended.delete(suspended.keys().next().value);
+      }
+    }
     abortPending();
+    markStudySuggestions(reading, null);
+    reading = null;
+    originalScope = null;
+    previousCandidate = null;
     overlay?.remove?.();
     documentValue?.removeEventListener?.("keydown", keydown);
     overlay = null;
@@ -347,9 +369,8 @@ export function createCourseProviderAssistance({
     status = "";
     error = "";
     connectionOpen = false;
-    if (typeof session.clear === "function") session.clear();
-    else session.update({ ...EMPTY_CONFIG });
-    if (!destroyed) onClosed?.();
+
+    if (!destroyed) onClosed?.({ refresh, restoreFocus });
     if (restoreFocus) trigger?.focus?.({ preventScroll: true });
     return true;
   }
@@ -357,6 +378,7 @@ export function createCourseProviderAssistance({
   async function sendMessage() {
     if (!active || pending) return false;
     syncForm();
+    messageDraft = text(messageDraft);
     if (!messageDraft) {
       error = "Escreva uma mensagem antes de enviar.";
       render({ focusSelector: "[data-course-assistance-message]" });
@@ -373,20 +395,39 @@ export function createCourseProviderAssistance({
     if (missingSelector) {
       connectionOpen = true;
       status = "";
-      error = "Escolha o serviço e informe a chave desta sessão antes de enviar.";
+      error = "Escolha o serviço e informe a chave antes de enviar.";
       render({
         focusSelector: missingSelector,
-        revealSelector: "[data-course-assistance-connection-toggle]"
+        revealSelector: missingSelector === "[data-course-assistance-provider]"
+          ? ".course-assistance-connection-fields" : ".course-assistance-secret"
       });
       return false;
     }
+    if (settingsDirty) {
+      pending = true;
+      const settingsEpoch = requestEpoch;
+      const stored = await rememberSettings();
+      if (!active || settingsEpoch !== requestEpoch) return false;
+      pending = false;
+      if (!stored) {
+        if (active) render({ scrollBodyToEnd: true });
+        return false;
+      }
+    }
+    if (!canSend()) return false;
+    connectionOpen = false;
+    if (choosingTargets) {
+      active.onChooseTargets(null);
+      choosingTargets = false;
+    }
     const userMessage = messageDraft;
+    const priorConversation = conversation;
     conversation = [...conversation, { role: "user", message: userMessage }]
       .slice(-COURSE_ASSISTANCE_LIMITS.maximumConversationTurns * 2);
     messageDraft = "";
     const currentProposal = proposal;
     pending = true;
-    status = "Conversando sobre a mudança…";
+    status = "Consultando o serviço…";
     error = "";
     const epoch = ++requestEpoch;
     requestController = new AbortController();
@@ -395,6 +436,12 @@ export function createCourseProviderAssistance({
       scrollBodyToEnd: true
     });
     try {
+      if (!active.configuration && active.loadConfiguration) {
+        const configuration = await active.loadConfiguration(active.scope);
+        if (!active || epoch !== requestEpoch) return false;
+        if (!canSend()) throw new Error("Verifique a conexão e sincronize o curso antes de enviar.");
+        active.configuration = originalScope.configuration = configuration;
+      }
       const response = await requestCourseAssistanceDiscussion({
         project: active.project,
         selection: active.selection,
@@ -405,7 +452,10 @@ export function createCourseProviderAssistance({
         message: userMessage,
         conversation: conversation.slice(0, -1),
         currentProposal,
-        providerConfig: session.read(),
+        previousCandidate,
+        appendOnly: Boolean(active.appendOnly),
+        explanationOnly: active.explanationOnly,
+        providerConfig: { ...session.read(), sessionId },
         runtimeConfig,
         fetchImpl,
         signal: requestController.signal
@@ -413,15 +463,31 @@ export function createCourseProviderAssistance({
       if (!active || epoch !== requestEpoch) return false;
       conversation = [...conversation, { role: "assistant", message: response.message }]
         .slice(-COURSE_ASSISTANCE_LIMITS.maximumConversationTurns * 2);
+      clearArmed = false;
       proposal = response.proposal;
-      prepared = null;
-      status = proposal
-        ? "Revise a proposta. Você pode refiná-la na conversa ou preparar uma prévia."
-        : "";
+      prepared = response.prepared || null;
+      if (prepared) previousCandidate = prepared.candidate;
+      else if (!proposal) previousCandidate = null;
+      previewMode = "proposed";
+      status = "";
+      if (active.history) {
+        try {
+          await active.history.write(conversation);
+        } catch {
+          if (active && epoch === requestEpoch) error = "A conversa ficou disponível só nesta sessão.";
+        }
+        if (!active || epoch !== requestEpoch) return false;
+      }
+      if (active.getHost && proposal && !prepared) {
+        pending = false;
+        return await acceptProposal();
+      }
       return true;
     } catch (caught) {
       if (!active || epoch !== requestEpoch) return false;
       error = publicErrorMessage(caught, "Não foi possível concluir a conversa.");
+      conversation = priorConversation;
+      messageDraft = userMessage;
       status = "";
       return false;
     } finally {
@@ -430,7 +496,8 @@ export function createCourseProviderAssistance({
         requestController = null;
         render({
           focusSelector: "[data-course-assistance-message]",
-          scrollBodyToEnd: true
+          scrollBodyToEnd: Boolean(error),
+          revealSelector: error ? "" : ".course-assistance-conversation li:last-child"
         });
       }
     }
@@ -439,6 +506,7 @@ export function createCourseProviderAssistance({
   async function acceptProposal() {
     if (!active || !proposal || pending) return false;
     syncForm();
+    if (!canSend()) return false;
     const acceptedProposal = proposal;
     pending = true;
     status = "Preparando e validando a prévia…";
@@ -452,17 +520,21 @@ export function createCourseProviderAssistance({
         selection: active.selection,
         configuration: active.configuration,
         confirmedProposal: acceptedProposal,
+        explanationOnly: active.explanationOnly,
         conversation,
         writeTargetIds: active.writeTargetIds,
-        providerConfig: session.read(),
+        previousCandidate,
+        appendOnly: Boolean(active.appendOnly),
+        providerConfig: { ...session.read(), sessionId },
         runtimeConfig,
         fetchImpl,
         signal: requestController.signal
       });
       if (!active || epoch !== requestEpoch) return false;
       prepared = candidate;
+      previousCandidate = candidate.candidate;
       previewMode = "proposed";
-      status = "Confira o original e a prévia antes de aplicar ao rascunho.";
+      status = "";
       return true;
     } catch (caught) {
       if (!active || epoch !== requestEpoch) return false;
@@ -476,22 +548,22 @@ export function createCourseProviderAssistance({
       if (active && epoch === requestEpoch) {
         pending = false;
         requestController = null;
-        render({ focusSelector: prepared ? "[data-course-assistance-apply]" : "[data-course-assistance-message]",
-          revealSelector: prepared ? ".course-assistance-preview" : "" });
+        render({ focusSelector: prepared ? "[data-course-assistance-preview=proposed]" : "[data-course-assistance-message]",
+          revealSelector: prepared ? ".course-assistance-preview" : "", scrollBodyToEnd: !prepared });
       }
     }
   }
 
-  async function applyPreview() {
+  async function applyPreview(save = false) {
     if (!active || !prepared || !previewReady || pending) return false;
     pending = true;
     const epoch = ++requestEpoch;
     const candidate = prepared;
     render();
     try {
-      await Promise.resolve(active.onApplyDraft(candidate));
+      await Promise.resolve(active.onApplyDraft(candidate, { save }));
       if (!active || epoch !== requestEpoch) return false;
-      return close();
+      return close({ resume: false, restoreFocus: !active.explanationOnly });
     } catch (caught) {
       if (!active || epoch !== requestEpoch) return false;
       error = publicErrorMessage(caught, "Não foi possível aplicar a prévia ao rascunho.");
@@ -505,28 +577,66 @@ export function createCourseProviderAssistance({
     }
   }
 
+  function canSend() {
+    if (windowValue?.navigator?.onLine === false || active.canSend?.() === false) {
+      error = "Verifique a conexão e sincronize o curso antes de enviar.";
+      render({ scrollBodyToEnd: true });
+      return false;
+    }
+    return true;
+  }
+
   function changeProvider(event) {
-    if (!event.target.matches?.("[data-course-assistance-provider]")) return;
+    messageDraft = overlay.querySelector("[data-course-assistance-message]").value;
+    const providerId = event.target.value;
+    if (session.select) session.select(providerId);
+    else session.update({ providerId, model: Object.keys(PROVIDERS[providerId]?.models || {})[0] || "", apiKey: "" });
+    settingsDirty = true;
+    error = "";
+    render({ focusSelector: "[data-course-assistance-provider]", revealSelector: ".course-assistance-connection-fields" });
+  }
+
+  function attach() {
+    const host = active?.getHost?.();
+    if (!host || !overlay) return;
+    if (overlay.parentElement !== host) host.appendChild(overlay);
+    reading = host.querySelector(active.explanationOnly ? ".study-explanation-body" : ".card-sheet-content");
+    markStudySuggestions(reading, prepared, revealChange);
+  }
+
+  async function switchScope() {
+    if (!active?.loadAppend || pending || proposal) return;
     syncForm();
-    const current = session.read();
-    session.update({
-      ...current,
-      model: MODEL_PRESETS.find(({ value }) => value.startsWith(
-        current.providerId === "openai" ? "gpt-" : current.providerId === "gemini" ? "gemini-" : "deepseek-"
-      ))?.value || "",
-      apiKey: ""
-    });
-    connectionOpen = true;
+    if (!canSend()) return;
+    const epoch = ++requestEpoch;
+    pending = true;
+    error = "";
     render();
+    try {
+      const scope = active.appendOnly ? originalScope : await active.loadAppend();
+      if (!active || epoch !== requestEpoch) return;
+      Object.assign(active, scope);
+      choosingTargets = false;
+      active.onChooseTargets?.(null);
+      status = "";
+    } catch (caught) {
+      if (active && epoch === requestEpoch) error = publicErrorMessage(caught, "Não foi possível abrir a microssequência.");
+    } finally {
+      if (active && epoch === requestEpoch) {
+        pending = false;
+        render({ focusSelector: "[data-course-assistance-message]", scrollBodyToEnd: true });
+      }
+    }
   }
 
   function keydown(event) {
+    if (event.defaultPrevented) return;
     if (event.key === "Escape") {
       event.preventDefault?.();
       void close();
       return;
     }
-    if (event.key !== "Tab") return;
+    if (active?.getHost || event.key !== "Tab") return;
     const elements = focusable(overlay?.querySelector(".course-assistance-sheet"));
     if (!elements.length) return;
     const first = elements[0];
@@ -541,6 +651,13 @@ export function createCourseProviderAssistance({
   function bind() {
     overlay.querySelectorAll?.("[data-course-assistance-close]").forEach((node) =>
       node.addEventListener("click", () => void close()));
+    overlay.querySelector("[data-course-assistance-message]")?.addEventListener("input", () => {
+      if (!clearArmed) return;
+      clearArmed = false;
+      status = "";
+      syncForm();
+      render({ focusSelector: "[data-course-assistance-message]" });
+    });
     overlay.querySelector("[data-course-assistance-form]")?.addEventListener("submit", (event) => {
       event.preventDefault?.(); void sendMessage();
     });
@@ -557,32 +674,108 @@ export function createCourseProviderAssistance({
     overlay.querySelector("[data-course-assistance-discard-preview]")?.addEventListener("click", () => {
       if (pending) return;
       syncForm();
+      if (prepared?.rewrites || active?.getHost) proposal = null;
       prepared = null;
+      previousCandidate = null;
+      error = "";
       status = "Prévia descartada. O conteúdo original foi preservado.";
       render({ focusSelector: "[data-course-assistance-message]" });
     });
     overlay.querySelector("[data-course-assistance-provider]")
       ?.addEventListener("change", changeProvider);
-    overlay.querySelector("[data-course-assistance-connection-toggle]")
-      ?.addEventListener("click", (event) => {
-      connectionOpen = !connectionOpen;
-      const connection = event.currentTarget.closest(".course-assistance-connection");
-      const fields = connection?.querySelector(".course-assistance-connection-fields");
-      connection?.setAttribute("data-open", connectionOpen ? "true" : "false");
-      event.currentTarget.setAttribute("aria-expanded", connectionOpen ? "true" : "false");
-      if (fields) fields.hidden = !connectionOpen;
-      if (connectionOpen) {
-        const body = overlay.querySelector("[data-course-assistance-body]");
-        if (body?.getBoundingClientRect && event.currentTarget.getBoundingClientRect) {
-          body.scrollTop += event.currentTarget.getBoundingClientRect().top -
-            body.getBoundingClientRect().top;
+    const click = (name, handler) => overlay.querySelector(`[data-course-assistance-${name}]`)
+      ?.addEventListener("click", handler);
+    click("discard-plan", () => {
+      if (pending) return;
+      syncForm();
+      proposal = null;
+      previousCandidate = null;
+      error = "";
+      status = "Proposta descartada.";
+      render({ focusSelector: "[data-course-assistance-message]", scrollBodyToEnd: true });
+    });
+    click("connection-toggle", toggleSettings);
+    click("save-settings", () => {
+      syncForm();
+      if (!session.read().apiKey) {
+        error = "Informe a chave antes de guardar.";
+        render({ focusSelector: "[data-course-assistance-key]", scrollBodyToEnd: true });
+      } else toggleSettings();
+    });
+    click("forget", async () => {
+      syncForm();
+      try {
+        if (session.forget) await session.forget();
+        else session.update({ ...session.read(), apiKey: "" });
+        settingsDirty = false;
+        error = "";
+      } catch { error = "Não foi possível apagar a chave. Tente novamente."; }
+      render({ focusSelector: "[data-course-assistance-key]" });
+    });
+    click("save", () => void applyPreview(true));
+    click("expand", () => {
+      syncForm();
+      expanded = !expanded;
+      render({ focusSelector: "[data-course-assistance-expand]" });
+    });
+    click("clear", async () => {
+      if (!active?.history || pending) return;
+      syncForm();
+      if (!clearArmed) {
+        clearArmed = true;
+        status = "Toque em confirmar para apagar a conversa desta tela neste dispositivo.";
+        render({ focusSelector: "[data-course-assistance-clear]", scrollBodyToEnd: true });
+        return;
+      }
+      const epoch = ++requestEpoch;
+      pending = true;
+      error = "";
+      status = "";
+      render();
+      try {
+        await active.history.write([]);
+        if (!active || epoch !== requestEpoch) return;
+        suspended.delete(active.history.key);
+        proposal = null;
+        prepared = null;
+        previousCandidate = null;
+        conversation = [];
+        sessionId = globalThis.crypto.randomUUID();
+        clearArmed = false;
+        error = "";
+        status = "";
+      } catch {
+        if (active && epoch === requestEpoch) error = "Não foi possível apagar a cópia local da conversa.";
+      } finally {
+        if (active && epoch === requestEpoch) {
+          pending = false;
+          render({
+            focusSelector: error ? "[data-course-assistance-clear]" : "[data-course-assistance-message]"
+          });
         }
+      }
+    });
+    click("targets", () => {
+      if (pending || proposal) return;
+      syncForm();
+      choosingTargets = !choosingTargets;
+      active.writeTargetIds = ["study_unit"];
+      active.onChooseTargets(choosingTargets ? active.writeTargetIds : null);
+      render({ focusSelector: "[data-course-assistance-targets]" });
+    });
+    click("append", () => void switchScope());
+    overlay.querySelector("[data-course-assistance-message]")?.addEventListener("keydown", event => {
+      if (event.key === "Enter" && !event.isComposing && !event.shiftKey &&
+          (event.ctrlKey || event.metaKey || windowValue?.matchMedia?.("(pointer:fine)").matches)) {
+        event.preventDefault();
+        void sendMessage();
       }
     });
   }
 
   const handleOnline = () => {
     if (!active || pending) return;
+    syncForm();
     error = "";
     status = "Conexão restabelecida. A conversa foi preservada.";
     render();
@@ -591,7 +784,17 @@ export function createCourseProviderAssistance({
 
   return Object.freeze({
     get opened() { return Boolean(active); },
+    get docked() { return Boolean(active?.getHost); },
+    get explanationOnly() { return Boolean(active?.explanationOnly); },
     get pending() { return pending; },
+    attach,
+    setTargets(ids) {
+      if (!choosingTargets || !active || pending || proposal) return false;
+      syncForm();
+      active.writeTargetIds = [...ids];
+      render();
+      return true;
+    },
     open({
       trigger = null,
       project,
@@ -599,6 +802,8 @@ export function createCourseProviderAssistance({
       configuration,
       scope,
       targetTitle,
+      getHost, onChooseTargets, loadAppend, canSend, loadConfiguration,
+      history = null, turns = [], explanationOnly = false, originalExplanation = null,
       writeTargetId = "",
       writeTargetIds = [],
       onApplyDraft,
@@ -616,17 +821,32 @@ export function createCourseProviderAssistance({
             .map(text).filter(Boolean))];
           return normalized.length ? normalized : scope === "study_unit" ? ["study_unit"] : [];
         })(),
-        onApplyDraft, onClosed
+        onApplyDraft, onClosed, getHost, onChooseTargets, loadAppend, canSend, loadConfiguration,
+        history, explanationOnly, originalExplanation
       };
+      originalScope = { scope, configuration, targetTitle, writeTargetIds: active.writeTargetIds, appendOnly: false };
+      sessionId = globalThis.crypto.randomUUID();
+      expanded = false;
+      choosingTargets = false;
       overlay = documentValue.createElement("div");
       overlay.className = "course-assistance-overlay";
       overlay.setAttribute("data-course-assistance", "");
-      documentValue.body.appendChild(overlay);
+      if (getHost) {
+        overlay.classList.add("is-docked");
+        attach();
+      } else documentValue.body.appendChild(overlay);
       documentValue.addEventListener?.("keydown", keydown);
-      conversation = [];
-      proposal = null;
-      prepared = null;
-      messageDraft = "";
+      const saved = history && suspended.get(history.key);
+      if (history) suspended.delete(history.key);
+      const current = saved && configuration && !saved.appendOnly && saved.revision === configuration.courseRevision;
+      conversation = turns.slice(-COURSE_ASSISTANCE_LIMITS.maximumConversationTurns * 2);
+      clearArmed = false;
+      proposal = current ? saved.proposal : null;
+      prepared = current ? saved.prepared : null;
+      previousCandidate = current ? saved.previousCandidate : null;
+      if (current) active.writeTargetIds = saved.writeTargetIds;
+      previewMode = "proposed";
+      messageDraft = saved?.draft || "";
       status = "";
       error = "";
       const config = session.read();
@@ -640,7 +860,7 @@ export function createCourseProviderAssistance({
       connectionOpen = Boolean(missingSelector);
       render({
         focusSelector: missingSelector || "[data-course-assistance-message]",
-        revealSelector: missingSelector ? "[data-course-assistance-connection-toggle]" : ""
+        revealSelector: missingSelector ? ".course-assistance-connection-fields" : ".course-assistance-conversation li:last-child"
       });
       return true;
     },
@@ -666,6 +886,7 @@ export function createCourseProviderAssistance({
       destroyed = true;
       windowValue?.removeEventListener?.("online", handleOnline);
       documentValue?.removeEventListener?.("keydown", keydown);
+      suspended.clear();
       if (ownsSession) session.destroy?.();
       void close({ restoreFocus: false });
     }

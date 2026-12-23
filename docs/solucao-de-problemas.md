@@ -112,7 +112,9 @@ Leia a mensagem: a resposta pode ter se perdido depois de o servidor guardar a a
 
 ### A assistência por IA não responde
 
-Confira primeiro o provedor e o modelo de IA escolhidos, além do estado da conexão. A chave de acesso autoriza o uso desse serviço externo; verifique se ela continua válida e se há cota disponível. A chave e a conversa duram somente durante a sessão, por isso preserve qualquer proposta que já tenha sido aplicada ao rascunho antes de recarregar ou fechar.
+Verifique a conexão e a sincronização, o modelo, a validade da chave e a cota disponível. O histórico da unidade ou da Explicação pode ser consultado sem conexão neste dispositivo. Se uma resposta não chegou antes de você mudar de tela, volte à tela de origem e confira a pergunta antes de reenviá-la. O serviço pode ter processado a primeira chamada.
+
+Salve as edições que deseja manter antes de recarregar o aplicativo. As prévias pendentes ficam apenas em memória. A chave cifrada é mantida por conta e serviço no dispositivo. Em outro aparelho, informe a chave novamente em **Configurar IA**. Consulte os [detalhes do envio aos serviços de IA](assistencia-por-ia.md).
 
 Enquanto a prévia não for aplicada e salva, o curso conserva o conteúdo anterior. Você pode continuar a edição manual ou usar uma conversa externa conectada para uma tarefa mais ampla. O [guia de assistência](assistencia-por-ia.md) distingue esses percursos e os dados enviados.
 

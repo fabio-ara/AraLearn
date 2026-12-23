@@ -1,8 +1,31 @@
 .study-explanation-reading > .editor-head {
-  grid-template-columns: minmax(0, 1fr) max-content;
+  flex: none;
+  height: calc(var(--tap) + 1px);
+  padding-bottom: 0;
 }
-.study-explanation-reading > .editor-head > h2 { margin: 0; min-width: 0; }
-.study-explanation-reading > .editor-head > button { width: var(--tap); height: var(--tap); padding: 0; }
+.study-explanation-head-actions { flex: 1; }
+.study-explanation-tools, .study-explanation-head-buttons, [data-explanation-assistance] { flex: none; }
+[data-explanation-assistance][aria-expanded="true"] {
+  background: var(--surface-selection);
+  border-color: var(--action-primary);
+  color: var(--action-primary);
+}
+.study-explanation-status {
+  flex: 1;
+  min-width: 0;
+  height: var(--tap);
+  margin: 0;
+  padding: 2px var(--control-gap);
+  color: var(--text-secondary);
+  overflow: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+  font-size: var(--type-xs);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.study-explanation-status.is-error { color: var(--status-danger); }
+.study-explanation-status:empty { visibility: hidden; }
 .study-reader-line > .study-unit-sources { flex: 0 0 var(--tap); width: var(--tap); height: var(--tap); padding: 0; }
 .study-reader-line > .study-unit-sources:focus-visible { outline-offset: -3px; }
 .study-explanation-body { font-size: var(--type-prose); line-height: var(--leading-prose); color: var(--resource-text); overflow-anchor: none; }

@@ -17,8 +17,7 @@ import {
 const RUNTIME = Object.freeze({
   developmentRuntime: true,
   assistAllowedOrigins: Object.freeze([
-    "https://api.openai.com",
-    "https://generativelanguage.googleapis.com",
+    "https://opencode.ai",
     "https://api.deepseek.com"
   ])
 });
@@ -33,34 +32,27 @@ function jsonResponse(data, { status = 200 } = {}) {
 
 function providerOutput(providerId, value) {
   const content = JSON.stringify(value);
-  if (providerId === "openai") {
-    return { output: [{ content: [{ type: "output_text", text: content }] }] };
-  }
-  if (providerId === "gemini") {
-    return { candidates: [{ finishReason: "STOP", content: { parts: [{ text: content }] } }] };
-  }
   return { choices: [{ finish_reason: "stop", message: { content } }] };
 }
 
 test("sessão contextual mantém configuração em memória e zera a credencial ao destruir", () => {
   const session = createCourseProviderSession();
   session.update({
-    providerId: "openai",
-    model: "modelo-escolhido",
+    providerId: "deepseek",
+    model: "deepseek-flash",
     apiKey: "segredo-da-sessao",
     timeoutMs: 45_000
   });
   assert.equal(session.read().apiKey, "segredo-da-sessao");
   assert.deepEqual(session.snapshot(), {
-    providerId: "openai",
-    model: "modelo-escolhido",
+    providerId: "deepseek",
+    model: "deepseek-flash",
     hasCredential: true,
     destroyed: false
   });
   assert.doesNotMatch(JSON.stringify(session.snapshot()), /segredo-da-sessao/u);
-  assert.deepEqual(COURSE_ASSISTANCE_MODEL_PRESETS.map(({ value }) => value), [
-    "gpt-5.6-luna", "gemini-2.5-flash", "deepseek-v4-pro", "deepseek-v4-flash"
-  ]);
+  assert.deepEqual([...new Set(COURSE_ASSISTANCE_MODEL_PRESETS.map(item => item.providerId))],
+    ["deepseek", "opencode-go"]);
   session.destroy();
   assert.equal(session.snapshot().hasCredential, false);
   assert.equal(session.snapshot().destroyed, true);
@@ -69,7 +61,7 @@ test("sessão contextual mantém configuração em memória e zera a credencial 
 
 test("runtime autenticado oferece assistência no Estudo sem carregar a antiga superfície", () => {
   const source = readFileSync(new URL("../../public/main.js", import.meta.url), "utf8");
-  assert.match(source, /courseProviderSession\s*=\s*visitor\s*\?\s*null\s*:\s*createCourseProviderSession\(\)/u);
+  assert.match(source, /courseProviderSession\s*=\s*visitor\s*\?\s*null\s*:\s*createCourseProviderSession\(\{ store: courseLocalStore \}\)/u);
   assert.match(source,
     /createCourseStudyApplication\(\{[\s\S]*?providerAssistanceSession:\s*courseProviderSession/u);
   assert.doesNotMatch(source, /createCourseAuthoringSurface|onOpenStudyContent/u);
@@ -77,102 +69,50 @@ test("runtime autenticado oferece assistência no Estudo sem carregar a antiga s
     /function quiesceAraLearnAuthenticatedInteractions\(\)[\s\S]*?courseProviderSession\?\.destroy\?\.\(\)/u);
 });
 
-test("OpenAI usa schema estrito e Gemini mantém a credencial fora da URL", () => {
-  const schema = {
-    type: "object",
-    additionalProperties: false,
-    required: ["message", "proposal"],
-    properties: { message: { type: "string" }, proposal: { type: ["object", "null"], properties: {} } }
-  };
-  const openai = normalizeStudyUnitProviderConfig({
-    providerId: "openai", model: "gpt-5.6-luna", apiKey: "openai-secret"
-  }, RUNTIME);
-  const openaiRequest = buildStudyUnitProviderRequest(openai, {
-    system: "Sistema", prompt: "Pedido", schema
-  });
-  const openaiBody = JSON.parse(openaiRequest.init.body);
-  assert.equal(openaiRequest.url, "https://api.openai.com/v1/responses");
-  assert.equal(openaiRequest.init.redirect, "error");
-  assert.equal(openaiBody.store, false);
-  assert.equal(openaiBody.text.format.type, "json_schema");
-  assert.equal(openaiBody.text.format.strict, true);
-  assert.equal(openaiBody.text.format.schema.additionalProperties, false);
-  assert.doesNotMatch(`${openaiRequest.url}${openaiRequest.init.body}`, /openai-secret/u);
-
-  const gemini = normalizeStudyUnitProviderConfig({
-    providerId: "gemini", model: "gemini-2.5-flash", apiKey: "gemini-secret"
-  }, RUNTIME);
-  const geminiRequest = buildStudyUnitProviderRequest(gemini, {
-    system: "Sistema", prompt: "Pedido", schema
-  });
-  assert.equal(geminiRequest.init.headers["x-goog-api-key"], "gemini-secret");
-  assert.equal(geminiRequest.init.redirect, "error");
-  const geminiBody = JSON.parse(geminiRequest.init.body);
-  assert.deepEqual(geminiBody.generationConfig.responseJsonSchema, schema);
-  assert.equal(Object.hasOwn(geminiBody.generationConfig, "responseSchema"), false);
-  assert.doesNotMatch(geminiRequest.url, /key=|gemini-secret/u);
-  assert.deepEqual(parseStudyUnitProviderOutput("gemini", providerOutput("gemini", {
-    message: "Ok"
-  })), { message: "Ok" });
-});
-
-test("produção aceita provider remoto oficial com chave efêmera", () => {
-  const production = {
-    assistAllowedOrigins: [
-      "https://api.openai.com",
-      "https://generativelanguage.googleapis.com",
-      "https://api.deepseek.com"
-    ]
-  };
-  assert.equal(normalizeStudyUnitProviderConfig({
-    providerId: "openai", model: "gpt-5.6-luna", apiKey: "chave"
-  }, production).providerId, "openai");
-});
-
-test("OpenAI, Gemini e DeepSeek usam adaptadores próprios e saídas estruturadas", () => {
-  const schema = { type: "object", additionalProperties: false, properties: {} };
-  for (const [providerId, model] of [
-    ["openai", "gpt-5.6-luna"],
-    ["gemini", "gemini-2.5-flash"],
-    ["deepseek", "deepseek-v4-pro"]
-  ]) {
-    const config = normalizeStudyUnitProviderConfig({
-      providerId,
-      model,
-      apiKey: `${providerId}-stub`
-    }, RUNTIME);
+test("cada modelo usa somente a origem oficial, credencial separada, JSON e teto por operação", () => {
+  for (const { providerId, value: model } of COURSE_ASSISTANCE_MODEL_PRESETS) {
+    const config = normalizeStudyUnitProviderConfig({ providerId, model, apiKey: "secret-test" }, RUNTIME);
+    const schema = { type: "object" };
     const request = buildStudyUnitProviderRequest(config, {
-      system: "Sistema",
-      prompt: "Pedido",
-      schema
+      system: "Sistema", prompt: "Pedido", schema, maxTokens: 1200
     });
-    assert.equal(new URL(request.url).origin, ({
-      openai: "https://api.openai.com",
-      gemini: "https://generativelanguage.googleapis.com",
-      deepseek: "https://api.deepseek.com"
-    })[providerId]);
-    assert.deepEqual(parseStudyUnitProviderOutput(
-      providerId,
-      providerOutput(providerId, { message: providerId })
-    ), { message: providerId });
+    assert.equal(request.url, providerId === "deepseek" ? "https://api.deepseek.com/chat/completions"
+      : "https://opencode.ai/inference/go/v1/chat/completions");
+    assert.equal(request.init.headers.authorization, "Bearer secret-test");
+    assert.equal(request.init.redirect, "error");
+    assert.equal(request.init.credentials, "omit");
+    assert.doesNotMatch(request.url + request.init.body, /secret-test/u);
+    const body = JSON.parse(request.init.body);
+    assert.equal(body.response_format.type, "json_object");
+    assert.ok(body.messages[0].content.endsWith(JSON.stringify(schema)));
+    assert.equal(body.max_tokens, 1200);
+    assert.equal(body.model, model);
+    assert.equal(body.messages[1].content, "Pedido");
+    assert.deepEqual(parseStudyUnitProviderOutput(providerId,
+      providerOutput(providerId, { message: "Olá" })), { message: "Olá" });
+    assert.throws(() => buildStudyUnitProviderRequest({ ...config, endpoint: "https://example.org" }, {}),
+      error => error.code === "provider_endpoint_mismatch");
   }
+  for (const providerId of ["gemini", "openai", "__proto__"]) {
+    assert.throws(() => normalizeStudyUnitProviderConfig({
+      providerId, model: "deepseek-flash", apiKey: "secret-test"
+    }, RUNTIME), error => error.code === "provider_not_selected");
+  }
+  assert.throws(() => normalizeStudyUnitProviderConfig({
+    providerId: "deepseek", model: "qwen3.7-plus", apiKey: "secret-test"
+  }, RUNTIME), error => error.code === "provider_model_invalid");
 });
 
 test("adaptadores distinguem recusa, credencial, cota e chave ausente sem chamadas reais", async () => {
   assert.throws(() => normalizeStudyUnitProviderConfig({
-    providerId: "gemini",
-    model: "gemini-2.5-flash",
-    apiKey: ""
+    providerId: "deepseek", model: "deepseek-flash", apiKey: ""
   }, RUNTIME), (error) => error.code === "provider_credential_missing");
-  for (const [providerId, payload] of [
-    ["openai", { output: [{ content: [{ type: "refusal", refusal: "não" }] }] }],
-    ["gemini", { candidates: [{ finishReason: "SAFETY", content: { parts: [] } }] }],
-    ["deepseek", { choices: [{ finish_reason: "content_filter", message: { content: "" } }] }]
-  ]) {
-    assert.throws(
-      () => parseStudyUnitProviderOutput(providerId, payload),
-      (error) => error.code === "provider_refusal"
-    );
+  for (const providerId of ["opencode-go", "deepseek"]) {
+    for (const reason of ["content_filter", "length"]) {
+      assert.throws(() => parseStudyUnitProviderOutput(providerId,
+        { choices: [{ finish_reason: reason, message: { content: "" } }] }),
+      error => error.code === (reason === "length" ? "provider_output_incomplete" : "provider_refusal"));
+    }
   }
   const config = normalizeStudyUnitProviderConfig({
     providerId: "deepseek",
@@ -187,13 +127,12 @@ test("adaptadores distinguem recusa, credencial, cota e chave ausente sem chamad
   for (const [status, code, calls] of [
     [401, "provider_auth_failed", 1],
     [403, "provider_auth_failed", 1],
-    [429, "provider_temporarily_unavailable", 2]
+    [429, "provider_temporarily_unavailable", 1]
   ]) {
     let count = 0;
     await assert.rejects(callStudyUnitProvider({
       config,
       request,
-      retryDelayMs: 0,
       fetchImpl: async () => {
         count += 1;
         return jsonResponse({}, { status });
@@ -203,59 +142,76 @@ test("adaptadores distinguem recusa, credencial, cota e chave ausente sem chamad
   }
 });
 
+test("relay diferencia sessão, permissão, credencial e timeout sem repetir a chamada", async () => {
+  const config = normalizeStudyUnitProviderConfig({
+    providerId: "deepseek", model: "deepseek-v4-pro", apiKey: "stub-credential"
+  }, RUNTIME);
+  const request = buildStudyUnitProviderRequest(config, {
+    system: "Sistema", prompt: "Pedido", schema: { type: "object", properties: {} }
+  });
+  for (const [status, body, expectedCode, message] of [
+    [401, { error: { code: "provider_auth_failed" } }, "provider_auth_failed", /credencial/u],
+    [403, { error: { code: "provider_auth_failed" } }, "provider_auth_failed", /credencial/u],
+    [401, { ok: false, error: { code: "authentication_required" } },
+      "provider_session_invalid", /sessão/u],
+    [403, { ok: false, error: { code: "insufficient_scope" } },
+      "provider_request_rejected", /permissão/u],
+    [504, { error: { code: "provider_timeout" } }, "provider_timeout", /limite/u]
+  ]) {
+    let calls = 0;
+    await assert.rejects(callStudyUnitProvider({
+      config,
+      request,
+      fetchImpl: async () => {
+        calls += 1;
+        return new Response(JSON.stringify(body), {
+          status, headers: { "Content-Type": "application/json" }
+        });
+      }
+    }), (error) => error.code === expectedCode && message.test(error.message) &&
+      !error.message.includes("stub-credential"));
+    assert.equal(calls, 1);
+  }
+});
+
 test("produção rejeita relay local como provider da assistência", () => {
   const production = {
     assistAllowedOrigins: [
-      "https://api.openai.com",
+      "https://opencode.ai",
       "https://generativelanguage.googleapis.com",
       "https://api.deepseek.com"
     ]
   };
   assert.throws(() => normalizeStudyUnitProviderConfig({
-    providerId: "local", model: "gpt-5.6-luna",
+    providerId: "local", model: "deepseek-flash",
     endpoint: "http://127.0.0.1:4183/v1/chat/completions"
   }, production), /serviço|provider|origem/iu);
 });
 
-test("falha transitória tem só um retry e nunca reflete dados sensíveis", async () => {
+test("falha transitória não repete um envio cobrável nem reflete dados sensíveis", async () => {
   const secret = "segredo-nao-vaza-em-erro";
   const config = normalizeStudyUnitProviderConfig({
-    providerId: "openai", model: "gpt-5.6-luna", apiKey: secret
+    providerId: "deepseek", model: "deepseek-flash", apiKey: secret
   }, RUNTIME);
   const request = buildStudyUnitProviderRequest(config, {
     system: "Sistema", prompt: "Pedido",
     schema: { type: "object", properties: {} }
   });
   let calls = 0;
-  const value = await callStudyUnitProvider({
-    config,
-    request,
-    retryDelayMs: 0,
-    fetchImpl: async () => {
-      calls += 1;
-      if (calls === 1) throw new TypeError(`${secret} known.person@example.test`);
-      return jsonResponse(providerOutput("openai", { message: "Ok" }));
-    }
-  });
-  assert.equal(calls, 2);
-  assert.equal(value.message, "Ok");
-
-  calls = 0;
   await assert.rejects(callStudyUnitProvider({
     config,
     request,
-    retryDelayMs: 0,
     fetchImpl: async () => {
       calls += 1;
       throw new TypeError(secret);
     }
   }), (error) => error.code === "provider_network_failure" && !error.message.includes(secret));
-  assert.equal(calls, 2);
+  assert.equal(calls, 1);
 });
 
 test("resposta acima do teto, timeout e cancelamento interrompem o transporte", async () => {
   const config = normalizeStudyUnitProviderConfig({
-    providerId: "openai", model: "gpt-5.6-luna", apiKey: "stub-credential"
+    providerId: "deepseek", model: "deepseek-flash", apiKey: "stub-credential"
   }, RUNTIME);
   const request = buildStudyUnitProviderRequest(config, {
     system: "Sistema", prompt: "Pedido", schema: { type: "object", properties: {} }
@@ -264,7 +220,6 @@ test("resposta acima do teto, timeout e cancelamento interrompem o transporte", 
   await assert.rejects(callStudyUnitProvider({
     config,
     request,
-    retryDelayMs: 0,
     fetchImpl: async () => ({
       ok: true,
       status: 200,
@@ -282,7 +237,6 @@ test("resposta acima do teto, timeout e cancelamento interrompem o transporte", 
   await assert.rejects(callStudyUnitProvider({
     config: { ...config, timeoutMs: 1 },
     request,
-    retryDelayMs: 0,
     fetchImpl: (_url, { signal }) => new Promise((_resolve, reject) => {
       signal.addEventListener("abort", () => {
         const error = new Error("aborted");
@@ -297,7 +251,6 @@ test("resposta acima do teto, timeout e cancelamento interrompem o transporte", 
     config: { ...config, timeoutMs: 10_000 },
     request,
     signal: abort.signal,
-    retryDelayMs: 0,
     fetchImpl: (_url, { signal }) => new Promise((_resolve, reject) => {
       signal.addEventListener("abort", () => {
         const error = new Error("aborted");

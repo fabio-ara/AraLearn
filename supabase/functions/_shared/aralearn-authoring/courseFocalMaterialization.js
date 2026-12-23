@@ -45,6 +45,17 @@ export function completeHumanContent(value, { explanation = false } = {}) {
   return content;
 }
 
+// O título é metadado do capítulo. Na primeira produção ele acompanha a
+// microssequência; numa regravação sem título explícito, preserva o valor
+// persistido, inclusive depois de renomear a microssequência.
+export function completeHumanExplanationContent(value, { current = null, microsequenceTitle } = {}) {
+  const content = completeHumanContent(value, { explanation: true });
+  if (!plain(content) || content.title !== undefined) return content;
+  const inherited = current ? current.title : microsequenceTitle;
+  if (inherited !== undefined) content.title = inherited;
+  return content;
+}
+
 function microReference(micros, reference) {
   const matches = micros.filter((micro, index) => Number.isSafeInteger(reference)
     ? Number(micro.productionPosition ?? micro.position ?? index) + 1 === reference

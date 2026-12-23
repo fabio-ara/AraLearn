@@ -22,6 +22,17 @@ como apoio contextual: ela permanece acessível durante a unidade mesmo quando a
 autoria não incluiu o componente, e a ausência do bloco no conteúdo não significa
 ausência de calculadora no Estudo.
 
+Toque no ícone da calculadora na unidade ou na Explicação para abrir o painel.
+O texto acima dele tem rolagem própria. Toque outra vez no mesmo ícone para
+devolver toda a área à leitura. No desktop, você também pode usar o teclado
+físico.
+
+A calculadora guarda a última expressão, o resultado calculado, a unidade de
+ângulo e o teclado escolhido. Você pode continuar em outra unidade ou
+microssequência, inclusive depois de reabrir o aplicativo. Essa memória pertence
+à conta neste dispositivo e fica separada dos dados do curso. **Limpar** apaga
+a expressão e o resultado também para a próxima abertura.
+
 O apoio contextual começa vazio e calcula apenas o que o estudante digita. Ele não
 extrai, preenche nem resolve automaticamente a expressão do enunciado, não
 preenche a resposta e não avalia o que o estudante fez; serve para conferir
@@ -43,11 +54,12 @@ acompanhar um raciocínio. A explicação do mecanismo continua no percurso, e u
 tarefa de cálculo mental pode dispensar essa ferramenta. No catálogo, ela é
 identificada por `aralearn.resource.calculator@1.0.0`.
 
-Na tela, a calculadora apresenta um título e informa se os ângulos estão em
-radianos ou graus. Pode também trazer uma orientação e uma expressão inicial.
-No contrato técnico, esses dados correspondem a `title`, `angleUnit`, `prompt`
-e `initialExpression`. A unidade angular pode ser alterada durante o uso. A
-expressão inicial orienta uma exploração sem antecipar a resposta solicitada.
+Na tela, a calculadora pode trazer um título, uma orientação e uma expressão
+inicial. No contrato técnico, esses dados correspondem a `title`, `prompt` e
+`initialExpression`, e a unidade angular corresponde a `angleUnit`, em radianos
+ou graus. A unidade angular pode ser alterada durante o uso, na camada
+científica. A expressão inicial é usada quando ainda não há uma conta anterior
+guardada no dispositivo.
 
 O interpretador de expressões aceita os operadores `+`, `-`, `*`, `/` e `^`, parênteses,
 constantes `pi`/`π` e `e`, e as funções de um argumento `abs`, `sqrt`, `ln`,
@@ -90,11 +102,14 @@ são realizados no dispositivo, preservando o texto fora dos serviços externos.
 
 ### Teclado da calculadora
 
-O teclado visível reúne botões com nomes acessíveis e insere números,
-operadores ou funções aceitos pelo interpretador. Enter calcula pelo formulário;
-**Limpar** apaga a expressão e devolve o foco ao campo; apagar remove o caractere
-ou a seleção atual. A entrada por teclado físico e pelos botões usa o mesmo
-interpretador de expressões.
+O botão **ƒx** alterna entre o teclado numérico e o científico. Neste último,
+**Graus** e **Radianos** definem a unidade dos ângulos. Escolher uma função
+volta ao teclado numérico para completar a expressão. O ícone de informação
+abre **Funções e precisão**, com as regras de entrada e os limites do cálculo.
+
+**Enter** calcula. **Limpar** apaga a expressão e devolve o foco ao campo.
+**Apagar último caractere** remove a seleção ou o caractere anterior. O
+teclado físico e os botões usam o mesmo interpretador de expressões.
 
 <a id="contrato-dos-recursos-de-consulta"></a>
 

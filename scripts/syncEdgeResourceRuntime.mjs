@@ -13,6 +13,7 @@ const edgeRuntimeRoot = path.join(
 );
 
 const fixedFiles = [
+  ["src/domain/studyModelBudgets.js", "domain/studyModelBudgets.js"],
   ["src/core/exerciseOptions.js", "core/exerciseOptions.js"],
   ["src/core/validation.js", "core/validation.js"],
   ["src/domain/aralearnProject.js", "domain/aralearnProject.js"],

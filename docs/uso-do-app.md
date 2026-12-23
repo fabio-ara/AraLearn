@@ -93,7 +93,9 @@ Para desenvolver ou alterar o curso com um assistente, conecte um cliente compat
 
 ## Usar as ferramentas da unidade
 
-As ferramentas ficam junto aos controles da unidade. **Mais ferramentas** revela as que estão fora da fileira principal. Ao fechar, você retorna ao ponto de leitura. Cada unidade oferece os apoios pertinentes, como calculadora, dicionário ou uma leitura de consulta. Algumas consultas dependem de um serviço externo. Veja [Ferramentas de cálculo e consulta](ferramentas-calculo-e-consulta.md).
+As ferramentas ficam junto aos controles da unidade. **Mais ferramentas** revela as que estão fora da fileira principal. Ao fechar uma ferramenta, a leitura continua no ponto em que estava. Cada unidade oferece os apoios pertinentes, como calculadora, dicionário ou uma leitura de consulta. Algumas consultas dependem de um serviço externo.
+
+O mesmo botão abre e fecha a calculadora dentro da unidade ou da Explicação. A última conta permanece no dispositivo e pode ser retomada em outra microssequência. Use **Limpar** para apagar a expressão e o resultado. A calculadora tem teclado numérico, teclado científico e ajuda. No desktop, também aceita o teclado físico. Veja [Ferramentas de cálculo e consulta](ferramentas-calculo-e-consulta.md).
 
 ## Gerir áudio do curso
 
@@ -117,7 +119,11 @@ Ao abrir **Explicação**, o proprietário encontra **Editar explicação**. O t
 
 Nos níveis de curso, módulo, lição e microssequência, **Editar** permite alterar título, objetivo e ordem dos elementos filhos. A edição estrutural e a edição textual preservam as regras de propriedade.
 
-**Assistência por IA** continua disponível para o proprietário discutir uma mudança em uma unidade, microssequência ou lição. O fluxo escolhe um provedor entre OpenAI, Gemini e DeepSeek, mantém a chave somente na sessão e permite **Preparar prévia**, **Aplicar ao rascunho**, **Salvar proposta** ou **Descartar rascunho**. O [capítulo de assistência](assistencia-por-ia.md#contexto-enviado) descreve os dados enviados e as condições de uso.
+O proprietário pode tocar em **Assistência por IA** na unidade ou na Explicação e usar o mesmo botão para fechar. O painel preserva a navegação e mostra a conversa da tela atual. Cada unidade e cada Explicação guardam separadamente até oito trocas neste dispositivo. A Explicação pode ser consultada a partir de qualquer unidade da microssequência.
+
+Use **Escolher trechos** para limitar uma alteração ou **Acrescentar unidades à microssequência** para pedir novos exemplos. Na Explicação, você pode pedir correções de trechos de parágrafos. Toque no destaque para comparar uma sugestão. **Confirmar e salvar** aplica a prévia e grava a mudança depois de conferir a revisão do curso.
+
+Em **Configurar IA**, escolha DeepSeek ou OpenCode Go, selecione o modelo e guarde ou apague a chave do serviço para esta conta e dispositivo. O [capítulo de assistência](assistencia-por-ia.md#contexto-enviado) descreve os dados enviados, as condições de uso e as demais opções de edição.
 
 ## Conceder e revogar acesso
 
@@ -151,9 +157,9 @@ Depois de uma alteração, abra o link retornado para conferir o objeto no Estud
 
 ## Sair
 
-Em **Configurações → Conta**, use **Sair**. A sessão é encerrada, mas cursos e dados já guardados podem permanecer no dispositivo. Uma alteração que ainda existe apenas no formulário aberto será perdida, conforme a confirmação.
+Em **Configurações → Conta**, use **Sair**. A sessão é encerrada, mas cursos e dados já guardados podem permanecer no dispositivo. Uma alteração que ainda existe apenas no formulário aberto será perdida, conforme a confirmação. **Sair** preserva a configuração local da Assistência por IA, inclusive a chave cifrada de cada serviço, o histórico das unidades e Explicações e o último cálculo.
 
-**Remover dados deste dispositivo** remove os dados locais da conta ativa e mantém a sessão. **Sair e remover dados deste dispositivo** realiza os dois efeitos. Os dados de outras contas são preservados. Antes de confirmar, confira o que ainda aguarda envio; alterações não sincronizadas podem ser perdidas.
+**Remover dados deste dispositivo** remove os dados locais da conta ativa, incluindo a configuração local da Assistência por IA, e mantém a sessão. **Sair e remover dados deste dispositivo** realiza os dois efeitos. Os dados de outras contas são preservados. Em outro dispositivo, a configuração da Assistência por IA precisa ser refeita. Antes de confirmar, confira o que ainda aguarda envio; alterações não sincronizadas podem ser perdidas.
 
 ## Excluir a conta
 

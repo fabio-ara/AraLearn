@@ -323,6 +323,21 @@ test("Explicação conserva fonte e âncora na mesma operação das unidades", a
   assert.deepEqual(adapter.calls[0].explanations[0].sourceLinks[0].anchors, [{ anchorId: "anchor-rfc-1035-section-2" }]);
 });
 
+test("materialização de Explicação nova omite título e deriva-o da microssequência", async () => {
+  const adapter = adapterFixture({ savedExplanation: false });
+  const support = explanationFixtures()[0];
+  support.conteudo = reconciledExplanationFixture([{ text: "O DNS associa nomes a endereços.",
+    analysisUnitIds: [ANALYSIS_ID] }], { title: "DNS" });
+  delete support.conteudo.title;
+  const before = structuredClone(support);
+  const preparation = await prepareMaterialization(adapter, [unit()], { explanations: [support] });
+  assert.equal(preparation.state, "ready", JSON.stringify(preparation.blockers));
+  await materializeCompletePart({ adapter, principal: PRINCIPAL, course: "Curso de Redes", part: 1,
+    units: [unit()], explanations: [support], preparationReference: preparation.referencia });
+  assert.deepEqual(support, before, "o candidato recebido não é alterado");
+  assert.equal(adapter.calls[0].explanations[0].content.title, "DNS");
+});
+
 test("explicação rejeita vínculo técnico genérico e reutiliza um PDF com âncoras distintas", async () => {
   const support = explanationFixtures()[0];
   const occurrence = { lugar: "conteudo", recurso: 1, trecho: "O DNS associa nomes a endereços." };
@@ -3794,4 +3809,37 @@ test("rematerialização mantém a citação omitida, bloqueia deslocamento e di
   await write();
   assert.equal(adapter.calls[2].units[0].replaceExisting, true);
   assert.deepEqual(adapter.calls[2].units[0].sourceLinks, []);
+});
+
+test("o plano exige o recurso no percurso certo antes da tentativa, sem impedir produção parcial", async () => {
+  const { encodeEvidenceDescription } = await import("../../src/domain/courseDesignParameters.js");
+  const adapter = pedagogicalAdapter({ analysisCount: 0, withEvidence: true });
+  const read = adapter.getCourseInstructionalPlan;
+  const paragraph = "aralearn.resource.paragraph@1.0.0";
+  const table = "aralearn.resource.table@1.0.0";
+  let expected = { explicacao: [paragraph], unidades: [table] };
+  adapter.getCourseInstructionalPlan = async () => {
+    const result = await read();
+    result.plan.evidenceRequirements[0].description = encodeEvidenceDescription("Interprete os dados.", expected);
+    return result;
+  };
+  const exercise = pedagogicalUnit(1, { mode: "pratica", practices: [
+    { requisito: 1, oportunidade: "com-pista", dimensoesVariadas: ["case_or_data"] },
+    { requisito: 1, oportunidade: "sem-pista", dimensoesVariadas: ["context"] }
+  ] });
+  const resource = { id: "dados", package: "aralearn.resource.table", version: "1.0.0",
+    data: { columns: ["Nome", "Endereço"], rows: [["rede", "local"]] } };
+  const check = async (units, complete) =>
+    (await prepareMaterialization(adapter, units, { complete })).blockers
+      .filter(({ code }) => code === "missing_required_representation").map(value => value.percurso);
+  assert.deepEqual(await check([exercise], false), []);
+  assert.deepEqual(await check([exercise], true), ["unidades"]);
+  const late = pedagogicalUnit(2);
+  late.conteudo.content.push(resource);
+  assert.deepEqual(await check([exercise, late], true), ["unidades"]);
+  exercise.conteudo.content.push(resource);
+  assert.deepEqual(await check([exercise], true), []);
+  expected = { explicacao: [table], unidades: [paragraph] };
+  assert.deepEqual(await check([exercise], true), ["explicacao"]);
+  assert.equal(adapter.calls.length, 0);
 });

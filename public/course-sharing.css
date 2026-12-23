@@ -8,7 +8,7 @@ dialog.course-sharing-dialog {
   z-index: 1220;
   width: var(--sheet-width);
   max-width: 100%;
-  height: min(760px, var(--sheet-available-height));
+  height: min(var(--sheet-tall-height), var(--sheet-available-height));
   max-height: var(--sheet-available-height);
   margin: auto;
   padding: 0;

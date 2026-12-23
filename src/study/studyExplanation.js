@@ -1,3 +1,4 @@
+import { newStudySupports } from "./studyRepresentationGuidance.js";
 import { normalizeMicrosequenceExplanation } from "../domain/courseExplanation.js";
 import { listCourseSourceOccurrenceTargets, resolveCourseSourceOccurrences } from "../domain/courseSourceOccurrences.js";
 import { formatCourseSourceReference } from "../domain/courseSourceReference.js";
@@ -78,10 +79,98 @@ export function explanationRenderingUnit(explanation, id = "explanation") {
   return { id, position: 1, title: content.title, content: content.content, role: "theory", response: null, feedback: [], topics: [] };
 }
 
+function explanationPathSegments(path) {
+  const segments = [];
+  let current = "";
+  for (const character of String(path || "")) {
+    if (character === "." || character === "[") {
+      if (current) { segments.push(current); current = ""; }
+    } else if (character === "]") {
+      if (current !== "") { segments.push(Number(current)); current = ""; }
+    } else current += character;
+  }
+  if (current !== "") segments.push(current);
+  return segments;
+}
+
+function explanationUnitFromFields(unit, fields) {
+  const draft = structuredClone(unit);
+  for (const field of fields) {
+    if (field.targetId === "study_unit") {
+      if (field.path === "title") draft.title = String(field.value ?? "");
+      continue;
+    }
+    const instanceId = String(field.targetId).replace(/^content:/u, "");
+    const instance = draft.content?.find((item) => item.id === instanceId);
+    if (!instance?.data) continue;
+    const segments = explanationPathSegments(field.path);
+    const last = segments.pop();
+    if (last === undefined) continue;
+    const parent = segments.reduce((value, segment) => value?.[segment], instance.data);
+    if (parent && typeof parent === "object" && Object.hasOwn(parent, last) && typeof parent[last] === "string") {
+      parent[last] = String(field.value ?? "");
+    }
+  }
+  return draft;
+}
+
+/**
+ * Aplica uma prévia da IA à Explicação corrente. A prévia pode trocar, remover,
+ * acrescentar ou reordenar componentes reais de conteúdo, todos validados pelo
+ * registro em normalizeMicrosequenceExplanation. Título, reconciliação e demais
+ * dados do Curso não podem ser alterados pela prévia; a declaração de
+ * reconciliação só permanece quando o documento resultante é o mesmo.
+ */
+export function applyExplanationPreview(currentValue, candidate) {
+  const current = normalizeMicrosequenceExplanation(structuredClone(currentValue));
+  if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) {
+    throw new Error("A prévia da Explicação precisa ser um documento de conteúdo.");
+  }
+  const allowed = new Set(["title", "content", "reconciliation"]);
+  if (Object.keys(candidate).some((key) => !allowed.has(key))) {
+    throw new Error("A prévia só pode alterar os componentes de conteúdo da própria Explicação. " +
+      "Os demais dados do curso são preservados.");
+  }
+  let preview;
+  try {
+    preview = normalizeMicrosequenceExplanation(structuredClone(candidate));
+  } catch (error) {
+    const detail = error instanceof Error && error.message ? ` ${error.message}` : "";
+    throw new Error(`A prévia da Explicação não é válida.${detail}`.trim(), { cause: error });
+  }
+  if (preview.title !== current.title) {
+    throw new Error("A prévia altera o título da Explicação. O título salvo é preservado.");
+  }
+  if (candidate.reconciliation !== undefined &&
+      JSON.stringify(preview.reconciliation ?? null) !== JSON.stringify(current.reconciliation ?? null)) {
+    throw new Error("A prévia altera a reconciliação da Explicação. Os vínculos existentes são preservados.");
+  }
+  const changed = JSON.stringify(preview.content) !== JSON.stringify(current.content);
+  const explanation = { title: current.title, content: preview.content };
+  if (!changed && current.reconciliation !== undefined) {
+    explanation.reconciliation = structuredClone(current.reconciliation);
+  }
+  return { explanation, changed, reconciliationDropped: changed && current.reconciliation !== undefined };
+}
+
+/** Resolve o rascunho completo (estrutura e campos textuais) com validação integral. */
+export function resolveExplanationDraft({ current, draft, fields = [], microsequenceId = "explanation" } = {}) {
+  const original = normalizeMicrosequenceExplanation(structuredClone(current));
+  const unit = explanationRenderingUnit(draft ?? original, microsequenceId);
+  const resolved = explanationUnitFromFields(unit, fields);
+  const normalized = normalizeMicrosequenceExplanation({ title: resolved.title, content: resolved.content });
+  const unchanged = normalized.title === original.title &&
+    JSON.stringify(normalized.content) === JSON.stringify(original.content);
+  if (!unchanged || original.reconciliation === undefined) return normalized;
+  return normalizeMicrosequenceExplanation({ title: normalized.title, content: normalized.content,
+    reconciliation: structuredClone(original.reconciliation) });
+}
+
 /** Folha de leitura: mantém o card montado e usa os mesmos componentes, fontes e ferramentas. */
 export function createStudyExplanation({ root, repository, getContext, getReference, getContextKey,
   getStudyUnit = () => null, loadUnitCitations, canOpen, canEditExplanation = null, onSaveExplanation = null,
-  applySavedExplanation = null, onOpen, downloadPdf, reconcileCitationsRevision = null }) {
+  applySavedExplanation = null, onOpen, downloadPdf, reconcileCitationsRevision = null,
+  calculatorMemory, canDiscuss = () => false, toggleDiscussion, closeDiscussion = () => {} }) {
   if (canEditExplanation !== null && typeof canEditExplanation !== "function") {
     throw new TypeError("Permissão de edição da explicação inválida.");
   }
@@ -122,6 +211,8 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
   let requestedCitation = null;
   let sourceScroll = 0;
   let editing = false;
+  let assistedEdit = false;
+  let draftExplanation = null;
   let editFields = [];
   let editBaseline = new Map();
   let inlineControllers = [];
@@ -163,6 +254,7 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
     const node = overlay?.querySelector("[data-explanation-status]");
     if (!node) return;
     node.textContent = editError || editStatus || "";
+    node.scrollTop = 0;
     node.classList.toggle("is-error", Boolean(editError));
     node.setAttribute("role", editError ? "alert" : "status");
   }
@@ -184,47 +276,30 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
   }
 
   function explanationEditChanged() {
-    if (!editing || !contextValue?.explanation) return false;
+    if (!editing || !contextValue?.explanation || !draftExplanation) return false;
     captureExplanationFields();
-    return editFields.some((field) => {
+    const draft = draftExplanationFromFields();
+    if (!draft) return false;
+    return draft.title !== contextValue.explanation.title ||
+      JSON.stringify(draft.content) !== JSON.stringify(contextValue.explanation.content);
+  }
+
+  function draftExplanationFromFields() {
+    if (!draftExplanation || !contextValue?.explanation) return null;
+    const unit = explanationRenderingUnit(draftExplanation, contextValue.microsequenceId);
+    return explanationUnitFromFields(unit, editFields);
+  }
+
+  function primeEditDraft(explanation, baseline = explanation) {
+    draftExplanation = { title: explanation.title, content: structuredClone(explanation.content) };
+    editFields = listExplanationEditableFields(draftExplanation);
+    const baselineFields = listExplanationEditableFields(baseline);
+    const baselineByKey = new Map(baselineFields
+      .map((field) => [`${field.targetId}:${field.path}`, field.value]));
+    editBaseline = new Map(editFields.map((field) => {
       const key = `${field.targetId}:${field.path}`;
-      return editBaseline.has(key) && editBaseline.get(key) !== field.value;
-    });
-  }
-
-  function pathSegments(path) {
-    const segments = [];
-    let current = "";
-    for (const character of String(path || "")) {
-      if (character === "." || character === "[") {
-        if (current) { segments.push(current); current = ""; }
-      } else if (character === "]") {
-        if (current !== "") { segments.push(Number(current)); current = ""; }
-      } else current += character;
-    }
-    if (current !== "") segments.push(current);
-    return segments;
-  }
-
-  function draftUnitFromFields(unit, fields) {
-    const draft = structuredClone(unit);
-    for (const field of fields) {
-      if (field.targetId === "study_unit") {
-        if (field.path === "title") draft.title = String(field.value ?? "");
-        continue;
-      }
-      const instanceId = String(field.targetId).replace(/^content:/u, "");
-      const instance = draft.content?.find((item) => item.id === instanceId);
-      if (!instance?.data) continue;
-      const segments = pathSegments(field.path);
-      const last = segments.pop();
-      if (last === undefined) continue;
-      const parent = segments.reduce((value, segment) => value?.[segment], instance.data);
-      if (parent && typeof parent === "object" && Object.hasOwn(parent, last) && typeof parent[last] === "string") {
-        parent[last] = String(field.value ?? "");
-      }
-    }
-    return draft;
+      return [key, baselineByKey.has(key) ? baselineByKey.get(key) : field.value];
+    }));
   }
 
   function placeCaretAtEnd(field) {
@@ -289,7 +364,7 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
     });
   }
 
-  function headerHtml() {
+  function headerActionsHtml() {
     const actions = [];
     if (editing) {
       actions.push(`<button class="icon-ghost" type="button" data-explanation-save aria-label="Salvar explicação" title="Salvar explicação"${savingExplanation ? ' disabled aria-disabled="true"' : ""}>${renderUiIcon(savingExplanation ? "rotate" : "save", "home-tab-icon")}</button>`);
@@ -298,7 +373,23 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
       actions.push(`<button class="icon-ghost" type="button" data-explanation-edit aria-label="Editar explicação" title="Editar explicação">${renderUiIcon("edit", "home-tab-icon")}</button>`);
     }
     if (!editing) actions.push(`<button class="icon-ghost" type="button" data-close-explanation aria-label="${overlayCloseLabel}" title="${overlayCloseLabel}">${renderUiIcon("remove-state", "home-tab-icon")}</button>`);
-    return `<header class="editor-head"><h2 id="study-explanation-title">${escape(overlayTitle)}</h2><div class="study-explanation-head-actions">${actions.join("")}</div></header>`;
+    return actions.join("");
+  }
+
+  const discussionTrigger = () => overlay?.querySelector("[data-explanation-assistance]");
+  const discussing = () => Boolean(panel()?.querySelector("[data-course-assistance]"));
+  const discussionAvailable = () => explanationEditable() && canDiscuss() && !editing && !savingExplanation;
+
+  function headerHtml() {
+    return `<header class="editor-head"><h2 id="study-explanation-title" class="visually-hidden">${escape(overlayTitle)}</h2>` +
+      `<div class="study-explanation-head-actions">` +
+      (renderingUnit ? `<div class="study-explanation-tools" data-explanation-tools>${renderStudyToolActions(renderingUnit, RESOURCE_PACKAGE_REGISTRY, { compact: true, contextual: true })}</div>` : "") +
+      '<p class="study-explanation-status" data-explanation-status role="status" aria-live="polite"></p>' +
+      (discussionAvailable() ? '<button type="button" class="icon-ghost" data-explanation-assistance' +
+        ' aria-label="Assistência por IA" title="Assistência por IA" aria-expanded="false">' +
+        renderUiIcon("sparkles", "home-tab-icon") + '</button>' : "") +
+      `<div class="study-explanation-head-buttons" data-explanation-head-actions>${headerActionsHtml()}</div>` +
+      '</div></header>';
   }
 
   const HEADER_ACTIONS = ["data-explanation-edit", "data-explanation-save", "data-explanation-cancel", "data-close-explanation"];
@@ -309,13 +400,19 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
       ? HEADER_ACTIONS.find((name) => active.hasAttribute(name)) || "" : "";
     const header = overlay.querySelector(".study-explanation-reading > .editor-head");
     if (!header) return;
-    header.outerHTML = headerHtml();
+    const title = header.querySelector("#study-explanation-title");
+    if (title) title.textContent = overlayTitle;
+    const actionsHost = header.querySelector("[data-explanation-head-actions]");
+    if (actionsHost) actionsHost.innerHTML = headerActionsHtml();
+    else header.outerHTML = headerHtml();
     if (focusAttribute) overlay.querySelector(`[${focusAttribute}]`)?.focus?.({ preventScroll: true });
   }
 
   function updateToolButtons() {
     if (!overlay) return;
     const locked = editing || savingExplanation;
+    const assistant = discussionTrigger();
+    if (assistant) assistant.disabled = !discussionAvailable();
     overlay.querySelectorAll(".study-explanation-tools [data-study-tool-id]").forEach((button) => {
       button.disabled = locked;
       if (locked) button.setAttribute("aria-disabled", "true");
@@ -334,10 +431,10 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
     });
     let html = "";
     if (editing) {
-      const explanation = contextValue?.explanation;
+      const explanation = draftExplanation || contextValue?.explanation;
       const unit = explanation ? explanationRenderingUnit(explanation, contextValue.microsequenceId) : null;
       if (unit) {
-        const draft = draftUnitFromFields(unit, editFields);
+        const draft = explanationUnitFromFields(unit, editFields);
         const titleField = editFields.find((field) => field.targetId === "study_unit" && field.path === "title");
         const title = titleField ? titleField.value : draft.title;
         const components = draft.content.map((instance) => {
@@ -385,13 +482,14 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
     });
   }
 
-  function beginExplanationEdit() {
+  function beginExplanationEdit(suggestion = null) {
     if (!explanationEditable() || editing || savingExplanation) return false;
     tools?.close?.();
+    if (!suggestion) closeDiscussion();
+    assistedEdit = Boolean(suggestion);
     editing = true;
     ++editEpoch;
-    editFields = listExplanationEditableFields(contextValue.explanation);
-    editBaseline = new Map(editFields.map((field) => [`${field.targetId}:${field.path}`, field.value]));
+    primeEditDraft(suggestion || contextValue.explanation);
     editError = "";
     editStatus = "";
     updateToolButtons();
@@ -406,6 +504,7 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
     ++editEpoch;
     stopInlineEditors();
     editing = false;
+    draftExplanation = null;
     savingExplanation = false;
     editFields = [];
     editBaseline = new Map();
@@ -422,12 +521,13 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
     return true;
   }
 
-  async function saveExplanationEdit() {
+  async function saveExplanationEdit({ savedNotice = "" } = {}) {
     if (!editing || savingExplanation || !explanationEditable()) return false;
     captureExplanationFields();
     let next;
     try {
-      next = applyExplanationTextFields(contextValue.explanation, editFields);
+      next = resolveExplanationDraft({ current: contextValue.explanation, draft: draftExplanation,
+        fields: editFields, microsequenceId: contextValue.microsequenceId });
     } catch (error) {
       setExplanationStatus(publicErrorMessage(error, "A edição da explicação é inválida."), true);
       return false;
@@ -459,6 +559,7 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
         courseId,
         microsequenceId,
         expectedRevision,
+        ...(assistedEdit ? { studySupports: newStudySupports([contextValue.explanation], [next]) } : {}),
         explanation: structuredClone(next)
       });
       if (!overlay || ownEpoch !== editEpoch) return false;
@@ -474,6 +575,7 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
       applySavedExplanation?.(saved, receipt);
       savingExplanation = false;
       editing = false;
+      draftExplanation = null;
       stopInlineEditors();
       editFields = [];
       editBaseline = new Map();
@@ -481,7 +583,8 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
       renderHeader();
       renderExplanationContent({ focus: false });
       updateToolButtons();
-      setExplanationStatus(receipt.reconciled ? "Explicação salva." : "Explicação salva. A atualização deste dispositivo está pendente.");
+      setExplanationStatus([receipt.reconciled ? "Explicação salva." : "Explicação salva. A atualização deste dispositivo está pendente.",
+        receipt.guidancePending ? "A orientação para a próxima revisão ficou pendente." : "", savedNotice].filter(Boolean).join(" "));
       overlay.querySelector("[data-explanation-edit]")?.focus?.({ preventScroll: true });
       return true;
     } catch (error) {
@@ -494,6 +597,35 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
       setExplanationStatus(publicErrorMessage(error, "Não foi possível salvar a explicação. Seu texto foi preservado."), true);
       return false;
     }
+  }
+
+  async function applySuggestion(candidate, { save, revision }) {
+    if (!contextValue?.explanation) {
+      throw new Error("A Explicação atual não está disponível para receber a prévia.");
+    }
+    if (typeof canEditExplanation === "function" && !canEditExplanation()) {
+      throw new Error("Somente o proprietário pode aplicar a prévia à Explicação.");
+    }
+    if (!explanationEditable()) throw new Error("A Explicação não está disponível para edição.");
+    if (editing || savingExplanation) {
+      throw new Error("Conclua ou cancele a edição atual antes de aplicar a prévia.");
+    }
+    if (!canDiscuss()) throw new Error("A assistência por IA não está disponível para aplicar a prévia.");
+    if (!discussing()) throw new Error("Abra a conversa com a assistência para aplicar a prévia.");
+    if (contextValue.courseRevision !== revision) {
+      throw new Error("A explicação mudou. Reabra a conversa para conferir o texto atual.");
+    }
+    const preview = applyExplanationPreview(contextValue.explanation, candidate);
+    if (!beginExplanationEdit(preview.explanation)) throw new Error("Não foi possível abrir o rascunho.");
+    const reconciliationNotice = preview.reconciliationDropped
+      ? "A reconciliação anterior foi removida porque o conteúdo mudou."
+      : "";
+    if (save) return await saveExplanationEdit({ savedNotice: reconciliationNotice });
+    setExplanationStatus([preview.changed
+      ? "Prévia aplicada ao rascunho. Revise e salve para gravar."
+      : "A prévia não altera o conteúdo da Explicação.", reconciliationNotice]
+      .filter(Boolean).join(" "));
+    return true;
   }
 
   function requestClose() {
@@ -518,11 +650,13 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
 
   function close({ restore = true } = {}) {
     if (!overlay) return false;
+    closeDiscussion();
     ++epoch;
     ++editEpoch;
     ++contentGeneration;
     stopInlineEditors();
     editing = false;
+    draftExplanation = null;
     savingExplanation = false;
     editFields = [];
     editBaseline = new Map();
@@ -555,7 +689,8 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
     if (!overlay || tools?.isOpen() || overlay.querySelector("dialog[open]")) return;
     if (event.key === "Escape") {
       event.preventDefault(); event.stopPropagation();
-      if (sourceOpen) closeSources(); else requestClose();
+      if (discussing()) toggleDiscussion();
+      else if (sourceOpen) closeSources(); else requestClose();
       return;
     }
     if (event.key !== "Tab") return;
@@ -801,7 +936,7 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
     selectedOccurrenceId = request?.occurrenceId || "";
     downloadPending = false; downloadError = "";
     contextValue = null; signature = ""; renderingUnit = null; readingFailure = "";
-    editing = false; savingExplanation = false; editFields = []; editBaseline = new Map();
+    editing = false; draftExplanation = null; savingExplanation = false; editFields = []; editBaseline = new Map();
     editError = ""; editStatus = "";
     const unitSourcesOnly = sourceScope === SOURCE_SCOPE_UNIT;
     try {
@@ -818,9 +953,7 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
     overlay.className = "editor-overlay study-explanation-overlay";
     overlay.innerHTML = '<article class="editor-sheet study-explanation-panel" role="dialog" aria-modal="true" aria-labelledby="study-explanation-title">' +
       '<div class="study-explanation-reading">' + headerHtml() +
-      '<p class="study-explanation-status" data-explanation-status role="status" aria-live="polite"></p>' +
       '<div class="editor-body study-explanation-body" tabindex="0" data-explanation-reading="body"><div data-explanation-source-markers></div><div data-explanation-references></div></div>' +
-      (renderingUnit ? `<footer class="study-explanation-tools">${renderStudyToolActions(renderingUnit, RESOURCE_PACKAGE_REGISTRY, { compact: true, contextual: true })}</footer>` : "") +
       '</div></article>';
     root.querySelector(".app-shell").append(overlay);
     renderExplanationContent({ focus: false });
@@ -829,6 +962,13 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
     overlay.addEventListener("click", (event) => {
       if (event.target === overlay) { requestClose(); return; }
       if (event.target.closest("[data-close-explanation]")) { requestClose(); return; }
+      if (event.target.closest("[data-explanation-assistance]")) {
+        if (discussionAvailable()) {
+          tools?.close({ restore: false });
+          toggleDiscussion();
+        }
+        return;
+      }
       if (event.target.closest("[data-explanation-edit]")) { beginExplanationEdit(); return; }
       if (event.target.closest("[data-explanation-save]")) { void saveExplanationEdit(); return; }
       if (event.target.closest("[data-explanation-cancel]")) { cancelExplanationEdit(); return; }
@@ -842,7 +982,10 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
       contextual: true,
       // Apoio encaixado dentro da folha: divide a altura com a leitura em vez de sobrepô-la.
       docked: true,
-      canOpen: () => Boolean(overlay && renderingUnit && !sourceOpen && !editing && !savingExplanation), getHost: async () => ({
+      canOpen: () => Boolean(overlay && renderingUnit && !sourceOpen && !editing && !savingExplanation),
+      onOpen: closeDiscussion,
+      getHost: async () => ({
+        calculatorMemory,
         canRevealAnswers: false,
         loadAudioConfiguration: () => repository.loadStudyAudioConfiguration(reference()),
         downloadMedia: (media, options) => repository.downloadExplanationMedia(reference(), media, options),
@@ -860,10 +1003,19 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
 
   return Object.freeze({
     open, close, isOpen: () => Boolean(overlay), isEditing: () => editing,
+    canDiscuss: discussionAvailable, discussionTrigger, discussionHost: panel,
+    content: () => structuredClone(contextValue?.explanation),
+    discussionError: (message) => setExplanationStatus(message, true),
+    showDiscussion(open) {
+      discussionTrigger()?.setAttribute("aria-expanded", String(open));
+      if (open) setExplanationStatus("");
+    },
+    applySuggestion,
     handleBack() {
       const diagram = overlay?.querySelector("dialog[open]");
       if (diagram) { diagram.close(); return true; }
       if (tools?.isOpen()) return tools.close();
+      if (discussing()) { toggleDiscussion(); return true; }
       if (editing) {
         if (savingExplanation) return true;
         captureExplanationFields();
@@ -903,16 +1055,29 @@ export function createStudyExplanation({ root, repository, getContext, getRefere
       if (signature !== nextSignature) {
         if (editing) {
           captureExplanationFields();
-          const draftFields = editFields.map((field) => ({ ...field }));
+          const previousFields = editFields.map((field) => ({ ...field }));
+          let draftSnapshot = null;
+          try {
+            const draft = draftExplanationFromFields();
+            if (draft) draftSnapshot = normalizeMicrosequenceExplanation({ title: draft.title, content: draft.content });
+          } catch {
+            draftSnapshot = null;
+          }
           const focusKey = currentEditFocusKey();
           open(requestedCitation);
           if (overlay && contextValue?.explanation && explanationEditable()) {
             ++editEpoch;
             editing = true;
             savingExplanation = false;
-            editFields = draftFields;
-            editBaseline = new Map(listExplanationEditableFields(contextValue.explanation)
-              .map((field) => [`${field.targetId}:${field.path}`, field.value]));
+            if (draftSnapshot) {
+              primeEditDraft(draftSnapshot, contextValue.explanation);
+            } else {
+              draftExplanation = { title: contextValue.explanation.title,
+                content: structuredClone(contextValue.explanation.content) };
+              editFields = previousFields;
+              editBaseline = new Map(listExplanationEditableFields(contextValue.explanation)
+                .map((field) => [`${field.targetId}:${field.path}`, field.value]));
+            }
             editError = "";
             editStatus = "";
             updateToolButtons();

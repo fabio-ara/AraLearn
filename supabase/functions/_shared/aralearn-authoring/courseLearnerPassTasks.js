@@ -4,7 +4,7 @@ import { learnerPassState, prepareLearnerReport, validateLearnerReading } from "
 import { projectLearnerView } from "../aralearn/runtime/domain/courseLearnerView.js";
 import { canonicalAuthoringValue } from "../aralearn/runtime/domain/courseAuthoringBasis.js";
 import { normalizeCourseContentInspection } from "../aralearn/runtime/domain/courseContentInspection.js";
-import { PEDAGOGICAL_AUDIT_DIMENSIONS, projectPedagogicalAudit } from "../aralearn/runtime/domain/coursePedagogicalAudit.js";
+import { PEDAGOGICAL_AUDIT_DIMENSIONS, projectPedagogicalAudit, representationCommitmentIssues } from "../aralearn/runtime/domain/coursePedagogicalAudit.js";
 import { openHumanReadContinuation, paginateHumanReadContext, prepareHumanReadContextLiteral, encodeHumanReadContinuation, decodeHumanReadContinuation } from "./courseHumanReadContext.js";
 import { presentPersistedHumanRead } from "./coursePreparedHumanRead.js";
 import { sha256Hex } from "./security.js";
@@ -137,7 +137,12 @@ export async function prepareLearnerPass({ adapter, principal, args, resolved, d
     context.leitura = target.reading;
     if (target.reading.origem === "sondagem") {
       const later = snapshot.targets[target.reading.posicao - 1];
-      context.retomada = projectLearnerView((await readBasis(input, later, snapshot)).pedagogicalBasis);
+      const laterBasis = (await readBasis(input, later, snapshot)).pedagogicalBasis;
+      const view = projectLearnerView(laterBasis);
+      // A mesma base já lida para a retomada também confere os compromissos
+      // representacionais do percurso posterior, sem consulta adicional.
+      const pending = representationCommitmentIssues(laterBasis);
+      context.retomada = pending.length ? { ...view, pendenciasDeRepresentacao: pending } : view;
     }
     context.auditoriaPedagogica = projectPedagogicalAudit(basis);
     context.alvo = target.targetKind === "study_unit" ? { unidade: basis.studyUnits.findIndex(unit => unit.id === target.targetId) + 1 }

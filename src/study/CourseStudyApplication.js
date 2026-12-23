@@ -1,3 +1,4 @@
+import { createStudyPanelMemory } from "./studyPanelMemory.js";
 import { RESOURCE_PACKAGE_REGISTRY } from "../resources/packages/index.js";
 import {
   getPackageStudyUnitFeedbackEntry,
@@ -101,7 +102,9 @@ export function createCourseStudyApplication({
   onSaveManualEdit = null,
   onSaveExplanation = null,
   onSaveAssistedStructure = null,
+  studyPanelMemory = createStudyPanelMemory(),
   providerAssistanceSession = null,
+  assistanceFetch,
   visitor = false,
   downloadRecovery = downloadTextFile,
   downloadCitationPdf = (url) => {
@@ -219,9 +222,11 @@ export function createCourseStudyApplication({
   };
   let manualInlineController = null;
   let providerAssistance = null;
+  let assistanceEpoch = 0;
   let destroyed = false;
   let synchronizationState = {};
   let studyRenderGeneration = 0;
+  let navigationGeneration = 0;
   const citationMarkerBindings = new WeakSet();
   const studyTools = createStudyTools({
     root,
@@ -234,10 +239,14 @@ export function createCourseStudyApplication({
     docked: true,
     getOverlayHost: () => root.querySelector(".runtime-card-rendered-content") ||
       root.querySelector(".app-shell"),
-    canOpen: () => !destroyed && !state.manualEditing && !state.assistanceSelection &&
+    canOpen: () => !destroyed && !state.manualEditing && !state.assistanceSaving &&
       state.view === "microsequence" && state.microsequenceMode === "play",
-    onOpen: () => { closeObservationSheet(); },
+    onOpen: () => {
+      dismissStudyConversation();
+      closeObservationSheet();
+    },
     getHost: async () => ({
+      calculatorMemory: studyPanelMemory.calculator,
       canRevealAnswers: context().studyUnit?.role !== "practice" || state.feedbackOpen ||
         Boolean(ensureResponseState()?.feedback),
       loadAudioConfiguration: () => repository.loadStudyAudioConfiguration(canonicalReference(state.selection)),
@@ -253,6 +262,13 @@ export function createCourseStudyApplication({
 
   const explanation = createStudyExplanation({
     root, repository,
+    calculatorMemory: studyPanelMemory.calculator,
+    canDiscuss: () => assistanceCapability("study_unit") && !state.assistanceDraft,
+    toggleDiscussion: () => {
+      if (providerAssistance?.explanationOnly) void providerAssistance.close();
+      else void openProviderAssistance("didactic_microsequence", { explanationOnly: true });
+    },
+    closeDiscussion: () => dismissStudyConversation({ refresh: false }),
     getReference: () => canonicalReference(state.selection),
     getContextKey: () => [state.selection.courseId, state.selection.microsequenceId, state.selection.studyUnitId].join("::"),
     getStudyUnit: () => context().studyUnit,
@@ -276,12 +292,12 @@ export function createCourseStudyApplication({
         ? { ...explanationContext, courseRevision: revision }
         : explanationContext;
     },
-    canOpen: () => !destroyed && !state.manualEditing && !state.assistanceSelection &&
+    canOpen: () => !destroyed && !state.manualEditing && !state.assistanceSaving &&
       state.view === "microsequence" && Boolean(context().studyUnit),
     canEditExplanation: () => !visitor && coursePermission().ownership === "owned" && coursePermission().canEdit === true,
     onSaveExplanation,
     applySavedExplanation: (saved, receipt) => applySavedExplanation(saved, receipt),
-    onOpen: () => { studyTools.close(); closeObservationSheet(); },
+    onOpen: () => { dismissStudyConversation(); studyTools.close(); closeObservationSheet(); },
     downloadPdf: downloadCitationPdf
   });
 
@@ -785,6 +801,9 @@ export function createCourseStudyApplication({
   }
 
   function resetStudyUnitInteraction() {
+    navigationGeneration += 1;
+    dismissStudyConversation({ refresh: false });
+    state.assistanceError = "";
     explanation.close({ restore: false });
     const entry = currentResponseEntry();
     if (entry && state.responseByBlockKey[entry.blockKey]) {
@@ -979,6 +998,7 @@ export function createCourseStudyApplication({
   async function selectHomeCourse(courseId) {
     const selection = selectionForCourse(state.project, courseId);
     if (!selection || state.homeLoadingCourseId) return false;
+    navigationGeneration += 1;
     state.selection = selection;
     state.homeError = "";
     setHomeNotice("");
@@ -1001,6 +1021,7 @@ export function createCourseStudyApplication({
     const selection = selectionForModule(state.project, state.selection, moduleId);
     if (!selection) return false;
     pushNavigationHistory();
+    navigationGeneration += 1;
     state.selection = selection;
     state.view = "module";
     persistStudyNavigation();
@@ -1017,6 +1038,7 @@ export function createCourseStudyApplication({
     const selection = selectionForLesson(state.project, state.selection, lessonId);
     if (!selection) return false;
     pushNavigationHistory();
+    navigationGeneration += 1;
     state.selection = selection;
     state.view = "lesson";
     persistStudyNavigation();
@@ -1045,6 +1067,7 @@ export function createCourseStudyApplication({
     recordHistory = true
   } = {}) {
     if (!entry) return false;
+    const continueChat = providerAssistance?.docked && !providerAssistance.explanationOnly;
     if (recordHistory) pushNavigationHistory();
     state.selection = {
       ...state.selection,
@@ -1063,6 +1086,7 @@ export function createCourseStudyApplication({
     persistStudyNavigation();
     if (focusDestination) queueStudyFocus("[data-study-destination-heading]");
     render({ preserveFocus: false });
+    if (continueChat) void openProviderAssistance("study_unit");
     return true;
   }
 
@@ -1133,6 +1157,7 @@ export function createCourseStudyApplication({
         entityPath.some((identity) => typeof identity !== "string" || !identity)) {
       return false;
     }
+    dismissStudyConversation();
     if (studyEditInProgress()) return false;
     if (loadedRevision !== null) {
       if (repository.loadedCourseById.get(entityPath[0])?.revision !== loadedRevision) return false;
@@ -1450,6 +1475,7 @@ export function createCourseStudyApplication({
     providerAssistance = createCourseProviderAssistance({
       documentValue: root.ownerDocument || globalThis.document,
       windowValue: root.ownerDocument?.defaultView || globalThis.window,
+      fetchImpl: assistanceFetch,
       session: providerAssistanceSession
     });
     return providerAssistance;
@@ -1817,28 +1843,26 @@ export function createCourseStudyApplication({
       resetStructuralEditor({ restoreBaseline: true });
     }
     const current = context();
-    const initialId = scope === "study_unit"
-      ? "study_unit"
-      : scope === "didactic_microsequence"
+    if (scope === "study_unit") {
+      studyTools.close({ restore: false });
+      return openProviderAssistance(scope);
+    }
+    const initialId = scope === "didactic_microsequence"
         ? current.studyUnit?.id
         : current.microsequence?.id;
     if (!initialId) return false;
     state.assistanceActiveScope = scope;
     state.assistanceSelection = { scope, ids: [initialId] };
-    if (scope === "study_unit" && initialId === "study_unit") {
-      queueStudyFocus("[data-action='start-assistance-chat']");
-    } else {
-      queueStudyFocus("[data-action='toggle-assistance-target']", {
-        "data-assistance-target-id": initialId
-      });
-    }
+    queueStudyFocus("[data-action='toggle-assistance-target']", {
+      "data-assistance-target-id": initialId
+    });
     render({ preserveFocus: false, captureDraft: false });
     return true;
   }
 
   function toggleAssistanceSelection(targetId) {
     const selection = state.assistanceSelection;
-    if (!selection || providerAssistance?.opened) return false;
+    if (!selection || (providerAssistance?.opened && selection.scope !== "study_unit")) return false;
     if (!new Set(assistanceAvailableIds(selection.scope)).has(targetId)) return false;
     let ids = new Set(selection.ids);
     if (selection.scope === "study_unit" && targetId === "study_unit") {
@@ -1848,9 +1872,17 @@ export function createCourseStudyApplication({
       if (ids.has(targetId)) ids.delete(targetId);
       else ids.add(targetId);
     }
-    if (!ids.size) ids.add(targetId);
+    if (!ids.size) ids.add(selection.scope === "study_unit" ? "study_unit" : targetId);
+    if (providerAssistance?.opened) {
+      // O seletor do editor prefixa o slot. O contrato autoral recebe a identidade da instância.
+      const components = [...ids].map(id => id.slice(id.indexOf(":") + 1));
+      if ((!ids.has("study_unit") && components.includes("study_unit")) ||
+          !providerAssistance.setTargets(components)) return false;
+    }
     state.assistanceSelection = { ...selection, ids: [...ids] };
-    queueStudyFocus("[data-action='toggle-assistance-target']", {
+    if (selection.scope === "study_unit") {
+      queueStudyFocus("[data-action='toggle-study-unit-assistance-resource']", { "data-resource-target-id": targetId });
+    } else queueStudyFocus("[data-action='toggle-assistance-target']", {
       "data-assistance-target-id": targetId
     });
     render({ preserveFocus: false, captureDraft: false });
@@ -1885,8 +1917,26 @@ export function createCourseStudyApplication({
     ) || firstSelection(project);
   }
 
-  async function openProviderAssistance(scope = "study_unit") {
-    if (!assistanceCapability(scope) || state.manualSaving || state.assistanceSaving ||
+  function studyRuntimeStatus() {
+    const runtime = repository.loadRuntimeStatus?.(state.selection.courseId) || {};
+    return {
+      ...runtime, ...synchronizationState,
+      offline: state.connectionOffline || runtime.offline === true || synchronizationState.offline === true,
+      stale: state.connectionOffline || runtime.stale === true || synchronizationState.stale === true,
+      syncError: synchronizationState.syncError || runtime.syncError || "",
+      synchronizing: synchronizationState.synchronizing === true || runtime.synchronizing === true
+    };
+  }
+
+  function dismissStudyConversation({ refresh = true } = {}) {
+    ++assistanceEpoch;
+    state.assistanceLoading = false;
+    if (providerAssistance?.docked) void providerAssistance.close({ restoreFocus: false, refresh });
+  }
+
+  async function openProviderAssistance(scope = "study_unit", { explanationOnly = false } = {}) {
+    const supported = () => explanationOnly ? explanation.canDiscuss() : assistanceCapability(scope);
+    if (!supported() || providerAssistance?.opened || state.manualSaving || state.assistanceSaving ||
         state.assistanceLoading || state.assistanceDraft || state.structuralEditing) return false;
     if (state.manualUnknownSignature) {
       state.manualDiscardArmed = true;
@@ -1903,56 +1953,105 @@ export function createCourseStudyApplication({
     const current = context();
     const selectedIds = state.assistanceSelection?.scope === scope
       ? [...state.assistanceSelection.ids]
-      : [];
-    if (!selectedIds.length) return beginAssistanceSelection(scope);
+      : scope === "study_unit" ? ["study_unit"] : [];
+    if (!explanationOnly && !selectedIds.length) return beginAssistanceSelection(scope);
+    const epoch = ++assistanceEpoch;
+    const docked = scope === "study_unit" || explanationOnly;
     const baselineProject = clone(state.project);
+    if (explanationOnly) {
+      const { courseId, moduleId, lessonId, microsequenceId } = state.selection;
+      findMicrosequence(baselineProject, courseId, moduleId, lessonId, microsequenceId).explanation = explanation.content();
+    }
     const baselineSelection = clone(state.selection);
     try {
       const baselineComposition = manualCompositionContext();
-      const configurationScope = { kind: scope, ref: scope === "study_unit"
-        ? baselineSelection.studyUnitId : scope === "didactic_microsequence"
-          ? baselineSelection.microsequenceId : baselineSelection.lessonId };
-      if (typeof repository.loadAssistanceConfiguration !== "function") {
-        throw new TypeError("A configuração da assistência não está disponível neste dispositivo.");
-      }
+      const stillCurrent = () => !destroyed && epoch === assistanceEpoch && supported() &&
+        JSON.stringify(state.selection) === JSON.stringify(baselineSelection);
+      const canSend = () => {
+        const runtime = studyRuntimeStatus();
+        return stillCurrent() && !runtime.offline && !runtime.stale && !runtime.syncError && !runtime.synchronizing;
+      };
+      const loadConfiguration = async (kind) => {
+        if (!canSend()) throw new Error("Verifique a conexão e sincronize o curso antes de enviar.");
+        const ref = kind === "study_unit" ? baselineSelection.studyUnitId :
+          kind === "didactic_microsequence" ? baselineSelection.microsequenceId : baselineSelection.lessonId;
+        const result = await repository.loadAssistanceConfiguration(baselineSelection.courseId, { scope: { kind, ref } });
+        if (result?.courseId !== baselineComposition.courseId ||
+            result?.courseRevision !== baselineComposition.courseRevision ||
+            result?.scopeContext?.current?.kind !== kind || result.scopeContext.current.ref !== ref) {
+          throw Object.assign(new Error("O curso mudou antes da leitura dos ajustes. Sincronize e reabra a assistência."), {
+            code: "assistance_configuration_mismatch"
+          });
+        }
+        return result;
+      };
       state.assistanceLoading = true;
-      const configuration = await repository.loadAssistanceConfiguration(baselineSelection.courseId, { scope: configurationScope });
-      if (destroyed || JSON.stringify(state.selection) !== JSON.stringify(baselineSelection) ||
-          !assistanceCapability(scope)) return false;
-      if (configuration?.courseId !== baselineComposition.courseId ||
-          configuration?.courseRevision !== baselineComposition.courseRevision ||
-          configuration?.scopeContext?.current?.kind !== configurationScope.kind ||
-          configuration?.scopeContext?.current?.ref !== configurationScope.ref) {
-        throw Object.assign(new Error("O curso mudou antes da leitura dos ajustes. Sincronize e reabra a assistência."), {
-          code: "assistance_configuration_mismatch"
-        });
-      }
+      const history = docked ? studyPanelMemory.conversation(baselineSelection, explanationOnly) : null;
+      // A leitura do histórico local independe de conexão. Para enviar, sempre
+      // confira a revisão e o escopo do curso, inclusive depois da reconexão.
+      const [configuration, turns] = await Promise.all([
+        docked && !canSend() ? null : loadConfiguration(scope).catch(error => {
+          if (docked && !canSend()) return null;
+          throw error;
+        }),
+        history?.read().catch(() => []) ?? []
+      ]);
+      if (!stillCurrent() || (!docked && !canSend())) return false;
       state.assistanceActiveScope = scope;
       state.manualError = "";
       state.assistanceError = "";
       const opened = ensureProviderAssistance().open({
-        trigger: studyProviderTriggerFocus(scope),
+        trigger: explanationOnly ? explanation.discussionTrigger() : studyProviderTriggerFocus(scope),
+        history, turns, explanationOnly, loadConfiguration,
+        originalExplanation: explanationOnly ? explanation.content() : null,
         project: baselineProject,
         selection: baselineSelection,
         configuration,
         scope,
-        targetTitle: assistanceTargetTitle(scope, current),
+        targetTitle: explanationOnly ? explanation.content().title : assistanceTargetTitle(scope, current),
         writeTargetId: scope === "study_unit" ? state.manualTargetId : "",
         writeTargetIds: selectedIds,
-        onClosed: () => {
+        canSend,
+        getHost: explanationOnly ? explanation.discussionHost :
+          scope === "study_unit" ? () => root.querySelector(".runtime-card-rendered-content") : null,
+        onChooseTargets: scope === "study_unit" ? (ids) => {
+          state.assistanceSelection = ids ? { scope, ids } : null;
+          render({ preserveFocus: false, captureDraft: false });
+        } : null,
+        loadAppend: scope === "study_unit" && assistanceCapability("didactic_microsequence") ? async () => ({
+          scope: "didactic_microsequence", appendOnly: true,
+          configuration: await loadConfiguration("didactic_microsequence"),
+          writeTargetIds: current.microsequence.studyUnits.map(unit => unit.id),
+          targetTitle: current.microsequence.title
+        }) : null,
+        onClosed: ({ refresh, restoreFocus }) => {
           state.assistanceActiveScope = "";
           state.assistanceSelection = null;
-          queueStudyFocus(`[data-action='${studyProviderTriggerAction(scope)}']`);
-          render({ preserveFocus: false, captureDraft: false });
+          if (explanationOnly) {
+            explanation.showDiscussion(false);
+            return;
+          }
+          if (!refresh) return;
+          if (restoreFocus) queueStudyFocus(`[data-action='${studyProviderTriggerAction(scope)}']`);
+          render({ preserveFocus: !restoreFocus, captureDraft: false });
         },
-        onApplyDraft: (prepared) => {
-          if (!assistanceCapability(scope)) {
+        onApplyDraft: async (prepared, { save = false } = {}) => {
+          if (explanationOnly) {
+            if (!prepared.explanationOnly || !supported() || epoch !== assistanceEpoch ||
+                JSON.stringify(state.selection) !== JSON.stringify(baselineSelection)) {
+              throw new Error("Esta explicação mudou. Reabra a conversa.");
+            }
+            return explanation.applySuggestion(prepared.candidate, { save, revision: baselineComposition.courseRevision });
+          }
+          if (!assistanceCapability(prepared.scope) ||
+              JSON.stringify(state.selection) !== JSON.stringify(baselineSelection)) {
             throw Object.assign(new Error("Somente o proprietário pode aplicar esta proposta."), { code: "course_not_owned" });
           }
           state.project = clone(prepared.proposedProject);
           state.selection = retainAssistanceSelection(state.project, baselineSelection);
           state.assistanceDraft = {
-            scope,
+            scope: prepared.scope,
+            displayScope: scope,
             summary: prepared.message,
             baselineProject: clone(baselineProject),
             proposedProject: clone(prepared.proposedProject),
@@ -1961,24 +2060,31 @@ export function createCourseStudyApplication({
             candidate: clone(prepared.candidate)
           };
           state.assistanceError = "";
-          render({ preserveFocus: false, captureDraft: false });
+          if (save) await saveAssistanceDraft();
         }
       });
-      if (opened) render({ preserveFocus: false, captureDraft: false });
+      if (opened && explanationOnly) explanation.showDiscussion(true);
+      else if (opened) render({ preserveFocus: true, captureDraft: false });
       else {
         state.assistanceActiveScope = "";
         state.assistanceSelection = null;
       }
       return opened;
     } catch (error) {
+      if (destroyed || epoch !== assistanceEpoch) return false;
       state.assistanceActiveScope = "";
       state.assistanceSelection = null;
-      state.manualError = publicErrorMessage(error, "A assistência por IA não está disponível.");
+      const message = publicErrorMessage(error, "A assistência por IA não está disponível.");
+      if (explanationOnly) {
+        explanation.discussionError(message);
+        return false;
+      }
+      state.manualError = message;
       state.assistanceError = state.manualError;
       render();
       return false;
     } finally {
-      state.assistanceLoading = false;
+      if (epoch === assistanceEpoch) state.assistanceLoading = false;
     }
   }
 
@@ -2128,6 +2234,7 @@ export function createCourseStudyApplication({
     return {
       studyUnit: replaceCurrentStudyUnit(confirmedStudyUnit),
       reconciled: result?.reconciled !== false,
+      guidancePending: Boolean(result?.guidancePending),
       noOp: false
     };
   }
@@ -2249,14 +2356,18 @@ export function createCourseStudyApplication({
       if (!assistanceCapability(draft.scope)) {
         throw Object.assign(new Error("Somente o proprietário pode salvar esta proposta."), { code: "course_not_owned" });
       }
+      let guidancePending = false;
       if (draft.scope === "study_unit") {
         state.manualTargetId = "study_unit";
         state.manualOrigin = "provider_assistance";
-        await commitManualStudyUnit(
+        const committed = await commitManualStudyUnit(
           context().studyUnit,
           "provider_assistance",
           draft.composition
         );
+        guidancePending = committed.guidancePending;
+        const responseKey = currentResponseEntry(committed.studyUnit)?.blockKey;
+        if (responseKey) delete state.responseByBlockKey[responseKey];
         resetManualEditorState();
       } else {
         if (typeof onSaveAssistedStructure !== "function") {
@@ -2286,6 +2397,7 @@ export function createCourseStudyApplication({
           upserts: clone(change.upserts),
           deletes: clone(change.deletes)
         });
+        guidancePending = receipt?.guidancePending;
         if (receipt?.project?.courses) {
           state.project = clone(receipt.project);
           state.selection = retainAssistanceSelection(state.project, draft.selection);
@@ -2298,7 +2410,8 @@ export function createCourseStudyApplication({
       state.assistanceDraft = null;
       state.assistanceSaving = false;
       state.assistanceError = "";
-      state.manualStatus = "Proposta salva.";
+      state.manualStatus = guidancePending
+        ? "Proposta salva. A orientação para a próxima revisão ficou pendente." : "Proposta salva.";
       resetCitations();
       queueStudyFocus("[data-study-destination-heading]");
       render({ preserveFocus: false, captureDraft: false });
@@ -2384,6 +2497,7 @@ export function createCourseStudyApplication({
   }
 
   function goHome() {
+    dismissStudyConversation();
     if (providerAssistance?.opened) return false;
     if (state.assistanceDraft) {
       state.assistanceError = "Salve ou descarte a proposta antes de ir para a Home.";
@@ -2444,6 +2558,7 @@ export function createCourseStudyApplication({
       return false;
     }
     if (delta > 0 && getPackageStudyUnitFeedbackEntry(current.studyUnit) && !state.feedbackOpen) {
+      dismissStudyConversation({ refresh: false });
       state.feedbackOpen = true;
       render();
       return true;
@@ -2455,6 +2570,7 @@ export function createCourseStudyApplication({
       entry.studyUnitId === state.selection.studyUnitId
     );
     if (currentIndex < 0) return false;
+    const navigation = navigationGeneration;
     if (delta > 0) {
       state.advancePending = true;
       state.advanceError = "";
@@ -2466,11 +2582,13 @@ export function createCourseStudyApplication({
           { synchronize: false }
         );
       } catch {
+        if (destroyed || navigation !== navigationGeneration) return false;
         state.advancePending = false;
         state.advanceError = "Não foi possível guardar o progresso neste dispositivo. Tente novamente.";
         render();
         return false;
       }
+      if (destroyed || navigation !== navigationGeneration) return false;
       state.advancePending = false;
       void flushPersonalState().catch(() => undefined);
     }
@@ -2498,6 +2616,7 @@ export function createCourseStudyApplication({
   }
 
   async function openObservations() {
+    dismissStudyConversation({ refresh: false });
     if (visitor) {
       root.dispatchEvent(new CustomEvent("aralearn:request-auth", {
         bubbles: true, detail: { entityPath: currentNavigationPosition()?.entityPath ?? null }
@@ -2746,12 +2865,17 @@ export function createCourseStudyApplication({
       )));
     root.querySelector("[data-action='study-manual-edit']")?.addEventListener(
       "click",
-      () => beginManualEdit()
+      () => {
+        if (state.assistanceLoading || state.assistanceSaving || state.assistanceDraft) return;
+        if (providerAssistance?.opened) void providerAssistance.close({ restoreFocus: false });
+        beginManualEdit();
+      }
     );
     root.querySelector("[data-action='study-manual-view']")?.addEventListener(
       "click",
       () => {
-        if (state.manualEditing) void cancelManualEdit({
+        if (providerAssistance?.opened) void providerAssistance.close();
+        else if (state.manualEditing) void cancelManualEdit({
           focusSelector: "[data-action='study-manual-view']"
         });
         else if (state.assistanceSelection?.scope === "study_unit") {
@@ -2793,7 +2917,7 @@ export function createCourseStudyApplication({
     );
     root.querySelector("[data-action='study-provider-assistance']")?.addEventListener(
       "click",
-      () => void beginAssistanceSelection("study_unit")
+      () => void (providerAssistance?.opened ? providerAssistance.close() : beginAssistanceSelection("study_unit"))
     );
     root.querySelector("[data-action='open-microsequence-assistance']")?.addEventListener(
       "click",
@@ -3107,17 +3231,7 @@ export function createCourseStudyApplication({
     const observationItems = reference
       ? repository.loadAnnotationsForPath?.(reference) || []
       : [];
-    const repositoryRuntimeStatus =
-      repository.loadRuntimeStatus?.(state.selection.courseId) || {};
-    const currentSyncStatus = {
-      ...repositoryRuntimeStatus,
-      ...synchronizationState,
-      syncError: synchronizationState.syncError || repositoryRuntimeStatus.syncError || "",
-      synchronizing: synchronizationState.synchronizing === true || repositoryRuntimeStatus.synchronizing === true
-    };
-    const runtimeStatus = state.connectionOffline
-      ? { ...currentSyncStatus, offline: true, stale: true }
-      : currentSyncStatus;
+    const runtimeStatus = studyRuntimeStatus();
     const currentPermission = byCourseId[state.selection.courseId] || {};
     const manualEnabled = Boolean(
       !visitor && onSaveManualEdit && currentPermission.ownership === "owned" && currentPermission.canEdit === true
@@ -3128,7 +3242,7 @@ export function createCourseStudyApplication({
     const manualEditor = {
       enabled: manualEnabled,
       editing: manualEnabled && state.manualEditing,
-      mode: providerAssistance?.opened || state.assistanceSelection?.scope === "study_unit"
+      mode: (providerAssistance?.docked && !providerAssistance.explanationOnly) || state.assistanceSelection?.scope === "study_unit"
         ? "assist"
         : manualEnabled && state.manualEditing ? "edit" : "view",
       targetId: state.manualTargetId,
@@ -3262,6 +3376,7 @@ export function createCourseStudyApplication({
     syncAccountControl();
     bindActions();
     studyTools.afterRender();
+    if (!providerAssistance?.explanationOnly) providerAssistance?.attach();
     void RESOURCE_PACKAGE_REGISTRY.hydrate(root.querySelector(".app-shell > .screen") || root).then(() => {
       if (generation !== studyRenderGeneration || destroyed) return;
       placeStudyCitationMarkers(root.querySelector(".study-reader-screen") || root, context().studyUnit, state.citations);
@@ -3287,6 +3402,7 @@ export function createCourseStudyApplication({
     focusStudyTarget(pendingStudyFocus || observationFocus);
     revealStudyObservationControl(root.ownerDocument?.activeElement);
     explanation.afterRender();
+    if (providerAssistance?.explanationOnly) providerAssistance.attach();
     void loadStudyCitations();
   }
 
@@ -3325,6 +3441,10 @@ export function createCourseStudyApplication({
       const retained = retainContext(state.project, previousSelection, previousView);
       state.selection = retained.selection;
       state.view = retained.view;
+      if (state.view !== previousView ||
+          JSON.stringify(state.selection) !== JSON.stringify(previousSelection)) {
+        navigationGeneration += 1;
+      }
       if (previousSelection.courseId &&
           !findCourse(state.project, previousSelection.courseId)) {
         setHomeNotice("Seu acesso ao curso selecionado foi encerrado.");
@@ -3339,6 +3459,7 @@ export function createCourseStudyApplication({
     },
     openCourses() {
       state.view = "courses";
+      navigationGeneration += 1;
       render({ preserveFocus: false });
       return true;
     },
@@ -3410,6 +3531,10 @@ export function createCourseStudyApplication({
           const retained = retainContext(state.project, previousSelection, previousView);
           state.selection = retained.selection;
           state.view = retained.view;
+          if (state.view !== previousView ||
+              JSON.stringify(state.selection) !== JSON.stringify(previousSelection)) {
+            navigationGeneration += 1;
+          }
           if (previousSelection.courseId &&
               !findCourse(state.project, previousSelection.courseId)) {
             setHomeNotice("Seu acesso ao curso selecionado foi encerrado.");

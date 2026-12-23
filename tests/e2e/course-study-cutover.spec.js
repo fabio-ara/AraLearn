@@ -726,7 +726,8 @@ test("Cursos navegam até a unidade, praticam e salvam estado pessoal no runtime
 
   await expect.poll(() => page.evaluate(() => globalThis.__courseStudyProbe.citationReads.length)).toBe(1);
   await page.locator("[data-action='open-explanation']").click();
-  await expect(page.getByRole("heading", { name: "Explicação", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Explicação", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Explicação", exact: true })).toHaveClass(/visually-hidden/u);
   await expect(page.locator(".study-explanation-panel"))
     .not.toContainText("Autoria. Fonte somente citada. 2026.");
   await page.getByRole("button", { name: "Fechar explicação", exact: true }).click();
@@ -746,7 +747,7 @@ test("Cursos navegam até a unidade, praticam e salvam estado pessoal no runtime
   await expect(page.locator(".study-explanation-panel [data-source-action]")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Referências desta unidade", exact: true })).toBeFocused();
   await expect(page.getByRole("button", { name: "Fechar fontes" })).toBeInViewport();
-  await expect(page.getByRole("heading", { name: "Fontes da unidade", exact: true })).toBeInViewport();
+  await expect(page.getByRole("heading", { name: "Fontes da unidade", exact: true })).toHaveClass(/visually-hidden/u);
   expect(await page.locator(".study-explanation-panel").evaluate((panel) =>
     panel.parentElement?.classList.contains("study-explanation-overlay"))).toBe(true);
   await expect(page.getByRole("dialog", { name: "Fontes da unidade", exact: true })).toBeVisible();

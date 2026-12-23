@@ -504,6 +504,14 @@ outra instância da unidade.
 
 ## 13. Validação e escolha
 
+No início do curso, o assistente recebe o índice de componentes instalados. Se o índice ultrapassar o espaço da resposta de criação, a consulta `consultar_componentes` sem filtros oferece todas as páginas. A busca por palavras continua disponível como atalho. A ordem dos resultados não indica a escolha pedagógica.
+
+A autoria e a assistência de estudo leem o mesmo `componentIndex`. Cada entrada reúne referência com versão, nome, lugares permitidos e finalidade. Um pacote pode descrever a convenção visível em `teaching.presentation`, orientar a leitura em `teaching.reading` e fornecer perguntas de verificação com respostas calculadas em `teaching.checks(data)`. As duas primeiras informações entram, respectivamente, no índice e nas regras do contrato consultado. As respostas calculadas servem para confrontar a proposta com a regra ensinada. A leitura cega permanece sem gabarito.
+
+Ao planejar uma operação observável, registre em `manter_requisito_evidencia` o enunciado e a evidência que permitirá reconhecê-la. Identifique os componentes de conteúdo necessários em `representacoes.explicacao` e `representacoes.unidades`, conforme o percurso. Cada campo é uma lista de referências copiadas do índice. A prosa também tem referência. Vincule o requisito à microssequência com `vincular_repertorio_instrucional`. A consulta do repertório recupera esses vínculos ao retomar o trabalho.
+
+O fechamento verifica o capítulo e o conteúdo das unidades até a primeira tentativa ligada ao requisito. Um componente que só aparece no comentário posterior chega tarde. Na revisão, confira também se o desenho exprime a regra e se o estudante precisa interpretá-lo. Quando esse for o objetivo, tente responder sem consultar a figura nem o equivalente acessível. Se o próprio enunciado revelar os dados decisivos, revise a atividade. A demonstração que antecede a prática pode ensinar explicitamente a leitura.
+
 O método interno `validateStudyUnit` verifica:
 
 - estrutura externa e posições;

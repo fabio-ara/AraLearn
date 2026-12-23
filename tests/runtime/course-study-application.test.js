@@ -9,6 +9,7 @@ import { CourseLocalStore } from "../../src/persistence/CourseLocalStore.js";
 import { CourseController } from "../../src/supabase/CourseController.js";
 import { CourseStudyBridge } from "../../src/study/CourseStudyBridge.js";
 import { CourseStudyRepository } from "../../src/study/CourseStudyRepository.js";
+import { createStudyPanelMemory } from "../../src/study/studyPanelMemory.js";
 
 const COURSE_ID = "10000000-0000-4000-8000-000000000001";
 
@@ -897,4 +898,75 @@ test("falha do flush em background mantém a sincronização pendente", async ()
   assert.match(root.innerHTML, /aria-label="Sincronização pendente"/u);
   assert.doesNotMatch(root.innerHTML, /aria-label="Sincronizado"/u);
   app.destroy();
+});
+
+test("avanço pendente não puxa de volta após a Home nem limpa o avanço de outra tela", async () => {
+  const document = project();
+  const repository = applicationRepository(document, async () => {});
+  const completions = [];
+  repository.setStudyUnitCompleted = () => new Promise((resolve) => { completions.push(resolve); });
+  const root = new FakeStudyRoot();
+  const app = createCourseStudyApplication({ root, repository, initialProject: document });
+  try {
+    await openFirstStudyUnit(app);
+    assert.equal(app.getNavigationPosition().entityPath.at(-1), "unit-a");
+    root.click("next-study-unit");
+    assert.equal(completions.length, 1);
+    root.click("go-home");
+    await nextTurn();
+    assert.equal(app.getNavigationPosition(), null, "A Home não conserva a posição de leitura");
+    // Reabre a mesma unidade e inicia outro avanço enquanto o primeiro ainda aguarda.
+    await openFirstStudyUnit(app);
+    root.click("next-study-unit");
+    assert.equal(completions.length, 2);
+    completions[0]({ pending: true });
+    await nextTurn();
+    await nextTurn();
+    assert.match(root.innerHTML, /Conteúdo 1\./u);
+    assert.equal(app.getNavigationPosition().entityPath.at(-1), "unit-a",
+      "O avanço antigo não pode puxar de volta para a unidade seguinte");
+    completions[1]({ pending: true });
+    await nextTurn();
+    await nextTurn();
+    assert.match(root.innerHTML, /Conteúdo 2\./u);
+    assert.equal(app.getNavigationPosition().entityPath.at(-1), "unit-b");
+  } finally {
+    app.destroy();
+  }
+});
+
+test("falha ao apagar histórico preserva a conversa em memória e permite nova tentativa", async () => {
+  const cache = new Map();
+  let failClear = true;
+  const store = {
+    async getCache(key) {
+      return cache.has(key) ? structuredClone(cache.get(key)) : null;
+    },
+    async putCache(key, value) {
+      if (failClear && value === null && key.startsWith("study.discussion.v1.")) {
+        throw new Error("Falha simulada de armazenamento");
+      }
+      if (value === null) cache.delete(key);
+      else cache.set(key, structuredClone(value));
+    }
+  };
+  const memory = createStudyPanelMemory(store);
+  const history = memory.conversation({
+    courseId: COURSE_ID,
+    moduleId: "module-a",
+    lessonId: "lesson-a",
+    microsequenceId: "micro-a",
+    studyUnitId: "unit-a"
+  });
+  const saved = [
+    { role: "user", message: "Explique a regra." },
+    { role: "assistant", message: "A regra depende das duas condições." }
+  ];
+  await history.write(saved);
+  await assert.rejects(history.write([]), /Falha simulada/u);
+  assert.deepEqual(await history.read(), saved,
+    "Armazenamento com falha não pode esconder a conversa guardada");
+  failClear = false;
+  await history.write([]);
+  assert.deepEqual(await history.read(), []);
 });

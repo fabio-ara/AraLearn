@@ -145,7 +145,9 @@ segurança.
 | observações | texto, alvos, respostas, decisões e bases de comparação para manifestação e triagem | pessoal/pseudonimizado; texto livre e bases podem conter categorias sensíveis | PostgreSQL e IndexedDB; autor e proprietário nos limites do contrato | retirada remove o texto de imediato; encerramento de todos os alvos autorais também limpa o texto e inicia a janela de 14 dias; bases duram enquanto tiverem alvos vinculados | exportação v2 é privada, pessoal ou pseudonimizada; uso em pesquisa exige protocolo |
 | análise de autoria | escopo, configuração aplicada e contagens de desenho e intervenção corrente | pode permanecer pessoal ou pseudonimizado por estar ligado a um curso próprio | derivado do PostgreSQL; proprietário do curso | acompanha o estado corrente; não cria retenção própria | o arquivo JSON descreve o estado salvo; dados de aprendizagem e anonimização exigem procedimentos próprios |
 | documentos, áudios e avatares | documentos de fonte, gravações e imagens de perfil | podem conter dados pessoais, confidenciais ou sensíveis | Storage privado e vínculos no PostgreSQL | vínculo ativo ou retenção por base de comparação; arquivos sem referência seguem remoção autorizada e inventário administrativo | exportações descrevem vínculos e metadados sem incluir os bytes; a edição textual envia o recorte descrito na seção de integrações |
-| assistência por provedor | pedido, alvo selecionado, contexto curricular, configuração aplicada e até oito mensagens anteriores para preparar uma proposta | texto pode conter dado pessoal mesmo sem identificador dedicado | memória local e provedor escolhido pela pessoa; não integra banco nem IndexedDB | memória até fechar/recarregar/sair; retenção externa depende do provedor | cada envio parte da ação da pessoa; reutilização em pesquisa exige protocolo |
+| conversa da assistência | pedido, alvo, contexto didático, configuração aplicada e até oito mensagens anteriores | as mensagens podem conter dados pessoais | histórico de unidades e Explicações no IndexedDB da conta, serviço escolhido e, no OpenCode Go, rota autenticada do AraLearn. Sem histórico no PostgreSQL do AraLearn | até oito trocas concluídas por tela no dispositivo. Retenção externa conforme o provedor | envio por ação da pessoa. Reutilização em pesquisa exige protocolo |
+| calculadora de apoio | expressão atual, resultado, unidade de ângulo e teclado escolhido | conteúdo digitado pela pessoa | IndexedDB local da conta ou do visitante | última conta até substituição, limpeza ou remoção dos dados locais | retomada do cálculo no dispositivo |
+| configuração local da assistência | serviço, modelo e chave de acesso por serviço | a chave é segredo; o texto cifrado fica ligado à conta e ao dispositivo | IndexedDB da conta neste dispositivo, com a chave cifrada via Web Crypto; não sincroniza | até a remoção individual do serviço ou a remoção dos dados do dispositivo; sair normalmente mantém | fora de exportação e de pesquisa |
 | pesquisa | protocolo, pseudônimo específico, medidas e eventual tabela de reidentificação | pessoal pseudonimizado enquanto reidentificável; pode tornar-se sensível conforme a pergunta | plano de dados segregado e acesso definido pelo protocolo, ainda não implantado como infraestrutura genérica | conforme protocolo, retirada e obrigação institucional | exportação somente nos termos do protocolo; resultados publicados exigem avaliação de reidentificação |
 | registros e limpeza | contagens de tentativas, datas de expiração e contagens de remoção para segurança e ciclo de vida | ator é identificador pessoal da conta; horários e contagens permanecem correlacionáveis; nenhuma coluna de e-mail integra o contador de concessões | tabelas privadas e rotina administrativa | janela de concessão, 30 dias; demais prazos por classe | contagens operacionais não integram exportação comum nem autorizam pesquisa |
 
@@ -292,9 +294,10 @@ o formato e os bytes antes de registrar o vínculo. A abertura exige nova autori
 a reprodução depende também de obter os bytes da gravação.
 
 O painel **Áudio** também permite gerar voz pelo Gemini. A pessoa fornece o texto e a
-chave da sessão e confirma o envio e o uso da cota ou cobrança. O resultado ainda
-precisa ser guardado no curso. A voz do navegador segue outro percurso: vozes remotas
-são uma escolha separada e podem enviar o texto ao serviço de voz do dispositivo.
+chave da sessão e confirma o envio e o uso da cota ou cobrança. Essa chave de voz é
+própria do painel de Áudio e não usa a configuração local da Assistência por IA. O
+resultado ainda precisa ser guardado no curso. A voz do navegador segue outro percurso:
+vozes remotas são uma escolha separada e podem enviar o texto ao serviço de voz do dispositivo.
 O [capítulo de áudio](audio.md) distingue o ensaio de fala durante a autoria, os
 arquivos exigidos para entrega e os controles de autorização.
 
@@ -431,19 +434,41 @@ dados pessoais e exigem minimização. O painel de fontes do estudo mostra somen
 metadados e a localização permitidos pela visibilidade escolhida. O destinatário é o
 cliente MCP conectado.
 
-Na [edição com IA](assistencia-por-ia.md), a pessoa escolhe OpenAI, Gemini ou DeepSeek.
-Ao enviar uma mensagem, o dispositivo remete ao provedor a seleção editada, o restante
-do alvo como contexto, a configuração aplicada, um resumo curricular e até oito
-mensagens anteriores. Identificadores internos mantêm o recorte e a ordem dos objetos.
-A interface inicia a chamada nessa própria ação de envio, sem apresentar outra tela
-com a íntegra do pedido. A configuração associa cada provedor somente à sua origem
-oficial.
+Na [Assistência por IA](assistencia-por-ia.md), o dispositivo envia a pergunta,
+o conteúdo selecionado, a configuração aplicada, o contexto didático e até oito
+mensagens anteriores da mesma conversa. Na unidade ou na Explicação, esse
+contexto abrange as unidades e a Explicação da microssequência atual. Trechos
+de apoio podem ser resumidos. Na edição estrutural, o contexto corresponde à
+microssequência ou à lição escolhida. A interface inicia a chamada quando você
+envia a mensagem, sem exibir outra tela com a íntegra do pedido.
 
 O pedido é montado a partir do alvo e do contexto curricular selecionados. O acervo de
-fontes, os anexos e o perfil da conta não são consultados para compô-lo. A chave do
-provedor segue no cabeçalho da requisição e permanece somente na memória da sessão;
-fica fora do IndexedDB, do PostgreSQL, do Storage e dos artefatos gerados. Sair,
-recarregar ou encerrar a sessão descarta a chave e a conversa local.
+fontes, os anexos e o perfil da conta não são consultados para compô-lo. No DeepSeek,
+a chave segue no cabeçalho da requisição ao serviço. No OpenCode Go, a chave e a
+conversa são enviadas a cada chamada à rota autenticada `/app/assistenciaGo`; a rota
+repassa a chamada ao serviço e não grava a chave no servidor AraLearn.
+
+Cada unidade e cada Explicação mantêm as últimas oito trocas concluídas no
+IndexedDB da conta neste dispositivo. O histórico contém os textos das perguntas
+e das respostas. Ele pode ser lido sem conexão e não é sincronizado com outros
+aparelhos. A lixeira do painel apaga a conversa dessa tela após confirmação.
+As prévias em edição e os diálogos estruturais permanecem apenas na memória da
+sessão. Remover os dados locais da conta também apaga os históricos e o último
+cálculo.
+
+A configuração local é mantida por conta e dispositivo, separada por serviço. Ela
+guarda a escolha do modelo e a chave fornecida. A chave é cifrada com Web Crypto e
+armazenada no IndexedDB daquela conta. A chave criptográfica correspondente é não
+exportável e permanece no mesmo dispositivo. Essa proteção evita a leitura direta do
+valor guardado, mas um script malicioso executado na mesma origem ainda pode usar a
+capacidade de decifração enquanto a página está aberta. A configuração não é
+sincronizada nem enviada ao PostgreSQL, ao Storage ou aos artefatos gerados.
+
+O proprietário pode remover a chave de um serviço individualmente. Sair normalmente
+mantém a configuração local. **Remover dados deste dispositivo** ou **Sair e remover
+dados deste dispositivo** apaga o IndexedDB da conta e, com ele, a chave. Em outro
+dispositivo, a configuração precisa ser refeita. Esta configuração não altera as
+credenciais da voz Gemini nem do MCP, que seguem fluxos próprios.
 
 Erros apresentados pelo AraLearn conservam o código e a orientação úteis sem repetir
 segredo, e-mail, cabeçalho de autorização ou corpo bruto. As **Edge Functions**, funções
@@ -472,20 +497,26 @@ continuam sendo segredos e dados pessoais após essa minimização.
 
 O IndexedDB pode conservar rascunhos de edições antigas, com conteúdo e referências
 necessários à recuperação. Eles permanecem até o descarte explícito e não incluem a
-conversa ou a credencial do provedor.
+conversa da assistência. A configuração local da Assistência por IA, com a chave
+cifrada de cada serviço, fica em registro próprio do IndexedDB da conta, conforme
+descrito em Integrações conversacionais.
 
 Conteúdo, fontes, observações e configuração do curso permanecem no servidor.
 Limpar os dados do aplicativo pode apagar mudanças ainda não sincronizadas. A saída
 encerra a sessão; a limpeza do dispositivo e a exclusão da conta têm controles próprios.
 
 **Sair** respeita o modo de sincronização e preserva, por decisão de produto,
-cursos disponíveis sem conexão, estado pessoal e rascunhos já gravados no IndexedDB
-daquela conta. Uma alteração ainda aberta somente na memória do editor será perdida;
-a interface informa isso e pede confirmação antes de sair. **Remover dados deste
-dispositivo** apaga somente o conjunto de dados locais da conta ativa e mantém a
-sessão; **Sair e remover dados deste dispositivo** encerra a sessão e apaga esse
-mesmo conjunto. As duas ações alertam sobre progresso, observações e edições ainda
-pendentes. Dados de outra conta no mesmo perfil do navegador são preservados.
+cursos disponíveis sem conexão, estado pessoal, rascunhos já gravados no IndexedDB
+daquela conta e a configuração local da Assistência por IA, inclusive a chave
+cifrada. Uma alteração ainda aberta somente na memória do editor será perdida; a
+interface informa isso e pede confirmação antes de sair. **Remover dados deste
+dispositivo** apaga somente o conjunto de dados locais da conta ativa, incluindo a
+configuração local da Assistência por IA, e mantém a sessão; **Sair e remover dados
+deste dispositivo** encerra a sessão e apaga esse mesmo conjunto. As duas ações
+alertam sobre progresso, observações e edições ainda pendentes. Dados de outra conta
+no mesmo perfil do navegador são preservados. Em outro dispositivo, a configuração
+local da Assistência por IA precisa ser refeita, pois não há sincronização desse
+registro.
 
 ## Operações controladas pela pessoa
 
@@ -598,9 +629,11 @@ pertinentes à pessoa.
 
 A hospedagem, o cliente conversacional e o provedor de IA podem receber dados em
 percursos diferentes. A instituição precisa conhecer os destinatários, as localizações
-de tratamento, a retenção e os termos aplicáveis a cada serviço. A chave de IA fica
-somente na memória do dispositivo; o conteúdo enviado ao provedor segue também as
-condições de tratamento desse destinatário.
+de tratamento, a retenção e os termos aplicáveis a cada serviço. Na Assistência por IA,
+o dispositivo mantém a chave cifrada e o histórico recente em registros separados
+do IndexedDB da conta. O conteúdo enviado diretamente ao DeepSeek ou pela rota do
+AraLearn ao OpenCode Go segue também as condições de tratamento desse destinatário.
+A voz Gemini e o MCP mantêm seus próprios fluxos de credencial.
 
 Quando aplicáveis, os requisitos para subcontratação e transferências internacionais
 precisam ser considerados na contratação e na configuração: RGPD, arts. 28º e 44º e

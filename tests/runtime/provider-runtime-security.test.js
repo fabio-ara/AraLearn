@@ -37,22 +37,22 @@ test("endpoint falha fechado quando a instalação não declara sua origem", () 
   assert.deepEqual(readAssistAllowedOrigins({}), []);
   assert.throws(
     () => assertAssistProviderEndpointAllowed(
-      "https://api.openai.com/v1/responses",
+      "https://opencode.ai/inference/go/v1/chat/completions",
       {}
     ),
     /não está autorizada/u
   );
   assert.equal(
     assertAssistProviderEndpointAllowed(
-      "https://api.openai.com/v1/responses",
-      { assistAllowedOrigins: ["https://api.openai.com"] }
+      "https://opencode.ai/inference/go/v1/chat/completions",
+      { assistAllowedOrigins: ["https://opencode.ai"] }
     ),
-    "https://api.openai.com/v1/responses"
+    "https://opencode.ai/inference/go/v1/chat/completions"
   );
   assert.throws(
     () => assertAssistProviderEndpointAllowed(
-      "https://api.openai.com/v1/responses?api_key=segredo",
-      { assistAllowedOrigins: ["https://api.openai.com"] }
+      "https://opencode.ai/inference/go/v1/chat/completions?api_key=segredo",
+      { assistAllowedOrigins: ["https://opencode.ai"] }
     ),
     /consulta/u
   );

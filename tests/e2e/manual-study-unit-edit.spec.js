@@ -410,7 +410,7 @@ async function installContextualAssistanceResponses(page, {
   await page.evaluate(({ discussionMessage, candidateMessage, text }) => {
     globalThis.__ARALEARN_ENV__ = {
       developmentRuntime: true,
-      assistAllowedOrigins: ["https://api.openai.com"]
+      assistAllowedOrigins: ["https://api.deepseek.com"]
     };
     const project = globalThis.__manualStudySnapshot();
     const candidate = structuredClone(
@@ -435,7 +435,7 @@ async function installContextualAssistanceResponses(page, {
         ok: true,
         status: 200,
         async json() {
-          return { output: [{ content: [{ type: "output_text", text: JSON.stringify(value) }] }] };
+          return { choices: [{ finish_reason: "stop", message: { content: JSON.stringify(value) } }] };
         }
       };
     };
@@ -444,19 +444,16 @@ async function installContextualAssistanceResponses(page, {
 
 async function prepareContextualAssistance(page, request) {
   await page.getByRole("button", { name: "Assistência por IA" }).click();
-  const selection = page.getByRole("region", { name: "Edição com IA" });
-  await expect(selection).toBeVisible();
-  await expect(selection.getByRole("button", { name: "Abrir Edição com IA" })).toBeFocused();
-  await selection.getByRole("button", { name: "Abrir Edição com IA" }).click();
+  await expect(page.locator("[data-action=start-assistance-chat]")).toHaveCount(0);
   const dialog = page.locator("[data-course-assistance]").getByRole("dialog");
   await expect(dialog).toBeVisible();
   const connection = dialog.locator(".course-assistance-connection");
   await expect(connection.getByRole("button", {
     name: "Configurar IA"
   })).toHaveAttribute("aria-expanded", "true");
-  await dialog.locator("[data-course-assistance-provider]").selectOption("openai");
-  await dialog.locator("[data-course-assistance-model]").selectOption("gpt-5.6-luna");
-  await dialog.getByLabel("Chave da OpenAI").fill("segredo-somente-em-memoria");
+  await dialog.locator("[data-course-assistance-provider]").selectOption("deepseek");
+  await dialog.locator("[data-course-assistance-model]").selectOption("deepseek-flash");
+  await dialog.getByLabel("Chave da DeepSeek").fill("segredo-somente-em-memoria");
   await dialog.getByLabel("Mensagem").fill(request);
   await dialog.getByRole("button", { name: "Enviar" }).click();
   await expect(dialog.getByText("Proposta", { exact: true })).toBeVisible();

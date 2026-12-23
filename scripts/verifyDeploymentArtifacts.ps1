@@ -362,7 +362,7 @@ function Test-RuntimeConfigurationContent {
       })
     }
     $expectedAssistOrigins = @(
-      'https://api.openai.com',
+      'https://opencode.ai',
       'https://generativelanguage.googleapis.com',
       'https://api.deepseek.com'
     )

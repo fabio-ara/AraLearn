@@ -1,5 +1,11 @@
 export const CALCULATOR_LIMITS = Object.freeze({ characters: 256, tokens: 128, depth: 32, significantDigits: 12 });
 export const CALCULATOR_FUNCTIONS = Object.freeze(["abs", "sqrt", "ln", "log", "exp", "sin", "cos", "tan"]);
+const NAMES = new Set(["pi", "e", ...CALCULATOR_FUNCTIONS]);
+const SYMBOLS = { "−": "-", "×": "*", "÷": "/", "π": "pi" };
+const PRECEDENCE = { "+": 10, "-": 10, "*": 20, "/": 20, "^": 30 };
+const FUNCTIONS = { abs: Math.abs, sqrt: Math.sqrt, ln: Math.log, log: Math.log10 };
+const TRIG = { sin: Math.sin, cos: Math.cos, tan: Math.tan };
+const TOKEN = /\s+|(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?|[a-z]+|[−×÷π+\-*/^()]/iuy;
 
 export class CalculatorError extends Error {
   constructor(code, message, position = null) {
@@ -11,141 +17,102 @@ export class CalculatorError extends Error {
 }
 
 const fail = (code, message, position) => { throw new CalculatorError(code, message, position); };
-const finite = (value) => {
+const finite = value => {
   if (!Number.isFinite(value)) fail("result_out_of_range", "O resultado não é um número real finito representável nesta calculadora.");
-  return Object.is(value, -0) ? 0 : value;
+  return value === 0 ? 0 : value;
 };
+const small = () => fail("result_out_of_range", "O resultado é pequeno demais para ser representado sem se tornar zero.");
 
-function tokenize(expression) {
-  if (typeof expression !== "string" || !expression.trim()) fail("empty_expression", "Digite uma expressão para calcular.");
-  if (expression.length > CALCULATOR_LIMITS.characters) fail("expression_too_long", "Use uma expressão de até 256 caracteres.");
-  const tokens = [];
-  let position = 0;
-  while (position < expression.length) {
-    if (/\s/u.test(expression[position])) { position += 1; continue; }
-    const start = position;
-    const rest = expression.slice(position);
-    const number = /^(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?/u.exec(rest)?.[0];
-    if (number) {
-      const value = Number(number.replace(",", "."));
-      if (!Number.isFinite(value) || value === 0 && /[1-9]/u.test(number.split(/[eE]/u)[0])) {
-        fail("number_out_of_range", "O número está fora do intervalo representável.", start);
-      }
-      tokens.push({ kind: "number", value, position: start }); position += number.length;
-    } else {
-      const name = /^[a-z]+/iu.exec(rest)?.[0];
-      if (name) {
-        const value = name.toLowerCase();
-        if (!["pi", "e", ...CALCULATOR_FUNCTIONS].includes(value)) {
-          fail("unknown_name", "Use somente pi, e e as funções indicadas na calculadora.", start);
-        }
-        tokens.push({ kind: "name", value, position: start }); position += name.length;
-      } else {
-        const raw = expression[position];
-        const value = ({ "−": "-", "×": "*", "÷": "/", "π": "pi" })[raw] ?? raw;
-        if (!"+-*/^()".includes(value) && value !== "pi") {
-          fail("invalid_character", "A expressão contém um símbolo não aceito. Use os operadores indicados.", start);
-        }
-        tokens.push({ kind: value === "pi" ? "name" : "operator", value, position: start }); position += 1;
-      }
-    }
-    if (tokens.length > CALCULATOR_LIMITS.tokens) fail("expression_too_complex", "Divida o cálculo em expressões menores.");
-  }
-  return tokens;
-}
-
-function applyFunction(name, value, angleUnit) {
+function apply(name, value, angleUnit) {
   if (name === "sqrt" && value < 0) fail("outside_real_domain", "A raiz quadrada exige um número maior ou igual a zero.");
-  if (["ln", "log"].includes(name) && value <= 0) fail("outside_real_domain", "O logaritmo exige um número maior que zero.");
-  if (name === "abs") return Math.abs(value);
-  if (name === "sqrt") return Math.sqrt(value);
-  if (name === "ln") return Math.log(value);
-  if (name === "log") return Math.log10(value);
+  if ((name === "ln" || name === "log") && value <= 0) fail("outside_real_domain", "O logaritmo exige um número maior que zero.");
+  if (FUNCTIONS[name]) return FUNCTIONS[name](value);
   if (name === "exp") {
     const result = finite(Math.exp(value));
-    if (result === 0) fail("result_out_of_range", "O resultado é pequeno demais para ser representado sem se tornar zero.");
+    if (result === 0) small();
     return result;
   }
   if (Math.abs(value) > 1e12) fail("angle_out_of_range", "Use um ângulo entre −10¹² e 10¹² para limitar a perda de precisão.");
   const radians = angleUnit === "degrees" ? value / 180 * Math.PI : value;
-  if (name === "sin") return Math.sin(radians);
-  if (name === "cos") return Math.cos(radians);
-  if (name === "tan") {
-    if (Math.abs(Math.cos(radians)) < 1e-12) fail("outside_real_domain", "A tangente está indefinida ou perto demais de um polo para este cálculo aproximado.");
-    return Math.tan(radians);
-  }
-  fail("unknown_name", "Função não aceita.");
+  if (name === "tan" && Math.abs(Math.cos(radians)) < 1e-12)
+    fail("outside_real_domain", "A tangente está indefinida ou perto demais de um polo para este cálculo aproximado.");
+  return TRIG[name](radians);
 }
 
-// Recursive descent over an explicit numeric grammar. No property access,
-// variables, assignment, implicit multiplication or executable language nodes.
+// Descida recursiva numa gramática numérica explícita, sem propriedades, variáveis,
+// atribuição, multiplicação implícita ou nós executáveis da linguagem.
 export function evaluateCalculatorExpression(expression, { angleUnit = "radians" } = {}) {
-  if (!["radians", "degrees"].includes(angleUnit)) fail("invalid_angle_unit", "Escolha radianos ou graus.");
-  const tokens = tokenize(expression);
-  let cursor = 0;
-  const peek = () => tokens[cursor]?.value;
-  const accept = (value) => peek() === value ? (cursor += 1, true) : false;
-  const checkDepth = (depth) => {
-    if (depth > CALCULATOR_LIMITS.depth) fail("expression_too_deep", "Use até 32 níveis de parênteses, sinais e potências.");
+  if (angleUnit !== "radians" && angleUnit !== "degrees") fail("invalid_angle_unit", "Escolha radianos ou graus.");
+  if (typeof expression !== "string" || !expression.trim()) fail("empty_expression", "Digite uma expressão para calcular.");
+  if (expression.length > 256) fail("expression_too_long", "Use uma expressão de até 256 caracteres.");
+  let cursor = 0, count = 0, current;
+  const read = () => {
+    while (cursor < expression.length && /\s/u.test(expression[cursor])) cursor += 1;
+    if (cursor >= expression.length) return current = null;
+    TOKEN.lastIndex = cursor;
+    const raw = TOKEN.exec(expression)?.[0], at = cursor;
+    if (!raw) fail("invalid_character", "A expressão contém um símbolo não aceito. Use os operadores indicados.", at);
+    cursor += raw.length;
+    if (/\s/u.test(raw[0])) return read();
+    let kind = "operator", value = SYMBOLS[raw] ?? raw;
+    if (/[.,\d]/u.test(raw[0])) {
+      kind = "number"; value = Number(raw.replace(",", "."));
+      if (!Number.isFinite(value) || value === 0 && /[1-9]/u.test(raw.split(/[eE]/u)[0]))
+        fail("number_out_of_range", "O número está fora do intervalo representável.", at);
+    } else if (/[a-z]/iu.test(raw[0])) {
+      kind = "name"; value = raw.toLowerCase();
+      if (!NAMES.has(value)) fail("unknown_name", "Use somente pi, e e as funções indicadas na calculadora.", at);
+    } else if (value === "pi") kind = "name";
+    if (++count > 128) fail("expression_too_complex", "Divida o cálculo em expressões menores.");
+    return current = { kind, value, at };
   };
-  const primary = (depth) => {
-    checkDepth(depth);
-    const token = tokens[cursor++];
+  const accept = expected => current?.value === expected ? (read(), true) : false;
+  const depth = level => { if (level > 32) fail("expression_too_deep", "Use até 32 níveis de parênteses, sinais e potências."); };
+  const primary = level => {
+    const token = current;
     if (!token) fail("incomplete_expression", "Complete a expressão antes de calcular.");
+    read();
     if (token.kind === "number") return token.value;
     if (token.value === "(") {
-      const value = sum(depth + 1);
-      if (!accept(")")) fail("unclosed_parenthesis", "Feche os parênteses da expressão.", token.position);
+      const value = parse(level + 1);
+      if (!accept(")")) fail("unclosed_parenthesis", "Feche os parênteses da expressão.", token.at);
       return value;
     }
     if (token.kind === "name") {
       if (token.value === "pi") return Math.PI;
       if (token.value === "e") return Math.E;
-      if (!accept("(")) fail("function_parenthesis", "Escreva o argumento da função entre parênteses.", token.position);
-      const value = sum(depth + 1);
-      if (!accept(")")) fail("unclosed_parenthesis", "Feche os parênteses da função.", token.position);
-      return finite(applyFunction(token.value, value, angleUnit));
+      if (!accept("(")) fail("function_parenthesis", "Escreva o argumento da função entre parênteses.", token.at);
+      const value = parse(level + 1);
+      if (!accept(")")) fail("unclosed_parenthesis", "Feche os parênteses da função.", token.at);
+      return finite(apply(token.value, value, angleUnit));
     }
-    fail("unexpected_operator", "Há um operador sem número ou expressão correspondente.", token.position);
+    fail("unexpected_operator", "Há um operador sem número ou expressão correspondente.", token.at);
   };
-  const power = (depth) => {
-    const left = primary(depth);
-    if (!accept("^")) return left;
-    const right = unary(depth + 1);
-    if (left === 0 && right <= 0) fail("outside_real_domain", "Zero exige expoente positivo nesta calculadora.");
-    if (left < 0 && !Number.isInteger(right)) fail("outside_real_domain", "Uma base negativa exige expoente inteiro nesta calculadora real.");
-    const value = finite(left ** right);
-    if (value === 0 && left !== 0) fail("result_out_of_range", "O resultado é pequeno demais para ser representado sem se tornar zero.");
-    return value;
-  };
-  const unary = (depth) => {
-    checkDepth(depth);
-    if (accept("+")) return unary(depth + 1);
-    if (accept("-")) return finite(-unary(depth + 1));
-    return power(depth);
-  };
-  const product = (depth) => {
-    let value = unary(depth);
-    while (["*", "/"].includes(peek())) {
-      const operator = tokens[cursor++].value;
-      const right = unary(depth);
+  const parse = (level, minimum = 0) => {
+    depth(level);
+    let left = accept("+") ? parse(level + 1, 25)
+      : accept("-") ? finite(-parse(level + 1, 25)) : primary(level);
+    while (true) {
+      const operator = current?.value, precedence = PRECEDENCE[operator] || 0;
+      if (!precedence || precedence < minimum) return left;
+      read();
+      if (operator === "^") {
+        const base = left, right = parse(level + 1, 30);
+        if (base === 0 && right <= 0) fail("outside_real_domain", "Zero exige expoente positivo nesta calculadora.");
+        if (base < 0 && !Number.isInteger(right)) fail("outside_real_domain", "Uma base negativa exige expoente inteiro nesta calculadora real.");
+        left = finite(base ** right);
+        if (left === 0 && base !== 0) small();
+        continue;
+      }
+      const right = parse(level, precedence + 1);
       if (operator === "/" && right === 0) fail("division_by_zero", "Não é possível dividir por zero.");
-      const result = finite(operator === "*" ? value * right : value / right);
-      if (result === 0 && value !== 0 && right !== 0) fail("result_out_of_range", "O resultado é pequeno demais para ser representado sem se tornar zero.");
-      value = result;
+      const value = finite(operator === "+" ? left + right : operator === "-" ? left - right : operator === "*" ? left * right : left / right);
+      if ((operator === "*" || operator === "/") && value === 0 && left !== 0 && right !== 0) small();
+      left = value;
     }
-    return value;
   };
-  const sum = (depth) => {
-    let value = product(depth);
-    while (["+", "-"].includes(peek())) {
-      const operator = tokens[cursor++].value;
-      const right = product(depth);
-      value = finite(operator === "+" ? value + right : value - right);
-    }
-    return value;
-  };
-  const value = finite(sum(0));
-  if (cursor !== tokens.length) fail("unexpected_token", "Separe números e expressões com um operador explícito; confira os parênteses.", tokens[cursor].position);
-  return { value, text: String(Number(value.toPrecision(CALCULATOR_LIMITS.significantDigits))) };
+  read();
+  const value = finite(parse(0));
+  if (current) fail("unexpected_token", "Separe números e expressões com um operador explícito; confira os parênteses.", current.at);
+  return { value, text: String(Number(value.toPrecision(12))) };
 }

@@ -137,8 +137,11 @@ test("referências distinguem retornos múltiplos em 320px com texto 200%", asyn
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   const close = page.getByRole("button", { name: "Fechar explicação", exact: true });
   const closeBox = await close.boundingBox();
-  const titleBox = await overlay(page).getByRole("heading", { name: "Explicação", exact: true }).boundingBox();
-  expect(closeBox.x).toBeGreaterThan(titleBox.x);
+  const title = overlay(page).getByRole("heading", { name: "Explicação", exact: true });
+  await expect(title).toHaveClass(/visually-hidden/u);
+  const panelBox = await overlay(page).boundingBox();
+  expect(closeBox.x + closeBox.width).toBeLessThanOrEqual(panelBox.x + panelBox.width + 1);
+  expect(closeBox.y).toBeGreaterThanOrEqual(panelBox.y);
   await page.screenshot({ path: info.outputPath("explanation-citations-320-text200.png") });
   await close.tap(); await expect(openButton(page)).toBeFocused();
 });
@@ -154,6 +157,35 @@ test("a moldura da Explicação independe da presença do texto", async ({ page 
   await openButton(page).click();
   await expect(overlay(page)).toContainText("Esta microssequência ainda não tem explicação");
   expect(await frame()).toEqual(full);
+});
+
+test("Explicação mantém altura fixa responsiva e não desloca controles ou leitura", async ({ page }, testInfo) => {
+  for (const [width, height, minTop, maxTop] of [[420, 940, 125, 145], [390, 844, 118, 140],
+    [360, 740, 60, 100], [1280, 844, 40, 70]]) {
+    await page.setViewportSize({ width, height });
+    await mount(page);
+    await openButton(page).click();
+    const dialog = overlay(page);
+    const frame = await dialog.boundingBox();
+    expect(frame.y, width + " topo").toBeGreaterThanOrEqual(minTop);
+    expect(frame.y, width + " topo").toBeLessThanOrEqual(maxTop);
+    expect(frame.y + frame.height, width + " base").toBeLessThanOrEqual(height - 8);
+    const body = page.locator(".study-explanation-body");
+    const status = page.locator("[data-explanation-status]");
+    const bodyBefore = await body.boundingBox();
+    const statusBefore = await status.boundingBox();
+    expect(statusBefore.height, width + " status reservado").toBeGreaterThan(0);
+    await page.evaluate(() => {
+      const node = document.querySelector("[data-explanation-status]");
+      node.textContent = "Mensagem sintética de estado para conferir a altura reservada.";
+    });
+    expect(await dialog.boundingBox(), width + " moldura").toEqual(frame);
+    expect(await body.boundingBox(), width + " leitura").toEqual(bodyBefore);
+    expect(await status.boundingBox(), width + " status").toEqual(statusBefore);
+    await page.screenshot({ path: testInfo.outputPath(`explanation-frame-${width}.png`) });
+    await page.keyboard.press("Escape");
+    await expect(openButton(page)).toBeFocused();
+  }
 });
 
 test("acervo sem base mantém fontes existentes na folha da Explicação", async ({ page }, info) => {
@@ -244,7 +276,8 @@ async function openToolPanel(page, host, toolId) {
 }
 
 async function closeToolPanel(page, group, hostName) {
-  const close = page.getByRole("button", { name: "Fechar ferramenta", exact: true });
+  const calculator = await page.locator(".is-calculator-panel").count();
+  const close = calculator ? group : page.getByRole("button", { name: "Fechar ferramenta", exact: true });
   // O controle do cabeçalho precisa estar visível e alcançável sem rolagem: o painel
   // é o mesmo em qualquer ferramenta, e o clique real pode cair em outro elemento.
   await expect(close).toBeVisible();
@@ -412,7 +445,8 @@ test("apoio encaixado mantém as opções finais da prática, a resposta, a rola
     await expect(panel).toBeVisible();
     await expect(page.locator(".study-tools-panel")).toHaveCount(1);
     expect(await panel.getAttribute("aria-modal"), label).toBeNull();
-    // A folha vive no contêiner de leitura e nunca ocupa mais da metade dele.
+    // A folha vive no contêiner de leitura: a calculadora tem altura compacta fixa
+    // (280px no celular alto) e a leitura mantém uma faixa rolável independente.
     const layout = await page.evaluate(() => {
       const element = document.querySelector(".study-tools-panel");
       const scroller = document.querySelector(".card-sheet-content").getBoundingClientRect();
@@ -425,7 +459,10 @@ test("apoio encaixado mantém as opções finais da prática, a resposta, a rola
     expect(layout.parentClass, label).toContain("is-docked");
     expect(layout.hostHeight, label).toBeGreaterThan(0);
     expect(layout.panelTop, label).toBeGreaterThanOrEqual(layout.scrollerBottom - 1);
-    expect(layout.panelHeight, label).toBeLessThanOrEqual(Math.round(layout.hostHeight / 2) + 1);
+    expect(layout.panelHeight, label).toBeGreaterThanOrEqual(zoom ? 120 : 250);
+    expect(layout.panelHeight, label).toBeLessThanOrEqual(280);
+    expect(layout.readingHeight, label).toBeGreaterThanOrEqual(30);
+    expect(layout.panelHeight, label).toBeLessThanOrEqual(layout.hostHeight - 30);
     // O fim do material continua alcançável na leitura, acima da folha.
     // A última opção renderizada é `local` (a ordem efetiva é prior, whole, local),
     // então a identidade é conferida em vez de presumir a posição.
@@ -449,7 +486,7 @@ test("apoio encaixado mantém as opções finais da prática, a resposta, a rola
     await expect(panel.locator("[data-calculator-output]")).toHaveText("5");
     await page.screenshot({ path: testInfo.outputPath("docked-pratica-" + label + ".png") });
     // Teclado: do apoio volta-se ao material visível, e Tab retorna à folha.
-    await page.locator(".study-tools-panel [data-close-study-tool]").focus();
+    await panel.getByRole("textbox", { name: "Expressão", exact: true }).focus();
     await page.keyboard.press("Shift+Tab");
     const outside = await focusRelativeToPanel(page);
     expect(outside.insidePanel, label).toBe(false);
@@ -486,6 +523,8 @@ test("apoio encaixado mantém o último parágrafo e as fontes da explicação a
     await launcher.click();
     const panel = page.getByRole("dialog", { name: "Calculadora", exact: true });
     await expect(panel).toBeVisible();
+    await expect(launcher, label).toBeVisible();
+    await expect(launcher, label).toHaveAttribute("aria-expanded", "true");
     expect(await explanation.boundingBox(), label).toEqual(beforeTool);
     expect(await panel.getAttribute("aria-modal"), label).toBeNull();
     const layout = await page.evaluate(() => {
@@ -499,7 +538,10 @@ test("apoio encaixado mantém o último parágrafo e as fontes da explicação a
     });
     expect(layout.parentClass, label).toContain("is-docked");
     expect(layout.panelTop, label).toBeGreaterThanOrEqual(layout.readingBottom - 1);
-    expect(layout.panelHeight, label).toBeLessThanOrEqual(Math.round(layout.hostHeight / 2) + 1);
+    expect(layout.panelHeight, label).toBeGreaterThanOrEqual(250);
+    expect(layout.panelHeight, label).toBeLessThanOrEqual(280);
+    expect(layout.readingHeight, label).toBeGreaterThanOrEqual(40);
+    expect(layout.panelHeight, label).toBeLessThanOrEqual(layout.hostHeight - 40);
     // O último parágrafo e as fontes continuam alcançáveis no corpo da explicação.
     const body = page.locator(".study-explanation-body");
     const lastParagraph = body.locator('[data-package-instance-id="selective-7"]');
@@ -526,7 +568,7 @@ test("apoio encaixado mantém o último parágrafo e as fontes da explicação a
     expect(sources.bottom, label).toBeGreaterThan(sources.scrollerTop);
     await page.screenshot({ path: testInfo.outputPath("docked-explicacao-" + label + ".png") });
     // Teclado: do apoio volta-se ao material visível, e Tab retorna à folha.
-    await page.locator(".study-tools-panel [data-close-study-tool]").focus();
+    await panel.getByRole("textbox", { name: "Expressão", exact: true }).focus();
     await page.keyboard.press("Shift+Tab");
     const outside = await focusRelativeToPanel(page);
     expect(outside.insidePanel, label).toBe(false);
@@ -539,6 +581,7 @@ test("apoio encaixado mantém o último parágrafo e as fontes da explicação a
     await expect(page.locator(".study-tools-overlay")).toHaveCount(0);
     await expect(overlay(page)).toBeVisible();
     await expect(launcher).toBeFocused();
+    await expect(launcher).toBeVisible();
     const after = await body.evaluate(node => ({ top: node.scrollTop, max: node.scrollHeight - node.clientHeight }));
     expect(Math.abs(after.top - Math.min(scrollBefore, after.max)), label).toBeLessThanOrEqual(1);
     await page.keyboard.press("Escape");
@@ -558,14 +601,15 @@ test("ferramentas condicionais usam o grupo existente e altura reduzida mantém 
   await expect(page.getByRole("dialog", { name: "Calculadora", exact: true })).toBeVisible();
   const input = page.getByRole("textbox", { name: "Expressão", exact: true });
   await expect(input).toBeVisible(); await input.fill("2 + 3"); await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: "Fechar ferramenta", exact: true }).click();
+  await tools.click();
   await expect(overlay(page)).toBeVisible(); await expect(tools).toBeFocused();
   await page.evaluate(() => { document.documentElement.style.fontSize = "150%"; });
   const close = page.getByRole("button", { name: "Fechar explicação", exact: true });
   await expect(close).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  const firstAction = overlay(page).locator(".study-explanation-head-actions button").first();
   const last = overlay(page).locator("button").last(); await last.focus(); await page.keyboard.press("Tab");
-  await expect(close).toBeFocused();
+  await expect(firstAction).toBeFocused();
   await page.screenshot({ path: testInfo.outputPath("explanation-360-short-text150.png"), fullPage: true });
   await page.keyboard.press("Escape"); await expect(openButton(page)).toBeFocused();
 });
@@ -593,8 +637,7 @@ test("apoio offline em 360x500 e texto150 alcança fim, tabela e fontes por toqu
     const range = document.createRange(); range.selectNodeContents(node);
     const rects = [...range.getClientRects()]; return rects[rects.length - 1].toJSON();
   });
-  const tools = await page.locator('.study-explanation-tools').boundingBox();
-  expect(lastRect.bottom).toBeLessThanOrEqual(tools.y + 1);
+  expect(lastRect.bottom).toBeLessThanOrEqual(frame.y + frame.height + 1);
   expect(lastRect.top).toBeGreaterThanOrEqual(frame.y);
   await page.screenshot({ path: info.outputPath('support-last-line-360-short-text150.png') });
   const lastCell = body.locator('table tbody tr').last().locator('td').last();
@@ -603,7 +646,7 @@ test("apoio offline em 360x500 e texto150 alcança fim, tabela e fontes por toqu
   await lastCell.evaluate(node => { const frame = node.closest('.runtime-table-wrap'); frame.scrollLeft = frame.scrollWidth; });
   const cell = await lastCell.boundingBox();
   expect(cell.y).toBeGreaterThanOrEqual(frame.y - 1);
-  expect(cell.y + cell.height).toBeLessThanOrEqual(tools.y + 1);
+  expect(cell.y + cell.height).toBeLessThanOrEqual(frame.y + frame.height + 1);
   expect(cell.x + cell.width).toBeLessThanOrEqual(360);
   await page.screenshot({ path: info.outputPath('support-table-last-cell-360-short-text150.png') });
   await overlay(page).locator(".study-bibliography").first().scrollIntoViewIfNeeded();

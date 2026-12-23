@@ -35,6 +35,9 @@ ambos apresentados no [guia de Supabase](supabase.md).
 | composição validada para uso sem rede | IndexedDB, como réplica |
 | progresso, posição e marcas pessoais | PostgreSQL, com fila local delimitada |
 | rascunho ainda não enviado | memória ou IndexedDB conforme risco de perda |
+| conversa da Assistência por IA | até oito trocas concluídas por unidade ou Explicação no IndexedDB da conta, sem sincronização. Diálogos estruturais e prévias pendentes ficam em memória |
+| calculadora do Estudo | última expressão, resultado, unidade angular e teclado no IndexedDB da conta ou do visitante, sem sincronização |
+| configuração local da Assistência por IA | IndexedDB da conta neste dispositivo, cifrada; não sincronizada |
 
 ## Modelo corrente do curso
 
@@ -450,6 +453,20 @@ entre abas. No modo manual, listas, composição já aberta e filas de estudo us
 cópia local; o campo `explicit: true` identifica uma sincronização solicitada pela
 pessoa. Uma consulta de acesso separada continua sendo atualizada pela rede e retira
 cursos cuja revogação foi confirmada, preservando o conteúdo dos cursos autorizados.
+
+A configuração local da Assistência por IA também pertence somente ao dispositivo.
+Fica em registro próprio do IndexedDB da conta, separada do conteúdo do curso e das
+filas de sincronização, e guarda a escolha do modelo e a chave cifrada de cada
+serviço. A cifragem usa Web Crypto, e a chave criptográfica correspondente é não
+exportável e permanece no mesmo dispositivo. Sair normalmente preserva esse
+registro; **Remover dados deste dispositivo** e **Sair e remover dados deste
+dispositivo** apagam o conjunto local da conta e, com ele, a configuração. Outro
+dispositivo exige nova configuração.
+
+O histórico da Assistência por IA fica em registros locais por caminho da
+unidade ou da Explicação. A Explicação usa o identificador da microssequência
+sem o da unidade. A calculadora usa um registro comum a todo o Estudo. A fila
+de sincronização e os documentos de curso não incluem esses registros.
 
 Quando essa consulta confirma acesso pela rede, o indicador retira a marca anterior
 de desconexão. A revisão em cache, sua restrição de edição e as pendências permanecem.

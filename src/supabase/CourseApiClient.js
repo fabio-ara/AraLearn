@@ -60,6 +60,9 @@ const COURSE_EDGE_RETRY_DELAY_MS = 750;
 const COURSE_EDGE_TRANSIENT_STATUSES = new Set([502, 503, 504]);
 const COURSE_SOURCE_PDF_TIMEOUT_MS = 145_000;
 const COURSE_READ_MAX_RETRY_WAIT_MS = 10_000;
+const APP_SESSION_FAILURE_CODES = new Set([
+  "authentication_required", "invalid_application_token", "invalid_oauth_token"
+]);
 const COURSE_READ_RPCS = new Set([
   "list_courses_v1", "list_owned_courses_v1", "get_course_v1", "get_owned_course_v1",
   "list_course_entities_v1", "list_owned_course_entities_v1", "list_course_review_items_v1",
@@ -730,6 +733,36 @@ export class CourseApiClient {
       globalThis.clearTimeout(timer);
       signal?.removeEventListener("abort", abort);
     }
+  }
+
+  async requestGoAssistance({ apiKey, sessionId, request, signal }) {
+    const accessToken = await this.#authenticatedAccessToken({ signal });
+    if (!accessToken) throw new Error("Entre novamente para continuar.");
+    const url = new URL(this.http.projectUrl);
+    if (url.protocol !== "https:" && !(url.protocol === "http:" &&
+        ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))) {
+      throw new Error("Conexão de assistência insegura.");
+    }
+    const response = await this.fetchImpl(new URL("/functions/v1/aralearn-course-api/app/assistenciaGo", url), {
+      method: "POST", redirect: "error", credentials: "omit", cache: "no-store", signal,
+      headers: {
+        "Content-Type": "application/json", apikey: this.http.publishableKey,
+        Authorization: `Bearer ${accessToken}`
+      },
+      body: JSON.stringify({ apiKey, sessionId, request })
+    });
+    if (!response.ok && response.status === 401) {
+      let failureCode = "";
+      try {
+        const payload = await response.clone().json();
+        failureCode = String(payload?.error?.code || payload?.code || "").trim().toLowerCase();
+      } catch { /* Resposta não estruturada mantém a classificação do provider. */ }
+      if (!this.visitor && APP_SESSION_FAILURE_CODES.has(failureCode)) {
+        await Promise.resolve(this.authClient.clearSession?.()).catch(() => undefined);
+        this.authClient.emit?.("SESSION_INVALID");
+      }
+    }
+    return response;
   }
 
   async rpc(name, parameters = {}, options = {}) {

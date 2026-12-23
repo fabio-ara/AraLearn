@@ -1,25 +1,34 @@
+import { STUDY_MODEL_BUDGETS, studyModelBudget } from "../../domain/studyModelBudgets.js";
 import { assertAssistProviderEndpointAllowed } from "../../assist/providerRuntimeSecurity.js";
 
-const PROVIDER_IDS = new Set(["openai", "gemini", "deepseek"]);
 const RETRYABLE_HTTP_STATUS = new Set([408, 425, 429, 500, 502, 503, 504]);
 const DEFAULT_TIMEOUT_MS = 45_000;
 const MAX_TIMEOUT_MS = 120_000;
 const MAX_PROVIDER_RESPONSE_BYTES = 256 * 1024;
+const APP_SESSION_FAILURE_CODES = new Set([
+  "authentication_required", "invalid_application_token", "invalid_oauth_token"
+]);
 
 export const STUDY_UNIT_PROVIDER_LIMITS = Object.freeze({
   maximumResponseBytes: MAX_PROVIDER_RESPONSE_BYTES
 });
 
-const DEFAULT_ENDPOINTS = Object.freeze({
-  openai: "https://api.openai.com/v1/responses",
-  gemini: "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-  deepseek: "https://api.deepseek.com/chat/completions"
-});
+function modelLabels(provider) {
+  return Object.freeze(Object.fromEntries(Object.entries(STUDY_MODEL_BUDGETS[provider])
+    .map(([id, settings]) => [id, settings.label])));
+}
 
-const PROVIDER_ORIGINS = Object.freeze({
-  openai: Object.freeze(new Set(["https://api.openai.com"])),
-  gemini: Object.freeze(new Set(["https://generativelanguage.googleapis.com"])),
-  deepseek: Object.freeze(new Set(["https://api.deepseek.com"]))
+export const STUDY_PROVIDERS = Object.freeze({
+  deepseek: Object.freeze({
+    label: "DeepSeek",
+    endpoint: "https://api.deepseek.com/chat/completions",
+    models: modelLabels("deepseek")
+  }),
+  "opencode-go": Object.freeze({
+    label: "OpenCode Go",
+    endpoint: "https://opencode.ai/inference/go/v1/chat/completions",
+    models: modelLabels("opencode-go")
+  })
 });
 
 export class StudyUnitProviderError extends Error {
@@ -56,45 +65,20 @@ function normalizedTimeout(value) {
   return Math.max(1_000, Math.min(MAX_TIMEOUT_MS, Math.floor(requested)));
 }
 
-function providerEndpoint(providerId, model) {
-  return DEFAULT_ENDPOINTS[providerId].replace("{model}", encodeURIComponent(model));
-}
-
-function assertProviderEndpointMatches(providerId, endpoint) {
-  let origin;
-  try {
-    origin = new URL(endpoint).origin;
-  } catch {
-    throw new StudyUnitProviderError(
-      "provider_endpoint_invalid",
-      "Informe um endpoint válido para o serviço escolhido."
-    );
-  }
-  if (!PROVIDER_ORIGINS[providerId]?.has(origin)) {
-    throw new StudyUnitProviderError(
-      "provider_endpoint_mismatch",
-      "O endpoint não pertence ao serviço escolhido. Revise a conexão antes de enviar a credencial."
-    );
-  }
-  return endpoint;
-}
-
 export function normalizeStudyUnitProviderConfig(value = {}, runtimeConfig) {
   const providerId = text(value.providerId).toLowerCase();
-  if (!PROVIDER_IDS.has(providerId)) {
+  if (!Object.hasOwn(STUDY_PROVIDERS, providerId)) {
     throw new StudyUnitProviderError(
       "provider_not_selected",
       "Escolha explicitamente o serviço de linguagem."
     );
   }
   const model = normalizedModel(value.model);
-  const endpoint = assertProviderEndpointMatches(
-    providerId,
-    assertAssistProviderEndpointAllowed(
-      providerEndpoint(providerId, model),
-      runtimeConfig
-    )
-  );
+  const provider = STUDY_PROVIDERS[providerId];
+  if (!Object.hasOwn(provider.models, model)) {
+    throw new StudyUnitProviderError("provider_model_invalid", "Escolha um modelo deste serviço.");
+  }
+  const endpoint = assertAssistProviderEndpointAllowed(provider.endpoint, runtimeConfig);
   const apiKey = text(value.apiKey);
   if (!apiKey) {
     throw new StudyUnitProviderError(
@@ -106,122 +90,44 @@ export function normalizeStudyUnitProviderConfig(value = {}, runtimeConfig) {
     providerId,
     model,
     endpoint,
+    sessionId: text(value.sessionId) || globalThis.crypto.randomUUID(),
     apiKey,
     timeoutMs: normalizedTimeout(value.timeoutMs)
   });
 }
 
-function openAiBody({ model, system, prompt, schema }) {
-  return {
-    model,
-    instructions: system,
-    input: prompt,
-    text: {
-      format: {
-        type: "json_schema",
-        name: "aralearn_study_unit_text_candidate",
-        strict: true,
-        schema
-      }
-    },
-    max_output_tokens: 8_000,
-    store: false
-  };
-}
-
-function compatibleBody({ model, system, prompt, schema }) {
-  return {
+export function buildStudyUnitProviderRequest(config, { system, prompt, schema, maxTokens = studyModelBudget(config).generationTokens }) {
+  const { providerId, model, endpoint, apiKey, sessionId } = config;
+  const provider = STUDY_PROVIDERS[providerId];
+  if (!provider || endpoint !== provider.endpoint || !Object.hasOwn(provider.models, model)) {
+    throw new StudyUnitProviderError("provider_endpoint_mismatch", "Revise o serviço e o modelo.");
+  }
+  const headers = { "content-type": "application/json", authorization: `Bearer ${apiKey}` };
+  if (providerId === "opencode-go") headers["x-opencode-session"] = sessionId;
+  const body = {
     model,
     messages: [
-      { role: "system", content: system },
-      {
-        role: "user",
-        content: `${prompt}\n\nSchema JSON obrigatório:\n${JSON.stringify(schema)}`
-      }
+      { role: "system", content: `${system}\n\nSchema JSON obrigatório:\n${JSON.stringify(schema)}` },
+      { role: "user", content: prompt }
     ],
     response_format: { type: "json_object" },
+    ...(model.startsWith("deepseek-") ? { thinking: { type: "disabled" } } : {}),
     temperature: 0.1,
-    max_tokens: 8_000
+    max_tokens: Math.min(studyModelBudget(config).generationTokens, Math.max(1, Math.floor(maxTokens)))
   };
-}
-
-function geminiBody({ system, prompt, schema }) {
-  return {
-    systemInstruction: { parts: [{ text: system }] },
-    contents: [{ role: "user", parts: [{ text: prompt }] }],
-    generationConfig: {
-      temperature: 0.1,
-      maxOutputTokens: 8_000,
-      responseMimeType: "application/json",
-      responseJsonSchema: schema
-    }
-  };
-}
-
-export function buildStudyUnitProviderRequest(config, { system, prompt, schema }) {
-  const headers = { "content-type": "application/json" };
-  let body;
-  if (config.providerId === "openai") {
-    headers.authorization = `Bearer ${config.apiKey}`;
-    body = openAiBody({ ...config, system, prompt, schema });
-  } else if (config.providerId === "gemini") {
-    headers["x-goog-api-key"] = config.apiKey;
-    body = geminiBody({ ...config, system, prompt, schema });
-  } else {
-    if (config.apiKey) headers.authorization = `Bearer ${config.apiKey}`;
-    body = compatibleBody({ ...config, system, prompt, schema });
+  const serialized = JSON.stringify(body);
+  if (new TextEncoder().encode(serialized).byteLength > studyModelBudget(config).requestBytes) {
+    throw new StudyUnitProviderError("assistance_input_too_large",
+      "O pedido completo excede o limite deste modelo. Reduza o escopo ou escolha outro modelo.");
   }
   return Object.freeze({
-    url: config.endpoint,
+    url: endpoint,
     init: Object.freeze({
-      method: "POST",
-      redirect: "error",
+      method: "POST", redirect: "error", credentials: "omit", referrerPolicy: "no-referrer",
       headers: Object.freeze(headers),
-      body: JSON.stringify(body)
+      body: serialized
     })
   });
-}
-
-function outputTextFromOpenAi(data) {
-  if (data?.status === "incomplete") {
-    throw new StudyUnitProviderError(
-      "provider_output_incomplete",
-      "O serviço interrompeu a sugestão antes de concluí-la."
-    );
-  }
-  const content = (Array.isArray(data?.output) ? data.output : [])
-    .flatMap((item) => Array.isArray(item?.content) ? item.content : []);
-  if (content.some((item) => item?.type === "refusal")) {
-    throw new StudyUnitProviderError(
-      "provider_refusal",
-      "O serviço não produziu uma sugestão para este pedido."
-    );
-  }
-  if (typeof data?.output_text === "string") return data.output_text;
-  return content
-    .filter((item) => item?.type === "output_text")
-    .map((item) => typeof item.text === "string" ? item.text : "")
-    .join("");
-}
-
-function outputTextFromGemini(data) {
-  const candidate = Array.isArray(data?.candidates) ? data.candidates[0] : null;
-  const finishReason = text(candidate?.finishReason).toUpperCase();
-  if (finishReason && !["STOP", "MAX_TOKENS"].includes(finishReason)) {
-    throw new StudyUnitProviderError(
-      "provider_refusal",
-      "O serviço não produziu uma sugestão para este pedido."
-    );
-  }
-  if (finishReason === "MAX_TOKENS") {
-    throw new StudyUnitProviderError(
-      "provider_output_incomplete",
-      "O serviço interrompeu a sugestão antes de concluí-la."
-    );
-  }
-  return (Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [])
-    .map((part) => typeof part?.text === "string" ? part.text : "")
-    .join("");
 }
 
 function outputTextFromCompatible(data) {
@@ -246,11 +152,10 @@ export function parseStudyUnitProviderOutput(providerId, data) {
       "O serviço devolveu uma resposta inválida."
     );
   }
-  const raw = providerId === "openai"
-    ? outputTextFromOpenAi(data)
-    : providerId === "gemini"
-      ? outputTextFromGemini(data)
-      : outputTextFromCompatible(data);
+  if (!Object.hasOwn(STUDY_PROVIDERS, providerId)) {
+    throw new StudyUnitProviderError("provider_not_selected", "Escolha um serviço.");
+  }
+  const raw = outputTextFromCompatible(data);
   if (!text(raw)) {
     throw new StudyUnitProviderError(
       "provider_response_empty",
@@ -338,6 +243,54 @@ async function boundedProviderResponseJson(response) {
   return response.json();
 }
 
+async function providerResponseError(response) {
+  let failureCode = "";
+  try {
+    const payload = await boundedProviderResponseJson(response);
+    failureCode = text(payload?.error?.code || payload?.code).toLowerCase();
+  } catch {
+    await response.body?.cancel?.().catch(() => undefined);
+  }
+  const status = Number(response.status);
+  if (failureCode === "provider_timeout") {
+    return new StudyUnitProviderError(
+      "provider_timeout",
+      "O serviço demorou além do limite configurado."
+    );
+  }
+  if (failureCode === "provider_auth_failed") {
+    return new StudyUnitProviderError(
+      "provider_auth_failed",
+      "O serviço recusou a credencial informada."
+    );
+  }
+  if (APP_SESSION_FAILURE_CODES.has(failureCode)) {
+    return new StudyUnitProviderError(
+      "provider_session_invalid",
+      "Sua sessão expirou. Entre novamente para usar a assistência."
+    );
+  }
+  if (failureCode === "insufficient_scope") {
+    return new StudyUnitProviderError(
+      "provider_request_rejected",
+      "Sua conta não tem permissão para usar a assistência."
+    );
+  }
+  const retryable = RETRYABLE_HTTP_STATUS.has(status);
+  return new StudyUnitProviderError(
+    retryable ? "provider_temporarily_unavailable" :
+      status === 401 || status === 403
+        ? "provider_auth_failed"
+        : "provider_request_rejected",
+    retryable
+      ? "O serviço de linguagem está temporariamente indisponível."
+      : status === 401 || status === 403
+        ? "O serviço recusou a credencial informada."
+        : "O serviço recusou o pedido de assistência.",
+    { retryable }
+  );
+}
+
 async function fetchAttempt(fetchImpl, request, config, parentSignal) {
   const scoped = attemptSignal(parentSignal, config.timeoutMs);
   try {
@@ -351,19 +304,7 @@ async function fetchAttempt(fetchImpl, request, config, parentSignal) {
       );
     }
     if (!response.ok) {
-      const retryable = RETRYABLE_HTTP_STATUS.has(Number(response.status));
-      throw new StudyUnitProviderError(
-        retryable ? "provider_temporarily_unavailable" :
-          Number(response.status) === 401 || Number(response.status) === 403
-            ? "provider_auth_failed"
-            : "provider_request_rejected",
-        retryable
-          ? "O serviço de linguagem está temporariamente indisponível."
-          : Number(response.status) === 401 || Number(response.status) === 403
-            ? "O serviço recusou a credencial informada."
-            : "O serviço recusou o pedido de assistência.",
-        { retryable }
-      );
+      throw await providerResponseError(response);
     }
     try {
       return await boundedProviderResponseJson(response);
@@ -405,8 +346,7 @@ export async function callStudyUnitProvider({
   config,
   request,
   fetchImpl = globalThis.fetch,
-  signal,
-  retryDelayMs = 150
+  signal
 } = {}) {
   if (typeof fetchImpl !== "function") {
     throw new StudyUnitProviderError(
@@ -420,18 +360,7 @@ export async function callStudyUnitProvider({
       "A Assistência por IA fica disponível quando a conexão voltar."
     );
   }
-  let lastError;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      const data = await fetchAttempt(fetchImpl, request, config, signal);
-      return parseStudyUnitProviderOutput(config.providerId, data);
-    } catch (error) {
-      lastError = error;
-      if (!error?.retryable || attempt > 0 || signal?.aborted) throw error;
-      if (retryDelayMs > 0) {
-        await new Promise((resolve) => globalThis.setTimeout(resolve, retryDelayMs));
-      }
-    }
-  }
-  throw lastError;
+  // Uma conexão interrompida pode já ter gerado cobrança. Só o usuário repete o envio.
+  const data = await fetchAttempt(fetchImpl, request, config, signal);
+  return parseStudyUnitProviderOutput(config.providerId, data);
 }

@@ -690,6 +690,18 @@ test("#v10 reconciliação declara recurso ou trecho e recusa o nome interno da 
     "o nome interno da folha saiu do contrato da reconciliação");
 });
 
+test("produção de Explicação deriva o título e orienta a pergunta inicial sem duplicação", () => {
+  const content = taskFor("salvar_explicacoes").inputSchema.properties.explicacoes.items
+    .properties.conteudo;
+  assert.deepEqual(content.required, ["content"]);
+  assert.match(content.properties.title.description, /Omita.*título da microssequência.*alteração explícita/iu);
+  const omitted = structuredClone(samples.salvar_explicacoes);
+  delete omitted.explicacoes[0].conteudo.title;
+  assert.equal(validatorFor("salvar_explicacoes")(omitted), true);
+  const explanation = courseAuthoringGuidanceForCall("salvar_explicacoes").instructions.join(" ");
+  assert.match(explanation, /pergunta útil.*abertura.*já a contiver.*não a repita/iu);
+});
+
 test("#091 autonomia explícita é opcional no preparo e na produção, sem combinar com processo", () => {
   const names = new Set(["preparar_materializacao", "salvar_parte", "materializar_parte"]);
   for (const task of COURSE_HUMAN_TASKS.filter(candidate => names.has(candidate.name))) {

@@ -95,7 +95,7 @@ O proprietário encontra **Visualizar**, **Editar** e **Assistência por IA** no
 
 Nos níveis de curso, módulo, lição e microssequência, **Editar** permite alterar título, objetivo e ordem dos elementos filhos. Na explicação, **Editar explicação** altera o título e os campos textuais disponíveis no próprio painel; **Salvar explicação** e **Cancelar edição** ficam no cabeçalho e as ferramentas de consulta são desabilitadas durante a edição.
 
-**Assistência por IA** abre uma sobreposição sobre a unidade, microssequência ou lição. A pessoa escolhe OpenAI, Gemini ou DeepSeek, informa a chave mantida somente na memória da sessão e pode discutir, **Preparar prévia**, **Aplicar ao rascunho**, **Salvar proposta** ou **Descartar rascunho**. O [capítulo de assistência](assistencia-por-ia.md) descreve o contexto enviado.
+**Assistência por IA** abre com um toque na unidade ou na Explicação. A seleção de trechos é opcional. Toque no texto destacado para comparar uma reescrita. A troca de unidade carrega apenas o histórico correspondente. O [capítulo de assistência](assistencia-por-ia.md) descreve o contexto enviado e as opções de edição.
 
 Não há uma área de Autoria no aplicativo. O assistente externo conectado pelo MCP consulta e altera o mesmo curso com a autorização da conta; a declaração de revisão, a inspeção e as decisões sobre observações possuem tarefas próprias.
 
@@ -122,6 +122,25 @@ O cartão de resumo mantém o título fixo e torna apenas o corpo descritivo rol
 ## Sobreposições e diálogos
 
 Os diálogos de **Compartilhar curso**, **Fontes e arquivos**, **Áudio do curso** e **Criar curso privado** mantêm a mesma largura da coluna, cabeçalho estável, rolagem interna e foco contido. **Voltar**, **Fechar** e Escape seguem a ordem da sobreposição e devolvem o foco ao acionador. No Android, essa ordem antecede o retorno do percurso e o encerramento do aplicativo.
+
+A altura de cada painel depende da área disponível e do tipo de tarefa. Os limites
+compartilhados são `--sheet-height` e `--sheet-tall-height`. Textos, avisos, respostas
+e prévias têm rolagem própria. Os campos de uma linha e os botões de ícone usam
+`--tap` (44 px). A área de mensagem mantém essa altura mesmo quando há várias
+linhas. Um teclado virtual que reduz a área disponível pode mudar o enquadramento.
+
+No **Estudo**, o painel da calculadora fica dentro da unidade ou da Explicação.
+As seis fileiras de controles, com intervalos de 2 px, borda e margens internas,
+ocupam 280 px quando há espaço. Em telas baixas a leitura conserva uma faixa
+rolável e o painel permite alcançar as teclas por rolagem. Alternar entre
+números, funções e ajuda preserva a geometria. O mesmo ícone abre e fecha a
+calculadora. Fechar libera toda a área de leitura e mantém a última conta.
+
+A conversa também divide a moldura com a leitura. A barra superior, o campo de
+mensagem e a navegação ficam fixos ao trocar de serviço, receber texto ou
+comparar uma sugestão. A pessoa pode ampliar a conversa quando houver espaço.
+O botão de assistência também fecha o painel. A Explicação reserva espaço para
+avisos no próprio cabeçalho.
 
 ## Tipografia, espaço e forma
 

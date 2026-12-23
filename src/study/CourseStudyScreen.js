@@ -191,6 +191,7 @@ function readStudyUnitOverviewDescription(studyUnit) {
 
 function renderAssistanceModeButton({ action, pressed, disabled = false }) {
   return '<button class="study-mode-button" type="button" data-action="' + escapeHtml(action) + '"' +
+    (action === "study-provider-assistance" ? ` aria-expanded="${String(pressed)}"` : "") +
     ` aria-pressed="${String(pressed)}" aria-label="Assistência por IA" title="Assistência por IA"` +
     `${disabled ? ' disabled aria-disabled="true"' : ""}>` +
     `${renderUiIcon("sparkles", "home-tab-icon")}</button>`;
@@ -234,13 +235,13 @@ function renderModeControls({
 
 function renderAssistanceDraftDock(assistance = {}, scope) {
   if (!assistance.draft && assistance.error) {
-    return `<p class="study-assistance-draft-dock" role="alert">${escapeHtml(assistance.error)}</p>`;
+    return `<p class="study-assistance-draft-dock study-scroll-region" role="alert">${escapeHtml(assistance.error)}</p>`;
   }
-  if (!assistance.draft || assistance.draft.scope !== scope) return "";
+  if (!assistance.draft || (assistance.draft.displayScope || assistance.draft.scope) !== scope) return "";
   return '<section class="study-assistance-draft-dock" aria-label="Rascunho da assistência por IA">' +
-    '<div><p>Proposta aplicada ao rascunho</p><strong>' +
-    `${escapeHtml(assistance.draft.summary || "Mudança preparada")}</strong></div>` +
-    (assistance.error ? `<p role="alert">${escapeHtml(assistance.error)}</p>` : "") +
+    '<div class="study-scroll-region">' +
+    (assistance.error ? `<p role="alert">${escapeHtml(assistance.error)}</p>` : '<p>Proposta aplicada ao rascunho</p>') +
+    `<strong>${escapeHtml(assistance.draft.summary || "Mudança preparada")}</strong></div>` +
     '<div class="study-assistance-draft-actions">' +
     '<button class="icon-ghost" type="button" data-action="' +
     (assistance.draft.discardArmed ? "discard-assistance-draft-unknown" : "discard-assistance-draft") + '" ' +
@@ -256,11 +257,6 @@ function renderAssistanceDraftDock(assistance = {}, scope) {
 
 function assistanceSelectionLabel(selection, scope) {
   const count = selection?.ids?.length || 0;
-  if (scope === "study_unit") {
-    return selection?.ids?.includes("study_unit")
-      ? "Unidade de estudo inteira"
-      : `${count} ${count === 1 ? "componente" : "componentes"}`;
-  }
   if (scope === "didactic_microsequence") {
     return `${count} ${count === 1 ? "unidade de estudo" : "unidades de estudo"}`;
   }
@@ -269,19 +265,16 @@ function assistanceSelectionLabel(selection, scope) {
 
 function renderAssistanceSelectionDock(assistance = {}, scope) {
   if (assistance.selection?.scope !== scope) return "";
-  const controls = '<section class="study-assistance-selection-dock" aria-label="Edição com IA">' +
+  return '<section class="study-assistance-selection-dock" aria-label="Edição com IA">' +
     '<span class="visually-hidden">' +
     escapeHtml(assistanceSelectionLabel(assistance.selection, scope)) + '</span>' +
+    '<button class="open-mini" type="button" data-action="start-assistance-chat"' +
+    ' aria-label="Abrir edição com IA" title="Edição com IA">' +
+    renderUiIcon("sparkles", "home-tab-icon") + '</button>' +
     '<button class="icon-ghost" type="button" data-action="cancel-assistance-selection"' +
     ' aria-label="Cancelar seleção" title="Cancelar seleção">' +
     renderUiIcon("remove-state", "home-tab-icon") + '</button>' +
-    '<button class="open-mini" type="button" data-action="start-assistance-chat"' +
-    ' aria-label="Abrir edição com IA" title="Edição com IA">' +
-    renderUiIcon("sparkles", "home-tab-icon") + '</button></section>';
-  return scope === "study_unit"
-    ? '<section class="study-reader-footer study-assistance-selection-footer">' +
-      '<div class="study-action-dock">' + controls + '</div></section>'
-    : controls;
+    '</section>';
 }
 
 function renderStructuralEditor(structuralEditor, { titleLabel, goalLabel }) {
@@ -618,7 +611,7 @@ function renderStudyUnit({
     : [];
   const runtime = renderPackageStudyUnitBlocksWithDock(studyUnit, {
     omitRepeatedHeading: true,
-    toolsInActionBar: !manualEditor.editing && !assistanceSelection,
+    toolsInActionBar: !manualEditor.editing,
     resourceSelectionEnabled: manualEditor.editing || Boolean(assistanceSelection),
     resourceSelectionDisabled: manualEditor.saving,
     resourceSelectionTargetIds: manualTargetIds,
@@ -660,7 +653,7 @@ function renderStudyUnit({
     mode: manualEditor.mode,
     editable: manualEditor.enabled,
     assistanceAction: manualEditor.enabled ? "study-provider-assistance" : "",
-    disabled: manualEditor.saving,
+    disabled: manualEditor.saving || Boolean(manualEditor.assistance?.draft),
     unit: true
   });
   return '<section class="screen microsequence-workbench-screen">' +
@@ -677,7 +670,7 @@ function renderStudyUnit({
     // A entrada icon-only das fontes permanece acessível quando a leitura falhou: o
     // painel declara o conflito e oferece a retentativa, em vez de parecer ausência de
     // fontes (issue 462, recuperação limitada de leitura).
-    ((citations?.citations?.length || citationsError) && !manualEditor.editing && !assistanceSelection
+    ((citations?.citations?.length || citationsError) && !manualEditor.editing
       ? '<button class="icon-ghost study-unit-sources" type="button" data-action="open-unit-sources"' +
         ' aria-label="Fontes da unidade" title="Fontes da unidade" aria-haspopup="dialog" aria-expanded="false">' +
         renderUiIcon("book-text", "home-tab-icon") + "</button>"
@@ -704,7 +697,6 @@ function renderStudyUnit({
       : "") +
     renderAssistanceDraftDock(manualEditor.assistance, "study_unit") +
     (manualEditor.editing ? renderStudyManualDock(manualEditor) :
-    assistanceSelection ? renderAssistanceSelectionDock(manualEditor.assistance, "study_unit") :
     '<section class="study-reader-footer"><div class="study-action-dock"><div class="study-action-stack">' +
     '<div class="study-next-wrap runtime-card-external-dock">' +
     renderStudyToolActions(studyUnit, RESOURCE_PACKAGE_REGISTRY, { compact: true, contextual: true }) +

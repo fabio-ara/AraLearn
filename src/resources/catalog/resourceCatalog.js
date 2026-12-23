@@ -561,3 +561,17 @@ export function createResourceCatalog(registry) {
 
 export const RESOURCE_PACKAGE_REGISTRY = createPackageRegistry(RESOURCE_PACKAGE_DEFINITIONS);
 export const RESOURCE_CATALOG = createResourceCatalog(RESOURCE_PACKAGE_REGISTRY);
+
+// Índice curto do registro instalado, sem contratos nem ranqueamento. A ordem
+// é a do registro e cada entrada identifica a versão exata do componente.
+export function componentIndex(registry = RESOURCE_PACKAGE_REGISTRY) {
+  if (!registry || typeof registry.listCatalog !== "function") {
+    throw new TypeError("O índice de componentes exige um registry de packages.");
+  }
+  return registry.listCatalog().map(({ id, version, label, purpose, slots }) => ({
+    referencia: `${id}@${version}`,
+    nome: label,
+    lugares: Array.isArray(slots) ? [...slots] : [],
+    finalidade: [purpose, registry.get?.(id, version)?.teaching?.presentation].filter(Boolean).join(" ")
+  }));
+}

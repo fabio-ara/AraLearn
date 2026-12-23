@@ -777,6 +777,38 @@ test("invalida a sessão somente diante de falha de autenticação", async () =>
   assert.deepEqual(validationFailure.events, []);
 });
 
+test("relay Go invalida a sessão somente para falha de autenticação do aplicativo", async () => {
+  for (const scenario of [
+    { status: 401, body: { ok: false, error: { code: "authentication_required" } }, invalid: true },
+    { status: 401, body: { error: { code: "provider_auth_failed" } }, invalid: false },
+    { status: 403, body: { error: { code: "provider_auth_failed" } }, invalid: false },
+    { status: 403, body: { ok: false, error: { code: "insufficient_scope" } }, invalid: false }
+  ]) {
+    let calls = 0;
+    const fixture = clientWithFetch(async (url, init) => {
+      calls += 1;
+      assert.match(url.pathname, /\/functions\/v1\/aralearn-course-api\/app\/assistenciaGo$/u);
+      assert.equal(init.redirect, "error");
+      assert.equal(init.credentials, "omit");
+      assert.equal(init.cache, "no-store");
+      return new Response(JSON.stringify(scenario.body), {
+        status: scenario.status, headers: { "Content-Type": "application/json" }
+      });
+    });
+
+    const response = await fixture.client.requestGoAssistance({
+      apiKey: "segredo-go-local",
+      sessionId: COURSE_ID,
+      request: { model: "deepseek-v4.1-flash" }
+    });
+    assert.equal(response.status, scenario.status);
+    assert.equal(calls, 1);
+    assert.equal(fixture.cleared, scenario.invalid);
+    assert.deepEqual(fixture.events, scenario.invalid ? ["SESSION_INVALID"] : []);
+    assert.doesNotMatch(await response.text(), /segredo-go-local/u);
+  }
+});
+
 test("indisponibilidade interna não apaga a sessão do usuário", async () => {
   const serviceFailure = clientWithFetch(async () => jsonResponse({
     error: { code: "course_service_unavailable", message: "O serviço de Cursos está temporariamente indisponível." }
