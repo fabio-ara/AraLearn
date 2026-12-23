@@ -236,18 +236,20 @@ Quando uma mudança confirmada pela assistência incorpora um componente que nã
 estava no trecho anterior, o aplicativo tenta registrar depois uma orientação
 automática para futuras revisões da microssequência. A orientação deriva dos
 componentes efetivamente confirmados no conteúdo, não do texto da conversa, e
-lembra a função didática de cada um enquanto for pertinente ao objetivo.
+lembra a função didática de cada um enquanto for pertinente ao objetivo. Ela
+registra referências e finalidades do catálogo, sem copiar os dados dos
+componentes.
 
 Essa gravação é secundária e usa a revisão já confirmada do curso em uma
 operação condicional por CAS, isto é, compare-and-swap. O aplicativo só atualiza
 a orientação se a revisão esperada ainda for a corrente, se a orientação local
 existente estiver vazia ou tiver sido criada automaticamente pela mesma regra e
 se o texto couber no limite. Uma orientação autoral ou condição de pesquisa
-nunca é sobrescrita. Quando houver orientação autoral ou condição de pesquisa,
-mudança concorrente, limite de tamanho ou indisponibilidade do serviço, a
-alteração principal permanece salva e a interface informa que a orientação
-ficou pendente. Essa falha não repete a gravação principal nem desfaz a decisão
-já confirmada.
+nunca é sobrescrita. Quando a gravação não estiver disponível por causa dessas
+escolhas, de mudança concorrente, de limite de tamanho ou de indisponibilidade
+do serviço, a alteração principal permanece salva e a interface informa que a
+orientação ficou pendente. Essa falha não repete a gravação principal nem
+desfaz a decisão já confirmada.
 
 ## Serviços, configuração local e conversa
 
