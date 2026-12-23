@@ -30,6 +30,8 @@ Leia o retorno sobre sua tentativa, também chamado de **feedback**. Quando exis
 
 Nas lacunas com alternativas, toque em uma lacuna vazia para escolher o preenchimento. Para mudar uma escolha, toque na lacuna preenchida: somente aquele valor será limpo.
 
+Toque na calculadora para abrir o teclado e role o texto acima para consultar os dados. Toque na calculadora outra vez para fechar. A última conta fica disponível em qualquer unidade ou Explicação da mesma conta neste dispositivo. **Limpar** apaga a expressão e o resultado. **ƒx** abre o teclado científico. No desktop, o teclado físico também funciona.
+
 ## Consultar a explicação
 
 Para retomar um conceito ou acompanhar o desenvolvimento do assunto, abra **Explicação** na fileira de ações da unidade. Essa base pode combinar texto, representações visuais e áudio e apresenta as fontes que a sustentam. Todas as unidades da microssequência consultam a mesma explicação.
@@ -104,7 +106,9 @@ Se você é proprietário do curso, encontra **Visualizar**, **Editar** e **Assi
 
 Na explicação, **Editar explicação** altera título e campos textuais disponíveis. **Salvar explicação** grava a versão validada; **Cancelar edição** restaura a leitura. O [uso do aplicativo](uso-do-app.md#editar-uma-unidade-no-próprio-conteúdo) reúne os controles; o [guia da pessoa autora](guia-professor-autor.md#observar-e-corrigir) explica inspeção e correção.
 
-**Assistência por IA** permite discutir uma proposta e comparar uma prévia antes de aplicá-la ao rascunho. A chave do provedor fica somente durante a sessão. A conversa externa conectada pelo MCP também pode ler e alterar o curso, respeitando a autorização.
+Toque em **Assistência por IA** para conversar sem sair da unidade. Use o mesmo botão para fechar. Os controles de navegação continuam disponíveis. Cada unidade tem sua conversa e a Explicação tem outra, comum a toda a microssequência. O painel guarda as últimas oito trocas por tela neste dispositivo. Para apagá-las, toque na lixeira e confirme.
+
+Uma pergunta pode receber só uma resposta. Se houver uma sugestão destacada, toque no trecho para comparar. Você também pode pedir uma mudança de representação ou novas unidades, preparar uma prévia e refiná-la antes de confirmar. **Confirmar e salvar** grava a mudança. Veja como usar o [chat com DeepSeek ou OpenCode Go](assistencia-por-ia.md) e a [autoria com um assistente externo](autoria-mcp.md).
 
 ## Cuidar da conta e dos dados do dispositivo
 

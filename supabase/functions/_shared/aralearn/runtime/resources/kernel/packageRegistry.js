@@ -327,6 +327,7 @@ export function createPackageRegistry(packageDefinitions = []) {
           rules: [
             "responseCompatibility (compatibilidadeDeResposta) é indicativa, não exclusiva. Valem slots, schema e regras; paragraph aceita choice sem repetir a pergunta.",
             "Campos de texto aceitam TeX com \\(…\\) inline e \\[…\\] em bloco; comandos não suportados produzem erro localizado. Código literal não interpreta notação.",
+            ...(definition.teaching?.reading ? [definition.teaching.reading] : []),
             ...(definition.authoringContract.rules || [])
           ]
         },

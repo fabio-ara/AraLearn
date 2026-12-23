@@ -1,14 +1,18 @@
 import { AuthoringApiError } from "./errors.js";
 import { sha256Hex } from "./security.js";
 import { executeTrustedCourseWrite, resolveHumanCourseContext } from "./courseHumanTaskExecutor.js";
+import { openHumanReadContinuation, paginateHumanReadContext } from "./courseHumanReadContext.js";
+import { componentIndex, RESOURCE_CATALOG } from "../aralearn/runtime/resources/catalog/resourceCatalog.js";
 import { COURSE_DESIGN_OPERATION, EXPLANATION_FORMS, PRACTICE_VARIATION_DIMENSIONS, COURSE_DESIGN_PARAMETER_DEFINITIONS,
-  normalizeCourseDesignParameterValue, normalizeCourseDesignCommand, normalizeCourseDesignChange }
+  normalizeCourseDesignParameterValue, normalizeCourseDesignCommand, normalizeCourseDesignChange,
+  encodeEvidenceDescription, decodeEvidenceDescription }
   from "../aralearn/runtime/domain/courseDesignParameters.js";
 
 const reference = { type: ["string", "integer"], minLength: 1, maxLength: 300, minimum: 1 };
 const text = maxLength => ({ type: "string", minLength: 1, maxLength });
 const object = (properties, required = Object.keys(properties)) => ({ type: "object", additionalProperties: false, properties, required });
 const list = (items, maxItems = 256) => ({ type: "array", items, maxItems, uniqueItems: true });
+const continuation = { type: "string", maxLength: 4096, description: "Repita os mesmos argumentos." };
 const scopeFields = { curso: text(300), modulo: reference, licao: reference, microssequencia: reference, unidade: reference };
 const scope = ({ studyUnits, microsequence, lesson, module, course }) => studyUnits?.length === 1
   ? { kind: "study_unit", ref: studyUnits[0].studyUnit.id }
@@ -19,6 +23,10 @@ const task = (name, title, description, properties, required, readOnly = false) 
   inputSchema: object(properties, required), options: { readOnly } });
 const maintainFields = { curso: text(300), operacao: { type: "string", enum: ["criar", "editar", "remover"] },
   item: reference, enunciado: text(2000), descricao: { type: "string", maxLength: 4000 } };
+const evidenceFields = { ...maintainFields, representacoes: object({
+  explicacao: list(text(300), 64),
+  unidades: list(text(300), 64)
+}, []) };
 const explanation = object({ ideia: reference, formas: list({ type: "string", enum: EXPLANATION_FORMS }, 8),
   formasNaoAplicaveis: list(object({ forma: { type: "string", enum: EXPLANATION_FORMS }, motivo: text(240) }), 8) }, ["ideia", "formas"]);
 const practice = object({ requisito: reference, oportunidade: text(240),
@@ -32,12 +40,12 @@ const calibrationFields = Object.fromEntries(COURSE_DESIGN_PARAMETER_DEFINITIONS
     : value.type === "enum" ? { type: "string", enum: value.allowedValues } : { type: value.type, minimum: value.minimum, maximum: value.maximum }];
 }));
 export const COURSE_HUMAN_DESIGN_TASK_DEFINITIONS = [
-  task("consultar_repertorio_instrucional", "Consultar repertório instrucional", "Lê unidades de análise, requisitos de evidência e seus vínculos. Na unidade, lê a aplicação salva: oportunidade identifica o caso autoral; operação invariável é o enunciado da tarefa do requisito; dimensões são variações declaradas. Posições começam em 1.",
-    scopeFields, ["curso"], true),
+  task("consultar_repertorio_instrucional", "Consultar repertório instrucional", "Lê unidades de análise, requisitos de evidência, vínculos e o índice curto do catálogo instalado, com versão, referência, lugares e finalidade. Na unidade, lê a aplicação salva: oportunidade é o caso autoral; operação invariável é o enunciado do requisito; dimensões são variações. Posições em 1.",
+    { ...scopeFields, continuacao: continuation }, ["curso"], true),
   task("manter_unidade_analise", "Manter unidade de análise instrucional", "Cria, edita ou remove um item expresso do repertório do curso, inclusive antes das unidades de estudo. Edição preserva descrição omitida; remoção exige revisar vínculos, aplicações e fontes existentes.",
     maintainFields, ["curso", "operacao"]),
-  task("manter_requisito_evidencia", "Manter requisito de evidência", "Cria, edita ou remove um requisito expresso do repertório. O enunciado define a operação observável; itens omitidos permanecem. Edição preserva descrição omitida.",
-    maintainFields, ["curso", "operacao"]),
+  task("manter_requisito_evidencia", "Manter requisito de evidência", "Ao criar, indique a operação em enunciado, a evidência em descricao e os componentes de conteúdo necessários em representacoes para cada percurso, inclusive prosa. Copie as referências do índice. A edição preserva os campos omitidos.",
+    evidenceFields, ["curso", "operacao"]),
   task("vincular_repertorio_instrucional", "Vincular repertório à microssequência", "Salva a seleção completa e expressa de análise e evidência desta microssequência. Cobertura curricular e aplicações já salvas são preservadas.",
     { curso: text(300), modulo: reference, licao: reference, microssequencia: reference,
       analise: list(reference), evidencias: list(reference) }, ["curso", "microssequencia", "analise", "evidencias"]),
@@ -169,9 +177,19 @@ async function write(values, buildCommand, { applications = false, settings = fa
 }
 async function maintain(values, kind) {
   const { args } = values;
+  const evidence = kind === "evidence_requirement";
+  if (!evidence && args.representacoes !== undefined) {
+    fail("As representações pertencem somente ao requisito de evidência.");
+  }
   if (!["criar", "editar", "remover"].includes(args.operacao) || args.operacao === "criar" && args.item != null ||
-      args.operacao !== "criar" && args.item == null || args.operacao === "remover" && (args.enunciado != null || args.descricao != null)) {
+      args.operacao !== "criar" && args.item == null || args.operacao === "remover" &&
+      (args.enunciado != null || args.descricao != null || args.representacoes != null)) {
     fail("Informe a operação e a referência correspondente; criação recebe enunciado e remoção recebe somente o item.");
+  }
+  const representacoes = evidence ? validatedEvidenceRepresentations(args.representacoes) : undefined;
+  if (evidence && args.operacao === "criar" &&
+      !representacoes?.explicacao?.length && !representacoes?.unidades?.length) {
+    fail("Escolha no índice os componentes de conteúdo necessários, inclusive para prosa. Indique suas referências em representacoes.explicacao e representacoes.unidades conforme o percurso.");
   }
   const saved = await write(values, async (resolved, { newId }) => {
     const item = args.operacao === "criar" ? null : match(items(resolved, itemField(kind)), args.item, "O item instrucional");
@@ -179,9 +197,44 @@ async function maintain(values, kind) {
         args.descricao !== undefined && (typeof args.descricao !== "string" || args.descricao.length > 4000))) fail("Enunciado ou descrição inválido.");
     return { type: args.operacao === "remover" ? "remove_plan_item" : "save_plan_item", scope: { kind: "course", ref: resolved.course.id },
       itemId: item?.id ?? await newId(kind), itemKind: kind, expectedItemVersion: item?.version ?? 0,
-      ...(args.operacao === "remover" ? {} : { statement: args.enunciado, description: args.descricao ?? item?.description ?? "" }) };
+      ...(args.operacao === "remover" ? {} : { statement: args.enunciado,
+        description: evidence
+          ? encodeEvidenceDescription(args.descricao, representacoes, item?.description)
+          : args.descricao ?? item?.description ?? "" }) };
   });
   return envelope(saved.changed ? "Confirmei a alteração do item instrucional." : "O item já corresponde ao conteúdo solicitado.");
+}
+
+// As referências são validadas contra o mesmo índice curto exposto ao MCP;
+// apenas componentes de conteúdo podem assumir compromisso no requisito.
+function validatedEvidenceRepresentations(value) {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    fail("As representações devem indicar explicação e/ou unidades.");
+  }
+  const paths = new Set(["explicacao", "unidades"]);
+  if (Object.keys(value).some(key => !paths.has(key))) {
+    fail("As representações aceitam somente explicação e unidades.");
+  }
+  const available = new Set(componentIndex()
+    .filter(({ lugares }) => lugares.includes("content"))
+    .map(({ referencia }) => referencia));
+  const result = {};
+  for (const path of paths) {
+    if (!Object.hasOwn(value, path)) continue;
+    const refs = value[path];
+    if (!Array.isArray(refs) || refs.length > 64) {
+      fail("Cada lista de representações aceita até 64 referências do índice.");
+    }
+    if (new Set(refs).size !== refs.length) fail("As representações não podem repetir referências.");
+    for (const ref of refs) {
+      if (typeof ref !== "string" || !available.has(ref)) {
+        fail(`A representação ${String(ref)} não está disponível no índice de componentes de conteúdo do catálogo instalado.`);
+      }
+    }
+    result[path] = [...refs];
+  }
+  return result;
 }
 function applicationCommand(resolved, entry) {
   if (!entry || !["expository", "practice", "mixed"].includes(entry.modo) ||
@@ -214,18 +267,32 @@ export const COURSE_HUMAN_DESIGN_TASK_HANDLERS = {
     if (design.courseId !== resolved.course.id || design.courseRevision !== resolved.course.revision) {
       fail("O curso mudou durante a leitura do repertório.", 409, "course_revision_conflict");
     }
+    const catalogVersion = RESOURCE_CATALOG.catalogVersion;
+    const continuation = await openHumanReadContinuation({
+      args: values.args,
+      course: { id: resolved.course.id, revision: resolved.course.revision },
+      task: "consultar_repertorio_instrucional",
+      queryContext: { versaoCatalogo: catalogVersion }
+    });
     const human = field => items(resolved, field).map((item, index) => ({ posicao: (item.position ?? index) + 1,
       enunciado: item.statement, descricao: item.description ?? "" }));
+    const evidence = items(resolved, "evidenceRequirements").map((item, index) => {
+      const { descricao = "", representacoes } = decodeEvidenceDescription(item.description);
+      return { posicao: (item.position ?? index) + 1, enunciado: item.statement, descricao,
+        ...(representacoes ? { representacoes } : {}) };
+    });
     const linked = (ids, field) => (ids ?? []).map(id => items(resolved, field).find(item => item.id === id)?.statement ?? "Item ausente");
-    return envelope("Li o repertório e o desenho do objeto corrente.", {
-      analise: human("instructionalAnalysisUnits"), evidencias: human("evidenceRequirements"), cobertura: human("curriculumScopeItems"),
+    const context = await paginateHumanReadContext({
+      versaoCatalogo: catalogVersion,
+      analise: human("instructionalAnalysisUnits"), evidencias: evidence, cobertura: human("curriculumScopeItems"),
       vinculos: design.targetPlanItems ? { analise: linked(design.targetPlanItems.instructionalAnalysisUnitIds, "instructionalAnalysisUnits"),
         evidencias: linked(design.targetPlanItems.evidenceRequirementIds, "evidenceRequirements") } : null,
       aplicacao: humanUnitApplication(resolved.studyUnits[0], resolved.plan.plan),
       // O estado persistido não é o recibo fechado de uma escrita confirmada.
       configuracaoAplicadaNaUnidade: humanUnitAppliedDesign(resolved.studyUnits[0], resolved.plan.plan),
-      componentes: design.componentCatalog.options.map((item, index) => ({ posicao: index + 1, nome: item.label, finalidade: item.purpose }))
-    });
+      componentes: componentIndex().map((item, index) => ({ posicao: index + 1, ...item }))
+    }, { state: continuation });
+    return envelope("Li o repertório, o desenho e o índice de componentes do objeto corrente.", context);
   },
   manter_unidade_analise: values => maintain(values, "instructional_analysis_unit"),
   manter_requisito_evidencia: values => maintain(values, "evidence_requirement"),

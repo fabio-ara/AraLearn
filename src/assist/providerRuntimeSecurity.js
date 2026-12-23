@@ -1,5 +1,5 @@
 export const DEFAULT_ASSIST_ALLOWED_ORIGINS = Object.freeze([
-  "https://api.openai.com",
+  "https://opencode.ai",
   "https://generativelanguage.googleapis.com",
   "https://api.deepseek.com"
 ]);

@@ -1,3 +1,4 @@
+import { CHATGPT_AUTHORING_BUDGET as budget } from "./courseAuthoringBudgets.js";
 import { AuthoringApiError } from './errors.js';
 import { sha256Hex } from './security.js';
 import { canonicalAuthoringValue } from '../aralearn/runtime/domain/courseAuthoringBasis.js';
@@ -5,8 +6,8 @@ import { COURSE_AUTHORING_EXPORT_MAX_BYTES } from '../aralearn/runtime/domain/co
 
 // Focal budget for a single MCP reply. Larger literal data
 // remains recoverable through contiguous JSON fragments, never through a summary.
-const MAX_CONTEXT_CHARACTERS = 12_000;
-const MAX_CONTEXT_BYTES = 16 * 1024;
+const MAX_CONTEXT_CHARACTERS = budget.contextCharacters;
+const MAX_CONTEXT_BYTES = budget.contextBytes;
 // Export v2 accepts at most 32 MiB of UTF-8 JSON. Its outer read envelope adds
 // only a small fixed overhead, while escaping U+2011 expands each 3-byte UTF-8
 // code point to six ASCII characters. Three times the export byte cap safely

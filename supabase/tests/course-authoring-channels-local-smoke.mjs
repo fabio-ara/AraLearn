@@ -64,7 +64,7 @@ export function channelFixtures(course) {
       return [theory, practice];
     });
     const explanations = indexes.map(index => ({ microssequencia: names[index], conteudo: {
-      title: `Processo e interface no ${CASES[index]}`,
+      title: names[index],
       content: [paragraph(`support-${index + 1}`, `Um processo é um programa em execução. Para enviar dados, ele usa uma interface local chamada socket. Essa interface permite entregar dados ao transporte e receber os dados destinados ao processo. Uma conexão relaciona as pontas da comunicação; um socket representa a interface local de uma dessas pontas. No ${CASES[index]}, separe o programa em execução, a interface que ele usa e a relação entre os participantes. Um processo pode usar vários sockets. O socket pode existir antes de uma conexão. Esses papéis distintos explicam por que trocar o programa não equivale simplesmente a trocar a conexão.`)] } }));
     for (const [position, explanation] of explanations.entries()) {
       const index = indexes[position];
@@ -88,7 +88,8 @@ export function channelFixtures(course) {
   });
   const repertoire = [{ task: "manter_unidade_analise", args: {
     curso: course, operacao: "criar", enunciado: idea.nome, descricao: idea.descricao } },
-  ...coverage.map(enunciado => ({ task: "manter_requisito_evidencia", args: { curso: course, operacao: "criar", enunciado } })),
+  ...coverage.map(enunciado => ({ task: "manter_requisito_evidencia", args: { curso: course, operacao: "criar", enunciado,
+    representacoes: { explicacao: ["aralearn.resource.paragraph@1.0.0"], unidades: ["aralearn.resource.paragraph@1.0.0"] } } })),
   ...names.map((microssequencia, index) => ({ task: "vincular_repertorio_instrucional", args: {
     curso: course, microssequencia, analise: [idea.nome], evidencias: [coverage[index]] } }))];
   return { map, parts, lots: parts.flatMap(({ lots }) => lots), repertoire };

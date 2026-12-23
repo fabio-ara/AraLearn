@@ -897,12 +897,13 @@ test("verificação aprova artefato público exato", {
   }
 });
 
-test("montagem publicável usa providers oficiais sem relay nem ponte nativa", () => {
+test("montagem publicável admite os serviços de estudo e de voz sem ponte nativa ou relay local", () => {
   const stageSource = fs.readFileSync(path.join(repositoryRoot, "scripts/stageWebRuntime.mjs"), "utf8");
   const publicRuntime = fs.readFileSync(path.join(repositoryRoot, "public/runtime-config.js"), "utf8");
   assert.doesNotMatch(`${stageSource}\n${publicRuntime}`, /nativeAssistBridge|127\.0\.0\.1:4183|10\.0\.2\.2:4183/u);
   assert.doesNotMatch(stageSource, /ACTIONS_OPENAPI_PATH|aralearn-chatgpt-action-openapi\.yaml/u);
-  assert.match(`${stageSource}\n${publicRuntime}`, /api\.openai\.com/u);
+  assert.doesNotMatch(`${stageSource}\n${publicRuntime}`, /api\.openai\.com/u);
+  assert.match(`${stageSource}\n${publicRuntime}`, /opencode\.ai/u);
   assert.match(`${stageSource}\n${publicRuntime}`, /generativelanguage\.googleapis\.com/u);
   assert.match(`${stageSource}\n${publicRuntime}`, /api\.deepseek\.com/u);
 });

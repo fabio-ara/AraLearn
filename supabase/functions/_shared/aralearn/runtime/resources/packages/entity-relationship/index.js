@@ -8,8 +8,11 @@ import {
 } from "../system-diagrams/shared.js";
 
 const CARDINALITIES = Object.freeze(["one", "zero_or_one", "one_or_many", "zero_or_many"]);
-const CARDINALITY_TEXT = Object.freeze({ one: "exatamente um", zero_or_one: "zero ou um", one_or_many: "um ou muitos", zero_or_many: "zero ou muitos" });
-const ARROW_SHAPES = Object.freeze({ one: "tee", zero_or_one: "odottee", one_or_many: "crowtee", zero_or_many: "crowodot" });
+const CARDINALITY_SIGNS = Object.freeze({
+  one: "duas barras", zero_or_one: "círculo e barra",
+  one_or_many: "barra e três pontas", zero_or_many: "círculo e três pontas"
+});
+const ARROW_SHAPES = Object.freeze({ one: "teetee", zero_or_one: "teeodot", one_or_many: "crowtee", zero_or_many: "crowodot" });
 
 function text(value) {
   return String(value ?? "").trim();
@@ -33,7 +36,7 @@ function erAccessibleText(data) {
   return [
     data.prompt,
     ...data.entities.map((entity) => `Entidade ${entity.name}: ${entity.attributes.map(attributeLine).join(", ")}.`),
-    ...data.relationships.map((relationship) => `${names.get(relationship.from)} participa de ${relationship.label} com ${names.get(relationship.to)}; do lado de ${names.get(relationship.from)}, ${CARDINALITY_TEXT[relationship.fromCardinality]}; do lado de ${names.get(relationship.to)}, ${CARDINALITY_TEXT[relationship.toCardinality]}.`)
+    ...data.relationships.map((relationship) => `${names.get(relationship.from)} — ${relationship.label} — ${names.get(relationship.to)}. Do centro para a caixa de ${names.get(relationship.from)}, ${CARDINALITY_SIGNS[relationship.fromCardinality]}. Do centro para a caixa de ${names.get(relationship.to)}, ${CARDINALITY_SIGNS[relationship.toCardinality]}.`)
   ].filter(Boolean).join(" ");
 }
 
@@ -42,7 +45,7 @@ function graphvizSource(data) {
     "digraph EntityRelationship {",
     `  graph ${dotAttributes(graphvizLayoutAttributes("block", { bgcolor: "transparent", pad: "0.2", margin: "0", overlap: "false", splines: "polyline", outputorder: "edgesfirst", nodesep: "0.48", ranksep: "0.95" }))};`,
     "  node [fontname=\"Arial\", fontsize=\"15\", penwidth=\"1.15\", color=\"#64748b\", fontcolor=\"#111827\", shape=\"box\", style=\"rounded\", margin=\"0.17,0.12\"];",
-    "  edge [fontname=\"Arial\", fontsize=\"13\", penwidth=\"1.15\", color=\"#64748b\", fontcolor=\"#111827\", arrowsize=\"0.72\"];",
+    "  edge [fontname=\"Arial\", fontsize=\"13\", penwidth=\"1.15\", color=\"#64748b\", fontcolor=\"#111827\", arrowsize=\"1.0\"];",
     ...data.entities.map((entity) => `  ${dotQuote(entity.id)} ${dotAttributes({ id: `system-node-${entity.id}`, class: "package-er-entity", label: entityPlainLabel(entity) })};`),
     ...data.relationships.map((relationship) => `  ${dotQuote(relationship.from)} -> ${dotQuote(relationship.to)} ${dotAttributes({ id: `system-edge-${relationship.id}`, class: `package-er-relationship${relationship.identifying ? " is-identifying" : ""}`, label: wrapGraphvizLabel(relationship.label, 18), dir: "both", arrowtail: ARROW_SHAPES[relationship.fromCardinality], arrowhead: ARROW_SHAPES[relationship.toCardinality], style: relationship.identifying ? "solid" : "dashed" })};`),
     "}"
@@ -57,6 +60,21 @@ function labels(data) {
 }
 
 export const entityRelationshipPackage = Object.freeze({
+  teaching: Object.freeze({
+    checks(data) {
+      const names = new Map(data.entities.map(e => [e.id, e.name]));
+      const limits = { one: "1..1", zero_or_one: "0..1", one_or_many: "1..N", zero_or_many: "0..N" };
+      return data.relationships.flatMap(r => ["from", "to"].map(side => {
+        const fixed = names.get(r[side === "from" ? "to" : "from"]);
+        const counted = names.get(r[side]);
+        const field = side + "Cardinality";
+        return { question: `Em “${r.label}”, para UMA ocorrência de ${fixed}, quantas de ${counted} são permitidas?`,
+          options: Object.values(limits), answer: limits[r[field]], field: r.id + "." + field };
+      }));
+    },
+    presentation: "Diagrama em notação pé de galinha. Leia a cardinalidade em cada ponta.",
+    reading: "Do centro à caixa, leia mínimo (círculo 0, barra 1), depois máximo (barra 1, três pontas N). one tem duas barras. Justifique cada limite separadamente. A ponta from conta ocorrências de from para UMA de to. A ponta to conta ocorrências de to para UMA de from. Se cada B pertence a um A e um A admite zero a vários B, de A para B use fromCardinality=one e toCardinality=zero_or_many."
+  }),
   manifest: Object.freeze({
     id: "aralearn.resource.entity_relationship",
     version: "1.0.0",
@@ -116,7 +134,7 @@ export const entityRelationshipPackage = Object.freeze({
   },
   render(data) {
     const diagramLabels = labels(data);
-    const figure = renderSystemDiagramFigure({ source: graphvizSource(data), engine: "dot", accessibleText: erAccessibleText(data), caption: "Cada caixa representa uma entidade. Nas extremidades: círculo = opcional; barra = um; três traços = muitos.", labels: diagramLabels, model: { labels: systemDiagramModelLabels(diagramLabels) }, focusId: `system-node-${data.entities[0]?.id || ""}`, errorMessage: "Não foi possível diagramar o modelo entidade-relacionamento." });
+    const figure = renderSystemDiagramFigure({ source: graphvizSource(data), engine: "dot", accessibleText: erAccessibleText(data), caption: "Modelo entidade-relacionamento em notação pé de galinha.", labels: diagramLabels, model: { labels: systemDiagramModelLabels(diagramLabels) }, focusId: `system-node-${data.entities[0]?.id || ""}`, errorMessage: "Não foi possível diagramar o modelo entidade-relacionamento." });
     return `<div class="runtime-block package-entity-relationship">${data.prompt ? renderPackageProse(data.prompt) : ""}${figure}</div>`;
   },
   hydrate: hydrateSystemDiagrams,

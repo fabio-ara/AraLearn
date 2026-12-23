@@ -2,7 +2,7 @@
 
 O AraLearn reúne estudo e criação de cursos em uma única interface pública. Em **Estudo**, a pessoa escolhe um curso, percorre explicações e unidades, responde às práticas, retoma o ponto interrompido e, quando é proprietária, edita textos diretamente. A criação mais ampla pode ser conduzida por um assistente conectado. O seletor **Perfil** está reservado e não coleta dados.
 
-A referência de implementação é **0.0.146**, conferida em **2026-12-23**. A seção de [verificação técnica](#verificação-técnica) encaminha às evidências e aos testes correspondentes.
+A referência de implementação é **0.0.147**, conferida em **2026-12-23**. A seção de [verificação técnica](#verificação-técnica) encaminha às evidências e aos testes correspondentes.
 
 ## Quadro de capacidades
 
@@ -14,7 +14,7 @@ Um **visitante** abre cursos públicos sem entrar numa conta. Uma **pessoa com a
 | Consultar a explicação e as fontes | visitante em curso público ou pessoa com acesso | conteúdo guardado dispensa internet; documentos e áudios têm regras próprias | a explicação pode existir antes ou depois das unidades; [explicação e revisão humana](explicacao-e-revisao-humana.md) |
 | Editar diretamente textos da unidade e da explicação | proprietário | internet para gravar e conferir a versão atual | edição com desfazer, refazer, salvar e cancelar; preserva vínculos e validações; [uso do aplicativo](uso-do-app.md#editar-uma-unidade-no-próprio-conteúdo) |
 | Ajustar título, objetivo e ordem em níveis do curso | proprietário | internet para gravar e conferir a versão atual | a edição estrutural permanece no próprio Estudo; [guia da pessoa autora](guia-professor-autor.md#inspecionar-e-ajustar-no-aplicativo) |
-| Usar Assistência por IA na unidade ou no nível | proprietário | internet e uma chave de serviço escolhido pelo próprio usuário | prévia, aplicação ao rascunho e salvamento são etapas separadas; [assistência por IA](assistencia-por-ia.md) |
+| Conversar com a IA na unidade e na Explicação ou pedir mudanças na estrutura do curso | proprietário | internet, curso sincronizado e chave própria para enviar. Histórico recente de cada tela disponível localmente | confira a prévia antes de aplicar ou salvar. Veja a [assistência por IA](assistencia-por-ia.md) |
 | Criar um curso privado | pessoa autenticada | internet | título e objetivo; o curso começa privado e pode continuar pelo assistente; [uso do aplicativo](uso-do-app.md#criar-um-curso-privado) |
 | Usar Ações deste curso | proprietário ou pessoa com acesso, conforme a ação | conexão para compartilhar, consultar fontes e áudio, copiar ou alterar o ciclo de vida; ações locais aparecem mesmo sem rede | menu reúne compartilhamento, fontes e arquivos, áudio, cópia, reinício de progresso e saída ou exclusão; [uso do aplicativo](uso-do-app.md#ações-deste-curso) |
 | Registrar observações | pessoa autenticada com acesso | internet para enviar; uma observação pendente pode aguardar no dispositivo | a contribuição chega ao proprietário para triagem e correção; [observações](observacoes-pedagogicas.md) |
@@ -38,7 +38,7 @@ Em **Ações deste curso**, o menu da prévia permite ao proprietário compartil
 
 O curso organiza o conteúdo em módulos, lições, microssequências didáticas e unidades de estudo. Dentro da unidade, a pessoa lê, responde a escolhas, lacunas ou ordenações e recebe retorno. **Explicação** abre a base compartilhada pela microssequência; **Fontes da unidade** apresenta as referências específicas da unidade. **Voltar** retorna à origem real da navegação e **Home** abre a tela inicial.
 
-O proprietário encontra **Visualizar**, **Editar** e **Assistência por IA** no contexto da unidade. A edição direta atua nos campos textuais permitidos pelo componente, conserva título, fontes e estrutura e oferece desfazer, refazer, salvar e cancelar. Uma edição estrutural altera título, objetivo e ordem dos níveis. Na explicação, **Editar explicação** permite alterar o título e os campos textuais disponíveis; **Salvar explicação** grava a versão validada.
+O proprietário encontra **Visualizar**, **Editar** e **Assistência por IA** no contexto da unidade. A edição direta atua nos campos textuais permitidos pelo componente, conserva título, fontes e estrutura e oferece desfazer, refazer, salvar e cancelar. Uma edição estrutural altera título, objetivo e ordem dos níveis. Na Explicação, **Editar explicação** permite alterar o título e os campos textuais disponíveis. **Salvar explicação** grava a versão validada. A calculadora e a conversa com a IA abrem e fecham dentro da área de leitura. O último cálculo acompanha o estudante no dispositivo. Cada unidade e cada Explicação têm conversas separadas.
 
 ### Rotas de estudo e links diretos
 

@@ -1,3 +1,4 @@
+import { studyAssistanceGo } from "./studyAssistanceGo.js";
 import { asAuthoringApiError, AuthoringApiError } from "./errors.js";
 import { corsHeaders, preflightHeaders, readAuthoringOAuthAuthorization } from "./security.js";
 import { routeCourseRequest } from "./courseProtocol.js";
@@ -53,7 +54,7 @@ function courseApiRequestFromPath(pathname) {
   const route = slugIndex >= 0 ? segments.slice(slugIndex + 1) : segments;
   if (route.length === 2 && route[0] === "app" && new Set([
     ACCOUNT_DELETION_ACTION,
-    PDF_INGESTION_ACTION, AUDIO_INGESTION_ACTION
+    PDF_INGESTION_ACTION, AUDIO_INGESTION_ACTION, "assistenciaGo"
   ]).has(route[1])) {
     return { kind: "special", name: route[1] };
   }
@@ -289,7 +290,7 @@ async function readFileMultipart(request, { deadlineAt, audio = false }) {
  *   allowedOrigins?: Set<string>
  * }} [options]
  */
-export function createCourseApiHandler({ adapter, allowedOrigins = new Set() } = {}) {
+export function createCourseApiHandler({ adapter, assistanceFetch = globalThis.fetch, allowedOrigins = new Set() } = {}) {
   if (!adapter) throw new TypeError("A borda do aplicativo exige um adaptador de Curso.");
   if (!(allowedOrigins instanceof Set) || allowedOrigins.size === 0 || allowedOrigins.has("*")) {
     throw new TypeError("A borda do aplicativo exige origens exatas.");
@@ -351,6 +352,16 @@ export function createCourseApiHandler({ adapter, allowedOrigins = new Set() } =
         const principal = publicDownload
           ? { actorId: null, authenticationKind: "public", scopes: [] }
           : await adapter.resolveApplicationPrincipal(authentication.credential, { deadlineAt });
+        if (actionName === "assistenciaGo") {
+          if (!principal?.actorId || principal.authenticationKind !== "application" ||
+              !principal.scopes?.includes("authoring:write")) {
+            throw new AuthoringApiError(403, "insufficient_scope", "A sessão não permite esta operação.");
+          }
+          const { status, payload } = await studyAssistanceGo(
+            await readBody(request), request.signal, assistanceFetch
+          );
+          return jsonResponse(status, payload, cors);
+        }
         if (CURRENT_APP_AUTHORING_ROUTES.has(route?.name) && principal?.actorId &&
             request.headers.get("X-AraLearn-App-Contract") !== "study-v4") {
           throw new AuthoringApiError(426, "app_update_required",

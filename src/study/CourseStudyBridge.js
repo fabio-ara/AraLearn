@@ -1,3 +1,5 @@
+import { requiredRepresentations } from "../domain/courseDesignParameters.js";
+
 export class CourseStudyBridge {
   constructor({ controller } = {}) {
     if (!controller || typeof controller.listCourses !== "function" ||
@@ -12,8 +14,15 @@ export class CourseStudyBridge {
     return this.controller.listCourses(options);
   }
 
-  loadAssistanceConfiguration(courseId, { scope }) {
-    return this.controller.loadCourseDesign(courseId, { scope, limit: 1 });
+  async loadAssistanceConfiguration(courseId, { scope }) {
+    const design = await this.controller.loadCourseDesign(courseId, { scope, limit: 1 });
+    const links = design.targetPlanItems?.evidenceRequirementIds;
+    if (!links?.length) return design;
+    const plan = await this.controller.loadAuthoringPlan(courseId);
+    if (plan.courseRevision !== design.courseRevision || plan.courseId !== courseId) {
+      throw new Error("O planejamento mudou. Sincronize e reabra a assistência.");
+    }
+    return { ...design, requiredRepresentations: requiredRepresentations(plan.plan, links) };
   }
 
   loadCourseMedia(courseId, options = {}) {

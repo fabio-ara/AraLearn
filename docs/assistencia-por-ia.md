@@ -21,12 +21,12 @@ No curso, uma unidade apresenta uma relação ou uma atividade; uma microssequê
 
 | Caminho | Onde ocorre e como se usa |
 | --- | --- |
-| **Assistência por IA** | Conversa dentro de Estudo sobre a unidade, microssequência ou lição aberta. A pessoa escolhe entre os provedores disponíveis: OpenAI, Gemini ou DeepSeek. |
+| **Assistência por IA** | Conversa aberta pelo proprietário no contexto do Estudo. A implementação local aceita DeepSeek direto e OpenCode Go pela rota autenticada `/app/assistenciaGo`; o uso depende de o serviço e os modelos estarem ativos no ambiente. |
 | **Model Context Protocol (MCP)** | Um cliente externo compatível descobre as tarefas de autoria e as utiliza sobre o curso, com autorização da conta. |
 
 A conexão MCP usa credenciais e sessão próprias, distintas do login no site. Uma **credencial** permite ao serviço reconhecer o acesso autorizado; uma **sessão** conserva o contexto de uma interação.
 
-A assistência interna utiliza adaptadores, as partes do código que convertem o pedido para o formato de cada provedor. Os três adaptadores implementados são os listados acima. Nas conversas externas, a separação entre tarefas de autoria e modelos favorece o uso de clientes diferentes, cuja compatibilidade depende dos recursos e da autenticação disponíveis.
+A assistência interna prepara cada chamada para o serviço escolhido. O DeepSeek é chamado diretamente pelo dispositivo. O OpenCode Go passa pela rota autenticada `/app/assistenciaGo`: o dispositivo envia a chave a cada chamada e a rota a repassa ao serviço sem gravá-la no servidor AraLearn. Nas conversas externas, a separação entre tarefas de autoria e modelos favorece o uso de clientes diferentes, cuja compatibilidade depende dos recursos e da autenticação disponíveis.
 
 O catálogo conversacional cobre o ciclo dos cursos e sua disponibilização a
 outras pessoas. O MCP publica 49 ferramentas. Cada tarefa recebe seu processo e
@@ -37,36 +37,56 @@ configuração e o alcance desse canal.
 
 ## A sessão de assistência por IA
 
-A assistência interna mantém uma conversa sobre o recorte aberto — unidade,
-microssequência ou lição, conforme o [modelo didático](modelo-didatico.md).
-Esse alvo é fixado ao iniciar a sessão, que progride assim:
+No **Estudo**, o proprietário toca em **Assistência por IA** para abrir a conversa
+na unidade ou na Explicação. A visão de microssequência e a lição também abrem
+uma conversa própria. Na unidade e na Explicação, outro toque no mesmo botão
+fecha o painel, a leitura continua rolável e os controles de navegação da unidade
+permanecem disponíveis. Ao avançar ou voltar, o painel mostra a conversa da
+unidade de destino. Uma unidade sem mensagens começa com o painel vazio. A
+Explicação tem uma conversa própria, comum às unidades da mesma microssequência.
 
-1. a pessoa descreve o problema ou objetivo;
-2. o modelo responde à discussão; uma explicação pode vir sem proposta de mudança;
-3. a pessoa discute, corrige, discorda ou acrescenta condições;
-4. quando houver uma mudança solicitada, a proposta incorpora as condições da conversa;
-5. **Preparar prévia** gera e valida o resultado, sem alterar o rascunho;
-6. **Original** e **Prévia** permitem conferir o conteúdo com o mesmo mecanismo de apresentação usado no estudo;
-7. **Aplicar ao rascunho** aceita o resultado conferido; **Descartar prévia** o remove;
-8. **Salvar proposta** grava o rascunho com a revisão original; **Descartar rascunho** restaura o original.
+Na unidade, use **Escolher trechos** para limitar a mudança a componentes
+específicos ou **Acrescentar unidades à microssequência** para pedir novas
+unidades ao fim da sequência. Na lição e na visão de microssequência, a seleção
+múltipla permite delimitar o pedido.
 
-Fechar a conversa apaga as mensagens e as propostas ainda não aplicadas. Um
-resultado já aceito permanece no rascunho em memória enquanto a tela de estudo
-continua aberta; **Salvar proposta** o grava no curso. A conversa existe somente durante a
-sessão e fica fora do [conteúdo e dos dados persistidos pelo AraLearn](persistencia-relacional.md).
-Os comprovantes de cada gravação, chamados de recibos, registram a operação salva.
+A sessão progride assim:
+
+1. a pessoa descreve o problema ou objetivo, ou faz uma pergunta breve
+2. o modelo responde à discussão. Uma resposta pode esclarecer a dúvida sem proposta de alteração
+3. uma reescrita literal simples de parágrafo pode aparecer já na primeira resposta, com destaque tocável e comparação entre o original e o texto proposto
+4. a pessoa discute, corrige, discorda, refina a proposta ou acrescenta condições
+5. quando há uma mudança solicitada em componentes ou um acréscimo, o modelo apresenta uma proposta. No painel da unidade e da Explicação, a prévia é preparada e validada automaticamente depois da proposta, sem alterar o rascunho. Na microssequência e na lição, **Preparar prévia** gera e valida o resultado por solicitação
+6. **Original** e **Prévia** permitem conferir o conteúdo com o mesmo mecanismo de apresentação usado no estudo
+7. **Aplicar ao rascunho** aceita o resultado conferido e o mantém no rascunho. **Confirmar e salvar** aplica e grava em seguida, e **Descartar prévia** descarta a prévia preparada
+8. **Salvar proposta** grava o rascunho com a revisão original e **Descartar rascunho** restaura o original. A gravação confere a revisão esperada do curso
+
+Cada unidade e cada Explicação guardam até oito pares de pergunta e resposta
+neste dispositivo, no banco local da conta. Você pode reler o histórico mesmo
+sem conexão. Para apagá-lo, toque na lixeira da conversa e confirme. A ação
+vale só para a tela em que você está. O curso e as mudanças já salvas continuam
+intactos. A conversa da lição e da visão de microssequência existe apenas
+enquanto o diálogo está aberto.
 
 ### Escopos de escrita
 
-A sessão pode trabalhar com:
+A sessão pode trabalhar com estes alvos.
 
-- composição e conteúdo da unidade de estudo;
-- estrutura e conteúdo da microssequência didática;
-- criação, remoção e reordenação de microssequências no escopo da lição.
+- composição e conteúdo da unidade de estudo, inclusive a alteração limitada aos componentes escolhidos
+- conteúdo do capítulo da Explicação, inclusive correção literal de parágrafos simples e inserção, substituição, reordenação ou remoção de componentes
+- acréscimo de unidades ao fim de uma microssequência, em modo explícito
+- estrutura e conteúdo da microssequência didática
+- criação, remoção e reordenação de microssequências no escopo da lição
 
-O alvo corrente permanece visível durante edição e prévia. Uma proposta para
+Na Explicação, a prévia não pode alterar o título nem a reconciliação existente.
+Quando o conteúdo muda, a reconciliação anterior deixa de acompanhar a nova
+versão, porque descrevia a base examinada antes da alteração.
+
+Na lição e na visão de microssequência, a seleção múltipla é preservada. O
+alvo corrente permanece visível durante edição e prévia. Uma proposta para
 microssequência não recebe autoridade sobre outra microssequência; uma proposta
-para lição não altera módulos, outras lições ou dados pessoais.
+para lição não altera módulos, outras lições ou dados pessoais. Uma alteração
+limitada a componentes não muda os demais trechos da unidade.
 
 Edição focal, assistência e alterações estruturais são exclusivas do
 proprietário, também quando ele estuda seu próprio curso. Receber acesso privado
@@ -74,56 +94,128 @@ ou abrir um curso público permite estudar e, com conta, registrar observações
 isso não concede edição nem cria uma cópia automaticamente. Cópias próprias
 existentes continuam cursos independentes sob a autoridade de seu proprietário.
 
+Os ajustes pedagógicos, a política de componentes e a direção editorial chegam à
+assistência já resolvidos para o recorte. A conversa não expõe controles para
+alterá-los e o modelo não recebe autoridade para mudá-los.
+
 ## Contexto enviado
 
-O conjunto enviado ao modelo reúne a instrução da pessoa e até oito mensagens
-recentes da sessão, cada uma limitada a 1.400 unidades de código UTF-16, medida
-de texto usada pelo JavaScript. O pedido corrente admite até 4.000. Para situar
-o pedido, inclui também a proposta corrente e o
-trecho do percurso didático necessário para compreender o alvo.
-Para a unidade, inclui os componentes e campos editáveis. Para a
-microssequência, inclui sua ordem e suas unidades. Para a lição, inclui as
-microssequências e o contexto curricular suficiente para criar, remover ou
-reordenar sem perder relações.
+Cada envio inclui a pergunta atual e até oito mensagens anteriores da conversa
+dessa tela. Cada mensagem anterior pode ocupar até 1.400 unidades de código
+UTF-16, medida de texto usada pelo JavaScript. O pedido atual admite até 4.000
+caracteres. Se você refinar uma mudança, o modelo também recebe a proposta ou a
+prévia em discussão, com limite próprio de 96 KiB para a referência anterior.
+
+Na unidade e na Explicação, o contexto didático abrange a microssequência
+atual. Inclui a Explicação, o plano compartilhado quando existente, a ordem e o
+conteúdo das unidades, com resumos dos trechos de apoio quando necessário. O
+alvo da edição não é truncado.
+Por exemplo, uma pergunta sobre uma alternativa pode ser respondida à luz da
+Explicação sem que o modelo receba a conversa que você teve na Explicação.
+Uma resposta pode esclarecer a dúvida sem sugerir mudança.
+
+Na edição estrutural da lição, o contexto inclui as microssequências da lição
+e as relações necessárias para criar, remover ou reordenar unidades.
+
+O contexto didático tem orçamento de 96 KiB, ou 98.304 bytes. Quando o material
+excede esse tamanho, o aplicativo o lê em partes contíguas de até 48 KiB e
+mantém notas acumuladas com até 4.500 caracteres e 16 KiB entre as partes. O
+alvo continua inteiro nessa leitura. Depois dela, o pedido principal pode usar
+as notas e um índice do alvo, com identificadores de componentes e versões, sem
+reenviar todo o texto. As notas servem somente à resposta em andamento e não são
+gravadas no curso. Se as referências da seleção e do plano não couberem no
+espaço reservado às notas, o aplicativo informa o limite e preserva o rascunho.
+Um pedido completo, incluindo instruções, mensagem e esquema, tem teto de 224 KiB.
 
 O modelo recebe somente o conteúdo descrito acima, para leitura. Identificadores
-técnicos de autorização e arquivos mantidos no armazenamento permanecem no
-serviço; credenciais e dados pessoais externos ao recorte também ficam fora do
-envio.
-O contexto tem limite de 96 KiB, ou 98.304 bytes. O resumo curricular pode ser reduzido fora do
-alvo; se o conteúdo necessário à alteração ainda não couber, a interface informa
-o limite e preserva o rascunho.
+técnicos de autorização, referências de fontes, campos técnicos de endereço e
+vínculo, arquivos mantidos no armazenamento, mídia bruta, credenciais e dados
+pessoais externos ao recorte não entram nesse conteúdo. A chave de acesso é
+enviada separadamente como credencial do serviço, conforme a seção de
+configuração local. Na descoberta, o modelo também recebe o índice curto dos
+componentes permitidos no recorte. Na geração e na conferência, recebe os
+contratos e as regras didáticas dos componentes envolvidos.
 
-O AraLearn envia esse contexto diretamente ao provedor escolhido, que pode aplicar
-seus próprios termos de tratamento. A revisão humana continua necessária mesmo
-com essa seleção de campos, pois o próprio conteúdo educacional pode conter dado
-pessoal ou informação sensível.
+No DeepSeek, o dispositivo envia esse contexto diretamente ao serviço. No OpenCode
+Go, a chamada passa pela rota autenticada `/app/assistenciaGo` do AraLearn, que a
+repassa ao OpenCode Go. Os serviços podem aplicar seus próprios termos de
+tratamento. A revisão humana continua necessária mesmo com essa seleção de campos,
+pois o próprio conteúdo educacional pode conter dado pessoal ou informação sensível.
 
-## Descoberta e geração de componentes
+## Catálogo compartilhado e geração de componentes
 
-Uma proposta precisa escolher uma forma de apresentar o conteúdo e receber respostas. Os [componentes didáticos](componentes-didaticos.md), como tabela ou atividade de lacunas, definem essas possibilidades. O AraLearn consulta seus contratos para informar ao modelo quais campos precisa preencher. No código, essa consulta é feita por `consultarComponentesDidaticos`. Ao preparar a prévia, a sessão descobre
-os componentes, obtém seus contratos, gera a proposta e a valida antes da
-inspeção e da aplicação ao rascunho.
+A [biblioteca de componentes didáticos](componentes-didaticos.md) define os
+formatos disponíveis, suas versões, os campos aceitos e as regras de validação.
+O Estudo consulta diretamente o catálogo instalado no aplicativo. As ferramentas
+MCP consultam uma cópia da mesma biblioteca no servidor. Os testes comparam
+os componentes e seus contratos entre as duas cópias.
 
-A descoberta começa por famílias e intenção. O modelo recebe somente os
-contratos dos componentes escolhidos, um por chamada. A composição gerada passa
-pela validação de cada [pacote de componente](componentes-didaticos.md), de suas
-relações internas e de sua apresentação no estudo.
+A conversa do Estudo chama a API do modelo escolhido. Ela não abre uma sessão
+MCP. Cada fluxo tem instruções próprias e decide como consultar o catálogo.
+Uma mudança exclusiva em uma ferramenta MCP não se propaga ao chat.
 
-Reparos são limitados a duas tentativas e recebem os erros estruturados da
-validação anterior. Se a proposta continuar inválida, a sessão preserva o
-conteúdo corrente e explica a falha. A validade do JSON, formato usado para
-descrever os componentes, é uma das verificações. A aplicação depende também
-de apresentar a prévia corretamente
-e da decisão da pessoa.
+As duas vias usam o mesmo índice de repertório. Esse índice curto lista cada
+componente instalado por referência completa de pacote e versão, nome, lugares
+onde pode ser usado e finalidade didática, sem expor os esquemas completos. Na
+conversa do Estudo, a proposta inicial expressa necessidades em linguagem comum,
+como tabela, fluxograma ou resposta de escolha, com o lugar pretendido. O
+aplicativo confirma as referências completas já reconhecidas e, quando faltam
+referências compatíveis, consulta o índice para uma escolha deliberada. A
+escolha considera a operação que o estudante precisa realizar, pode completar
+a proposta com uma representação indispensável que faltava e respeita os
+componentes obrigatórios e as restrições de disponibilidade do recorte.
+Ilustrações decorativas não são acrescentadas, e suporte e resposta continuam
+escolhas separadas.
+
+Depois dessa escolha, o aplicativo envia ao modelo os contratos exatos dos
+componentes já presentes no alvo e dos selecionados para a mudança. A geração
+precisa usar essas referências, respeitar schema, slots e identidades e declarar
+versões já instaladas. O resultado é validado novamente no dispositivo, é
+conferido contra as necessidades e as representações obrigatórias aplicáveis, e
+só então passa pelo mecanismo real de apresentação do Estudo.
+
+Acréscimos extensos ao fim de uma microssequência podem ser divididos em um
+plano de etapas. Cada etapa produz uma unidade nova, preserva a continuidade com
+as anteriores e a composição inteira é validada antes de virar prévia. A
+microssequência aceita até 48 unidades no acréscimo focal. Quando uma unidade ou
+a Explicação não cabe numa única resposta, a geração pode aplicar edições
+parciais por componente e preservar localmente os trechos omitidos. Fora do
+acréscimo por etapas, uma composição de microssequência ou lição que não cabe
+numa única resposta precisa ser dividida em alvos menores.
+
+Na geração de componentes, antes de liberar a prévia, uma conferência pede ao
+modelo que leia o material proposto de modo independente, confronte as regras
+extraídas dos componentes com o conteúdo de origem e relate apenas contradições
+materiais, falhas de representação ou omissões centrais do pedido. Essa
+conferência automatizada pode apontar erros verificáveis e orientar reparos, mas
+continua sendo julgamento do modelo. Ela não comprova correção factual nem
+adequação pedagógica.
+
+Um envio pode fazer várias chamadas ao serviço, inclusive para leitura,
+descoberta, planejamento e conferência. Cada chamada recebida pode consumir
+cota. Na configuração atual, a discussão e a revisão independente usam até
+1.200 tokens de saída por chamada. A geração de componentes admite 8.000, a
+leitura por partes 1.800, o plano de acréscimos 2.400 e a escolha de referências
+ou a resposta às verificações formais 420. A descoberta e a geração admitem até
+duas tentativas adicionais de correção depois da primeira. Os limites de saída
+são definidos por serviço e modelo. Se a conexão cair, o aplicativo aguarda a
+pessoa repetir o envio. O serviço pode ter processado a chamada anterior mesmo
+sem entregar a resposta.
+
+Se a proposta continuar inválida, a sessão preserva o conteúdo corrente e
+explica a falha. A validade do JSON, formato usado para descrever os
+componentes, é uma das verificações. A aplicação depende também de apresentar a
+prévia corretamente e da decisão da pessoa.
 
 ## Aplicação ao rascunho e concorrência
 
-A proposta preparada para inspeção é uma candidata à alteração. Antes de mudar o rascunho, o AraLearn verifica essa candidata com o
-mesmo mecanismo que apresenta a unidade no estudo e aguarda **Aplicar ao rascunho**. Falha
-de geração, validação ou apresentação preserva o conteúdo corrente. Uma
-candidata aceita e válida substitui somente o rascunho do alvo; a gravação é
-uma operação separada.
+A proposta preparada para inspeção é uma candidata à alteração. A pessoa pode
+refiná-la na conversa, descartá-la ou aplicá-la. Antes de mudar o rascunho, o
+AraLearn verifica essa candidata com o mesmo mecanismo que apresenta a unidade
+no estudo e aguarda **Aplicar ao rascunho**. Falha de geração, validação ou
+apresentação preserva o conteúdo corrente. Uma candidata aceita e válida
+substitui somente o rascunho do alvo; a gravação é uma operação separada e
+confere a revisão esperada do curso.
 
 Cada escrita informa a revisão esperada do curso e as versões focais
 necessárias. Se outra sessão alterar o alvo entre leitura e gravação, o servidor
@@ -140,25 +232,73 @@ Se a resposta da gravação se perder, salvar novamente confere o mesmo pedido.
 Descartar nessa situação exige confirmação focal: remove o rascunho local,
 mas não desfaz uma gravação que já possa ter sido concluída no curso.
 
-## Provedor remoto e credencial da sessão
+Quando uma mudança confirmada pela assistência incorpora um componente que não
+estava no trecho anterior, o aplicativo tenta registrar depois uma orientação
+automática para futuras revisões da microssequência. A orientação deriva dos
+componentes efetivamente confirmados no conteúdo, não do texto da conversa, e
+lembra a função didática de cada um enquanto for pertinente ao objetivo. Ela
+registra referências e finalidades do catálogo, sem copiar os dados dos
+componentes.
 
-A pessoa escolhe OpenAI, Gemini ou DeepSeek, informa o modelo quando necessário
-e fornece a própria chave. A chave permanece apenas em memória durante a sessão
-e segue somente no cabeçalho da chamada ao provedor escolhido. O AraLearn não a
-grava.
+Essa gravação é secundária e usa a revisão já confirmada do curso em uma
+operação condicional por CAS, isto é, compare-and-swap. O aplicativo só atualiza
+a orientação se a revisão esperada ainda for a corrente, se a orientação local
+existente estiver vazia ou tiver sido criada automaticamente pela mesma regra e
+se o texto couber no limite. Uma orientação autoral ou condição de pesquisa
+nunca é sobrescrita. Quando a gravação não estiver disponível por causa dessas
+escolhas, de mudança concorrente, de limite de tamanho ou de indisponibilidade
+do serviço, a alteração principal permanece salva e a interface informa que a
+orientação ficou pendente. Essa falha não repete a gravação principal nem
+desfaz a decisão já confirmada.
 
-Fechar a conversa cancela a espera pela chamada pendente e apaga mensagens,
-configuração transitória e candidatas ainda não aplicadas. O rascunho aceito
-continua disponível na tela de estudo. Recarregar ou encerrar a aplicação perde
-a edição ainda não salva, pois ela permanece somente em memória. Respostas
-tardias são ignoradas. Os endereços dos serviços são definidos pelos
-adaptadores; a interface pede apenas as escolhas necessárias ao uso.
+## Serviços, configuração local e conversa
 
-A pessoa precisa revisar o recorte e os termos do provedor. A permanência da
-chave somente em memória não altera sua validade no serviço. Testes automatizados
-usam respostas simuladas, sem custo. A interoperabilidade com uma conta e um
-modelo reais é verificada à parte, com credencial autorizada e limite de consumo
-definido.
+A implementação local aceita somente DeepSeek direto e OpenCode Go. Em
+**Configurar IA**, o proprietário escolhe o serviço e o modelo conforme a
+disponibilidade de cada ambiente e guarda a chave de cada serviço com **Guardar
+configuração**. O uso depende de o serviço e os modelos estarem ativos no
+ambiente.
+
+No **DeepSeek direto**, o dispositivo envia a chamada ao serviço com a chave no
+cabeçalho. No **OpenCode Go**, o dispositivo envia a chamada à rota autenticada
+`/app/assistenciaGo` do AraLearn, com a chave em cada requisição. A chave e a
+conversa passam pelo servidor do AraLearn a cada envio; a rota repassa a chamada
+ao OpenCode Go e não grava a chave no servidor AraLearn. O uso desta rota
+depende de ativação do serviço e dos modelos no ambiente.
+
+A escolha de serviço e modelo e a chave de cada serviço ficam configuradas
+localmente, por conta e dispositivo. A chave é cifrada com Web Crypto e guardada
+no IndexedDB da conta. A chave criptográfica que a protege é não exportável e
+permanece no mesmo dispositivo. Essa proteção evita a leitura direta do valor
+guardado, mas um script malicioso executado na mesma origem ainda pode usar a
+capacidade de decifração enquanto a página está aberta.
+
+O proprietário pode remover a chave de um serviço individualmente com **Apagar
+chave deste dispositivo**. Sair normalmente mantém a configuração local.
+**Remover dados deste dispositivo** ou **Sair e remover dados deste dispositivo**
+apaga o IndexedDB da conta, incluindo a chave. A configuração não é sincronizada.
+Um novo dispositivo exige nova configuração.
+
+Fechar o painel ou mudar de unidade interrompe a espera e ignora respostas
+tardias. Cada chamada já recebida pelo serviço pode consumir cota, inclusive nas
+etapas auxiliares de leitura e conferência. Perguntas em digitação e prévias
+pendentes podem ser retomadas temporariamente na mesma sessão. A prévia exige a
+mesma revisão do curso. Recarregar o aplicativo descarta essas edições ainda não
+salvas. O histórico local das conversas concluídas permanece até sua exclusão ou
+a remoção dos dados da conta neste dispositivo. O histórico não é sincronizado
+entre aparelhos.
+
+Esta configuração local vale somente para a Assistência por IA do Estudo. A
+voz Gemini e o MCP mantêm suas próprias credenciais e regras.
+
+Consulte a documentação oficial do
+[OpenCode Go](https://opencode.ai/docs/console/go/) e da
+[API DeepSeek](https://api-docs.deepseek.com/) para conhecer os serviços e seus
+termos. A permanência local da configuração não altera a validade da chave no
+serviço. Testes automatizados usam respostas simuladas, sem custo. A
+interoperabilidade com uma conta e um modelo reais exige verificação à parte,
+com credencial autorizada e limite de consumo definido, e não é demonstrada por
+respostas simuladas.
 
 ## MCP
 
@@ -169,6 +309,13 @@ planejamento é chamada de materialização. O proprietário também pode editar
 diretamente os textos de uma unidade ou da explicação no **Estudo**.
 
 O assistente localiza objetos por título, posição ou referência humana. O serviço identifica o item e verifica se ele mudou desde a leitura. Essa conferência protege a gravação sem exigir que a pessoa autora construa identificadores internos ou versões do banco.
+
+As respostas do MCP também têm orçamento local. Cada resultado tem teto de
+500 KiB e cada página de contexto é limitada a 12.000 caracteres e 16 KiB.
+Um contexto maior é recuperado por fragmentos JSON contíguos em chamadas
+seguintes, sem resumo nem truncamento. O índice de componentes é paginado em
+oito entradas, e o cliente deve percorrer as continuações antes de considerar
+uma leitura completa.
 
 O MCP usa OAuth 2.1. Esse mecanismo permite autorizar o cliente sem lhe entregar
 a senha da conta, e o protocolo oferece descoberta de ferramentas. O MCP chega
@@ -192,16 +339,23 @@ A configuração também distingue o que se deseja do que foi realizado. A **int
 
 Na assistência interna, o aplicativo lê a configuração do recorte na mesma versão do conteúdo original. Ele não preenche valores pendentes nem resolve por conta própria a herança, isto é, a escolha vinda de um nível mais amplo do curso. Se a versão mudou, pede sincronização e reabertura para que conteúdo e configuração sejam examinados juntos. Um conflito de configuração precisa ser resolvido antes da proposta de edição.
 
-Fontes e âncoras — localizações dos trechos utilizados — ficam no curso com os [vínculos que registram seu uso](fontes-e-citacoes.md). Um arquivo anexado à conversa só se torna uma fonte persistente quando essa intenção estiver clara. Em outra sessão, o assistente retoma o trabalho pela leitura da fonte cadastrada e de seus vínculos.
+No MCP, fontes e âncoras — localizações dos trechos utilizados — ficam no curso com os [vínculos que registram seu uso](fontes-e-citacoes.md). Um arquivo anexado à conversa só se torna uma fonte persistente quando essa intenção estiver clara. Em outra sessão, o assistente retoma o trabalho pela leitura da fonte cadastrada e de seus vínculos.
 
-Uma correção começa pela leitura do alvo, das observações e dos pontos do curso afetados. Depois da alteração autorizada, a releitura confere o conteúdo salvo e quais observações foram efetivamente atendidas. A [recuperação da mesma tentativa](auditoria-de-conformidade-instrucional.md#aplicação-e-reinspeção) permite conferir uma resposta perdida antes de outra gravação. A declaração humana de revisão permanece uma decisão separada.
+No MCP, uma correção começa pela leitura do alvo, das observações e dos pontos do curso afetados. Depois da alteração autorizada, a releitura confere o conteúdo salvo e quais observações foram efetivamente atendidas. A [recuperação da mesma tentativa](auditoria-de-conformidade-instrucional.md#aplicação-e-reinspeção) permite conferir uma resposta perdida antes de outra gravação. A declaração humana de revisão permanece uma decisão separada.
+
+Na conversa interna do Estudo, a correção altera apenas o conteúdo autorizado
+do alvo. Ela não trata observações, não registra declaração de revisão nem
+aprova conteúdo, e essas decisões continuam em fluxos próprios.
 
 ## Verificação técnica e avaliação educacional
 
 Os contratos verificam a integridade técnica, a autorização e a correspondência
-entre referências. A correção factual e pedagógica depende da inspeção do
-conteúdo e das fontes; os efeitos sobre a aprendizagem dependem de investigação
-com pessoas. Recomendações de interação humano-IA ressaltam visibilidade,
+entre referências. A validação de schema, a conferência de referências e o teste
+de apresentação verificam condições técnicas. Mesmo a leitura independente
+feita pelo modelo está sujeita a erro e não certifica verdade nem qualidade
+pedagógica. A correção factual e pedagógica depende da inspeção do conteúdo e
+das fontes, e os efeitos sobre a aprendizagem dependem de investigação com
+pessoas. Recomendações de interação humano-IA ressaltam visibilidade,
 controle e possibilidade de correção
 ([Amershi et al. (2019)](referencias.md#ref-amershi2019humanai)). Num estudo de
 decisão assistida por IA, intervenções que forçavam reflexão reduziram

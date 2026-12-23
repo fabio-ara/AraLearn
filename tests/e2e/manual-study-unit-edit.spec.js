@@ -410,17 +410,19 @@ async function installContextualAssistanceResponses(page, {
   await page.evaluate(({ discussionMessage, candidateMessage, text }) => {
     globalThis.__ARALEARN_ENV__ = {
       developmentRuntime: true,
-      assistAllowedOrigins: ["https://api.openai.com"]
+      assistAllowedOrigins: ["https://api.deepseek.com"]
     };
     const project = globalThis.__manualStudySnapshot();
     const candidate = structuredClone(
       project.courses.at(-1).modules[0].lessons[0].microsequences[0].studyUnits[1]
     );
     candidate.content[0].data.text = text;
-    let calls = 0;
-    globalThis.fetch = async () => {
-      calls += 1;
-      const value = calls % 2 === 1
+    globalThis.fetch = async (_url, init) => {
+      const request = JSON.parse(init.body);
+      const prompt = JSON.parse(request.messages[1].content);
+      const value = prompt.indice ? { content: [], response: [], feedback: [] }
+        : prompt.review ? { errors: [] }
+        : !prompt.confirmedProposal
         ? {
             message: discussionMessage,
             proposal: {
@@ -435,7 +437,7 @@ async function installContextualAssistanceResponses(page, {
         ok: true,
         status: 200,
         async json() {
-          return { output: [{ content: [{ type: "output_text", text: JSON.stringify(value) }] }] };
+          return { choices: [{ finish_reason: "stop", message: { content: JSON.stringify(value) } }] };
         }
       };
     };
@@ -444,28 +446,25 @@ async function installContextualAssistanceResponses(page, {
 
 async function prepareContextualAssistance(page, request) {
   await page.getByRole("button", { name: "Assistência por IA" }).click();
-  const selection = page.getByRole("region", { name: "Edição com IA" });
-  await expect(selection).toBeVisible();
-  await expect(selection.getByRole("button", { name: "Abrir Edição com IA" })).toBeFocused();
-  await selection.getByRole("button", { name: "Abrir Edição com IA" }).click();
+  await expect(page.locator("[data-action=start-assistance-chat]")).toHaveCount(0);
   const dialog = page.locator("[data-course-assistance]").getByRole("dialog");
   await expect(dialog).toBeVisible();
   const connection = dialog.locator(".course-assistance-connection");
   await expect(connection.getByRole("button", {
     name: "Configurar IA"
   })).toHaveAttribute("aria-expanded", "true");
-  await dialog.locator("[data-course-assistance-provider]").selectOption("openai");
-  await dialog.locator("[data-course-assistance-model]").selectOption("gpt-5.6-luna");
-  await dialog.getByLabel("Chave da OpenAI").fill("segredo-somente-em-memoria");
+  await dialog.locator("[data-course-assistance-provider]").selectOption("deepseek");
+  await dialog.locator("[data-course-assistance-model]").selectOption("deepseek-flash");
+  await dialog.getByLabel("Chave da DeepSeek").fill("segredo-somente-em-memoria");
   await dialog.getByLabel("Mensagem").fill(request);
   await dialog.getByRole("button", { name: "Enviar" }).click();
-  await expect(dialog.getByText("Proposta", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("region", { name: "Prévia da alteração" })).toBeVisible();
   return dialog;
 }
 
 test("todos os pacotes preservam edição textual no renderer entre 360 e 1280 px", async ({ page }, testInfo) => {
   const catalog = packageCatalogDocument();
-  expect(catalog.cases).toHaveLength(34);
+  expect(catalog.cases.length).toBeGreaterThan(0);
   expect(catalog.cases.map(({ packageId }) => packageId)).toEqual(
     RESOURCE_PACKAGE_REGISTRY.listCatalog().map(({ id }) => id)
   );
@@ -571,7 +570,6 @@ test("autor edita no lugar e estudante alheio preserva original sem receber escr
     "Deixe a frase mais direta."
   );
   await page.setViewportSize({ width: 360, height: 800 });
-  await assistanceDialog.getByRole("button", { name: "Preparar prévia" }).click();
   await assistanceDialog.getByRole("button", { name: "Aplicar ao rascunho", exact: true }).click();
   await expect(page.getByRole("region", { name: "Rascunho da Assistência por IA" }))
     .toBeVisible();
@@ -639,7 +637,6 @@ test("rascunho por assistência do proprietário e descarte conservam original",
     page,
     "Torne a explicação mais direta."
   );
-  await dialog.getByRole("button", { name: "Preparar prévia" }).click();
   await dialog.getByRole("button", { name: "Aplicar ao rascunho", exact: true }).click();
   await expect(page.getByText(
     "No rascunho, a conjunção é verdadeira quando",

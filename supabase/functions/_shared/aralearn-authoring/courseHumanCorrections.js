@@ -1,11 +1,11 @@
 import { AuthoringApiError } from "./errors.js";
 import { coverageAfterWrite } from "./courseLearnerPassTasks.js";
-import { completeHumanContent } from "./courseFocalMaterialization.js";
+import { completeHumanContent, completeHumanExplanationContent } from "./courseFocalMaterialization.js";
 import {
   executeTrustedCourseWrite,
   resolveHumanCourseContext
 } from "./courseHumanTaskExecutor.js";
-import { resolveHumanSourceLinks, preserveMatchingSourceIdentities, reconcileHumanExplanation, EXPLANATION_SOURCE_OCCURRENCE_OPTIONS }
+import { listExistingPartStudyUnits, resolveHumanSourceLinks, preserveMatchingSourceIdentities, reconcileHumanExplanation, EXPLANATION_SOURCE_OCCURRENCE_OPTIONS }
   from "./courseHumanMaterialization.js";
 import { requireCourseSourceEvidence } from "../aralearn/runtime/domain/courseSources.js";
 import { requireCoursePracticeAuthoring } from "../aralearn/runtime/domain/coursePracticeAuthoring.js";
@@ -18,6 +18,11 @@ import { courseObservationTargets, normalizeCourseObservationCorrectionReference
   "../aralearn/runtime/domain/courseAnchoredAnnotations.js";
 import { createHumanNavigation, buildHumanNavigationEnvelope } from "./courseHumanNavigation.js";
 import { COURSE_AUTHORING_SHARED_REVIEW_GUIDANCE } from "./courseKnowledge.js";
+import {
+  decodeEvidenceDescription,
+  missingRepresentations,
+  requiredRepresentations
+} from "../aralearn/runtime/domain/courseDesignParameters.js";
 
 function plainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -99,7 +104,11 @@ function validateCorrections(corrections, explanations, { allowSourceLinkSelecto
         explanation.fontes !== undefined && !Array.isArray(explanation.fontes)) {
       fail("invalid_human_explanation", "A correção da explicação precisa indicar microssequência, conteúdo e fontes pertinentes.");
     }
-    try { normalizeMicrosequenceExplanation(explanation.conteudo); }
+    try {
+      normalizeMicrosequenceExplanation(completeHumanExplanationContent(explanation.conteudo, {
+        microsequenceTitle: "Microssequência"
+      }));
+    }
     catch (error) { fail("invalid_human_explanation", error.message); }
     const selectorError = sourceLinkSelectorError(explanation.fontes, { allowed: allowSourceLinkSelector });
     if (selectorError) fail("invalid_human_explanation", `A explicação é inválida: ${selectorError}`);
@@ -111,7 +120,174 @@ function validateCorrections(corrections, explanations, { allowSourceLinkSelecto
   }
 }
 
-async function loadExplanationCorrections({ adapter, principal, course, explanations, deadlineAt }) {
+function hasRepresentationRequirements(plan) {
+  return (Array.isArray(plan?.evidenceRequirements) ? plan.evidenceRequirements : [])
+    .some((item) => Boolean(decodeEvidenceDescription(item?.description).representacoes));
+}
+
+function requiredRepresentationsForDesign(plan, design) {
+  const links = design?.targetPlanItems?.evidenceRequirementIds;
+  if (!Array.isArray(links) || !links.length) return [];
+  try {
+    return requiredRepresentations(plan, links);
+  } catch (error) {
+    throw new AuthoringApiError(
+      422,
+      error?.code ?? "invalid_evidence_requirements",
+      error?.message ?? "Releia o plano e os requisitos desta microssequência.",
+      error?.details ?? null
+    );
+  }
+}
+
+// A proteção é contra retirar um componente que já estava no percurso. Lacuna
+// preexistente de minuta continua permitindo a gravação incremental.
+function removedRepresentations(requirements, path, beforeContents, afterContents) {
+  const removed = [];
+  for (const requirement of requirements) {
+    if (!Array.isArray(requirement?.[path]) || !requirement[path].length) continue;
+    const missingBefore = new Set(
+      missingRepresentations([requirement], path, beforeContents).map((gap) => gap.componente)
+    );
+    for (const gap of missingRepresentations([requirement], path, afterContents)) {
+      if (!missingBefore.has(gap.componente)) removed.push(gap);
+    }
+  }
+  return removed;
+}
+
+function assertRepresentationsPreserved(removed, path, microsequence) {
+  if (!removed.length) return;
+  const where = path === "explicacao" ? "na Explicação" : "nas unidades";
+  const first = removed[0];
+  const label = microsequence ? ` da microssequência “${microsequence}”` : "";
+  const components = [...new Set(removed.map((gap) => gap.componente))];
+  throw new AuthoringApiError(
+    422,
+    "missing_required_representation",
+    `A correção não pode remover ${components.join(", ")} ${where}${label} para ensinar “${first.operacao}”. ` +
+      "Mantenha os componentes exigidos pelo plano no conteúdo corrigido.",
+    {
+      path,
+      errors: removed.map((gap) => ({ path: gap.percurso, rule: "required_representation" }))
+    }
+  );
+}
+
+async function loadCorrectionPlan({ adapter, principal, course, deadlineAt }) {
+  if (typeof adapter.getCourseInstructionalPlan !== "function") return null;
+  const plan = await adapter.getCourseInstructionalPlan({
+    principal,
+    courseId: course.id,
+    expectedRevision: course.revision,
+    recentLimit: 1,
+    deadlineAt
+  });
+  const revision = Number(plan?.courseRevision);
+  if (!plainObject(plan?.plan) || !Number.isSafeInteger(revision) || revision < 1) {
+    fail("course_service_unavailable", "O planejamento do curso é inválido.", 503);
+  }
+  if (revision !== course.revision) {
+    fail("course_revision_conflict", "O curso mudou; releia o conteúdo antes de corrigir.", 409);
+  }
+  return plan;
+}
+
+async function readDesignForRepresentations({
+  adapter,
+  principal,
+  course,
+  microsequenceId,
+  deadlineAt,
+  cache
+}) {
+  if (cache?.has(microsequenceId)) return cache.get(microsequenceId);
+  if (typeof adapter.getCourseDesign !== "function") {
+    throw new AuthoringApiError(
+      503,
+      "course_service_unavailable",
+      "O desenho da microssequência precisa ser lido para preservar as representações exigidas pelo plano."
+    );
+  }
+  const design = await adapter.getCourseDesign({
+    principal,
+    courseId: course.id,
+    scopeKind: "didactic_microsequence",
+    scopeRef: microsequenceId,
+    childLimit: 1,
+    childCursor: null,
+    deadlineAt
+  });
+  cache?.set(microsequenceId, design);
+  return design;
+}
+
+async function assertRequiredUnitRepresentations({
+  adapter,
+  principal,
+  course,
+  plan,
+  prepared,
+  deadlineAt,
+  designCache
+}) {
+  if (!prepared.length || !hasRepresentationRequirements(plan.plan)) return;
+  const byMicrosequence = new Map();
+  for (const entry of prepared) {
+    const microId = microsequenceId(entry.unit);
+    if (!byMicrosequence.has(microId)) byMicrosequence.set(microId, []);
+    byMicrosequence.get(microId).push(entry);
+  }
+  for (const [microId, entries] of byMicrosequence) {
+    const design = await readDesignForRepresentations({
+      adapter,
+      principal,
+      course,
+      microsequenceId: microId,
+      deadlineAt,
+      cache: designCache
+    });
+    const requirements = requiredRepresentationsForDesign(plan.plan, design)
+      .filter((requirement) => Array.isArray(requirement.unidades) && requirement.unidades.length);
+    if (!requirements.length) continue;
+    const bySlot = await listExistingPartStudyUnits({
+      adapter,
+      principal,
+      context: { course, part: { id: null, microsequences: [{ id: microId }] } },
+      deadlineAt
+    });
+    const items = [...bySlot.values()].map(({ item }) => item);
+    const corrected = new Map(entries.map(({ unit, content }) => [unit.studyUnit.id, content]));
+    const currentContents = [];
+    const nextContents = [];
+    const seen = new Set();
+    for (const item of items) {
+      const id = item?.studyUnit?.id;
+      if (typeof id !== "string" || !id || seen.has(id)) continue;
+      const itemMicroId = item?.curriculumPath?.didacticMicrosequence?.id;
+      if (typeof itemMicroId === "string" && itemMicroId && itemMicroId !== microId) continue;
+      seen.add(id);
+      currentContents.push(item.studyUnit);
+      nextContents.push(corrected.get(id) ?? item.studyUnit);
+    }
+    for (const { unit, content } of entries) {
+      const id = unit.studyUnit.id;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      currentContents.push(unit.studyUnit);
+      nextContents.push(content);
+    }
+    const microTitle = entries[0].unit?.curriculumPath?.didacticMicrosequence?.title ?? microId;
+    assertRepresentationsPreserved(
+      removedRepresentations(requirements, "unidades", currentContents, nextContents),
+      "unidades",
+      microTitle
+    );
+  }
+}
+
+async function loadExplanationCorrections({ adapter, principal, course, explanations, deadlineAt,
+  designCache = new Map() }) {
   if (!explanations.length) return [];
   const entities = [];
   let cursor = null;
@@ -136,9 +312,15 @@ async function loadExplanationCorrections({ adapter, principal, course, explanat
     const currentSupport = entity.content?.explanation
       ? normalizeMicrosequenceExplanation(entity.content.explanation)
       : null;
-    try { requireBpmnAuthoring(normalizeMicrosequenceExplanation(entry.conteudo)); }
-    catch (error) { throw new AuthoringApiError(422, error.code, error.message, error.details); }
-    const support = await reconcileHumanExplanation(entry.conteudo, entry.reconciliacao, context);
+    const proposal = completeHumanExplanationContent(entry.conteudo, {
+      current: currentSupport,
+      microsequenceTitle: context.microsequence.title
+    });
+    try { requireBpmnAuthoring(normalizeMicrosequenceExplanation(proposal)); }
+    catch (error) {
+      throw new AuthoringApiError(422, error.code ?? "invalid_human_explanation", error.message, error.details);
+    }
+    const support = await reconcileHumanExplanation(proposal, entry.reconciliacao, context);
     if (entry.reconciliacao === undefined && currentSupport?.reconciliation &&
         canonicalAuthoringValue({ title: support.title, content: support.content }) ===
         canonicalAuthoringValue({ title: currentSupport.title, content: currentSupport.content })) {
@@ -147,6 +329,28 @@ async function loadExplanationCorrections({ adapter, principal, course, explanat
       support.reconciliation = structuredClone(currentSupport.reconciliation);
     }
     const content = { ...structuredClone(entity.content), explanation: support };
+    const microId = context.microsequence?.id ?? entity.entityId;
+    if (hasRepresentationRequirements(context.plan?.plan)) {
+      const design = await readDesignForRepresentations({
+        adapter,
+        principal,
+        course: context.course,
+        microsequenceId: microId,
+        deadlineAt,
+        cache: designCache
+      });
+      const requirements = requiredRepresentationsForDesign(context.plan.plan, design)
+        .filter((requirement) => Array.isArray(requirement.explicacao) && requirement.explicacao.length);
+      if (requirements.length) {
+        const microTitle = context.microsequence?.title ?? currentSupport?.title ?? microId;
+        assertRepresentationsPreserved(
+          removedRepresentations(requirements, "explicacao",
+            currentSupport ? [currentSupport] : [], [support]),
+          "explicacao",
+          microTitle
+        );
+      }
+    }
     const page = await adapter.getCourseSources({ principal, courseId: course.id, expectedRevision: course.revision,
       mode: "target", sourceId: null, targetKind: "microsequence_explanation", targetId: entity.entityId,
       cursor: null, limit: 1, deadlineAt });
@@ -248,8 +452,23 @@ async function loadCorrectionState({
     delete content.position;
     return { unit, content, currentLinks, sourceLinks, requestedSources: correction.fontes };
   }));
+  const plan = corrections.length
+    ? await loadCorrectionPlan({ adapter, principal, course: resolved.course, deadlineAt })
+    : null;
+  const representationDesigns = new Map();
+  if (plan) {
+    await assertRequiredUnitRepresentations({
+      adapter,
+      principal,
+      course: resolved.course,
+      plan,
+      prepared,
+      deadlineAt,
+      designCache: representationDesigns
+    });
+  }
   const preparedExplanations = await loadExplanationCorrections({ adapter, principal,
-    course: resolved.course, explanations, deadlineAt });
+    course: resolved.course, explanations, deadlineAt, designCache: representationDesigns });
   const applicationImpact = correctionApplicationImpact(prepared, preparedExplanations);
   const targets = [...prepared.map(({ unit }) => ({ targetKind: "study_unit", targetId: unit.studyUnit.id })),
     ...preparedExplanations.map(({ entity }) => ({ targetKind: "microsequence_explanation", targetId: entity.entityId }))];

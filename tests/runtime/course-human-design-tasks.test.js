@@ -4,6 +4,10 @@ import Ajv from "ajv";
 import { createHash } from "node:crypto";
 import { CourseSupabaseAdapter } from "../../supabase/functions/_shared/aralearn-authoring/courseSupabaseAdapter.js";
 import { COURSE_COMPONENT_CATALOG } from "../../src/domain/courseDesignParameters.js";
+import {
+  decodeEvidenceDescription,
+  encodeEvidenceDescription
+} from "../../src/domain/courseDesignParameters.js";
 import { COURSE_HUMAN_DESIGN_TASK_DEFINITIONS as definitions, COURSE_HUMAN_DESIGN_TASK_HANDLERS as handlers }
   from "../../supabase/functions/_shared/aralearn-authoring/courseHumanDesignTasks.js";
 
@@ -132,6 +136,54 @@ test("orientações e componentes usam catálogo atual e preservam no-op e heran
   await f.run("ajustar_componentes", { curso: "Curso", disponibilidade: "herdar" });
   assert.equal(f.writes[3].p_command.type, "clear_component_policy");
   await assert.rejects(f.run("ajustar_componentes", { curso: "Curso", disponibilidade: "herdar", preferidos: [1] }), error => error.status === 422);
+});
+
+test("requisito de evidência persiste representações estruturadas e a consulta as projeta sem sintaxe interna", async () => {
+  const f = harness();
+  const evidenceDefinition = definitions.find(({ name }) => name === "manter_requisito_evidencia");
+  const analysisDefinition = definitions.find(({ name }) => name === "manter_unidade_analise");
+  assert.ok(evidenceDefinition.inputSchema.properties.representacoes);
+  assert.equal(Object.hasOwn(analysisDefinition.inputSchema.properties, "representacoes"), false,
+    "o campo formal pertence somente ao requisito de evidência");
+  const explicacao = ["aralearn.resource.paragraph@1.0.0"];
+  const unidades = ["aralearn.resource.table@1.0.0", "aralearn.resource.entity_relationship@1.0.0"];
+  await f.run("manter_requisito_evidencia", { curso: "Curso", operacao: "editar", item: 1,
+    enunciado: "Relacionar elementos", descricao: "Aplicar a relação em outro caso.",
+    representacoes: { explicacao, unidades } });
+  const saved = f.writes[0].p_command.description;
+  assert.equal(saved,
+    encodeEvidenceDescription("Aplicar a relação em outro caso.", { explicacao, unidades }, "Operação observável."));
+  assert.doesNotMatch(saved, /\[explicacao:|\[unidades:/u);
+  assert.deepEqual(decodeEvidenceDescription(saved), {
+    descricao: "Aplicar a relação em outro caso.", representacoes: { explicacao, unidades }
+  });
+  f.plan.evidenceRequirements[0].description = saved;
+  const read = await f.run("consultar_repertorio_instrucional", { curso: "Curso" });
+  assert.deepEqual(read.context.evidencias[0], {
+    posicao: 1, enunciado: "Relacionar elementos",
+    descricao: "Aplicar a relação em outro caso.", representacoes: { explicacao, unidades }
+  });
+  assert.doesNotMatch(JSON.stringify(read.context.evidencias), /evidence-representations|"contract"/u);
+
+  await f.run("manter_requisito_evidencia", { curso: "Curso", operacao: "editar", item: 1,
+    enunciado: "Relacionar elementos" });
+  assert.equal(f.writes[1].p_command.description, saved, "descrição e representações omitidas permanecem");
+  await f.run("manter_requisito_evidencia", { curso: "Curso", operacao: "editar", item: 1,
+    enunciado: "Relacionar elementos", representacoes: {} });
+  assert.equal(f.writes[2].p_command.description, "Aplicar a relação em outro caso.",
+    "objeto vazio limpa o vínculo e preserva a descrição");
+
+  for (const ref of ["aralearn.resource.inexistente@1.0.0", "aralearn.response.choice@1.0.0",
+    "aralearn.resource.paragraph@9.9.9"]) {
+    await assert.rejects(f.run("manter_requisito_evidencia", { curso: "Curso", operacao: "editar", item: 1,
+      enunciado: "Relacionar elementos", representacoes: { unidades: [ref] } }),
+    error => error.status === 422);
+  }
+  await assert.rejects(f.run("manter_requisito_evidencia", { curso: "Curso", operacao: "remover", item: 1,
+    representacoes: { explicacao: [] } }), error => error.status === 422);
+  assert.equal(f.writes.length, 3, "representações inválidas não chegam à escrita");
+  assert.equal(valid.get("manter_unidade_analise")({ curso: "Curso", operacao: "criar",
+    enunciado: "Nova", representacoes: { explicacao: [] } }), false);
 });
 
 test("resposta perdida recupera recibo e releitura da mesma tentativa sem repetir escrita", async () => {

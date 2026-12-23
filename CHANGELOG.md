@@ -7,6 +7,18 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.147] - 2026-12-23
+
+### Alterado
+
+- Toque na calculadora para abrir o teclado na unidade ou na Explicação. Toque novamente para recuperar toda a área de leitura. O último cálculo fica disponível neste dispositivo, inclusive ao mudar de unidade.
+- A Explicação aproveita mais altura da tela. A leitura tem rolagem própria enquanto você calcula ou conversa com a IA.
+- No seu próprio curso, use a Assistência por IA para tirar dúvidas sem esconder a navegação. A IA recebe o contexto da microssequência. Cada unidade e cada Explicação guardam sua conversa separadamente no aparelho.
+- Compare sugestões de reescrita tocando no trecho destacado. Você também pode solicitar mudanças de representação ou novas unidades e avaliar a prévia antes de salvar.
+- A conversa aceita DeepSeek e OpenCode Go. A chave de cada serviço fica cifrada no dispositivo e pode ser apagada em **Configurar IA**.
+- O planejamento pelo assistente conectado apresenta o catálogo instalado e guarda o que o estudante precisa ler em cada percurso. A revisão aponta onde falta um componente previsto.
+- Os diagramas de entidade e relacionamento mostram o mínimo e o máximo na ordem de leitura de cada ponta. A Explicação pode usar o título da microssequência.
+
 ## [0.0.146] - 2026-12-23
 
 ### Alterado

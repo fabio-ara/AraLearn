@@ -1,3 +1,4 @@
+import { CHATGPT_AUTHORING_BUDGET as budget } from "./courseAuthoringBudgets.js";
 import { openPreparedHumanRead, presentPersistedHumanRead } from './coursePreparedHumanRead.js';
 import { prepareHumanReadContextLiteral } from './courseHumanReadContext.js';
 import { AuthoringApiError } from "./errors.js";
@@ -43,7 +44,7 @@ import {
   normalizeCourseObservationCorrectionReferences,
   normalizeCourseObservationComparison
 } from "../aralearn/runtime/domain/courseAnchoredAnnotations.js";
-import { RESOURCE_CATALOG, RESOURCE_PACKAGE_REGISTRY } from
+import { RESOURCE_CATALOG, RESOURCE_PACKAGE_REGISTRY, componentIndex } from
   "../aralearn/runtime/resources/catalog/resourceCatalog.js";
 import {
   normalizeFacetText,
@@ -85,8 +86,8 @@ import { createHumanNavigation, buildHumanNavigationEnvelope, normalizeHumanNavi
 const encoder = new TextEncoder();
 const READ_SCOPE = "authoring:read";
 const WRITE_SCOPE = "authoring:write";
-const MAX_RESULT_BYTES = 500 * 1024;
-const MAX_CONTEXT_PAGES = 100;
+const MAX_RESULT_BYTES = budget.resultBytes;
+const MAX_CONTEXT_PAGES = budget.maximumReadPages;
 const MCP_OAUTH_SECURITY_SCHEMES = Object.freeze([
   Object.freeze({ type: "oauth2", scopes: Object.freeze(["offline_access"]) })
 ]);
@@ -457,8 +458,9 @@ const EXPLANATIONS_SCHEMA = Object.freeze({ type: "array", minItems: 1, maxItems
   description: "Explicação compartilhada pelas unidades da microssequência. Produzir não aprova.",
   items: { type: "object", additionalProperties: false, required: ["microssequencia", "conteudo", "fontes"],
     properties: { microssequencia: HUMAN_REFERENCE_SCHEMA,
-      conteudo: { type: "object", additionalProperties: false, required: ["title", "content"],
-        properties: { title: { type: "string", minLength: 1, maxLength: 300 },
+      conteudo: { type: "object", additionalProperties: false, required: ["content"],
+        properties: { title: { type: "string", minLength: 1, maxLength: 300,
+          description: "Omita na produção e regravação: o capítulo recebe o título da microssequência na primeira produção e preserva o salvo depois. Informe somente para alteração explícita do título." },
           content: { type: "array", minItems: 1, maxItems: 64, items: COMPONENT_INSTANCE_SCHEMA } } },
       fontes: SOURCE_LINKS_SCHEMA, reconciliacao: EXPLANATION_RECONCILIATION_SCHEMA } } });
 
@@ -1308,7 +1310,7 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
 export const COURSE_HUMAN_TASK_CATALOG_ID = "aralearn.human-authoring-tasks";
 export const COURSE_HUMAN_TASK_CATALOG_VERSION = "13.0.0";
 export const COURSE_HUMAN_TASK_CATALOG_HASH =
-  "sha256:9f260e7956d00d7c7101542bb76950117f2fb926b013cfbceb76057728262ad4";
+  "sha256:fac3d44b5a017cc7f514e29e43c3a4ff89da9dfa3893da5c654bdb611251ed0c";
 export const COURSE_HUMAN_TASK_CATALOG_METADATA = Object.freeze({
   id: COURSE_HUMAN_TASK_CATALOG_ID,
   version: COURSE_HUMAN_TASK_CATALOG_VERSION,
@@ -3871,6 +3873,36 @@ HUMAN_TASK_HANDLERS.consultar_componentes = async ({ args }) => {
     .filter((value) => value !== undefined)
     .map((value, index) => text(value, `consulta[${index}]`, 500))
     .join(" ");
+  const indexOnly = args.componente === undefined &&
+    [args.busca, args.funcao, args.estrutura, args.operacao, args.papel, args.lugar]
+      .every((value) => value === undefined);
+  if (indexOnly) {
+    const index = componentIndex();
+    if (cursor > index.length) {
+      fail("invalid_read_continuation", "A continuação não pertence ao índice atual. Repita a consulta inicial.");
+    }
+    const page = index.slice(cursor, cursor + budget.componentPageItems);
+    const hasMore = cursor + page.length < index.length;
+    const context = await paginateHumanReadContext(withoutTechnicalState({
+      ...(continuation.p === null ? componentConsultationGuidance() : {}),
+      components: {
+        versaoCatalogo: RESOURCE_CATALOG.catalogVersion,
+        total: index.length,
+        candidates: page.map(({ referencia, nome, lugares, finalidade }) => ({
+          referencia, nome, lugares, finalidade
+        }))
+      }
+    }), {
+      state: continuation,
+      nextPage: hasMore ? JSON.stringify(cursor + page.length) : null
+    });
+    return result("Li o índice de componentes instalados nesta versão do catálogo.", {
+      nextDecision: hasMore
+        ? `O índice tem ${index.length} componentes; este trecho mostra ${page.length}. Continue com os mesmos argumentos e a continuação antes de escolher.`
+        : "Qual componente cumpre melhor a função desta unidade?",
+      context
+    });
+  }
   const catalog = RESOURCE_CATALOG.search({
     query,
     limit: 8,
@@ -4026,11 +4058,20 @@ HUMAN_TASK_HANDLERS.criar_curso = async ({ adapter, principal, args, deadlineAt 
       receipt.course?.revision ?? receipt.course?.courseRevision ?? null,
     deepLink: receipt.deepLink ?? null
   };
+  const index = componentIndex();
+  const components = {
+    versaoCatalogo: RESOURCE_CATALOG.catalogVersion,
+    campos: ["referencia", "nome", "lugares", "finalidade"],
+    itens: index.map(({ referencia, nome, lugares, finalidade }) => [referencia, nome, lugares, finalidade])
+  };
+  const inline = encoder.encode(JSON.stringify(components)).byteLength <= budget.creationIndexBytes;
   return result(`Criei o curso privado “${course.title}”.`, {
     deepLink: courseDeepLink(adapter, course, "content"),
-    nextDecision: "Ao planejar, preserve a dúvida que motivou o pedido, se houver. Pergunte só se faltar uma decisão que mude o curso.",
+    nextDecision: (inline ? "Percorra o índice recebido." : "Antes de planejar, leia todas as páginas de consultar_componentes sem filtros.") +
+      " Planeje em cada percurso o que o estudante deve interpretar. Consulte os contratos dos escolhidos, registre as referências em manter_requisito_evidencia.representacoes e vincule o requisito à microssequência. Preserve a dúvida inicial. Pergunte só por decisões que mudem o curso.",
     context: {
       curso: { titulo: course.title, objetivo: objective },
+      ...(inline ? { componentes: components } : {}),
       criteriosDeEntrega: COURSE_AUTHORING_DELIVERY_CORE,
       ...(confirmationRequestId === null ? {} : { confirmacao: args.confirmacao })
     }

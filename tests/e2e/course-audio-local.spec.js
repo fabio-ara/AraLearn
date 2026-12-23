@@ -232,7 +232,9 @@ test.describe("áudio persistido no Supabase local", () => {
       await expect(calculate).toHaveText("");
       await calculate.click();
       await expect(study.locator("[data-calculator-output]")).toHaveText("5");
-      await study.getByRole("button", { name: "Fechar ferramenta" }).click();
+      await calculatorButton.click();
+      await expect(study.locator(".study-tools-overlay")).toHaveCount(0);
+      await expect(calculatorButton).toBeFocused();
       expect(ownerFailures).toEqual([]); expect(studentFailures).toEqual([]);
       const guest = new CourseApiClient({ projectUrl: PROJECT_URL, publishableKey: PUBLIC_KEY, visitor: true,
         authClient: { getAccessToken() { throw new Error("Visitante não usa conta."); } },

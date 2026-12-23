@@ -16,7 +16,7 @@
 }
 
 .app-shell {
-  width: min(100%, 430px);
+  width: min(100%, var(--study-width));
   margin-inline: auto;
   height: 100dvh;
   min-height: 100dvh;
@@ -337,3 +337,53 @@
 .lesson-description {
   color: var(--text-secondary);
 }
+
+/* Faixas fixas, campos de uma linha e painéis roláveis de Estudo. */
+.study-control-bar {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: var(--tap);
+  gap: var(--control-gap);
+}
+.study-control-bar > :is(.icon-ghost, .open-mini) {
+  flex: 0 0 var(--tap);
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+}
+.study-field-control,
+.field input:not([type=checkbox], [type=radio], [type=range], [type=file]),
+.field select,
+.study-observation-category-direct select {
+  box-sizing: border-box;
+  color-scheme: inherit;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  height: var(--tap);
+  min-height: var(--tap);
+  padding: var(--control-padding);
+  color: var(--text-primary);
+  background: var(--input-surface);
+  border: 1px solid var(--input-border-subtle);
+  border-radius: var(--radius-control);
+  font: inherit;
+  font-size: var(--type-sm);
+  line-height: var(--leading-normal);
+}
+textarea.study-field-control,
+.study-scroll-region,
+.account-settings-content,
+.study-tool-body,
+.study-explanation-body,
+.study-observation-body,
+.study-citations-body {
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  overflow-anchor: none;
+  overflow-wrap: anywhere;
+}
+textarea.study-field-control { resize: none; }

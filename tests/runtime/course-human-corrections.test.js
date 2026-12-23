@@ -630,6 +630,71 @@ test("correção só do apoio preserva percurso e fontes, sem transportar aprova
   assert.equal(receipt.context.explanationCorrectionCount, 1);
 });
 
+test("Explicação nova sem título usa o título da microssequência sem alterar o pedido", async () => {
+  const adapter = adapterFixture();
+  const { content } = correctedContent("Outro título");
+  const explanation = { microssequencia: "Microssequência A", conteudo: { content } };
+  const input = { adapter, principal: { actorId: COURSE_ID, authenticationKind: "oauth" },
+    course: "Curso de Redes", explanations: [explanation] };
+  const before = structuredClone(input.explanations);
+  const receipt = await applyHumanCourseCorrections(input);
+  assert.deepEqual(input.explanations, before, "a leitura não completa o pedido recebido");
+  assert.deepEqual(adapter.commits[0].upserts[0].content.explanation,
+    { title: "Microssequência A", content });
+  assert.equal(receipt.context.explicacoes[0].titulo, "Microssequência A");
+  assert.equal(receipt.context.explicacoes[0].deepLink,
+    `https://app.example/#/estudo/${COURSE_ID}?alvo=microsequence_explanation&id=micro-a`);
+});
+
+test("regravação e renomeação preservam título salvo; alteração explícita continua válida", async () => {
+  const adapter = adapterFixture();
+  const existing = { title: "Título anterior da autoria",
+    content: correctedContent("Base anterior").content };
+  const readPlan = adapter.getCourseInstructionalPlan.bind(adapter);
+  adapter.getCourseInstructionalPlan = async (...args) => {
+    const plan = await readPlan(...args);
+    plan.plan.parts[0].microsequences[0].title = "Microssequência renomeada";
+    return plan;
+  };
+  const readEntities = adapter.listCourseEntities.bind(adapter);
+  adapter.listCourseEntities = async (...args) => {
+    const page = await readEntities(...args);
+    page.items[0].content.title = "Microssequência renomeada";
+    page.items[0].content.explanation = structuredClone(existing);
+    return page;
+  };
+  const principal = { actorId: COURSE_ID, authenticationKind: "oauth" };
+  const revised = correctedContent("Base revista").content;
+  const omitted = await applyHumanCourseCorrections({ adapter, principal, course: "Curso de Redes",
+    explanations: [{ microssequencia: "Microssequência renomeada", conteudo: { content: revised } }] });
+  assert.equal(adapter.commits[0].upserts[0].content.explanation.title, existing.title);
+  assert.deepEqual(adapter.commits[0].upserts[0].content.explanation.content, revised);
+  assert.equal(omitted.context.explicacoes[0].titulo, existing.title);
+
+  const explicit = await applyHumanCourseCorrections({ adapter, principal, course: "Curso de Redes",
+    explanations: [{ microssequencia: "Microssequência renomeada",
+      conteudo: { title: "Título alterado expressamente", content: revised } }] });
+  assert.equal(adapter.commits[1].upserts[0].content.explanation.title, "Título alterado expressamente");
+  assert.equal(explicit.context.explicacoes[0].titulo, "Título alterado expressamente");
+
+  const fresh = adapterFixture();
+  const readFreshPlan = fresh.getCourseInstructionalPlan.bind(fresh);
+  fresh.getCourseInstructionalPlan = async (...args) => {
+    const plan = await readFreshPlan(...args);
+    plan.plan.parts[0].microsequences[0].title = "Microssequência renomeada";
+    return plan;
+  };
+  const readFreshEntities = fresh.listCourseEntities.bind(fresh);
+  fresh.listCourseEntities = async (...args) => {
+    const page = await readFreshEntities(...args);
+    page.items[0].content.title = "Microssequência renomeada";
+    return page;
+  };
+  await applyHumanCourseCorrections({ adapter: fresh, principal, course: "Curso de Redes",
+    explanations: [{ microssequencia: "Microssequência renomeada", conteudo: { content: revised } }] });
+  assert.equal(fresh.commits[0].upserts[0].content.explanation.title, "Microssequência renomeada");
+});
+
 test("correção estrutural expõe a invalidação da aplicação e orienta a retomada sobre a base atual", async () => {
   const adapter = adapterFixture();
   const receipt = await applyHumanCourseCorrections({

@@ -475,13 +475,13 @@ test("seleção da assistência acontece nos objetos renderizados e resume o alc
       targetId: "",
       draft: { pathValues: {} },
       assistance: {
-        selection: { scope: "study_unit", ids: [studyUnit.content[0].id] }
+        opened: true, selection: { scope: "study_unit", ids: [studyUnit.content[0].id] }
       }
     }
   });
   assert.doesNotMatch(unitHtml, /data-assistance-target-id="study_unit"/u);
-  assert.match(unitHtml, /study-assistance-selection-footer/u);
-  assert.match(unitHtml, /class="visually-hidden">1 componente/u);
+  assert.doesNotMatch(unitHtml, /study-assistance-selection-footer|start-assistance-chat|cancel-assistance-selection/u);
+  assert.match(unitHtml, /data-resource-target-id=/u);
   assert.doesNotMatch(unitHtml, />Alterar|>Conversar|>Unidade de estudo inteira/u);
 });
 

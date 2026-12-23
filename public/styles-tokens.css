@@ -94,6 +94,11 @@
   --tracking-normal: 0.01em;
   --tracking-heading: 0.06em;
   --tap: 44px;
+  --control-gap: calc(var(--space-copy) / 2);
+  --control-padding: 9px 10px;
+  --key-gap: calc(var(--control-gap) / 2);
+  --sheet-height: 640px;
+  --sheet-tall-height: 760px;
   --radius: 14px;
   --radius-control: 10px;
   --shell-scrollbar-comp: 12px;

@@ -1,6 +1,8 @@
+import { requiredRepresentations, missingRepresentations } from "../aralearn/runtime/domain/courseDesignParameters.js";
 import { AuthoringApiError } from "./errors.js";
 import { coverageAfterWrite } from "./courseLearnerPassTasks.js";
 import { COURSE_AUTHORING_CALIBRATION_RECOVERY } from "./courseKnowledge.js";
+import { completeHumanExplanationContent } from "./courseFocalMaterialization.js";
 import {
   executeTrustedCourseWrite,
   resolveHumanCourseContext
@@ -1095,6 +1097,30 @@ export async function preflightHumanCourseMaterialization({ adapter, principal, 
     reconciliations.push({ microssequencia: micro.title, ...reconciliation });
     reconciliation.blockers.forEach(blocker => blockers.push({ ...blocker, microsequence: micro.title }));
     const group = groups.get(micro.id);
+    // A Explicação está inteira neste ponto. As unidades podem chegar em
+    // vários lotes. Só o fechamento exige o conjunto, incluindo as já salvas.
+    const links = designs.get(micro.id)?.targetPlanItems?.evidenceRequirementIds;
+    if (links?.length) {
+      const ordered = [...(group?.units ?? [])].sort((a, b) => a.source.posicao - b.source.posicao);
+      const gaps = [];
+      for (const id of links) {
+        const requirements = capture(() => requiredRepresentations(context.plan.plan, [id]),
+          { microsequence: micro.title }) ?? [];
+        gaps.push(...missingRepresentations(requirements, "explicacao", [explanation]));
+        if (complete) {
+          const first = ordered.findIndex(unit => unit.content.response &&
+            unit.practices.some(practice => practice.evidenceRequirementId === id));
+          const eligible = first < 0 ? ordered : ordered.slice(0, first + 1);
+          gaps.push(...missingRepresentations(requirements, "unidades", eligible.map(unit => unit.content)));
+        }
+      }
+      for (const gap of gaps) {
+        const where = gap.percurso === "explicacao" ? "na Explicação" : "nas unidades antes da resposta";
+        add("missing_required_representation",
+          `Inclua ${gap.componente} ${where} para ensinar “${gap.operacao}”.`,
+          { microsequence: micro.title, ...gap });
+      }
+    }
     if (complete && group) {
       const introduced = new Set(group.units.flatMap(unit => unit.noveltyIds));
       const practiced = new Set(group.units.flatMap(unit => unit.practices.map(practice => practice.evidenceRequirementId)));
@@ -2174,10 +2200,14 @@ async function prepareExplanations({ explanations, adapter, principal, context, 
     if (seen.has(microsequence.id)) fail("invalid_human_explanation", "A parte repete a explicação de uma microssequência.");
     seen.add(microsequence.id);
     const persistedSupport = saved.find(item => (item.id ?? item.microsequenceId) === microsequence.id)?.explanation ?? null;
+    const proposal = completeHumanExplanationContent(entry.conteudo, {
+      current: persistedSupport,
+      microsequenceTitle: microsequence.title
+    });
     let content;
     try {
-      requireBpmnAuthoring(normalizeMicrosequenceExplanation(entry.conteudo));
-      content = await reconcileHumanExplanation(entry.conteudo, entry.reconciliacao, context);
+      requireBpmnAuthoring(normalizeMicrosequenceExplanation(proposal));
+      content = await reconcileHumanExplanation(proposal, entry.reconciliacao, context);
     }
     catch (error) {
       // Actionable diagnostics (pending passages, candidates) travel with the

@@ -6,6 +6,100 @@ const REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/u;
 const COMPONENT_REF_PATTERN = /^aralearn\.(?:resource|response)\.[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*@(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/u;
 const encoder = new TextEncoder();
 
+// O requisito já é versionado, vinculado à microssequência e relido na revisão.
+// O armazenamento aceita uma descrição de até 4.000 caracteres. Mantenha a
+// operação em statement e o vínculo estruturado no mesmo registro transacional.
+const EVIDENCE_REPRESENTATIONS = "aralearn.evidence-representations.v1";
+const PATHS = ["explicacao", "unidades"];
+
+function normalizeEvidenceRepresentations(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value) ||
+      Object.keys(value).some(key => !PATHS.includes(key))) {
+    fail("invalid_evidence_representations", "Indique os componentes da explicação e das unidades.");
+  }
+  const paths = {};
+  for (const key of PATHS) {
+    const refs = value[key] === undefined ? [] : value[key];
+    if (!Array.isArray(refs) || new Set(refs).size !== refs.length ||
+        refs.some(ref => typeof ref !== "string" || !COMPONENT_REF_PATTERN.test(ref) ||
+          !ref.startsWith("aralearn.resource."))) {
+      fail("invalid_evidence_representations", "Use as referências completas dos componentes de conteúdo, sem duplicar.");
+    }
+    paths[key] = [...refs];
+  }
+  return paths;
+}
+
+export function decodeEvidenceDescription(value) {
+  const descricao = typeof value === "string" ? value : "";
+  if (!descricao.startsWith('{"contract":"' + EVIDENCE_REPRESENTATIONS + '"')) return { descricao };
+  let record;
+  try { record = JSON.parse(descricao); } catch { return { descricao }; }
+  if (record?.contract !== EVIDENCE_REPRESENTATIONS || typeof record.descricao !== "string" ||
+      !record.representacoes || Object.keys(record).length !== 3) return { descricao };
+  try {
+    return { descricao: record.descricao, representacoes: normalizeEvidenceRepresentations(record.representacoes) };
+  } catch { return { descricao }; }
+}
+
+export function encodeEvidenceDescription(description, requirements, previous) {
+  const saved = decodeEvidenceDescription(previous);
+  const descricao = description === undefined ? saved.descricao : description;
+  const representacoes = normalizeEvidenceRepresentations(
+    requirements === undefined ? saved.representacoes ?? {} : requirements
+  );
+  if (typeof descricao !== "string" || decodeEvidenceDescription(descricao).representacoes) {
+    fail("invalid_evidence_description", "Descreva a evidência em texto e use o campo de representações para os componentes.");
+  }
+  const result = PATHS.some(key => representacoes[key].length)
+    ? JSON.stringify({ contract: EVIDENCE_REPRESENTATIONS, descricao, representacoes })
+    : descricao;
+  if (Array.from(result).length > 4000) {
+    fail("invalid_evidence_description", "A descrição e as referências excedem o limite do requisito. Reduza a descrição ou divida o requisito.");
+  }
+  return result;
+}
+
+
+// O contrato usa a referência da versão, nunca a posição no índice. O texto
+// comprova o vínculo de uma competência. Só um componente visível comprova uso.
+export function requiredRepresentations(plan, ids) {
+  const required = new Set(ids ?? []);
+  const found = [];
+  for (const item of plan?.evidenceRequirements ?? []) {
+    if (!required.has(item.id)) continue;
+    required.delete(item.id);
+    const { descricao, representacoes } = decodeEvidenceDescription(item.description);
+    if (representacoes) found.push({ operacao: item.statement, descricao, ...representacoes });
+  }
+  if (required.size) fail("invalid_evidence_requirements", "Releia o plano e os requisitos desta microssequência.");
+  return found;
+}
+
+// Perguntas formais do pacote. Somente o confronto posterior recebe o
+// resultado calculado. O percurso cego permanece separado.
+export function representationChecks(contents) {
+  const checks = [];
+  for (const item of contents) {
+    for (const instance of item?.content ?? []) {
+      const teaching = RESOURCE_PACKAGE_REGISTRY.get(instance.package, instance.version)?.teaching;
+      if (!teaching?.checks) continue;
+      for (const check of teaching.checks(instance.data)) {
+        checks.push({ component: instance.id, ...check });
+      }
+    }
+  }
+  return checks;
+}
+
+export function missingRepresentations(requirements, path, contents) {
+  const visible = new Set(contents.flatMap(content => (content?.content ?? [])
+    .map(instance => instance.package + "@" + instance.version)));
+  return requirements.flatMap(requirement => requirement[path]
+    .filter(ref => !visible.has(ref))
+    .map(ref => ({ percurso: path, operacao: requirement.operacao, componente: ref })));
+}
+
 export const COURSE_DESIGN_CONTRACT = "aralearn.course-design.v3";
 export const COURSE_DESIGN_CHANGE_CONTRACT = "aralearn.course-design-change.v3";
 export const COURSE_DESIGN_BATCH_CHANGE_CONTRACT = "aralearn.course-design-batch-change.v1";

@@ -47,6 +47,7 @@ test("ferramentas integradas preservam card, foco e calculadora em oito combina�
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe(mode);
     await page.locator(".card-sheet-content").evaluate(node => { node.scrollTop = 100; });
     const before = await page.locator(".card-sheet-content").evaluate(node => node.scrollTop);
+    const readingBefore = await page.locator(".card-sheet-content").boundingBox();
     const launcherSize = await launcher.boundingBox();
     expect(launcherSize.width).toBe(44); expect(launcherSize.height).toBe(44);
     await launcher.focus(); await page.keyboard.press("Enter");
@@ -54,14 +55,93 @@ test("ferramentas integradas preservam card, foco e calculadora em oito combina�
     await expect(menu.locator("[data-open-study-tool]")).toHaveCount(2);
     await expect(menu.getByRole("button", { name: /Áudio/u })).toBeVisible();
     await menu.getByRole("button", { name: /Calculadora/u }).click();
-    await expect(page.getByRole("dialog", { name: "Calculadora", exact: true })).toBeVisible();
-    await page.getByRole("textbox", { name: "Expressão", exact: true }).fill("2^3^2");
+    const calculator = page.getByRole("dialog", { name: "Calculadora", exact: true });
+    await expect(calculator).toBeVisible();
+    const input = page.getByRole("textbox", { name: "Expressão", exact: true });
+    await expect(input).toHaveAttribute("inputmode", "none");
+    const snapshot = () => page.evaluate(() => {
+      const rect = selector => {
+        const node = document.querySelector(selector);
+        if (!node) return null;
+        const box = node.getBoundingClientRect();
+        return [Math.round(box.x), Math.round(box.y), Math.round(box.width), Math.round(box.height)];
+      };
+      return {
+        panel: rect(".study-tools-panel"),
+        display: rect(".package-calculator-display"),
+        shell: rect(".package-calculator-keypad-shell"),
+        controls: [...document.querySelectorAll(".package-calculator-display > button")].map(button => {
+          const box = button.getBoundingClientRect();
+          return [Math.round(box.x), Math.round(box.y), Math.round(box.width), Math.round(box.height)];
+        })
+      };
+    });
+    const baseline = await snapshot();
+    const openBox = await page.locator(".study-tools-panel").boundingBox();
+    expect((await input.boundingBox()).width).toBeGreaterThanOrEqual(120);
+    expect(openBox.height).toBeGreaterThanOrEqual(250);
+    expect(openBox.height).toBeLessThanOrEqual(280);
+    await input.fill("2^3^2");
     await page.getByRole("button", { name: "Calcular", exact: true }).click();
     await expect(page.locator("[data-calculator-output]")).toHaveText("512");
+    expect(await snapshot()).toEqual(baseline);
+    await input.fill("1/0"); await page.keyboard.press("Enter");
+    await expect(page.locator("[data-calculator-output]")).toContainText("dividir por zero");
+    expect(await snapshot()).toEqual(baseline);
+    await input.fill("2^3^2"); await page.getByRole("button", { name: "Calcular", exact: true }).click();
+    await expect(page.locator("[data-calculator-output]")).toHaveText("512");
+    expect(await snapshot()).toEqual(baseline);
     if (width === 360 && mode === "light") {
       await page.evaluate(() => globalThis.__toolsProbe.release());
       await expect(page.locator("[data-calculator-output]")).toHaveText("512");
     }
+    const modeToggle = page.getByRole("button", { name: "Teclado científico", exact: true });
+    await modeToggle.click();
+    await expect(modeToggle).toHaveAttribute("aria-pressed", "true");
+    const scientific = page.locator(".package-calculator-scientific");
+    await expect(scientific).toBeVisible();
+    await expect(page.locator(".package-calculator-keypad")).toBeHidden();
+    expect(await scientific.evaluate(node => Math.max(node.scrollWidth - node.clientWidth, node.scrollHeight - node.clientHeight))).toBeLessThanOrEqual(1);
+    const scientificTargets = await scientific.locator("button").evaluateAll(nodes => nodes.map(node => {
+      const box = node.getBoundingClientRect(); return [box.width, box.height];
+    }));
+    expect(scientificTargets.every(([controlWidth, controlHeight]) => controlWidth >= 44 && controlHeight >= 44)).toBe(true);
+    expect(await snapshot()).toEqual(baseline);
+    await scientific.getByRole("button", { name: "Seno", exact: true }).click();
+    await expect(page.locator(".package-calculator-keypad")).toBeVisible();
+    await expect(input).toHaveValue("sin(");
+    await expect(input).toBeFocused();
+    await expect(modeToggle).toHaveAttribute("aria-pressed", "false");
+    await input.fill("2^3^2"); await page.getByRole("button", { name: "Calcular", exact: true }).click();
+    const helpToggle = page.getByRole("button", { name: "Funções e precisão", exact: true });
+    await helpToggle.click();
+    const helpLayer = page.locator(".package-calculator-limits");
+    await expect(helpLayer).toBeVisible();
+    await expect(page.locator(".package-calculator-keypad")).toBeHidden();
+    expect(await helpLayer.evaluate(node => Math.max(node.scrollWidth - node.clientWidth, node.scrollHeight - node.clientHeight))).toBeLessThanOrEqual(1);
+    expect(await snapshot()).toEqual(baseline);
+    await helpToggle.click();
+    await expect(page.locator(".package-calculator-keypad")).toBeVisible();
+    expect(await snapshot()).toEqual(baseline);
+    // O mesmo acionador permanece visível, sinaliza aria-expanded e alterna mostrar/fechar;
+    // fechar devolve a altura inteira à leitura e reabrir pelo menu preserva o estado.
+    await expect(launcher).toHaveAttribute("aria-expanded", "true");
+    await expect(launcher).toBeVisible();
+    await launcher.click();
+    await expect(page.locator(".study-tools-overlay")).toHaveCount(0);
+    await expect(launcher).toHaveAttribute("aria-expanded", "false");
+    await expect(launcher).toBeFocused();
+    const readingClosed = await page.locator(".card-sheet-content").boundingBox();
+    expect(Math.abs(readingClosed.height - readingBefore.height)).toBeLessThanOrEqual(1);
+    await launcher.click();
+    await expect(menu.locator("[data-open-study-tool]")).toHaveCount(2);
+    await expect(launcher).toHaveAttribute("aria-expanded", "true");
+    await menu.getByRole("button", { name: /Calculadora/u }).click();
+    await expect(page.locator(".study-tools-panel")).toBeVisible();
+    await expect(input).toHaveValue("2^3^2");
+    await expect(page.locator("[data-calculator-output]")).toHaveText("512");
+    expect(await snapshot()).toEqual(baseline);
+    await expect(input).toBeFocused();
     // O apoio encaixado participa do layout: o card continua legível e a folha não
     // isola a tela, substituindo o comportamento do overlay modal anterior.
     expect(await page.locator(".app-shell > .screen").evaluate(node => node.inert)).toBe(false);
@@ -80,9 +160,9 @@ test("ferramentas integradas preservam card, foco e calculadora em oito combina�
       .evaluateAll(nodes => nodes.map(node => ({ width: node.getBoundingClientRect().width, height: node.getBoundingClientRect().height })).filter(node => node.width && node.height));
     expect(dimensions.every(({ height }) => height >= 44)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath(`calculator-${width}-${mode}.png`), fullPage: true });
-    await page.locator(".package-calculator-limits > summary").click();
-    await expect(page.locator(".package-calculator-functions")).toBeVisible();
-    await expect(page.getByRole("combobox", { name: "Unidade dos ângulos" })).toBeVisible();
+    await page.getByRole("button", { name: "Funções e precisão", exact: true }).click();
+    await expect(page.locator(".package-calculator-limits")).toBeVisible();
+    await expect(page.locator(".package-calculator-limits")).toContainText("Até 12 algarismos");
     await page.screenshot({ path: testInfo.outputPath(`calculator-help-${width}-${mode}.png`), fullPage: true });
     await page.keyboard.press("Escape");
     await expect(launcher).toBeFocused();

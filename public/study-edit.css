@@ -58,39 +58,6 @@
   pointer-events: none;
 }
 
-.study-explanation-reading > .editor-head {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-
-.study-explanation-head-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.study-explanation-head-actions > button {
-  width: var(--tap);
-  height: var(--tap);
-  padding: 0;
-}
-
-.study-explanation-status {
-  margin: 0;
-  padding: 4px 16px 6px;
-  color: var(--text-secondary);
-  font-size: var(--type-xs);
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
-.study-explanation-status:empty {
-  display: none;
-}
-
-.study-explanation-status.is-error {
-  color: var(--status-danger);
-}
-
 .study-explanation-body [data-explanation-title] {
   margin: 0 0 12px;
   border-radius: 4px;

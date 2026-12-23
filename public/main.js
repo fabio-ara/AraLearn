@@ -1,3 +1,6 @@
+import { addedSequenceSupports, addedUnitSupports, rememberStudySupports } from "../src/study/studyRepresentationGuidance.js";
+import { createStudyPanelMemory } from "../src/study/studyPanelMemory.js";
+import { createAssistanceFetch } from "../src/assist/courseProviderSession.js";
 import { renderHomeArea, renderHomeMessage } from "../src/ui/renderHomeScreen.js";
 import { createCourseFilesDialog } from "../src/ui/CourseFilesDialog.js";
 import { AuthSessionStore } from "../src/persistence/AuthSessionStore.js";
@@ -1152,7 +1155,9 @@ async function renderApplication(root, config, authClient, { visitor = false } =
   const editorRoot = root.querySelector("#aralearn-editor-root");
   const destinationRoot = root.querySelector("#study-destination");
   const settingsRoot = root.querySelector("#aralearn-settings-root");
-  courseProviderSession = visitor ? null : createCourseProviderSession();
+  courseProviderSession = visitor ? null : createCourseProviderSession({ store: courseLocalStore });
+  const studyPanelMemory = createStudyPanelMemory(courseLocalStore);
+  await Promise.allSettled([courseProviderSession?.restore(), studyPanelMemory.restore()]);
   let editorApp = null;
   async function openOwnedCourse(course) {
     const hash = buildCourseStudyRoute([course.courseId]);
@@ -1292,16 +1297,23 @@ async function renderApplication(root, config, authClient, { visitor = false } =
     if (pendingStudyComposition?.signature !== signature) {
       pendingStudyComposition = { signature, requestId: createUuid() };
     }
+    const supports = value.origin === "provider_assistance"
+      ? addedUnitSupports(repository.loadProject(), value) : [];
     const result = await ownerController.commitCourseComposition({
       requestId: pendingStudyComposition.requestId,
       ...intent
     });
     pendingStudyComposition = null;
+    const note = supports.length ? await rememberStudySupports({
+      controller: ownerController, courseId: value.courseId, microsequenceId: value.didacticMicrosequenceId,
+      revision: result.courseRevision, references: supports, requestId: createUuid
+    }) : { revision: result.courseRevision };
     // The confirmed write already promoted the canonical cache. Adopt its revision
     // before the current study session asks for citations or shared support again.
-    const reconciled = await repository.reconcileSavedCourse(intent.courseId, result.courseRevision)
+    const reconciled = await repository.reconcileSavedCourse(intent.courseId, note.revision)
       .catch(() => false);
-    return { ...result, reconciled: result.reconciled !== false && reconciled };
+    return { ...result, courseRevision: note.revision, guidancePending: note.guidancePending,
+      reconciled: result.reconciled !== false && reconciled };
   };
 
   const saveStudyAssistedStructure = async (value) => {
@@ -1338,14 +1350,19 @@ async function renderApplication(root, config, authClient, { visitor = false } =
         throw error;
       }
     }
+    const result = pending?.result;
+    const supports = result && value.scope === "didactic_microsequence" ? addedSequenceSupports(value) : [];
+    const note = supports.length ? await rememberStudySupports({
+      controller: ownerController, courseId: value.courseId, microsequenceId: value.selection.microsequenceId,
+      revision: result.courseRevision, references: supports, requestId: createUuid
+    }) : { revision: result?.courseRevision };
     await repository.refreshCourses({ explicit: true });
     await repository.loadCourse(value.courseId);
-    const result = pending?.result;
     pendingStudyStructure = null;
     return {
       ...result,
       courseId: value.courseId,
-      courseRevision: Number(result?.courseRevision || intent.expectedCourseRevision),
+      courseRevision: Number(note.revision || intent.expectedCourseRevision), guidancePending: note.guidancePending,
       project: repository.loadProject()
     };
   };
@@ -1373,7 +1390,12 @@ async function renderApplication(root, config, authClient, { visitor = false } =
       const row = loaded?.rows?.find(item => item.entityType === "microsequence" && item.entityId === microsequenceId);
       const intent = pending ?? { courseId, microsequenceId, expectedRevision, explanation,
         expectedEntityVersion: row?.version, requestId: createUuid() };
-      const receipt = await ownerController.saveMicrosequenceExplanation(intent);
+      const confirmed = await ownerController.saveMicrosequenceExplanation(intent);
+      const note = value.studySupports?.length ? await rememberStudySupports({
+        controller: ownerController, courseId, microsequenceId, revision: confirmed.revision,
+        references: value.studySupports, chapter: true, requestId: createUuid
+      }) : { revision: confirmed.revision };
+      const receipt = { ...confirmed, revision: note.revision };
       let reconciled = false;
       try {
         const fresh = await studyController.loadCourseDocument(courseId, { verifiedRevision: receipt.revision });
@@ -1385,10 +1407,12 @@ async function renderApplication(root, config, authClient, { visitor = false } =
         // O recibo é definitivo. A atualização da leitura continua pendente.
       }
       return { courseRevision: receipt.revision, microsequenceVersion: receipt.microsequenceVersion,
-        explanation, reconciled, requestId: receipt.requestId };
+        explanation, reconciled, guidancePending: note.guidancePending, requestId: receipt.requestId };
     },
     onSaveAssistedStructure: visitor ? null : saveStudyAssistedStructure,
-    providerAssistanceSession: courseProviderSession
+    studyPanelMemory,
+    providerAssistanceSession: courseProviderSession,
+    assistanceFetch: createAssistanceFetch(courseApi)
   });
   await editorApp.resumePendingManualEdit?.().catch((error) => {
     console.warn("O rascunho preservado poderá ser inspecionado na próxima conexão.", error);

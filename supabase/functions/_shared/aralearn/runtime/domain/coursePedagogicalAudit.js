@@ -1,6 +1,7 @@
 import { RESOURCE_PACKAGE_REGISTRY } from "../resources/packages/index.js";
 import { inspectBpmnSemantics } from "../resources/packages/bpmn-process/semantics.js";
 import { courseSourceOccurrenceResolves, listCourseSourceOccurrenceTargets } from "./courseSourceOccurrences.js";
+import { missingRepresentations, requiredRepresentations, representationChecks } from "./courseDesignParameters.js";
 import { learnerBlockText } from "./courseLearnerView.js";
 import { inspectCourseAudioReadiness } from "./courseMedia.js";
 import { CONTEXTUAL_STUDY_TOOLS } from "../resources/studySupport.js";
@@ -272,6 +273,102 @@ function representationIssues(content, targetKind, targetId) {
   }));
 }
 
+function evidenceContent(value) {
+  return { content: Array.isArray(value?.content) ? value.content : [] };
+}
+
+function unitPosition(unit, index) {
+  return Number.isSafeInteger(unit?.position) ? unit.position
+    : Number.isSafeInteger(unit?.content?.position) ? unit.content.position : index + 1;
+}
+
+// O requisito de evidência vinculado à microssequência já chega em
+// basis.planItems com a descrição que guarda as representações. A base focal
+// reúne plano, capítulo e unidades; a leitura cega (projectLearnerView) não
+// chama esta projeção. O capítulo responde por explicacao e as unidades por
+// unidades, sem transformar presença em suficiência.
+export function representationCommitmentIssues(basis) {
+  if (!plain(basis)) return [];
+  const units = Array.isArray(basis.studyUnits) ? basis.studyUnits : [];
+  const evidenceRequirements = (Array.isArray(basis.planItems) ? basis.planItems : [])
+    .filter(item => item?.kind === "evidence_requirement");
+  const known = new Set(evidenceRequirements.map(item => item.id));
+  const linked = new Set();
+  for (const unit of units) {
+    const evidenceIds = Array.isArray(unit?.design?.evidenceRequirementIds) ? unit.design.evidenceRequirementIds : [];
+    for (const id of evidenceIds) if (typeof id === "string") linked.add(id);
+    const applications = Array.isArray(unit?.application?.practiceApplications)
+      ? unit.application.practiceApplications : [];
+    for (const application of applications) {
+      if (typeof application?.evidenceRequirementId === "string") linked.add(application.evidenceRequirementId);
+    }
+  }
+  const issues = [];
+  for (const id of linked) {
+    if (known.has(id)) continue;
+    issues.push({
+      code: "pedagogical_representation_requirement_missing",
+      targetKind: basis.targetKind ?? null, targetId: basis.targetId ?? null,
+      microsequenceId: basis.microsequence?.id ?? null, requirementId: id, path: "planItems",
+      message: `O requisito de evidência vinculado “${id}” não consta do plano desta microssequência. Releia o plano e o vínculo antes de declarar consistência.`
+    });
+  }
+  const requirements = [];
+  for (const item of evidenceRequirements) {
+    if (!linked.has(item.id)) continue;
+    const [requirement] = requiredRepresentations({ evidenceRequirements: [item] }, [item.id]);
+    if (requirement) requirements.push({ id: item.id, ...requirement });
+  }
+  if (!requirements.length) return issues;
+  const explanation = basis.microsequence?.explanation;
+  const explanationContents = explanation ? [evidenceContent(explanation)] : [];
+  const addIssues = (requirement, percurso, missing, extra = {}) => {
+    for (const { componente } of missing ?? []) {
+      const path = percurso === "explicacao"
+        ? "microsequence.explanation.content" : `studyUnits[${extra.unidadeIndice}].content`;
+      const message = percurso === "explicacao"
+        ? `O requisito de evidência “${requirement.operacao}” declara ${componente} para a Explicação, mas o componente não consta do conteúdo do capítulo desta microssequência. Registre a ausência antes de declarar consistência.`
+        : `O requisito de evidência “${requirement.operacao}” declara ${componente} para as unidades, mas o componente não consta em nenhuma unidade até a posição ${extra.posicao} (${extra.unidade || "unidade sem título"}), antes da tentativa. Registre a ausência antes de declarar consistência.`;
+      issues.push({
+        code: "pedagogical_representation_missing",
+        targetKind: basis.targetKind ?? null, targetId: basis.targetId ?? null,
+        microsequenceId: basis.microsequence?.id ?? null,
+        requirementId: requirement.id, operacao: requirement.operacao, descricao: requirement.descricao,
+        percurso, componente, ...extra, path, message
+      });
+    }
+  };
+  for (const requirement of requirements) {
+    if (requirement.explicacao?.length) {
+      addIssues(requirement, "explicacao",
+        missingRepresentations([requirement], "explicacao", explanationContents));
+    }
+    if (!requirement.unidades?.length) continue;
+    let attempted = false;
+    for (const [index, unit] of units.entries()) {
+      const applications = Array.isArray(unit?.application?.practiceApplications)
+        ? unit.application.practiceApplications : [];
+      if (!applications.some(application => application?.evidenceRequirementId === requirement.id)) continue;
+      if (!unit?.content?.response) continue;
+      attempted = true;
+      const eligible = units.slice(0, index + 1).map(item => evidenceContent(item?.content));
+      const missing = missingRepresentations([requirement], "unidades", eligible);
+      if (!missing.length) continue;
+      const posicao = unitPosition(unit, index);
+      const unidade = typeof unit?.content?.title === "string" ? unit.content.title : "";
+      addIssues(requirement, "unidades", missing,
+        { unidadeId: unit?.id ?? unit?.content?.id ?? null, unidadeIndice: index, posicao, unidade });
+    }
+    if (!attempted && units.length) {
+      const last = units.at(-1);
+      addIssues(requirement, "unidades", missingRepresentations([requirement], "unidades",
+        units.map(unit => evidenceContent(unit.content))), { posicao: unitPosition(last, units.length - 1),
+        unidade: last.content?.title ?? "", unidadeIndice: units.length - 1, unidadeId: last.id ?? null });
+    }
+  }
+  return issues;
+}
+
 // A focal packet is assembled by the database under the same revision/hash as
 // the report. The projection makes the demanded operation and collected answer
 // inspectable, without asking the model to join IDs or infer hidden feedback.
@@ -299,12 +396,18 @@ export function projectPedagogicalAudit(basis) {
   const practice = units.some(unit => unit.observation.response)
     ? "Na prática, confronte tarefa, operação e evidência. Em practiceApplications, oportunidade descreve o caso, invariantTaskOperation indica o alvo e variedDimensions registra a variação declarada. Julgue o que a resposta permite distinguir, inclusive nas lacunas e alternativas em conjunto. Em feedbackStates, confira cada rota e se o retorno explica o erro plausível. author indica o texto autoral e default o do componente. A condição não prova exibição. Confira operacaoExigeCalculo e os recursos disponíveis em apoios e apoiosDoHost. Na sondagem, verifique pré-requisitos e retomada posterior. "
     : "";
-  return { basis, units, percurso, representationIssues: representations, instruction:
+  return { basis, units, percurso, representationIssues: representations,
+    representationChecks: representationChecks([
+      evidenceContent(basis.microsequence?.explanation),
+      ...basis.studyUnits.map(unit => evidenceContent(unit.content))
+    ]),
+    representationCommitmentIssues: representationCommitmentIssues(basis), instruction:
     "Faça uma leitura crítica na ordem de percurso. Compare o objetivo e o que o público sabia com o material apresentado neste alvo. Em inicio e nas transições, localize a primeira inferência que exige adivinhação. Se duas interpretações plausíveis mudam a conclusão, explique o efeito em sufficiency ou representation. Preserve perguntas exploratórias compreensíveis. " +
     "Em cada sufficient, cite uma passagem relevante que o aluno vê no alvo. Título, metadados, plano e rascunhos vazios não demonstram ensino. Ao avaliar a Explicação, fundamente sufficiency no próprio capítulo em basis.microsequence.explanation e considere apenas os pré-requisitos declarados. Nas unidades, uma regra só disponível na Explicação ou no retorno não fundamenta uma aplicação anterior. " +
     practice +
     "Na consulta, examine as unidades da microssequência. Com prática, cite em evidence a tarefa antes da resposta e em feedback o comentário geral ou por item da mesma prática. Em configuration, compare design com o que de fato aparece no texto e na ordem do ensino, incluindo formas, oportunidades, variação e posição da prática. Julgue as escolhas automáticas no contexto, sem forçar alternância, formatos ou prática extra. Fixações e condições de pesquisa devem ser preservadas. Use not_applicable só quando o critério não se aplica. Realização relevante sem demonstração exige insufficient. " +
     "Em citations, leia cada ocorrência e a passagem da fonte nas âncoras do mesmo vínculo. Confira versão, data, condições e alcance. Distinga o que a fonte diz, o que se deduz e o exemplo criado. Se houver só a página, confira a passagem na fonte ou registre a verificação pendente. Distinga falta de suporte de fonte ausente. Divergência ou suporte não demonstrado impedem declarar consistência. " +
+    "Compare cada leitura de representationChecks com a regra ensinada, inclusive a direção inversa. Em representationCommitmentIssues, ausência impede consistent e exige needs_attention. Em representation, examine correção e função no objetivo. Quando a operação exigir interpretação, retire mentalmente a figura e seu equivalente acessível. Se o título, o texto ou as opções bastarem para acertar sem interpretar, indique a pista e peça uma aplicação independente. " +
     "Insuficiência exige needs_attention, pendência em findings, correção e nova inspeção. consistent exige findings vazio. Registre apenas a cobertura observada. A inspeção não comprova aprendizagem." };
 }
 
@@ -352,6 +455,10 @@ export function requirePedagogicalAuditConsistency(report, basis) {
       (basis.targetKind !== "study_unit" || unit.id === basis.targetId) && unit.application == null)) {
     throw Object.assign(new TypeError("A base de aplicação instrucional está ausente. Verifique ou reaplique as escolhas sobre o conteúdo atual antes de declarar consistência."),
       { code: "pedagogical_audit_unapplied_design" });
+  }
+  if (report.outcome === "consistent" && audit.representationCommitmentIssues.length) {
+    throw Object.assign(new TypeError(`Há uma representação obrigatória ausente no percurso. ${audit.representationCommitmentIssues[0].message} Registre a pendência em findings e corrija a representação antes de declarar consistência.`),
+      { code: "pedagogical_audit_contradiction", issues: audit.representationCommitmentIssues });
   }
   const hasPractice = basis.studyUnits.some(unit => (basis.targetKind !== "study_unit" || unit.id === basis.targetId) && unit.content?.response);
   if (report.checks.some(check => check.result === "not_applicable" &&

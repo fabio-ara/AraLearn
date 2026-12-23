@@ -328,7 +328,7 @@ test("jornada por cliques mantém voltar e modos contextuais distintos", async (
   expect(overflow.cardScrollable).toBe(false);
 
   await modeButton(page, "Assistência por IA").click();
-  await page.locator("[data-action='start-assistance-chat']").click();
+  await expect(page.locator("[data-action='start-assistance-chat']")).toHaveCount(0);
   const assistanceDialog = page.locator("[data-course-assistance]").getByRole("dialog");
   await expect(assistanceDialog).toBeVisible();
   await capture(page, "390-unidade-assistencia");
