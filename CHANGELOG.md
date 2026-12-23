@@ -7,6 +7,12 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.146] - 2026-12-23
+
+### Alterado
+
+- Na revisão de um curso pelo assistente conectado via MCP, as configurações idênticas de várias unidades aparecem uma única vez em cada comparação. Isso reduz a repetição de informações sem omitir os textos, as atividades, os comentários das respostas ou as fontes de cada unidade.
+
 ## [0.0.145] - 2026-12-21
 
 ### Corrigido

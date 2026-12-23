@@ -216,3 +216,36 @@ export function shareHumanAuditContext(context, course) {
   return groups.length ? { ...projected, auditoriasPedagogicas: groups.map(group => group.shared),
     leituraDaAuditoria: READING_GUIDANCE } : context;
 }
+
+// Only the visible comparison is shared. The canonical basis and references
+// stay with the learner pass, including when the response is resumed.
+export function shareLearnerPassDesigns(context) {
+  const audit = context.auditoriaPedagogica;
+  const units = audit?.basis?.studyUnits;
+  if (!Array.isArray(units) || units.length < 2 || Object.hasOwn(audit, 'configuracoesDoConfronto') ||
+      Object.hasOwn(audit, 'leituraDasConfiguracoes') ||
+      !units.every(unit => unit?.design?.contract === 'aralearn.study-unit-design-snapshot.v2' &&
+        Array.isArray(unit.design.parameters) && !Object.hasOwn(unit.design, 'usarConfiguracao'))) return context;
+
+  const groups = new Map();
+  const designs = units.map(({ design }) => {
+    const literal = JSON.stringify(design);
+    if (!groups.has(literal)) groups.set(literal, { design, count: 0 });
+    const group = groups.get(literal);
+    group.count++;
+    return group;
+  });
+  const shared = {};
+  let count = 0;
+  for (const group of groups.values()) {
+    if (group.count < 2) continue;
+    group.key = 'D' + ++count;
+    shared[group.key] = group.design;
+  }
+  if (!count) return context;
+  const studyUnits = units.map((unit, i) => designs[i].key
+    ? { ...unit, design: { usarConfiguracao: designs[i].key } } : unit);
+  return { ...context, auditoriaPedagogica: { ...audit, basis: { ...audit.basis, studyUnits },
+    leituraDasConfiguracoes: 'Nas unidades com design.usarConfiguracao, leia os valores, origens e justificativas na chave indicada em configuracoesDoConfronto desta auditoria. Nas demais, leia o próprio design.',
+    configuracoesDoConfronto: shared } };
+}

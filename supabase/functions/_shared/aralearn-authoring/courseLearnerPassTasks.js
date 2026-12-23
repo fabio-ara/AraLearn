@@ -1,3 +1,4 @@
+import { shareLearnerPassDesigns } from "./courseHumanAuditContext.js";
 import { EDITORIAL_REVIEW_GUIDANCE } from "./courseKnowledge.js";
 import { learnerPassState, prepareLearnerReport, validateLearnerReading } from "../aralearn/runtime/domain/courseLearnerPass.js";
 import { projectLearnerView } from "../aralearn/runtime/domain/courseLearnerView.js";
@@ -144,7 +145,7 @@ export async function prepareLearnerPass({ adapter, principal, args, resolved, d
     decision = EDITORIAL_REVIEW_GUIDANCE + " " + comparisonGuide;
     if (target.reading.origem === "pre_requisito") decision += " O público confirma a premissa? Se contradiz o mapa, registre a lacuna.";
   }
-  const literal = project(context);
+  const literal = shareLearnerPassDesigns(project(context));
   const page = await paginateHumanReadContext(literal, { state });
   const message = status.etapa === "leitura" ? "Abri a tela salva antes da resposta." :
     status.etapa === "correcao" ? "Há uma dificuldade registrada." : "Abri a leitura registrada e a base de confronto.";
