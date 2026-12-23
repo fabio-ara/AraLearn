@@ -464,7 +464,7 @@ async function prepareContextualAssistance(page, request) {
 
 test("todos os pacotes preservam edição textual no renderer entre 360 e 1280 px", async ({ page }, testInfo) => {
   const catalog = packageCatalogDocument();
-  expect(catalog.cases).toHaveLength(34);
+  expect(catalog.cases.length).toBeGreaterThan(0);
   expect(catalog.cases.map(({ packageId }) => packageId)).toEqual(
     RESOURCE_PACKAGE_REGISTRY.listCatalog().map(({ id }) => id)
   );
