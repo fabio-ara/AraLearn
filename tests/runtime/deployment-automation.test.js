@@ -586,7 +586,7 @@ test("validator canônico cerca RPCs e observações pessoais removidos", () => 
     path.join(repositoryRoot, "supabase", "runtime-manifest.json"),
     "utf8"
   ));
-  assert.equal(manifest.schemaRevision, "20261220225000");
+  assert.equal(manifest.schemaRevision, "20261223231621");
   assert.equal(manifest.requiredFeatures.includes("gpt-actions-openapi-v1"), false);
   assert.doesNotMatch(
     source,
@@ -678,8 +678,8 @@ test("manifesto estático acompanha a última migration que avança o runtime", 
   ));
   const latest = await latestRuntimeManifestMigration(migrationsDirectory);
   assert.deepEqual(latest, {
-    fileName: "20261220225000_materialization_source_selection.sql",
-    revision: "20261220225000"
+    fileName: "20261223231621_evidence_descriptions.sql",
+    revision: "20261223231621"
   });
   await validateRuntimeManifestRevision(manifest, migrationsDirectory);
 

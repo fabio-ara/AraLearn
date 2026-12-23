@@ -21,6 +21,10 @@ v10](revisao-v10-estudo-implementacao.md) situa a publicação da versão 0.0.10
 Outros termos recorrentes estão no
 [glossário técnico](glossario-tecnico.md).
 
+## 20261223231621 — requisitos de evidência no planejamento e no repertório
+
+A leitura do plano e a consulta de repertório voltam a entregar a descrição gravada em cada requisito. É nesse campo que o autor registra quais componentes usar na Explicação e nas unidades. A produção e a assistência de estudo podem conferir essas escolhas ao retomar a microssequência. A migração altera as duas funções de leitura e a revisão do manifesto. Conserva textos livres, cursos, progresso e permissões.
+
 ## 20261220225000 — seleção de fontes na substituição de unidades
 
 A materialização encaminha a seleção explícita de fontes ao mesmo escritor que aplica as correções. Isso permite retirar o vínculo antigo e ancorar a passagem na nova unidade na mesma transação. Sem o sinal de substituição, a função conserva os vínculos omitidos. A atualização altera a função e o manifesto sem regravar conteúdos, permissões ou progresso.

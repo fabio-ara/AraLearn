@@ -7,6 +7,12 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.148] - 2026-12-23
+
+### Corrigido
+
+- Ao retomar o planejamento, a autoria e a assistência de estudo recuperam os componentes escolhidos para a Explicação e as unidades. A conferência da produção volta a indicar quando um recurso previsto chega tarde para a primeira atividade que depende dele.
+
 ## [0.0.147] - 2026-12-23
 
 ### Alterado
