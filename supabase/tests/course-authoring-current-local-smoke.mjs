@@ -215,10 +215,10 @@ function approvedPart(course) {
 
 function sharedExplanations() {
   const explanations = [{ microssequencia: "O que é um socket", conteudo: {
-    title: "Processo, socket e transporte", content: [paragraph("socket-support",
+    title: "O que é um socket", content: [paragraph("socket-support",
       "Um processo é um programa em execução. Para enviar dados, ele usa uma interface local chamada socket. A interface permite entregar dados ao transporte e receber os dados destinados ao processo. Uma conexão relaciona as pontas da comunicação; um socket identifica uma dessas interfaces locais. Um processo pode usar mais de um socket.")]
   }, fontes: [] }, { microssequencia: "Prática de identificação", conteudo: {
-    title: "Distinguir os participantes da comunicação", content: [paragraph("practice-support",
+    title: "Prática de identificação", content: [paragraph("practice-support",
       "Separe três perguntas: qual programa está executando, qual interface local ele usa e quais pontas estão relacionadas pela comunicação. Processo responde à primeira, socket à segunda e conexão à terceira. Por exemplo, duas aplicações podem executar no mesmo computador e usar sockets diferentes. Essa distinção permite explicar o caso sem tratar todo o computador como uma única aplicação.")]
   }, fontes: [] }];
   return explanations.map((entry, index) => ({ ...entry, reconciliacao: [{
@@ -332,7 +332,8 @@ export async function runLocalCourseAuthoringCurrent(environment = process.env) 
     await executeHumanCourseTask({ adapter, principal, name: "manter_unidade_analise",
       rawArguments: { curso: title, operacao: "criar", enunciado: idea.nome, descricao: idea.descricao } });
     await executeHumanCourseTask({ adapter, principal, name: "manter_requisito_evidencia",
-      rawArguments: { curso: title, operacao: "criar", enunciado: "Distinguir processo, socket e conexão." } });
+      rawArguments: { curso: title, operacao: "criar", enunciado: "Distinguir processo, socket e conexão.",
+        representacoes: { explicacao: ["aralearn.resource.paragraph@1.0.0"], unidades: ["aralearn.resource.paragraph@1.0.0"] } } });
     for (const [index, microsequence] of approvedPart(title).microssequencias.entries()) {
       await executeHumanCourseTask({ adapter, principal, name: "vincular_repertorio_instrucional",
         rawArguments: { curso: title, microssequencia: microsequence, analise: [idea.nome],

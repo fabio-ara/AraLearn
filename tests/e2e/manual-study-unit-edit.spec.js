@@ -417,10 +417,12 @@ async function installContextualAssistanceResponses(page, {
       project.courses.at(-1).modules[0].lessons[0].microsequences[0].studyUnits[1]
     );
     candidate.content[0].data.text = text;
-    let calls = 0;
-    globalThis.fetch = async () => {
-      calls += 1;
-      const value = calls % 2 === 1
+    globalThis.fetch = async (_url, init) => {
+      const request = JSON.parse(init.body);
+      const prompt = JSON.parse(request.messages[1].content);
+      const value = prompt.indice ? { content: [], response: [], feedback: [] }
+        : prompt.review ? { errors: [] }
+        : !prompt.confirmedProposal
         ? {
             message: discussionMessage,
             proposal: {
@@ -456,7 +458,7 @@ async function prepareContextualAssistance(page, request) {
   await dialog.getByLabel("Chave da DeepSeek").fill("segredo-somente-em-memoria");
   await dialog.getByLabel("Mensagem").fill(request);
   await dialog.getByRole("button", { name: "Enviar" }).click();
-  await expect(dialog.getByText("Proposta", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("region", { name: "Prévia da alteração" })).toBeVisible();
   return dialog;
 }
 
@@ -568,7 +570,6 @@ test("autor edita no lugar e estudante alheio preserva original sem receber escr
     "Deixe a frase mais direta."
   );
   await page.setViewportSize({ width: 360, height: 800 });
-  await assistanceDialog.getByRole("button", { name: "Preparar prévia" }).click();
   await assistanceDialog.getByRole("button", { name: "Aplicar ao rascunho", exact: true }).click();
   await expect(page.getByRole("region", { name: "Rascunho da Assistência por IA" }))
     .toBeVisible();
@@ -636,7 +637,6 @@ test("rascunho por assistência do proprietário e descarte conservam original",
     page,
     "Torne a explicação mais direta."
   );
-  await dialog.getByRole("button", { name: "Preparar prévia" }).click();
   await dialog.getByRole("button", { name: "Aplicar ao rascunho", exact: true }).click();
   await expect(page.getByText(
     "No rascunho, a conjunção é verdadeira quando",

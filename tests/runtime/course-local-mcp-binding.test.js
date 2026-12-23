@@ -6,6 +6,7 @@ import { COURSE_HUMAN_TASKS } from "../../supabase/functions/_shared/aralearn-au
 import { COURSE_AUTHORING_SERVER_INSTRUCTIONS } from "../../supabase/functions/_shared/aralearn-authoring/courseKnowledge.js";
 import { humanMaterializationUnitPlan, reconcileHumanExplanation, explanationContentBasis } from
   "../../supabase/functions/_shared/aralearn-authoring/courseHumanMaterialization.js";
+import { encodeEvidenceDescription, missingRepresentations, requiredRepresentations } from "../../src/domain/courseDesignParameters.js";
 import { inspectExplanationReconciliation } from "../../src/domain/courseExplanationReconciliation.js";
 import { listCourseSourceOccurrenceTargets, locateCourseSourceOccurrenceTargets }
   from "../../src/domain/courseSourceOccurrences.js";
@@ -30,13 +31,21 @@ test("fixture do MCP vincula seis requisitos, fontes literais e reconciliação 
   assert.equal(bindings.length, 6);
   const context = { plan: { plan: {
     instructionalAnalysisUnits: analysis.map((entry, index) => ({ id: `idea-${index}`, statement: entry.args.enunciado })),
-    evidenceRequirements: evidence.map((entry, index) => ({ id: `requirement-${index}`, statement: entry.args.enunciado }))
+    evidenceRequirements: evidence.map((entry, index) => ({ id: `requirement-${index}`, statement: entry.args.enunciado,
+      description: encodeEvidenceDescription("", entry.args.representacoes) }))
   } } };
   let introduced = 0;
   for (const [index, explanation] of fixture.lots.flatMap(lot => lot.materialization.explicacoes).entries()) {
     const binding = bindings.find(entry => entry.args.microssequencia === explanation.microssequencia).args;
     assert.deepEqual(binding.analise, [analysis[0].args.enunciado]);
     assert.deepEqual(binding.evidencias, [evidence[index].args.enunciado]);
+    assert.equal(explanation.conteudo.title, explanation.microssequencia);
+    const commitments = requiredRepresentations(context.plan.plan, [`requirement-${index}`]);
+    assert.equal(commitments.length, 1);
+    const units = fixture.lots.flatMap(lot => lot.materialization.unidades)
+      .filter(unit => unit.microssequencia === explanation.microssequencia);
+    assert.deepEqual(missingRepresentations(commitments, "explicacao", [explanation.conteudo]), []);
+    assert.deepEqual(missingRepresentations(commitments, "unidades", units.map(unit => unit.conteudo)), []);
     const normalized = await reconcileHumanExplanation(explanation.conteudo, explanation.reconciliacao, context);
     const checked = inspectExplanationReconciliation(normalized, { contentBasis: await explanationContentBasis(normalized),
       analysisUnitIds: ["idea-0"], evidenceRequirementIds: [`requirement-${index}`] });

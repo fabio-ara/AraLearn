@@ -273,7 +273,8 @@ export async function runFocalClientProof(environment = process.env) {
       curso: courseTitle, operacao: "criar", enunciado, descricao
     });
     for (const enunciado of REQUIREMENTS) await mcp.call("manter_requisito_evidencia", {
-      curso: courseTitle, operacao: "criar", enunciado
+      curso: courseTitle, operacao: "criar", enunciado,
+      representacoes: { explicacao: ["aralearn.resource.paragraph@1.0.0"], unidades: ["aralearn.resource.paragraph@1.0.0"] }
     });
     await mcp.call("vincular_repertorio_instrucional", { curso: courseTitle,
       microssequencia: batch.microssequencia, analise: ANALYSIS.map(([enunciado]) => enunciado), evidencias: REQUIREMENTS });
