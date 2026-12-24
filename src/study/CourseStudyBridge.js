@@ -22,7 +22,33 @@ export class CourseStudyBridge {
     if (plan.courseRevision !== design.courseRevision || plan.courseId !== courseId) {
       throw new Error("O planejamento mudou. Sincronize e reabra a assistência.");
     }
-    return { ...design, requiredRepresentations: requiredRepresentations(plan.plan, links) };
+    const requirements = requiredRepresentations(plan.plan, links);
+    const practiceByUnit = new Map();
+    if (requirements.some(item => item.unidades.length)) {
+      const micro = scope.kind === "didactic_microsequence" ? scope
+        : design.scopeContext.ancestors.find(item => item.kind === "didactic_microsequence");
+      if (!micro?.ref) throw new Error("Reabra a assistência na microssequência.");
+      const seen = new Set();
+      let cursor = null;
+      do {
+        const page = await this.controller.loadAuthoringStudyUnits(courseId, {
+          expectedRevision: design.courseRevision, scope: { kind: "didactic_microsequence", id: micro.ref },
+          cursor, limit: 24
+        });
+        if (page.courseId !== courseId || page.courseRevision !== design.courseRevision ||
+            page.offline || page.stale || page.hasMore && (!page.nextCursor?.studyUnitId ||
+              seen.has(page.nextCursor.studyUnitId))) {
+          throw new Error("Não foi possível conferir as práticas. Sincronize e reabra a assistência.");
+        }
+        for (const { studyUnit, designApplication } of page.items) {
+          const practices = designApplication?.practiceApplications;
+          if (practices?.length) practiceByUnit.set(studyUnit.id, practices);
+        }
+        cursor = page.hasMore ? page.nextCursor : null;
+        if (cursor) seen.add(cursor.studyUnitId);
+      } while (cursor);
+    }
+    return { ...design, requiredRepresentations: requirements, practiceByUnit };
   }
 
   loadCourseMedia(courseId, options = {}) {

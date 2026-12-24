@@ -174,6 +174,17 @@ versões já instaladas. O resultado é validado novamente no dispositivo, é
 conferido contra as necessidades e as representações obrigatórias aplicáveis, e
 só então passa pelo mecanismo real de apresentação do Estudo.
 
+A seleção, a composição e a conferência recebem o pedido atual completo dentro
+do limite do modelo. O histórico anterior pode ser abreviado. Se uma leitura
+independente do diagrama não conseguir determinar uma regra, a revisão recebe
+essa dúvida junto com o pedido original.
+
+Uma representação exigida para uma prática precisa estar disponível até o
+corpo da tentativa vinculada. Pode mudar de unidade dentro desse intervalo.
+O comentário posterior e as unidades seguintes não atendem a essa exigência.
+A conferência compara o conjunto das mudanças com o material anterior.
+Uma lacuna que já existia não impede outra correção.
+
 Acréscimos extensos ao fim de uma microssequência podem ser divididos em um
 plano de etapas. Cada etapa produz uma unidade nova, preserva a continuidade com
 as anteriores e a composição inteira é validada antes de virar prévia. A

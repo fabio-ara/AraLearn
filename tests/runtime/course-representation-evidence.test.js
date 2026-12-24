@@ -4,7 +4,7 @@ import {
   PEDAGOGICAL_AUDIT_DIMENSIONS, normalizePedagogicalAudit, projectPedagogicalAudit,
   representationCommitmentIssues, requirePedagogicalAuditConsistency
 } from "../../src/domain/coursePedagogicalAudit.js";
-import { encodeEvidenceDescription } from "../../src/domain/courseDesignParameters.js";
+import { encodeEvidenceDescription, removedRepresentations } from "../../src/domain/courseDesignParameters.js";
 import { projectLearnerView } from "../../src/domain/courseLearnerView.js";
 import { prepareLearnerReport } from "../../src/domain/courseLearnerPass.js";
 import { openHumanReadContinuation, paginateHumanReadContext } from
@@ -310,4 +310,22 @@ test("confronto e retomada reutilizam a base sem consulta extra; a leitura cega 
   assert.deepEqual(context.retomada.pendenciasDeRepresentacao.map(issue => [issue.percurso, issue.componente]),
     [["unidades", TABLE]]);
   assert.deepEqual(context.leitura, readingSonda);
+});
+
+test("uma lacuna inicial não encobre a perda em outra tentativa ou em outro requisito", () => {
+  const req = id => ({ id, unidades: [TABLE], operacao: "Ler os valores" });
+  const table = { id: "dados", package: "aralearn.resource.table", version: "1.0.0",
+    data: { columns: ["Dia"], rows: [["segunda"]] } };
+  const attempt = (id, links) => ({ id, practices: practiceApplications(links),
+    content: { content: [], response: choiceResponse(id) } });
+  const example = id => ({ id, content: { content: [table] } });
+  const before = [attempt("u1", ["r1"]), example("u2"), attempt("u3", ["r1", "r2"]), example("u4")];
+  const after = structuredClone(before);
+  after[1].content.content = [];
+  const gaps = ids => removedRepresentations(ids.map(req), "unidades", before, after);
+  assert.equal(gaps(["r1"]).length, 1, "a segunda oportunidade de r1 estava coberta");
+  assert.equal(gaps(["r1", "r2"]).length, 2, "operações de mesmo nome não misturam vínculos");
+  assert.deepEqual(gaps(["sem-vinculo"]), [], "não se deduz uma tentativa da posição ou do texto");
+  after[2].content.content = [table];
+  assert.deepEqual(gaps(["r1", "r2"]), [], "a lacuna antiga de r1 não veta um lote válido");
 });

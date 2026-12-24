@@ -1466,6 +1466,10 @@ export async function executeCourseRoute({ request, route, adapter, principal, d
     assertPrincipal(principal, { write: true });
     const value = await validateCompositionChange(await readCourseJsonBody(request), request);
     inspectCompositionBpmn(value);
+    if (value.applicationOrigin === "provider_assistance") {
+      const { checkAssistedUnitCommit } = await import("./courseHumanCorrections.js");
+      await checkAssistedUnitCommit({ adapter, principal, courseId: route.courseId, value, deadlineAt });
+    }
     const data = await adapter.commitCourseComposition({ principal, courseId: route.courseId, ...value, deadlineAt });
     return { requestId: value.requestId, data };
   }

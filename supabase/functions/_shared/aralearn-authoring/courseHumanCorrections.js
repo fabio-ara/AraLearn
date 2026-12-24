@@ -20,7 +20,7 @@ import { createHumanNavigation, buildHumanNavigationEnvelope } from "./courseHum
 import { COURSE_AUTHORING_SHARED_REVIEW_GUIDANCE } from "./courseKnowledge.js";
 import {
   decodeEvidenceDescription,
-  missingRepresentations,
+  removedRepresentations,
   requiredRepresentations
 } from "../aralearn/runtime/domain/courseDesignParameters.js";
 
@@ -140,25 +140,9 @@ function requiredRepresentationsForDesign(plan, design) {
   }
 }
 
-// A proteção é contra retirar um componente que já estava no percurso. Lacuna
-// preexistente de minuta continua permitindo a gravação incremental.
-function removedRepresentations(requirements, path, beforeContents, afterContents) {
-  const removed = [];
-  for (const requirement of requirements) {
-    if (!Array.isArray(requirement?.[path]) || !requirement[path].length) continue;
-    const missingBefore = new Set(
-      missingRepresentations([requirement], path, beforeContents).map((gap) => gap.componente)
-    );
-    for (const gap of missingRepresentations([requirement], path, afterContents)) {
-      if (!missingBefore.has(gap.componente)) removed.push(gap);
-    }
-  }
-  return removed;
-}
-
 function assertRepresentationsPreserved(removed, path, microsequence) {
   if (!removed.length) return;
-  const where = path === "explicacao" ? "na Explicação" : "nas unidades";
+  const where = path === "explicacao" ? "na Explicação" : "nas unidades antes da resposta";
   const first = removed[0];
   const label = microsequence ? ` da microssequência “${microsequence}”` : "";
   const components = [...new Set(removed.map((gap) => gap.componente))];
@@ -256,27 +240,27 @@ async function assertRequiredUnitRepresentations({
       context: { course, part: { id: null, microsequences: [{ id: microId }] } },
       deadlineAt
     });
-    const items = [...bySlot.values()].map(({ item }) => item);
-    const corrected = new Map(entries.map(({ unit, content }) => [unit.studyUnit.id, content]));
-    const currentContents = [];
-    const nextContents = [];
-    const seen = new Set();
-    for (const item of items) {
-      const id = item?.studyUnit?.id;
-      if (typeof id !== "string" || !id || seen.has(id)) continue;
-      const itemMicroId = item?.curriculumPath?.didacticMicrosequence?.id;
-      if (typeof itemMicroId === "string" && itemMicroId && itemMicroId !== microId) continue;
-      seen.add(id);
-      currentContents.push(item.studyUnit);
-      nextContents.push(corrected.get(id) ?? item.studyUnit);
+    // A inspeção paginada contém a aplicação gravada, inclusive nas unidades
+    // que não foram selecionadas para correção.
+    const saved = new Map();
+    for (const { item } of bySlot.values()) {
+      if (microsequenceId(item) === microId) saved.set(item.studyUnit.id, item);
     }
+    const corrected = new Map();
     for (const { unit, content } of entries) {
       const id = unit.studyUnit.id;
-      if (seen.has(id)) continue;
-      seen.add(id);
-      currentContents.push(unit.studyUnit);
-      nextContents.push(content);
+      if (!saved.has(id)) saved.set(id, unit);
+      corrected.set(id, content);
     }
+    const currentContents = [...saved.values()]
+      .sort((a, b) => a.studyUnit.position - b.studyUnit.position)
+      .map(item => ({
+        id: item.studyUnit.id, content: item.studyUnit,
+        practices: item.designApplication?.practiceApplications ?? []
+      }));
+    const nextContents = currentContents.map(unit => ({
+      ...unit, content: corrected.get(unit.id) ?? unit.content
+    }));
     const microTitle = entries[0].unit?.curriculumPath?.didacticMicrosequence?.title ?? microId;
     assertRepresentationsPreserved(
       removedRepresentations(requirements, "unidades", currentContents, nextContents),
@@ -284,6 +268,19 @@ async function assertRequiredUnitRepresentations({
       microTitle
     );
   }
+}
+
+// O aceite focal chega pela rota de composição, separada da correção MCP.
+// A RPC continua decidindo reenvios idempotentes e conflitos de revisão.
+export async function checkAssistedUnitCommit({ adapter, principal, courseId, value, deadlineAt }) {
+  const plan = await adapter.getCourseInstructionalPlan({ principal, courseId, deadlineAt });
+  if (plan.courseRevision !== value.expectedRevision) return;
+  const course = { id: courseId, revision: value.expectedRevision };
+  const prepared = value.upserts.filter(row => row.entityType === "study_unit").map(row => ({
+    unit: { microsequenceId: row.parentId, studyUnit: { id: row.entityId, position: row.position } },
+    content: row.content
+  }));
+  await assertRequiredUnitRepresentations({ adapter, principal, course, plan, prepared, deadlineAt });
 }
 
 async function loadExplanationCorrections({ adapter, principal, course, explanations, deadlineAt,

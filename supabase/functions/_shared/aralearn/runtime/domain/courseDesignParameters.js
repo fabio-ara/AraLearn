@@ -12,14 +12,14 @@ const encoder = new TextEncoder();
 const EVIDENCE_REPRESENTATIONS = "aralearn.evidence-representations.v1";
 const PATHS = ["explicacao", "unidades"];
 
-function normalizeEvidenceRepresentations(value) {
+function normalizeEvidenceRepresentations(value, previous) {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
       Object.keys(value).some(key => !PATHS.includes(key))) {
     fail("invalid_evidence_representations", "Indique os componentes da explicação e das unidades.");
   }
   const paths = {};
   for (const key of PATHS) {
-    const refs = value[key] === undefined ? [] : value[key];
+    const refs = Object.hasOwn(value, key) ? value[key] : previous?.[key] ?? [];
     if (!Array.isArray(refs) || new Set(refs).size !== refs.length ||
         refs.some(ref => typeof ref !== "string" || !COMPONENT_REF_PATTERN.test(ref) ||
           !ref.startsWith("aralearn.resource."))) {
@@ -46,7 +46,7 @@ export function encodeEvidenceDescription(description, requirements, previous) {
   const saved = decodeEvidenceDescription(previous);
   const descricao = description === undefined ? saved.descricao : description;
   const representacoes = normalizeEvidenceRepresentations(
-    requirements === undefined ? saved.representacoes ?? {} : requirements
+    requirements === undefined ? {} : requirements, saved.representacoes
   );
   if (typeof descricao !== "string" || decodeEvidenceDescription(descricao).representacoes) {
     fail("invalid_evidence_description", "Descreva a evidência em texto e use o campo de representações para os componentes.");
@@ -70,7 +70,7 @@ export function requiredRepresentations(plan, ids) {
     if (!required.has(item.id)) continue;
     required.delete(item.id);
     const { descricao, representacoes } = decodeEvidenceDescription(item.description);
-    if (representacoes) found.push({ operacao: item.statement, descricao, ...representacoes });
+    if (representacoes) found.push({ id: item.id, operacao: item.statement, descricao, ...representacoes });
   }
   if (required.size) fail("invalid_evidence_requirements", "Releia o plano e os requisitos desta microssequência.");
   return found;
@@ -98,6 +98,39 @@ export function missingRepresentations(requirements, path, contents) {
   return requirements.flatMap(requirement => requirement[path]
     .filter(ref => !visible.has(ref))
     .map(ref => ({ percurso: path, operacao: requirement.operacao, componente: ref })));
+}
+
+// O corpo da tentativa já está visível. O retorno só aparece depois da resposta.
+// Sem tentativa vinculada, verifica-se o percurso inteiro, inclusive na minuta.
+export function representationOpportunities(requirement, units) {
+  const attempts = [];
+  for (const [index, unit] of units.entries()) {
+    if (unit.content?.response && requirement.id &&
+        unit.practices?.some(p => p?.evidenceRequirementId === requirement.id)) {
+      attempts.push({ index, unitId: unit.id });
+    }
+  }
+  if (!attempts.length) attempts.push({ index: units.length - 1, unitId: null });
+  return attempts.map(({ index, unitId }) => ({
+    index, unitId, missing: missingRepresentations([requirement], "unidades",
+      units.slice(0, index + 1).map(unit => unit.content))
+  }));
+}
+
+// Compare as mesmas oportunidades pelo alvo estável, não pela ordem do lote.
+// A ausência anterior de uma referência não autoriza perder outra, nem perdê-la
+// em uma prática que antes dispunha dela.
+export function removedRepresentations(requirements, path, before, after) {
+  return requirements.flatMap(requirement => {
+    if (!requirement[path]?.length) return [];
+    const check = contents => path === "unidades"
+      ? representationOpportunities(requirement, contents)
+      : [{ unitId: null, missing: missingRepresentations([requirement], path, contents) }];
+    const existing = new Map(check(before).map(({ unitId, missing }) =>
+      [unitId, new Set(missing.map(gap => gap.componente))]));
+    return check(after).flatMap(({ unitId, missing }) =>
+      missing.filter(gap => !existing.get(unitId)?.has(gap.componente)));
+  });
 }
 
 export const COURSE_DESIGN_CONTRACT = "aralearn.course-design.v3";

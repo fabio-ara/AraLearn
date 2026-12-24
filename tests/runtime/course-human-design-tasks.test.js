@@ -170,9 +170,28 @@ test("requisito de evidência persiste representações estruturadas e a consult
   assert.equal(f.writes[1].p_command.description, saved, "descrição e representações omitidas permanecem");
   await f.run("manter_requisito_evidencia", { curso: "Curso", operacao: "editar", item: 1,
     enunciado: "Relacionar elementos", representacoes: {} });
-  assert.equal(f.writes[2].p_command.description, "Aplicar a relação em outro caso.",
-    "objeto vazio limpa o vínculo e preserva a descrição");
+  assert.equal(f.writes[2].p_command.description, saved, "objeto vazio preserva os dois percursos");
 
+  for (const [patch, expected] of [
+    [{ explicacao: [unidades[0]] }, { explicacao: [unidades[0]], unidades }],
+    [{ unidades: explicacao }, { explicacao: [unidades[0]], unidades: explicacao }],
+    [{ unidades: [] }, { explicacao: [unidades[0]], unidades: [] }],
+    [{ unidades: explicacao }, { explicacao: [unidades[0]], unidades: explicacao }],
+    [{ explicacao: [] }, { explicacao: [], unidades: explicacao }],
+    [{ unidades: [] }, undefined]
+  ]) {
+    await f.run("manter_requisito_evidencia", { curso: "Curso", operacao: "editar", item: 1,
+      enunciado: "Relacionar elementos", representacoes: patch });
+    const recorded = f.writes.at(-1).p_command.description;
+    const resumed = structuredClone(f.plan.evidenceRequirements[0]);
+    resumed.description = recorded;
+    f.plan.evidenceRequirements[0] = resumed;
+    const view = await f.run("consultar_repertorio_instrucional", { curso: "Curso" });
+    assert.deepEqual(view.context.evidencias[0].representacoes, expected);
+    assert.equal(view.context.evidencias[0].descricao, "Aplicar a relação em outro caso.");
+  }
+
+  const beforeInvalid = f.writes.length;
   for (const ref of ["aralearn.resource.inexistente@1.0.0", "aralearn.response.choice@1.0.0",
     "aralearn.resource.paragraph@9.9.9"]) {
     await assert.rejects(f.run("manter_requisito_evidencia", { curso: "Curso", operacao: "editar", item: 1,
@@ -181,7 +200,7 @@ test("requisito de evidência persiste representações estruturadas e a consult
   }
   await assert.rejects(f.run("manter_requisito_evidencia", { curso: "Curso", operacao: "remover", item: 1,
     representacoes: { explicacao: [] } }), error => error.status === 422);
-  assert.equal(f.writes.length, 3, "representações inválidas não chegam à escrita");
+  assert.equal(f.writes.length, beforeInvalid, "representações inválidas não chegam à escrita");
   assert.equal(valid.get("manter_unidade_analise")({ curso: "Curso", operacao: "criar",
     enunciado: "Nova", representacoes: { explicacao: [] } }), false);
 });
