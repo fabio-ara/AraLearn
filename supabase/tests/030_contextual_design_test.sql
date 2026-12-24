@@ -151,6 +151,22 @@ select ok((select design_application is null and
  pending_practice_requirement_ids=array['99305000-0000-4000-8000-000000000202']
  from private.course_entities where course_id=pg_temp.design_course() and entity_id='u2'),
  'A invalidação conserva o requisito da prática sem restaurar a aprovação');
+create temporary table pending_copy as
+ select (public.copy_course_for_actor_v1(pg_temp.design_owner(),pg_temp.design_course(),pg_temp.design_revision(),
+   'Prática pendente na cópia',true,
+   'copy:'||(extract(epoch from requested_at)*1000)::bigint::text||':'||gen_random_uuid()::text,
+   requested_at)->>'targetCourseId')::uuid as course_id
+ from (select date_trunc('milliseconds',clock_timestamp()) requested_at) t;
+select ok((select id <> '99305000-0000-4000-8000-000000000202'
+ from private.course_instructional_plan_items join pending_copy using(course_id)
+ where item_kind='evidence_requirement'),'A cópia tem um identificador próprio de requisito');
+select is((select pending_practice_requirement_ids from private.course_entities join pending_copy using(course_id)
+ where entity_type='study_unit' and entity_id='u2'),
+ (select array[id::text] from private.course_instructional_plan_items join pending_copy using(course_id)
+ where item_kind='evidence_requirement'),'A prática pendente aponta ao requisito da cópia');
+select ok((select design_application is null from private.course_entities join pending_copy using(course_id)
+ where entity_type='study_unit' and entity_id='u2'),'A cópia mantém a aplicação invalidada');
+
 select lives_ok($$select pg_temp.design_write(pg_temp.design_apply('u2',pg_temp.design_application(true)),'design-reapply-practice')$$,
  'A prática pendente admite reaplicação explícita');
 select ok((select pending_practice_requirement_ids is null and design_application is not null

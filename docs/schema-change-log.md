@@ -23,7 +23,7 @@ Outros termos recorrentes estão no
 
 ## 20261224000100 — vínculos de prática durante a revisão
 
-Quando uma edição invalida a aplicação pedagógica de uma unidade, a inspeção da unidade conserva os identificadores dos requisitos que a prática atendia. A próxima edição pode assim preservar os recursos necessários antes da resposta. A reaplicação explícita substitui essa pendência. A migração não reconstitui vínculos perdidos anteriormente e mantém as permissões de leitura.
+Quando uma edição invalida a aplicação pedagógica de uma unidade, a inspeção da unidade conserva os identificadores dos requisitos que a prática atendia. A próxima edição pode assim preservar os recursos necessários antes da resposta. A reaplicação explícita substitui essa pendência. Ao copiar o curso, os vínculos pendentes passam a apontar para os requisitos correspondentes no novo plano. A migração não reconstitui vínculos perdidos anteriormente e mantém as permissões de leitura.
 
 ## 20261223231621 — requisitos de evidência no planejamento e no repertório
 
