@@ -40,8 +40,8 @@ select is((select value#>'{plan,instructionalAnalysisUnits,0}' from repertoire_r
   '{"id":"53410000-0000-4000-8000-000000000121","position":2,"statement":"Distinguir mensagem e sinal.","description":"Uma mensagem pode usar sinais distintos.","version":2}'::jsonb,
   'análise conserva identidade, posição, enunciado, descrição e versão');
 select is((select value#>'{plan,evidenceRequirements,0}' from repertoire_result),
-  '{"id":"53410000-0000-4000-8000-000000000122","position":0,"statement":"Justificar a distinção.","version":1}'::jsonb,
-  'evidência conserva a projeção consumida');
+  '{"id":"53410000-0000-4000-8000-000000000122","position":0,"statement":"Justificar a distinção.","description":"Descrição interna da evidência.","version":1}'::jsonb,
+  'evidência conserva identidade, posição, enunciado, descrição e versão');
 select is((select value#>'{plan,curriculumScopeItems,0}' from repertoire_result),
   '{"id":"53410000-0000-4000-8000-000000000123","position":4,"statement":"Representação da informação."}'::jsonb,
   'cobertura conserva referência humana');

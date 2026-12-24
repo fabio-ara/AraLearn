@@ -604,3 +604,49 @@ test("plano condicional mantém a representação exata e invalida cada família
     assert.equal(await queryValue(db, "select public.get_aralearn_runtime_manifest()->'features' ? 'course-review-plan-focal-projection-v1' value"), true);
   } finally { await db.close(); }
 });
+
+test("plano e repertório preservam a descrição do requisito até a verificação dos componentes", async () => {
+  const { encodeEvidenceDescription, missingRepresentations, requiredRepresentations } =
+    await import("../../src/domain/courseDesignParameters.js");
+  const db = await fixture({ microsequences: 3, partAssignments: [[0, 1, 2]], rich: true });
+  try {
+    await db.exec(delta);
+    await db.exec(reviewPlanDelta);
+    await db.exec(leanReviewDelta);
+    await db.exec("create function private.course_inspection_triage_outline_v1(uuid) returns jsonb language sql stable as $$ select '{}'::jsonb $$");
+    await db.exec(await read("20261020121943_instructional_repertoire_focal_read.sql"));
+    const paragraph = "aralearn.resource.paragraph@1.0.0";
+    const table = "aralearn.resource.table@1.0.0";
+    const description = encodeEvidenceDescription("Leia as linhas.", {
+      explicacao: [paragraph], unidades: [paragraph, table]
+    });
+    const result = await db.query("update private.course_instructional_plan_items set description=$1 where item_kind='evidence_requirement' returning id", [description]);
+    const id = result.rows[0].id;
+    const projections = async () => [
+      expandPlanningTransport(await v5Payload(db)).plan,
+      (await queryValue(db, "select public.get_owned_course_instructional_repertoire_for_actor_v1($1,$2,7) as value", [ACTOR, COURSE])).plan
+    ];
+    const before = await projections();
+    for (const plan of before) assert.equal(plan.evidenceRequirements[0].description, undefined);
+    await db.exec(await read("20261223231621_evidence_descriptions.sql"));
+    const after = await projections();
+    for (const [index, plan] of after.entries()) {
+      const expected = structuredClone(before[index]);
+      expected.evidenceRequirements[0].description = description;
+      assert.deepEqual(plan, expected);
+      const requirements = requiredRepresentations(plan, [id]);
+      const contents = [{ content: [{ package: "aralearn.resource.paragraph", version: "1.0.0" }] }];
+      assert.deepEqual(missingRepresentations(requirements, "explicacao", contents), []);
+      assert.deepEqual(missingRepresentations(requirements, "unidades", contents).map(gap => gap.componente), [table]);
+    }
+    await db.query("update private.course_instructional_plan_items set description=$1 where id=$2", ["Descrição anterior em texto livre", id]);
+    for (const plan of await projections()) {
+      assert.equal(plan.evidenceRequirements[0].description, "Descrição anterior em texto livre");
+      assert.deepEqual(requiredRepresentations(plan, [id]), []);
+    }
+    await assert.rejects(queryValue(db, "select public.get_owned_course_instructional_repertoire_for_actor_v1($1,$2,6) as value", [ACTOR, COURSE]),
+      error => error.code === "PT409");
+  } finally {
+    await db.close();
+  }
+});
