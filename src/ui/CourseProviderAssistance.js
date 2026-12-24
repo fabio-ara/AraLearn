@@ -253,17 +253,25 @@ export function createCourseProviderAssistance({
       (active.loadAppend && !confirming ? button("append", active.appendOnly ? "study-unit" : "add",
         active.appendOnly ? "Voltar à unidade" : "Acrescentar unidades à microssequência",
         ` aria-pressed="${Boolean(active.appendOnly)}"${busy}${proposal ? " disabled" : ""}`) : "");
-    const notice = '<p id="course-assistance-notice">A chave fica salva só neste dispositivo e nesta conta. ' +
-      'A chave e a conversa passam pelo servidor do AraLearn a cada envio ao OpenCode Go, sem gravação da chave. ' +
-      'O envio ao DeepSeek é direto.</p>';
+    const notice = '<dialog class="course-assistance-info" id="course-assistance-info" ' +
+      'aria-labelledby="course-assistance-info-title" aria-describedby="course-assistance-notice">' +
+      '<header><h2 id="course-assistance-info-title">Chave e envio de dados</h2>' +
+      button("close-info", "remove-state", "Fechar informações") + '</header>' +
+      '<div class="study-scroll-region" id="course-assistance-notice">' +
+      '<p>A chave fica salva só neste dispositivo e nesta conta.</p>' +
+      '<p>A chave e a conversa passam pelo servidor do AraLearn a cada envio ao OpenCode Go. ' +
+      'O servidor não grava a chave.</p>' +
+      '<p>O envio ao DeepSeek é direto.</p></div></dialog>';
     const settings = '<div class="course-assistance-connection-fields" id="course-assistance-connection-fields"' +
       (connectionOpen ? ">" : " hidden>") +
+      '<div class="course-assistance-field-row">' +
       `<label><span>Serviço</span><select class="study-field-control" data-course-assistance-provider${busy}>${providerOptions(config.providerId)}</select></label>` +
-      notice +
+      button("info", "info", "Informações sobre a chave e o envio",
+        ' aria-haspopup="dialog" aria-controls="course-assistance-info"') + '</div>' +
       `<label><span>Modelo</span><select class="study-field-control" data-course-assistance-model${busy || (!provider ? " disabled" : "")}>` +
       modelOptions(config.model, config.providerId) + '</select></label>' +
-      '<div class="course-assistance-secret">' +
-      `<label><span>Chave de API</span><input aria-label="${keyLabel}" class="study-field-control" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="512" aria-describedby="course-assistance-notice" data-course-assistance-key` +
+      '<div class="course-assistance-field-row course-assistance-secret">' +
+      `<label><span>Chave de API</span><input aria-label="${keyLabel}" class="study-field-control" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="512" data-course-assistance-key` +
       ` placeholder="${config.apiKey ? "Chave configurada" : "Informe a chave"}"${busy || (!provider ? " disabled" : "")}></label>` +
       button("forget", "trash", "Apagar chave deste dispositivo", busy || (!config.apiKey ? " disabled" : "")) +
       button("save-settings", "ready-state", "Guardar configuração", busy || (!provider ? " disabled" : "")) +
@@ -293,7 +301,7 @@ export function createCourseProviderAssistance({
       `placeholder="${active.appendOnly ? "Que unidades acrescentar?" : targets.length ? "Pergunte sobre a seleção" : prepared ? "Refine a sugestão" : "Pergunte sobre o conteúdo"}"${busy}>` +
       `${escapeHtml(messageDraft)}</textarea></label>` +
       `<button class="open-mini" type="submit" data-course-assistance-send aria-label="${pending ? "Aguarde" : "Enviar"}"${busy}>` +
-      renderUiIcon(pending ? "rotate" : "arrow-up", "course-authoring-button-icon") + '</button></form></section>';
+      renderUiIcon(pending ? "rotate" : "arrow-up", "course-authoring-button-icon") + '</button></form></section>' + notice;
     markStudySuggestions(reading, prepared, revealChange);
     bind();
     previewReady = false;
@@ -633,7 +641,7 @@ export function createCourseProviderAssistance({
   }
 
   function keydown(event) {
-    if (event.defaultPrevented) return;
+    if (event.defaultPrevented || overlay?.querySelector("dialog[open]")) return;
     if (event.key === "Escape") {
       event.preventDefault?.();
       void close();
@@ -698,6 +706,9 @@ export function createCourseProviderAssistance({
       render({ focusSelector: "[data-course-assistance-message]", scrollBodyToEnd: true });
     });
     click("connection-toggle", toggleSettings);
+    const info = overlay.querySelector("#course-assistance-info");
+    click("info", () => info.showModal());
+    click("close-info", () => info.close());
     click("save-settings", () => {
       syncForm();
       if (!session.read().apiKey) {
@@ -869,6 +880,8 @@ export function createCourseProviderAssistance({
     },
     handleBack() {
       if (!active) return false;
+      const dialog = overlay.querySelector("dialog[open]");
+      if (dialog) { dialog.close(); return true; }
       void close();
       return true;
     },

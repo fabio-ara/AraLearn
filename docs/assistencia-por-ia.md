@@ -279,8 +279,9 @@ desfaz a decisão já confirmada.
 A implementação local aceita somente DeepSeek direto e OpenCode Go. Em
 **Configurar IA**, o proprietário escolhe o serviço e o modelo conforme a
 disponibilidade de cada ambiente e guarda a chave de cada serviço com **Guardar
-configuração**. O uso depende de o serviço e os modelos estarem ativos no
-ambiente.
+configuração**. O botão de informação ao lado de **Serviço** mostra onde a
+chave fica salva e como a conversa é enviada a cada provedor. O uso depende de
+o serviço e os modelos estarem ativos no ambiente.
 
 No **DeepSeek direto**, o dispositivo envia a chamada ao serviço com a chave no
 cabeçalho. No **OpenCode Go**, o dispositivo envia a chamada à rota autenticada
