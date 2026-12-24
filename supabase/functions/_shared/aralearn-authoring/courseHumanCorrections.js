@@ -20,6 +20,8 @@ import { createHumanNavigation, buildHumanNavigationEnvelope } from "./courseHum
 import { COURSE_AUTHORING_SHARED_REVIEW_GUIDANCE } from "./courseKnowledge.js";
 import {
   decodeEvidenceDescription,
+  practicesForEdit,
+  unitRepresentationLosses,
   removedRepresentations,
   requiredRepresentations
 } from "../aralearn/runtime/domain/courseDesignParameters.js";
@@ -142,6 +144,10 @@ function requiredRepresentationsForDesign(plan, design) {
 
 function assertRepresentationsPreserved(removed, path, microsequence) {
   if (!removed.length) return;
+  if (removed.some(gap => gap.revalidar)) {
+    fail("practice_revalidation_required",
+      "A atividade vinculada mudou de identidade ou de função. Preserve a prática ou reveja sua aplicação instrucional.");
+  }
   const where = path === "explicacao" ? "na Explicação" : "nas unidades antes da resposta";
   const first = removed[0];
   const label = microsequence ? ` da microssequência “${microsequence}”` : "";
@@ -206,86 +212,94 @@ async function readDesignForRepresentations({
   return design;
 }
 
+// Monta o estado que ficará gravado, inclusive os vizinhos não editados.
+// A origem das práticas vem sempre da inspeção da revisão atual.
 async function assertRequiredUnitRepresentations({
-  adapter,
-  principal,
-  course,
-  plan,
-  prepared,
-  deadlineAt,
-  designCache
+  adapter, principal, course, plan, upserts, deletes = [], focal = false, parents = [], deadlineAt, designCache
 }) {
-  if (!prepared.length || !hasRepresentationRequirements(plan.plan)) return;
-  const byMicrosequence = new Map();
-  for (const entry of prepared) {
-    const microId = microsequenceId(entry.unit);
-    if (!byMicrosequence.has(microId)) byMicrosequence.set(microId, []);
-    byMicrosequence.get(microId).push(entry);
+  const required = hasRepresentationRequirements(plan.plan);
+  if (!required && !focal) return;
+  const byId = new Map(upserts.map(row => [row.entityId, row]));
+  const deleted = new Set(deletes.map(row => row.entityId));
+  const unknown = new Set([...deleted, ...byId.keys()]);
+  const affected = new Set(upserts.map(row => row.parentId));
+  const checked = new Set();
+  let entities;
+  if (parents.some(row => affected.has(row.entityId))) {
+    // Uma microssequência que o lote acabará de criar ainda não tem desenho.
+    entities = await correctionEntities({ adapter, principal, course, deadlineAt });
+    for (const { entityId } of parents) {
+      if (!entities.some(row => row.entityType === "microsequence" && row.entityId === entityId)) {
+        affected.delete(entityId);
+      }
+    }
   }
-  for (const [microId, entries] of byMicrosequence) {
-    const design = await readDesignForRepresentations({
-      adapter,
-      principal,
-      course,
-      microsequenceId: microId,
-      deadlineAt,
-      cache: designCache
-    });
-    const requirements = requiredRepresentationsForDesign(plan.plan, design)
-      .filter((requirement) => Array.isArray(requirement.unidades) && requirement.unidades.length);
-    if (!requirements.length) continue;
+  const inspect = async microId => {
     const bySlot = await listExistingPartStudyUnits({
-      adapter,
-      principal,
+      adapter, principal,
       context: { course, part: { id: null, microsequences: [{ id: microId }] } },
       deadlineAt
     });
-    // A inspeção paginada contém a aplicação gravada, inclusive nas unidades
-    // que não foram selecionadas para correção.
-    const saved = new Map();
+    checked.add(microId);
+    const before = [];
+    const after = [];
+    const practices = new Map();
     for (const { item } of bySlot.values()) {
-      if (microsequenceId(item) === microId) saved.set(item.studyUnit.id, item);
+      if (microsequenceId(item) !== microId) continue;
+      const unit = item.studyUnit;
+      before.push(unit);
+      unknown.delete(unit.id);
+      practices.set(unit.id, practicesForEdit(item));
+      const change = byId.get(unit.id);
+      if (focal && change && change.position !== unit.position) {
+        fail("invalid_course_entity_position", "A edição de conteúdo deve preservar a posição da unidade.");
+      }
+      if (!change && !deleted.has(unit.id)) after.push(unit);
     }
-    const corrected = new Map();
-    for (const { unit, content } of entries) {
-      const id = unit.studyUnit.id;
-      if (!saved.has(id)) saved.set(id, unit);
-      corrected.set(id, content);
+    if (!required) return;
+    for (const row of upserts) if (row.parentId === microId) {
+      after.push({ ...row.content, id: row.entityId, position: row.position });
     }
-    const currentContents = [...saved.values()]
-      .sort((a, b) => a.studyUnit.position - b.studyUnit.position)
-      .map(item => ({
-        id: item.studyUnit.id, content: item.studyUnit,
-        practices: item.designApplication?.practiceApplications ?? []
-      }));
-    const nextContents = currentContents.map(unit => ({
-      ...unit, content: corrected.get(unit.id) ?? unit.content
-    }));
-    const microTitle = entries[0].unit?.curriculumPath?.didacticMicrosequence?.title ?? microId;
+    const design = await readDesignForRepresentations({
+      adapter, principal, course, microsequenceId: microId, deadlineAt, cache: designCache
+    });
+    const requirements = requiredRepresentationsForDesign(plan.plan, design);
     assertRepresentationsPreserved(
-      removedRepresentations(requirements, "unidades", currentContents, nextContents),
-      "unidades",
-      microTitle
+      unitRepresentationLosses(requirements, before, after, practices), "unidades",
+      design?.scopeContext?.current?.label ?? microId
     );
+  };
+  for (const id of affected) await inspect(id);
+  if (focal && unknown.size) fail("invalid_course_command", "A unidade não pertence à microssequência indicada.");
+  // A exclusão só traz o ID. Uma inserção também pode ser a transferência
+  // de uma unidade já existente. Confira a origem antes de aceitar o lote.
+  if (unknown.size) {
+    entities ??= await correctionEntities({ adapter, principal, course, deadlineAt });
+    for (const row of entities) {
+      if (row.entityType === "study_unit" && unknown.has(row.entityId) && !checked.has(row.parentId)) {
+        await inspect(row.parentId);
+      }
+    }
   }
 }
 
-// O aceite focal chega pela rota de composição, separada da correção MCP.
-// A RPC continua decidindo reenvios idempotentes e conflitos de revisão.
+// Tanto o aceite focal quanto a composição estrutural passam pela mesma
+// verificação. A RPC decide conflitos e reenvios de uma revisão já gravada.
 export async function checkAssistedUnitCommit({ adapter, principal, courseId, value, deadlineAt }) {
+  const units = row => row.entityType === "study_unit";
+  const upserts = value.upserts.filter(units);
+  const deletes = value.deletes.filter(units);
+  if (!upserts.length && !deletes.length) return;
   const plan = await adapter.getCourseInstructionalPlan({ principal, courseId, deadlineAt });
   if (plan.courseRevision !== value.expectedRevision) return;
   const course = { id: courseId, revision: value.expectedRevision };
-  const prepared = value.upserts.filter(row => row.entityType === "study_unit").map(row => ({
-    unit: { microsequenceId: row.parentId, studyUnit: { id: row.entityId, position: row.position } },
-    content: row.content
-  }));
-  await assertRequiredUnitRepresentations({ adapter, principal, course, plan, prepared, deadlineAt });
+  await assertRequiredUnitRepresentations({
+    adapter, principal, course, plan, upserts, deletes, focal: value.expectedStudyUnitVersion != null,
+    parents: value.upserts.filter(row => row.entityType === "microsequence"), deadlineAt
+  });
 }
 
-async function loadExplanationCorrections({ adapter, principal, course, explanations, deadlineAt,
-  designCache = new Map() }) {
-  if (!explanations.length) return [];
+async function correctionEntities({ adapter, principal, course, deadlineAt }) {
   const entities = [];
   let cursor = null;
   for (let page = 0; page < 100; page += 1) {
@@ -298,6 +312,13 @@ async function loadExplanationCorrections({ adapter, principal, course, explanat
     if (!result.nextCursor || page === 99) fail("course_service_unavailable", "A leitura da explicação está incompleta; releia o recorte.", 503);
     cursor = result.nextCursor;
   }
+  return entities;
+}
+
+async function loadExplanationCorrections({ adapter, principal, course, explanations, deadlineAt,
+  designCache = new Map() }) {
+  if (!explanations.length) return [];
+  const entities = await correctionEntities({ adapter, principal, course, deadlineAt });
   const seen = new Set();
   return await Promise.all(explanations.map(async (entry) => {
     const context = await resolveHumanCourseContext({ adapter, principal, course: course.title,
@@ -459,7 +480,9 @@ async function loadCorrectionState({
       principal,
       course: resolved.course,
       plan,
-      prepared,
+      upserts: prepared.map(({ unit, content }) => ({
+        entityId: unit.studyUnit.id, parentId: microsequenceId(unit), position: unit.studyUnit.position, content
+      })),
       deadlineAt,
       designCache: representationDesigns
     });

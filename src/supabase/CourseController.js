@@ -2463,7 +2463,7 @@ export class CourseController {
     }
     if (!value || typeof value !== "object" || Array.isArray(value) ||
         Object.keys(value).some((field) => !new Set([
-          "requestId", "courseId", "expectedCourseRevision", "upserts", "deletes", "courseMetadata"
+          "requestId", "courseId", "expectedCourseRevision", "upserts", "deletes", "courseMetadata", "insertedStudyUnitIds"
         ]).has(field))) {
       throw new TypeError("Alteração estrutural assistida inválida.");
     }
@@ -2485,9 +2485,15 @@ export class CourseController {
     if (new Set(studyUnitIds).size !== studyUnitIds.length) {
       throw new TypeError("A alteração estrutural repete uma Unidade de estudo.");
     }
+    // A base da própria edição distingue uma inserção de um alvo sem fontes.
+    // A consulta de proveniência só existe para unidades já gravadas.
+    const inserted = value.insertedStudyUnitIds ?? [];
+    if (!Array.isArray(inserted) || inserted.some(id => !studyUnitIds.includes(id))) {
+      throw new TypeError("As unidades novas precisam pertencer ao lote.");
+    }
     try {
       const signature = JSON.stringify({ kind: "structural", courseId, expectedCourseRevision,
-        upserts, deletes, courseMetadata });
+        upserts, deletes, courseMetadata, inserted });
       let snapshot = this.compositionSourceSnapshots.get(requestId);
       if (snapshot && snapshot.signature !== signature) {
         throw new TypeError("A identidade da edição já está vinculada a outro conteúdo.");
@@ -2495,6 +2501,10 @@ export class CourseController {
       if (!snapshot) {
         const sourceAttributionApplications = [];
         for (const studyUnitId of studyUnitIds) {
+          if (inserted.includes(studyUnitId)) {
+            sourceAttributionApplications.push({ studyUnitId, sourceLinks: [] });
+            continue;
+          }
           const sources = await this.loadCourseSources(courseId, {
             expectedRevision: expectedCourseRevision,
             mode: "target",

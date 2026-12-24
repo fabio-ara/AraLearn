@@ -1975,7 +1975,9 @@ export function createCourseStudyApplication({
         if (!canSend()) throw new Error("Verifique a conexão e sincronize o curso antes de enviar.");
         const ref = kind === "study_unit" ? baselineSelection.studyUnitId :
           kind === "didactic_microsequence" ? baselineSelection.microsequenceId : baselineSelection.lessonId;
-        const result = await repository.loadAssistanceConfiguration(baselineSelection.courseId, { scope: { kind, ref } });
+        const result = await repository.loadAssistanceConfiguration(baselineSelection.courseId, {
+          scope: { kind, ref }, ...(kind === "lesson" ? { selectedIds } : {})
+        });
         if (result?.courseId !== baselineComposition.courseId ||
             result?.courseRevision !== baselineComposition.courseRevision ||
             result?.scopeContext?.current?.kind !== kind || result.scopeContext.current.ref !== ref) {
@@ -2394,6 +2396,7 @@ export function createCourseStudyApplication({
           selection: clone(draft.selection),
           originalProject: clone(draft.baselineProject),
           proposedProject: clone(draft.proposedProject),
+          insertedStudyUnitIds: change.insertedStudyUnitIds,
           upserts: clone(change.upserts),
           deletes: clone(change.deletes)
         });

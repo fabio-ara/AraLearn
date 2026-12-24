@@ -117,6 +117,20 @@ export function representationOpportunities(requirement, units) {
   }));
 }
 
+// A aplicação pendente não autoriza uma auditoria de consistência. Ela conserva
+// apenas o vínculo conhecido para que a próxima edição não remova o suporte.
+export function practicesForEdit(item) {
+  return item.designApplication?.practiceApplications ??
+    (item.pendingPracticeRequirementIds ?? []).map(evidenceRequirementId => ({ evidenceRequirementId }));
+}
+
+export function unitRepresentationLosses(requirements, before, after, practiceByUnit) {
+  const sequence = units => units.map(content => ({
+    id: content.id, content, practices: practiceByUnit.get(content.id) ?? []
+  })).sort((a, b) => a.content.position - b.content.position);
+  return removedRepresentations(requirements, "unidades", sequence(before), sequence(after));
+}
+
 // Compare as mesmas oportunidades pelo alvo estável, não pela ordem do lote.
 // A ausência anterior de uma referência não autoriza perder outra, nem perdê-la
 // em uma prática que antes dispunha dela.
@@ -128,7 +142,15 @@ export function removedRepresentations(requirements, path, before, after) {
       : [{ unitId: null, missing: missingRepresentations([requirement], path, contents) }];
     const existing = new Map(check(before).map(({ unitId, missing }) =>
       [unitId, new Set(missing.map(gap => gap.componente))]));
-    return check(after).flatMap(({ unitId, missing }) =>
+    const final = check(after);
+    // Uma tentativa que perdeu a identidade ou deixou de ser prática não
+    // pode ser substituída pelo fim do percurso como se nunca tivesse existido.
+    for (const unitId of existing.keys()) {
+      if (unitId != null && !final.some(attempt => attempt.unitId === unitId)) {
+        return [{ percurso: path, operacao: requirement.operacao, revalidar: true }];
+      }
+    }
+    return final.flatMap(({ unitId, missing }) =>
       missing.filter(gap => !existing.get(unitId)?.has(gap.componente)));
   });
 }

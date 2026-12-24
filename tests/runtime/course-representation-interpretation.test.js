@@ -130,7 +130,7 @@ function recording(mandatory, unique, currentMandatory, currentUnique) {
   return lesson("Ler os dois limites do vínculo no DER e decidir quais restrições do esquema precisam mudar.", guided, task);
 }
 
-function lockers(firstSwap, secondSwap) {
+function lockers(firstSwap, secondSwap, reverse = false) {
   function snapshot(id, title, swap, order) {
     const tickets = swap ? ["B", "A", "C"] : ["A", "B", "C"];
     return block(id, "table", { title, columns: ["Armário", "Ficha"],
@@ -149,7 +149,7 @@ function lockers(firstSwap, secondSwap) {
   const changed = firstSwap !== secondSwap;
   const task = {
     heading: "O guarda-volumes", title: "Conferência dos registros", required: ["table"],
-    blocks: [snapshot("antes", "Às 14 h", firstSwap, [0, 1, 2]), snapshot("depois", "Às 15 h", secondSwap, [2, 0, 1])],
+    blocks: [snapshot("antes", "Às 14 h", firstSwap, [0, 1, 2]), snapshot("depois", "Às 15 h", secondSwap, reverse ? [2, 1, 0] : [2, 0, 1])],
     response: choice("O que mudou entre as duas consultas?",
       ["Só a ordem das linhas.", "A ordem das linhas e a associação entre armários e fichas."], Number(changed)),
     comment: "O armário 23 passou da última linha para a primeira e manteve a ficha C. " +
@@ -232,4 +232,22 @@ test("dois estados — uma tabela cumpre o contrato de presença, mas não prova
     }
     assert.deepEqual(screen(without(copy, "antes", "depois")), screen(without(basis, "antes", "depois")));
   }
+});
+
+test("a coluna dos armários e a das fichas, isoladas, admitem os dois gabaritos", () => {
+  const answersByColumn = new Map();
+  for (const reverse of [false, true]) for (const swap of [false, true]) {
+    const basis = lockers(false, swap, reverse);
+    const answer = solve(basis);
+    const [initial, final] = basis.studyUnits[1].content.content;
+    const pairs = new Map(initial.data.rows);
+    assert.equal(answer, final.data.rows.every(([id, ticket]) => pairs.get(id) === ticket) ? "op0" : "op1");
+    for (const column of [0, 1]) {
+      const key = final.data.rows.map(row => row[column]).join(",");
+      if (!answersByColumn.has(key)) answersByColumn.set(key, new Set());
+      answersByColumn.get(key).add(answer);
+    }
+  }
+  assert.equal(answersByColumn.size, 4);
+  for (const answers of answersByColumn.values()) assert.equal(answers.size, 2);
 });

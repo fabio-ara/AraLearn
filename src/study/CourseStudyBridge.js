@@ -1,4 +1,4 @@
-import { requiredRepresentations } from "../domain/courseDesignParameters.js";
+import { practicesForEdit, requiredRepresentations } from "../domain/courseDesignParameters.js";
 
 export class CourseStudyBridge {
   constructor({ controller } = {}) {
@@ -14,25 +14,51 @@ export class CourseStudyBridge {
     return this.controller.listCourses(options);
   }
 
-  async loadAssistanceConfiguration(courseId, { scope }) {
-    const design = await this.controller.loadCourseDesign(courseId, { scope, limit: 1 });
+  async loadAssistanceConfiguration(courseId, { scope, selectedIds }) {
+    const design = await this.controller.loadCourseDesign(courseId, { scope, limit: scope.kind === "lesson" ? 32 : 1 });
+    if (scope.kind === "lesson" && !design.targetPlanItems) {
+      // O vínculo é da microssequência. A lição só delimita a seleção.
+      const ids = new Set(selectedIds ?? design.scopeContext.children.map(child => child.ref));
+      if (!selectedIds && design.scopeContext.hasMoreChildren) {
+        throw new Error("Selecione as microssequências que deseja editar.");
+      }
+      const required = [];
+      const practiceByUnit = new Map();
+      let plan;
+      for (const ref of ids) {
+        const child = { kind: "didactic_microsequence", ref };
+        const subdesign = await this.controller.loadCourseDesign(courseId, { scope: child, limit: 1 });
+        if (subdesign.courseId !== courseId || subdesign.courseRevision !== design.courseRevision) {
+          throw new Error("O planejamento mudou. Sincronize e reabra a assistência.");
+        }
+        if (!subdesign.targetPlanItems?.evidenceRequirementIds?.length) continue;
+        plan ??= await this.controller.loadAuthoringPlan(courseId);
+        const data = await this.assistanceRequirements(courseId, child, subdesign, plan);
+        for (const item of data.requiredRepresentations) required.push({ ...item, microsequenceId: ref });
+        for (const [id, links] of data.practiceByUnit) practiceByUnit.set(id, links);
+      }
+      return { ...design, requiredRepresentations: required, practiceByUnit };
+    }
+    if (!design.targetPlanItems?.evidenceRequirementIds?.length) return design;
+    return this.assistanceRequirements(courseId, scope, design, await this.controller.loadAuthoringPlan(courseId));
+  }
+
+  async assistanceRequirements(courseId, scope, design, plan) {
     const links = design.targetPlanItems?.evidenceRequirementIds;
-    if (!links?.length) return design;
-    const plan = await this.controller.loadAuthoringPlan(courseId);
     if (plan.courseRevision !== design.courseRevision || plan.courseId !== courseId) {
       throw new Error("O planejamento mudou. Sincronize e reabra a assistência.");
     }
     const requirements = requiredRepresentations(plan.plan, links);
     const practiceByUnit = new Map();
     if (requirements.some(item => item.unidades.length)) {
-      const micro = scope.kind === "didactic_microsequence" ? scope
+      const micro = scope.kind !== "study_unit" ? scope
         : design.scopeContext.ancestors.find(item => item.kind === "didactic_microsequence");
       if (!micro?.ref) throw new Error("Reabra a assistência na microssequência.");
       const seen = new Set();
       let cursor = null;
       do {
         const page = await this.controller.loadAuthoringStudyUnits(courseId, {
-          expectedRevision: design.courseRevision, scope: { kind: "didactic_microsequence", id: micro.ref },
+          expectedRevision: design.courseRevision, scope: { kind: micro.kind, id: micro.ref },
           cursor, limit: 24
         });
         if (page.courseId !== courseId || page.courseRevision !== design.courseRevision ||
@@ -40,9 +66,9 @@ export class CourseStudyBridge {
               seen.has(page.nextCursor.studyUnitId))) {
           throw new Error("Não foi possível conferir as práticas. Sincronize e reabra a assistência.");
         }
-        for (const { studyUnit, designApplication } of page.items) {
-          const practices = designApplication?.practiceApplications;
-          if (practices?.length) practiceByUnit.set(studyUnit.id, practices);
+        for (const item of page.items) {
+          const practices = practicesForEdit(item);
+          if (practices.length) practiceByUnit.set(item.studyUnit.id, practices);
         }
         cursor = page.hasMore ? page.nextCursor : null;
         if (cursor) seen.add(cursor.studyUnitId);

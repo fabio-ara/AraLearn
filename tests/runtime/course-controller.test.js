@@ -2081,6 +2081,7 @@ test("edição estrutural assistida preserva proveniência por Unidade e é rest
   const reader = new CourseController({ api, store });
   const command = {
     requestId: "request-structural-edit-0001",
+    insertedStudyUnitIds: ["unit-new"],
     courseId: COURSE_ID,
     expectedCourseRevision: 4,
     upserts: [{
@@ -2100,8 +2101,9 @@ test("edição estrutural assistida preserva proveniência por Unidade e é rest
   };
   const result = await owner.commitCourseStructuralComposition(command);
   assert.equal(result.courseRevision, 5);
-  assert.deepEqual(calls.slice(0, 2), [["sources", "unit-a"], ["sources", "unit-new"]]);
-  assert.deepEqual(calls[2][1].sourceAttributionApplications, [{
+  assert.deepEqual(calls.map(call => call[0]), ["sources", "commit"]);
+  assert.equal(calls[0][1], "unit-a");
+  assert.deepEqual(calls[1][1].sourceAttributionApplications, [{
     studyUnitId: "unit-a", sourceLinks
   }, {
     studyUnitId: "unit-new", sourceLinks: []

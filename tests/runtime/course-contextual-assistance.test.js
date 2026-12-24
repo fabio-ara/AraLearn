@@ -2401,3 +2401,73 @@ test("conferência inconclusiva do DER deixa de afirmar certeza sem impedir caso
   assert.deepEqual(review.unconfirmed, [blind.questions[1].question]);
   assert.ok(response.candidate.content.length);
 });
+
+test("a edição focal não muda a posição e a lição usa a ordem gravada em cada microssequência", async () => {
+  const { assistanceRepresentationErrors } = await import("../../src/assist/courseContextualAssistance.js");
+  const project = structuredClone(fixture);
+  const lesson = project.courses[0].modules[0].lessons[0];
+  const first = lesson.microsequences[0];
+  const other = structuredClone(first);
+  other.id = "outra";
+  const table = { package: "aralearn.resource.table", version: "1.0.0", id: "dados",
+    data: { columns: ["Código"], rows: [["A"]] } };
+  other.studyUnits = [{ ...other.studyUnits[0], id: "vizinha", content: [table] }];
+  lesson.microsequences.push(other);
+  const [u1, u2] = first.studyUnits;
+  const last = { ...u1, id: "ultima", position: 3, content: [table] };
+  first.studyUnits.push(last);
+  u1.content.push(table);
+  const requirement = { id: "requisito", microsequenceId: first.id, operacao: "Comparar os códigos",
+    unidades: ["aralearn.resource.table@1.0.0"], explicacao: [] };
+  const configuration = { requiredRepresentations: [requirement],
+    practiceByUnit: new Map([[u2.id, [{ evidenceRequirementId: requirement.id }]]]) };
+  const original = structuredClone(lesson);
+  const check = units => assistanceRepresentationErrors({ project, selection, scope: "lesson", configuration,
+    candidate: { microsequences: [{ ...first, studyUnits: units }, other] } });
+  const bare = { ...u1, content: u1.content.slice(0, -1) };
+  assert.equal(check([bare, last, u2]).length, 1);
+  assert.equal(check([bare, u2]).length, 1, "o recurso na vizinha não vale");
+  assert.equal(check([bare, { ...u2, id: "substituta" }, last]).length, 1);
+  assert.deepEqual(check([bare, { ...u2, content: [...u2.content, table] }, last]), []);
+  assert.deepEqual(lesson, original);
+
+  const result = await prepareCourseAssistanceProposal({
+    project: fixture, selection, providerConfig, runtimeConfig,
+    confirmedProposal: { scope: "study_unit", summary: "Corrigir o título.", changes: ["Rever a unidade."],
+      componentNeeds: [{ slot: "content", query: "aralearn.resource.paragraph@1.0.0" }] },
+    fetchImpl: sequenceFetch([{ message: "Revisei.", candidate: { ...validChangedStudyUnit(), position: 4 } }])
+  });
+  assert.equal(result.candidate.position, currentStudyUnit().position);
+});
+
+test("a conferência independente examina o diagrama alterado na microssequência e na lição", async () => {
+  const { input, compose } = relationshipExample("Cada item pertence a um grupo.");
+  const message = "Mostre o vínculo. ".padEnd(3968) + "Um grupo pode existir sem itens.";
+  const project = validateProjectDocument(input.project).value;
+  const micro = structuredClone(project.courses[0].modules[0].lessons[0].microsequences[0]);
+  delete micro.role;
+  delete micro.scopeItemIds;
+  delete micro.explanation;
+  micro.branchOf = null;
+  const diagram = compose(false).candidate.content[1];
+  diagram.data.relationships[0].toCardinality = "one_or_many";
+  micro.studyUnits[0].content.push(diagram);
+  for (const scope of ["didactic_microsequence", "lesson"]) {
+    const requests = [];
+    const candidate = scope === "lesson" ? { microsequences: [micro] } : micro;
+    const change = { message: "Desenhei a relação.", candidate };
+    await assert.rejects(prepareCourseAssistanceProposal({
+      project, selection, scope, runtimeConfig, providerConfig,
+      confirmedProposal: { ...input.confirmedProposal, scope },
+      conversation: [{ role: "user", message }],
+      fetchImpl: sequenceFetch([{ content: ["aralearn.resource.entity_relationship@1.0.0"], response: [], feedback: [] },
+        change, { answers: ["1..1", "0..N"] }, change], requests)
+    }), error => {
+      assert.equal(error.code, "assistance_candidate_invalid");
+      assert.match(JSON.stringify(error.validationErrors), /0\.\.N/u);
+      return true;
+    });
+    const checks = requests.map(r => parsedRequest(r).prompt).filter(p => p.questions);
+    assert.deepEqual(checks.map(p => p.instruction), [message], "uma leitura da regra vale também nos reparos");
+  }
+});

@@ -890,6 +890,10 @@ test("composição contextual encaminha somente versão e origem fechada", async
   let call = null;
   const adapter = {
     async getCourseInstructionalPlan() { return { courseRevision: 4, plan: { evidenceRequirements: [] } }; },
+    async listCourseStudyUnits() {
+      return { items: [{ studyUnit: { id: "unit-a", position: 1 },
+        curriculumPath: { didacticMicrosequence: { id: "micro-a" } } }], hasMore: false };
+    },
     async commitCourseComposition(value) {
       call = value;
       return { courseId: COURSE_ID, revision: 5 };

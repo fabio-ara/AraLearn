@@ -1326,6 +1326,7 @@ async function renderApplication(root, config, authClient, { visitor = false } =
       expectedCourseRevision: value.expectedCourseRevision,
       upserts: value.upserts,
       deletes: value.deletes,
+      ...(value.insertedStudyUnitIds?.length ? { insertedStudyUnitIds: value.insertedStudyUnitIds } : {}),
       ...(metadataChanged ? { courseMetadata: {
         title: value.title ?? after?.title,
         objective: value.objective ?? after?.goal

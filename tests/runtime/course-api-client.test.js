@@ -207,6 +207,7 @@ test("BPMN cliente-router recusa BPMN inválido novo ou preservado sem reler o a
         reads += 1;
         return { items: structuredClone(saved), hasMore: false, nextCursor: null };
       },
+      async getCourseInstructionalPlan() { return { courseRevision: 4, plan: { evidenceRequirements: [] } }; },
       async commitCourseComposition() { writes++; return structuredClone(receipt); }
     });
     const command = { requestId: "request-bpmn-client-001", courseId: COURSE_ID, expectedCourseRevision: 4,

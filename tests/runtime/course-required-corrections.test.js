@@ -289,21 +289,25 @@ test("a correção confronta as oportunidades vinculadas antes e depois do lote 
   }
   const { executeCourseRoute } = await import("../../supabase/functions/_shared/aralearn-authoring/courseRouter.js");
   const adapter = adapterFixture({ units: [initial, practice, later] });
-  const commit = content => executeCourseRoute({
+  const commit = (content, { structural = false, position = 1 } = {}) => executeCourseRoute({
     route: { name: "commitCourseComposition", courseId: COURSE_ID },
     adapter, principal: { ...PRINCIPAL, authenticationKind: "application" },
     request: new Request("http://localhost/v1/courses/" + COURSE_ID + "/composition", {
       method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": "request-assistance-save-0001" },
       body: JSON.stringify({
-        requestId: "request-assistance-save-0001", expectedRevision: 7, expectedStudyUnitVersion: 2,
-        applicationOrigin: "provider_assistance", deletes: [],
+        requestId: "request-assistance-save-0001", expectedRevision: 7,
+        ...(structural ? {} : { expectedStudyUnitVersion: 2, applicationOrigin: "provider_assistance" }), deletes: [],
         upserts: [{ entityType: "study_unit", entityId: initial.studyUnit.id, parentType: "microsequence",
-          parentId: "micro-a", position: 1, content }],
+          parentId: "micro-a", position, content }],
         sourceAttributionApplications: [{ studyUnitId: initial.studyUnit.id, sourceLinks: [] }]
       })
     })
   });
   await assert.rejects(commit(remove.conteudo), error => error.code === "missing_required_representation");
+  await assert.rejects(commit(remove.conteudo, { structural: true }), error => error.code === "missing_required_representation");
+  const kept = unitContent("Mesmo exemplo", [table("t1")]);
+  await assert.rejects(commit(kept, { position: 4 }), error => error.code === "invalid_course_entity_position");
+  await assert.rejects(commit(kept, { structural: true, position: 4 }), error => error.code === "missing_required_representation");
   assert.equal(adapter.commits.length, 0, "o aceite relê a aplicação mesmo sem a prévia");
   await commit(unitContent("Revisão do exemplo", [table("t1")]));
   assert.equal(adapter.commits.length, 1);
@@ -311,6 +315,11 @@ test("a correção confronta as oportunidades vinculadas antes e depois do lote 
   const valid = adapterFixture({ units: [initial, practice, later] });
   await run(valid, [remove, { unidade: 2, conteudo: { ...activity, content: [...content, table("t2")] } }]);
   assert.equal(valid.commits.length, 1);
+  practice.designApplication = null;
+  practice.pendingPracticeRequirementIds = ["ev-1"];
+  const pending = adapterFixture({ units: [initial, practice, later] });
+  await assert.rejects(run(pending, [remove]), error => error.code === "missing_required_representation");
+  await assert.rejects(commit(remove.conteudo), error => error.code === "missing_required_representation");
   const draft = adapterFixture({ units: [unit("unit-1", 1, remove.conteudo), practice, later] });
   await run(draft, [{ unidade: 1, conteudo: unitContent("Outro título", [paragraph("texto1")]) }]);
   assert.equal(draft.commits.length, 1);

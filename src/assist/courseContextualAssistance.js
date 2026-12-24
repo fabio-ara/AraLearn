@@ -1,6 +1,6 @@
 import { applyContentEdits, editSchema, readInParts, writeUnitSequence } from "./assistancePages.js";
 import { studyModelBudget } from "../domain/studyModelBudgets.js";
-import { removedRepresentations, representationChecks } from "../domain/courseDesignParameters.js";
+import { removedRepresentations, representationChecks, unitRepresentationLosses } from "../domain/courseDesignParameters.js";
 import {
   buildStudyUnitProviderRequest,
   callStudyUnitProvider,
@@ -334,7 +334,10 @@ function restoreInternalMicrosequenceMetadata(candidate, currentTarget, scope) {
     }
     return target;
   };
-  if (scope === "didactic_microsequence") {
+  if (scope === "study_unit") {
+    // A edição focal altera o conteúdo, nunca o lugar da unidade no curso.
+    restored.position = currentTarget.position;
+  } else if (scope === "didactic_microsequence") {
     preserveMetadata(restored, currentTarget, { defaultRole: true });
   } else if (scope === "lesson") {
     const currentById = new Map(list(currentTarget?.microsequences)
@@ -344,6 +347,10 @@ function restoreInternalMicrosequenceMetadata(candidate, currentTarget, scope) {
       return preserveMetadata({ ...microsequence }, source, { defaultRole: true });
     });
   }
+  // A mesma posição persistida rege a prévia, a conferência e a releitura.
+  const micros = scope === "lesson" ? list(restored.microsequences) :
+    scope === "didactic_microsequence" ? [restored] : [];
+  for (const micro of micros) list(micro?.studyUnits).sort((a, b) => a?.position - b?.position);
   return restored;
 }
 
@@ -1700,8 +1707,9 @@ function selectionAuthorityErrors(currentTarget, candidate, scope, selectedIds, 
     const candidateMicrosequences = list(candidate?.microsequences);
     const candidateById = new Map(candidateMicrosequences
       .filter((item) => plainObject(item)).map((item) => [item.id, item]));
-    for (const microsequence of list(currentTarget?.microsequences)) {
-      if (!selected.has(microsequence.id) && !same(microsequence, candidateById.get(microsequence.id))) {
+    for (const [index, microsequence] of list(currentTarget?.microsequences).entries()) {
+      if (!selected.has(microsequence.id) && (candidateMicrosequences[index]?.id !== microsequence.id ||
+          !same(microsequence, candidateById.get(microsequence.id)))) {
         errors.push(`A microssequência “${microsequence.title}” não foi escolhida para escrita.`);
       }
     }
@@ -1716,20 +1724,29 @@ function selectionAuthorityErrors(currentTarget, candidate, scope, selectedIds, 
 
 export function assistanceRepresentationErrors({ project, selection, configuration, scope, candidate, explanationOnly }) {
   const required = configuration?.requiredRepresentations ?? [];
-  if (!required.length || scope === "lesson") return [];
+  if (!required.length) return [];
   const current = findPath(project, selection);
-  const sequence = units => units.map(content => ({
-    id: content.id, content, practices: configuration.practiceByUnit?.get(content.id) ?? []
-  }));
-  const before = current.microsequence.studyUnits;
-  const after = scope === "study_unit"
-    ? before.map(unit => unit.id === current.studyUnit.id ? candidate : unit)
-    : candidate.studyUnits;
-  const gaps = explanationOnly
-    ? removedRepresentations(required, "explicacao", [current.microsequence.explanation], [candidate])
-    : removedRepresentations(required, "unidades", sequence(before), sequence(after));
-  return gaps.map(gap => "Preserve o componente obrigatório " + gap.componente +
-    (explanationOnly ? " na Explicação" : " antes da resposta") + " para " + gap.operacao);
+  const perMicro = (micro, after) => unitRepresentationLosses(
+    required.filter(item => !item.microsequenceId || item.microsequenceId === micro.id),
+    micro.studyUnits, after, configuration.practiceByUnit ?? new Map()
+  );
+  const micro = current.microsequence;
+  let gaps;
+  if (explanationOnly) {
+    gaps = removedRepresentations(required, "explicacao", [micro.explanation], [candidate]);
+  } else if (scope === "lesson") {
+    const byId = new Map(candidate.microsequences.map(item => [item.id, item]));
+    gaps = current.lesson.microsequences.flatMap(item =>
+      perMicro(item, byId.get(item.id)?.studyUnits ?? []));
+  } else {
+    gaps = perMicro(micro, scope === "study_unit"
+      ? micro.studyUnits.map(unit => unit.id === current.studyUnit.id ? candidate : unit)
+      : candidate.studyUnits);
+  }
+  return gaps.map(gap => gap.revalidar
+    ? "Preserve a atividade vinculada a “" + gap.operacao + "” ou reveja sua aplicação pedagógica."
+    : "Preserve o componente obrigatório " + gap.componente +
+      (explanationOnly ? " na Explicação" : " antes da resposta") + " para " + gap.operacao);
 }
 
 function validateRenderableCandidate({ project, selection, scope, candidate, selectedIds, appendOnly = false, generation }) {
@@ -2108,8 +2125,16 @@ export async function prepareCourseAssistanceProposal({
           validationErrors = validation.errors;
           continue;
         }
-        if (scope === "study_unit" && conversation.length) {
-          validationErrors = await review([generated.candidate]);
+        const original = new Map(unitsInTarget(scope, target).map(unit => [unit.id, unit]));
+        const toReview = unitsInTarget(scope, generated.candidate).filter(unit => {
+          if (scope === "study_unit" && conversation.length) return true;
+          const before = original.get(unit.id);
+          const changed = unit.content.filter(block =>
+            !same(block, before?.content.find(old => old.id === block.id)));
+          return representationChecks([{ content: changed }]).length > 0;
+        });
+        if (toReview.length) {
+          validationErrors = await review(toReview);
           if (validationErrors.length) continue;
         }
         return finalizePrepared({ scope, message: generated.message, candidate: generated.candidate, validation });
