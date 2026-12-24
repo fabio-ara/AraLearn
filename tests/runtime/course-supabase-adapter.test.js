@@ -1997,6 +1997,7 @@ test("consulta recibo exato de inspeção atual sem ler alvo mutável e valida a
 
 test("lê inspeção curricular com revisão, fila, evidência da prática e link exato da Unidade", async () => {
   let payload = null;
+  let pending = {};
   const value = adapter(async (url, init) => {
     assert.match(url, /\/rpc\/list_owned_course_study_units_for_actor_v2$/u);
     payload = JSON.parse(init.body);
@@ -2038,6 +2039,7 @@ test("lê inspeção curricular com revisão, fila, evidência da prática e lin
           explanationApplications: [{ instructionalAnalysisUnitId: PLAN_ID, developedForms: ["plain_definition"], notApplicable: [] }],
           practiceApplications: [], componentRefs: ["aralearn.resource.paragraph@1.0.0"] },
         designSnapshot: { contract: "aralearn.study-unit-design-snapshot.v2", instructionalAnalysisUnitIds: [PLAN_ID], evidenceRequirementIds: [] },
+        ...pending,
         pendingAuthoringObservationCount: 2,
         updatedAt: "2026-08-17T10:00:00Z",
         ordinal: 1,
@@ -2086,7 +2088,7 @@ test("lê inspeção curricular com revisão, fila, evidência da prática e lin
     });
   });
 
-  const result = await value.listCourseStudyUnits({
+  const inspect = () => value.listCourseStudyUnits({
     principal: { actorId: USER_ID },
     courseId: COURSE_ID,
     expectedRevision: 7,
@@ -2098,6 +2100,7 @@ test("lê inspeção curricular com revisão, fila, evidência da prática e lin
     maxBytes: 262144
   });
 
+  const result = await inspect();
   assert.equal(payload.p_actor_id, USER_ID);
   assert.equal(payload.p_scope_kind, "authoring_part");
   assert.equal(payload.p_anchor_study_unit_id, "unit-a");
@@ -2133,6 +2136,13 @@ test("lê inspeção curricular com revisão, fila, evidência da prática e lin
     `https://app.example/AraLearn/#/estudo/${COURSE_ID}` +
       "?alvo=study_unit&id=unit-a&revisao=7"
   );
+  // O mesmo adaptador deve ler a projeção anterior e a da migração.
+  pending = { pendingPracticeRequirementIds: null };
+  assert.deepEqual(await inspect(), result);
+  pending = { designApplication: null, pendingPracticeRequirementIds: [PLAN_ID] };
+  const [unit] = (await inspect()).items;
+  assert.equal(unit.designApplication, null);
+  assert.deepEqual(unit.pendingPracticeRequirementIds, [PLAN_ID]);
 });
 
 

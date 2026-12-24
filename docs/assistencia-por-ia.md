@@ -174,6 +174,29 @@ versões já instaladas. O resultado é validado novamente no dispositivo, é
 conferido contra as necessidades e as representações obrigatórias aplicáveis, e
 só então passa pelo mecanismo real de apresentação do Estudo.
 
+A seleção, a composição e a conferência recebem o pedido atual completo dentro
+do limite do modelo. O histórico anterior pode ser abreviado. Se uma leitura
+independente do diagrama não conseguir determinar uma regra, a revisão recebe
+essa dúvida junto com o pedido original.
+
+Uma representação exigida para uma prática precisa estar disponível até o
+corpo da tentativa vinculada. Pode mudar de unidade dentro desse intervalo.
+O comentário posterior e as unidades seguintes não atendem a essa exigência.
+A conferência compara o conjunto das mudanças com o material anterior.
+Uma lacuna que já existia não impede outra correção. Na edição de uma lição,
+cada microssequência conserva seus próprios requisitos. A posição gravada
+define a ordem de estudo. Editar o conteúdo de uma unidade preserva essa posição.
+
+Quando uma edição invalida a aplicação pedagógica de uma prática, ficam
+registrados apenas os identificadores dos requisitos que ela atendia para
+proteger as edições seguintes. Isso não aprova o conteúdo alterado. Uma nova
+aplicação substitui esses vínculos pendentes. Para trocar a identidade ou
+a função de uma prática vinculada, reveja sua aplicação na autoria.
+
+Ao alterar um diagrama em uma unidade, microssequência ou lição, a assistência
+confronta a representação com o pedido e o conteúdo original. Uma mudança
+estrutural sem alteração do diagrama dispensa essa conferência adicional.
+
 Acréscimos extensos ao fim de uma microssequência podem ser divididos em um
 plano de etapas. Cada etapa produz uma unidade nova, preserva a continuidade com
 as anteriores e a composição inteira é validada antes de virar prévia. A

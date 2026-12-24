@@ -1,4 +1,5 @@
 import { flattenCourseDocument } from "./courseEntities.js";
+import { canonicalAuthoringValue } from "./courseAuthoringBasis.js";
 
 const SCOPES = new Set([
   "study_unit",
@@ -80,8 +81,8 @@ export function buildCourseAssistanceCompositionChange({
   const afterByKey = new Map(after.map((row) => [rowKey(row), row]));
   const upserts = after.filter((row) => {
     const prior = beforeByKey.get(rowKey(row));
-    return !prior || JSON.stringify(comparableRow(prior)) !==
-      JSON.stringify(comparableRow(row));
+    return !prior || canonicalAuthoringValue(comparableRow(prior)) !==
+      canonicalAuthoringValue(comparableRow(row));
   }).map(comparableRow);
   const deletes = before.filter((row) => !afterByKey.has(rowKey(row)))
     .map(({ entityType, entityId }) => ({ entityType, entityId }));
@@ -93,6 +94,8 @@ export function buildCourseAssistanceCompositionChange({
     upserts: clone(upserts),
     deletes: clone(deletes),
     changedStudyUnitIds: Object.freeze([...changedStudyUnitIds]),
+    insertedStudyUnitIds: changedStudyUnitIds.filter(entityId =>
+      !beforeByKey.has(rowKey({ entityType: "study_unit", entityId }))),
     changed: upserts.length > 0 || deletes.length > 0
   });
 }

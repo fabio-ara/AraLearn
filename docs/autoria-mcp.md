@@ -49,7 +49,7 @@ Há 36 ferramentas de escrita:
 | `definir_acesso_arquivos` | Escolher herança, restrição ou disponibilidade de arquivos de uma fonte. |
 | `definir_politica_revisao` | Escolher entre conteúdo completo salvo e somente conteúdo revisado. |
 | `manter_unidade_analise` | Criar, editar ou remover uma unidade de análise do repertório. |
-| `manter_requisito_evidencia` | Criar, editar ou remover um requisito de evidência. |
+| `manter_requisito_evidencia` | Criar, editar ou remover um requisito. Ao editar `representacoes`, envie a lista completa do percurso a substituir. Omitir um percurso preserva sua lista. Para limpar, envie `[]` nele. O objeto `{}` conserva os dois percursos. |
 | `vincular_repertorio_instrucional` | Salvar a seleção expressa de análise e evidências de uma microssequência. |
 | `registrar_aplicacoes_instrucionais` | Registrar aplicações de conhecimentos nas unidades inspecionadas. |
 | `aplicar_configuracao_instrucional` | Aplicar a intenção às unidades existentes com calibração explícita. |

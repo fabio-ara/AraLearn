@@ -7,7 +7,7 @@ select plan(35);
 select has_function('public','get_aralearn_runtime_manifest',array[]::text[],
   'o banco expõe o manifesto final');
 select is(public.get_aralearn_runtime_manifest()->>'schemaRevision',
-  '20261223231621','o manifesto identifica as capacidades correntes em ordem canônica');
+  '20261224000100','o manifesto identifica as capacidades correntes em ordem canônica');
 select is(has_function_privilege('authenticated','public.record_course_learner_pass_for_actor_v1(uuid,uuid,bigint,text,text,text,text,jsonb,jsonb,text)','EXECUTE'),
   false,'o perfil autenticado não grava leituras fora da validação Edge');
 select is(has_function_privilege('anon','public.get_course_learner_pass_for_actor_v1(uuid,uuid,text,text)','EXECUTE'),

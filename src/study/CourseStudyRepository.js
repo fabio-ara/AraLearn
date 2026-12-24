@@ -1562,11 +1562,11 @@ export class CourseStudyRepository {
     return this.loadProject();
   }
 
-  loadAssistanceConfiguration(courseId, { scope }) {
+  loadAssistanceConfiguration(courseId, options) {
     if (this.visitor || typeof this.bridge.loadAssistanceConfiguration !== "function") {
       throw new TypeError("A assistência de edição exige acesso de proprietário.");
     }
-    return this.bridge.loadAssistanceConfiguration(courseId, { scope });
+    return this.bridge.loadAssistanceConfiguration(courseId, options);
   }
 
   async checkAccess() {

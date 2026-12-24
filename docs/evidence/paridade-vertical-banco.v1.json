@@ -1603,6 +1603,10 @@
       "caseId": "course-authoring-experience"
     },
     {
+      "object": "function:private.preserve_practice_requirements()",
+      "caseId": "course-authoring-experience"
+    },
+    {
       "object": "function:private.raise_course_anchored_annotation_not_found_v1()",
       "caseId": "course-anchored-annotations"
     },
@@ -3077,6 +3081,10 @@
     {
       "object": "trigger:private.course_entities/course_prepared_read_truncate",
       "caseId": "course-shared-transports"
+    },
+    {
+      "object": "trigger:private.course_entities/preserve_practice_requirements",
+      "caseId": "course-authoring-experience"
     },
     {
       "object": "trigger:private.course_instructional_plan_items/course_plan_items_invalidate_source_attribution_v1",

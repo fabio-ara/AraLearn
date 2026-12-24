@@ -44,7 +44,7 @@ export const COURSE_HUMAN_DESIGN_TASK_DEFINITIONS = [
     { ...scopeFields, continuacao: continuation }, ["curso"], true),
   task("manter_unidade_analise", "Manter unidade de análise instrucional", "Cria, edita ou remove um item expresso do repertório do curso, inclusive antes das unidades de estudo. Edição preserva descrição omitida; remoção exige revisar vínculos, aplicações e fontes existentes.",
     maintainFields, ["curso", "operacao"]),
-  task("manter_requisito_evidencia", "Manter requisito de evidência", "Ao criar, indique a operação em enunciado, a evidência em descricao e os componentes de conteúdo necessários em representacoes para cada percurso, inclusive prosa. Copie as referências do índice. A edição preserva os campos omitidos.",
+  task("manter_requisito_evidencia", "Manter requisito de evidência", "Ao criar, indique a operação em enunciado, a evidência em descricao e as referências do índice em representacoes, inclusive para prosa. Ao editar, cada lista substitui só o percurso enviado. Omita ou envie {} para preservar. Use [] no percurso para limpar.",
     evidenceFields, ["curso", "operacao"]),
   task("vincular_repertorio_instrucional", "Vincular repertório à microssequência", "Salva a seleção completa e expressa de análise e evidência desta microssequência. Cobertura curricular e aplicações já salvas são preservadas.",
     { curso: text(300), modulo: reference, licao: reference, microssequencia: reference,

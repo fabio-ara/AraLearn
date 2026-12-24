@@ -7,6 +7,14 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.149] - 2026-12-24
+
+### Corrigido
+
+- Ao revisar uma unidade, microssequência ou lição, a assistência preserva os recursos necessários até a tentativa. A tabela pode passar para o corpo da questão. A proteção continua ao reabrir ou copiar o curso, inclusive quando uma prática aguarda revisão.
+- A assistência considera o pedido completo ao conferir diagramas de entidades e relacionamentos. Na autoria, alterar os recursos de um percurso mantém as escolhas do outro.
+- Ao desdobrar uma unidade, a assistência pode salvar a nova etapa sem perder as referências das unidades já existentes.
+
 ## [0.0.148] - 2026-12-23
 
 ### Corrigido

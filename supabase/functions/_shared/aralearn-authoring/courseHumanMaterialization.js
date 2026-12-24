@@ -1,4 +1,4 @@
-import { requiredRepresentations, missingRepresentations } from "../aralearn/runtime/domain/courseDesignParameters.js";
+import { requiredRepresentations, missingRepresentations, representationOpportunities } from "../aralearn/runtime/domain/courseDesignParameters.js";
 import { AuthoringApiError } from "./errors.js";
 import { coverageAfterWrite } from "./courseLearnerPassTasks.js";
 import { COURSE_AUTHORING_CALIBRATION_RECOVERY } from "./courseKnowledge.js";
@@ -1107,11 +1107,9 @@ export async function preflightHumanCourseMaterialization({ adapter, principal, 
         const requirements = capture(() => requiredRepresentations(context.plan.plan, [id]),
           { microsequence: micro.title }) ?? [];
         gaps.push(...missingRepresentations(requirements, "explicacao", [explanation]));
-        if (complete) {
-          const first = ordered.findIndex(unit => unit.content.response &&
-            unit.practices.some(practice => practice.evidenceRequirementId === id));
-          const eligible = first < 0 ? ordered : ordered.slice(0, first + 1);
-          gaps.push(...missingRepresentations(requirements, "unidades", eligible.map(unit => unit.content)));
+        if (complete && requirements.length) {
+          // A primeira tentativa tem o menor conjunto de componentes disponíveis.
+          gaps.push(...representationOpportunities(requirements[0], ordered)[0].missing);
         }
       }
       for (const gap of gaps) {

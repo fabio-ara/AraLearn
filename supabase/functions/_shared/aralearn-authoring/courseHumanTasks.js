@@ -1310,7 +1310,7 @@ export const COURSE_HUMAN_TASKS = Object.freeze([
 export const COURSE_HUMAN_TASK_CATALOG_ID = "aralearn.human-authoring-tasks";
 export const COURSE_HUMAN_TASK_CATALOG_VERSION = "13.0.0";
 export const COURSE_HUMAN_TASK_CATALOG_HASH =
-  "sha256:fac3d44b5a017cc7f514e29e43c3a4ff89da9dfa3893da5c654bdb611251ed0c";
+  "sha256:38478b092fd19764d778423aee2f72f2c5610e793276943962aac3af9f6c1e9b";
 export const COURSE_HUMAN_TASK_CATALOG_METADATA = Object.freeze({
   id: COURSE_HUMAN_TASK_CATALOG_ID,
   version: COURSE_HUMAN_TASK_CATALOG_VERSION,

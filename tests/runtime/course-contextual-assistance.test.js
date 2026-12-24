@@ -2248,11 +2248,11 @@ test("a seleção editorial pode completar a proposta inicial e só a revisão a
   assert.equal(micro.explanation.content.length, 1);
 });
 
-test("uma relação invertida é confrontada com a regra em leitura cega e refeita sem transmitir a resposta", async () => {
+function relationshipExample(text = "Um grupo pode não ter itens ou ter vários. Cada item pertence a um só grupo.") {
   const project = structuredClone(fixture);
   const micro = project.courses[0].modules[0].lessons[0].microsequences[0];
   const paragraph = currentStudyUnit().content[0];
-  paragraph.data.text = "Um grupo pode não ter itens ou ter vários. Cada item pertence a um só grupo.";
+  paragraph.data.text = text;
   micro.explanation = { title: "Grupos e itens", content: [paragraph] };
   const diagram = swapped => ({
     id: "figura", package: "aralearn.resource.entity_relationship", version: "1.0.0",
@@ -2264,11 +2264,19 @@ test("uma relação invertida é confrontada com a regra em leitura cega e refei
     }
   });
   const compose = swapped => ({ message: "Incluí o desenho.", candidate: { content: [paragraph, diagram(swapped)] } });
-  const requests = [];
-  const result = await prepareCourseAssistanceProposal({
+  const input = {
     project, selection, scope: "didactic_microsequence", explanationOnly: true, providerConfig, runtimeConfig,
     confirmedProposal: { scope: "explanation", summary: "Apresentar os vínculos.", changes: ["Ensinar as duas leituras."],
-      componentNeeds: [{ query: "ensinar a leitura de relações", slot: "content" }] },
+      componentNeeds: [{ query: "ensinar a leitura de relações", slot: "content" }] }
+  };
+  return { input, compose };
+}
+
+test("uma relação invertida é confrontada com a regra em leitura cega e refeita sem transmitir a resposta", async () => {
+  const { input, compose } = relationshipExample();
+  const requests = [];
+  const result = await prepareCourseAssistanceProposal({
+    ...input,
     fetchImpl: sequenceFetch([{ content: ["aralearn.resource.entity_relationship@1.0.0"] }, compose(true),
       { answers: ["1..1", "0..N"] }, compose(false), { errors: [] }], requests)
   });
@@ -2297,4 +2305,169 @@ test("edição focal de capítulo longo usa IDs e preserva todos os componentes 
   const pages = splitReading(text, 64);
   assert.equal(pages.join(""), text);
   assert.ok(pages.every(page => Buffer.byteLength(JSON.stringify(page)) <= 64));
+});
+
+test("a prévia da assistência lê o vínculo salvo e não usa a tabela posterior à prática", async () => {
+  const { CourseStudyBridge } = await import("../../src/study/CourseStudyBridge.js");
+  const { encodeEvidenceDescription } = await import("../../src/domain/courseDesignParameters.js");
+  const project = structuredClone(fixture);
+  const units = project.courses[0].modules[0].lessons[0].microsequences[0].studyUnits;
+  const table = id => ({ id, package: "aralearn.resource.table", version: "1.0.0",
+    data: { columns: ["A", "B"], rows: [["V", "F"]] } });
+  units[0].content.push(table("tabela1"));
+  units.push({ ...currentStudyUnit(), id: "outra", position: 3, content: [table("tabela3")] });
+  const id = "10000000-0000-4000-8000-000000000098";
+  const design = courseDesignFixture(selection);
+  design.targetPlanItems.evidenceRequirementIds = [id];
+  const plan = { evidenceRequirements: [{ id, statement: "Aplicar a regra.",
+    description: encodeEvidenceDescription("Ler os valores.", { unidades: ["aralearn.resource.table@1.0.0"] }) }] };
+  const bridge = new CourseStudyBridge({ controller: {
+    listCourses() {}, loadCourseDocument() {}, clearCourse() {},
+    async loadCourseDesign() { return design; },
+    async loadAuthoringPlan() { return { courseId: selection.courseId, courseRevision: 1, plan }; },
+    async loadAuthoringStudyUnits(_, { cursor }) {
+      const items = units.map((studyUnit, i) => ({ studyUnit,
+        designApplication: i === 1 ? { practiceApplications: [{ evidenceRequirementId: id }] } : null }));
+      return { courseId: selection.courseId, courseRevision: 1, items: cursor ? items.slice(1) : items.slice(0, 1),
+        hasMore: !cursor, nextCursor: cursor ? null : { studyUnitId: units[0].id } };
+    }
+  } });
+  const configuration = await bridge.loadAssistanceConfiguration(selection.courseId,
+    { scope: { kind: "study_unit", ref: selection.studyUnitId } });
+  const calls = [];
+  const run = () => prepareCourseAssistanceProposal({
+    project, selection, configuration, providerConfig, runtimeConfig,
+    confirmedProposal: { scope: "study_unit", summary: "Reescrever o exemplo.", changes: ["Rever a frase."],
+      componentNeeds: [{ slot: "content", query: "aralearn.resource.paragraph@1.0.0" }] },
+    fetchImpl: sequenceFetch([{ message: "Frase revista.", candidate: validChangedStudyUnit() }], calls)
+  });
+  await assert.rejects(run, error => error.code === "assistance_candidate_invalid" &&
+    JSON.stringify(error.validationErrors).includes("aralearn.resource.table"));
+  assert.ok(calls.every(call => !JSON.stringify(call.body).includes(id)), "os vínculos internos ficam na aplicação");
+  const { assistanceRepresentationErrors } = await import("../../src/assist/courseContextualAssistance.js");
+  const candidate = structuredClone(project.courses[0].modules[0].lessons[0].microsequences[0]);
+  const check = () => assistanceRepresentationErrors({
+    project, selection, configuration, scope: "didactic_microsequence", candidate
+  });
+  const moved = candidate.studyUnits[0].content.pop();
+  candidate.studyUnits[1].feedback.push(moved);
+  assert.equal(check().length, 1, "a referência no comentário não vale antes da tentativa");
+  candidate.studyUnits[1].content.push(candidate.studyUnits[1].feedback.pop());
+  assert.deepEqual(check(), [], "a assistência também compara o lote inteiro no aceite");
+  units[0].content.pop();
+  units[2].content = [currentStudyUnit().content[0]];
+  assert.equal((await run()).candidate.title, "Regra central revisada", "minuta com lacuna anterior");
+});
+
+test("pedido atual integral chega à seleção, composição, conferência cega e revisão do DER", async () => {
+  const { input, compose } = relationshipExample("Cada item pertence a um grupo.");
+  const rule = "Um grupo pode existir sem itens.";
+  const details = "Contexto de exemplo. ".repeat(200).slice(0, 4000 - rule.length - 2).trimEnd();
+  const selection = { content: ["aralearn.resource.entity_relationship@1.0.0"] };
+  for (const message of [rule + " " + details, details + " " + rule]) {
+    const requests = [];
+    const invalid = compose(false);
+    invalid.candidate.content[1].data.relationships[0].toCardinality = "one_or_many";
+    const conversation = [{ role: "user", message: "Antes. ".repeat(400) },
+      { role: "user", message }, { role: "assistant", message: "Vou incluir o diagrama." }];
+    const result = await prepareCourseAssistanceProposal({ ...input, conversation,
+      fetchImpl: sequenceFetch([selection, invalid, { answers: ["1..1", "0..N"] }, compose(false), { errors: [] }], requests) });
+    const prompts = requests.map(r => parsedRequest(r).prompt);
+    const same = value => assert.ok(value === message, "o pedido atual chegou com " + value?.length + " de " + message.length + " caracteres");
+    same(prompts[0].pedido);
+    same(prompts[1].conversation.at(-2).message);
+    assert.ok(prompts[1].conversation[0].message.length <= 1400);
+    same(prompts[2].instruction);
+    same(prompts[3].conversation.at(-2).message);
+    same(prompts[4].instruction);
+    assert.equal(result.candidate.content[1].data.relationships[0].toCardinality, "zero_or_many");
+    assert.equal(prompts[3].repair.errors.length, 1);
+  }
+  await assert.rejects(prepareCourseAssistanceProposal({ ...input,
+    conversation: [{ role: "user", message: "a".repeat(4001) }],
+    fetchImpl: async () => assert.fail("excesso deve ser detectado localmente")
+  }), err => err.code === "assistance_instruction_invalid");
+});
+
+test("conferência inconclusiva do DER deixa de afirmar certeza sem impedir caso ilustrativo", async () => {
+  const { input, compose } = relationshipExample("Cada item pertence a um grupo.");
+  const requests = [];
+  const response = await prepareCourseAssistanceProposal({ ...input,
+    conversation: [{ role: "user", message: "Apresente uma hipótese ilustrativa para os grupos." }],
+    fetchImpl: sequenceFetch([{ content: ["aralearn.resource.entity_relationship@1.0.0"] },
+      compose(false), { answers: ["1..1", null] }, { errors: [] }], requests) });
+  const blind = parsedRequest(requests[2]).prompt;
+  const review = parsedRequest(requests[3]).prompt;
+  assert.deepEqual(review.unconfirmed, [blind.questions[1].question]);
+  assert.ok(response.candidate.content.length);
+});
+
+test("a edição focal não muda a posição e a lição usa a ordem gravada em cada microssequência", async () => {
+  const { assistanceRepresentationErrors } = await import("../../src/assist/courseContextualAssistance.js");
+  const project = structuredClone(fixture);
+  const lesson = project.courses[0].modules[0].lessons[0];
+  const first = lesson.microsequences[0];
+  const other = structuredClone(first);
+  other.id = "outra";
+  const table = { package: "aralearn.resource.table", version: "1.0.0", id: "dados",
+    data: { columns: ["Código"], rows: [["A"]] } };
+  other.studyUnits = [{ ...other.studyUnits[0], id: "vizinha", content: [table] }];
+  lesson.microsequences.push(other);
+  const [u1, u2] = first.studyUnits;
+  const last = { ...u1, id: "ultima", position: 3, content: [table] };
+  first.studyUnits.push(last);
+  u1.content.push(table);
+  const requirement = { id: "requisito", microsequenceId: first.id, operacao: "Comparar os códigos",
+    unidades: ["aralearn.resource.table@1.0.0"], explicacao: [] };
+  const configuration = { requiredRepresentations: [requirement],
+    practiceByUnit: new Map([[u2.id, [{ evidenceRequirementId: requirement.id }]]]) };
+  const original = structuredClone(lesson);
+  const check = units => assistanceRepresentationErrors({ project, selection, scope: "lesson", configuration,
+    candidate: { microsequences: [{ ...first, studyUnits: units }, other] } });
+  const bare = { ...u1, content: u1.content.slice(0, -1) };
+  assert.equal(check([bare, last, u2]).length, 1);
+  assert.equal(check([bare, u2]).length, 1, "o recurso na vizinha não vale");
+  assert.equal(check([bare, { ...u2, id: "substituta" }, last]).length, 1);
+  assert.deepEqual(check([bare, { ...u2, content: [...u2.content, table] }, last]), []);
+  assert.deepEqual(lesson, original);
+
+  const result = await prepareCourseAssistanceProposal({
+    project: fixture, selection, providerConfig, runtimeConfig,
+    confirmedProposal: { scope: "study_unit", summary: "Corrigir o título.", changes: ["Rever a unidade."],
+      componentNeeds: [{ slot: "content", query: "aralearn.resource.paragraph@1.0.0" }] },
+    fetchImpl: sequenceFetch([{ message: "Revisei.", candidate: { ...validChangedStudyUnit(), position: 4 } }])
+  });
+  assert.equal(result.candidate.position, currentStudyUnit().position);
+});
+
+test("a conferência independente examina o diagrama alterado na microssequência e na lição", async () => {
+  const { input, compose } = relationshipExample("Cada item pertence a um grupo.");
+  const message = "Mostre o vínculo. ".padEnd(3968) + "Um grupo pode existir sem itens.";
+  const project = validateProjectDocument(input.project).value;
+  const micro = structuredClone(project.courses[0].modules[0].lessons[0].microsequences[0]);
+  delete micro.role;
+  delete micro.scopeItemIds;
+  delete micro.explanation;
+  micro.branchOf = null;
+  const diagram = compose(false).candidate.content[1];
+  diagram.data.relationships[0].toCardinality = "one_or_many";
+  micro.studyUnits[0].content.push(diagram);
+  for (const scope of ["didactic_microsequence", "lesson"]) {
+    const requests = [];
+    const candidate = scope === "lesson" ? { microsequences: [micro] } : micro;
+    const change = { message: "Desenhei a relação.", candidate };
+    await assert.rejects(prepareCourseAssistanceProposal({
+      project, selection, scope, runtimeConfig, providerConfig,
+      confirmedProposal: { ...input.confirmedProposal, scope },
+      conversation: [{ role: "user", message }],
+      fetchImpl: sequenceFetch([{ content: ["aralearn.resource.entity_relationship@1.0.0"], response: [], feedback: [] },
+        change, { answers: ["1..1", "0..N"] }, change], requests)
+    }), error => {
+      assert.equal(error.code, "assistance_candidate_invalid");
+      assert.match(JSON.stringify(error.validationErrors), /0\.\.N/u);
+      return true;
+    });
+    const checks = requests.map(r => parsedRequest(r).prompt).filter(p => p.questions);
+    assert.deepEqual(checks.map(p => p.instruction), [message], "uma leitura da regra vale também nos reparos");
+  }
 });

@@ -1,7 +1,7 @@
 import { RESOURCE_PACKAGE_REGISTRY } from "../resources/packages/index.js";
 import { inspectBpmnSemantics } from "../resources/packages/bpmn-process/semantics.js";
 import { courseSourceOccurrenceResolves, listCourseSourceOccurrenceTargets } from "./courseSourceOccurrences.js";
-import { missingRepresentations, requiredRepresentations, representationChecks } from "./courseDesignParameters.js";
+import { missingRepresentations, requiredRepresentations, representationChecks, representationOpportunities } from "./courseDesignParameters.js";
 import { learnerBlockText } from "./courseLearnerView.js";
 import { inspectCourseAudioReadiness } from "./courseMedia.js";
 import { CONTEXTUAL_STUDY_TOOLS } from "../resources/studySupport.js";
@@ -317,11 +317,17 @@ export function representationCommitmentIssues(basis) {
   for (const item of evidenceRequirements) {
     if (!linked.has(item.id)) continue;
     const [requirement] = requiredRepresentations({ evidenceRequirements: [item] }, [item.id]);
-    if (requirement) requirements.push({ id: item.id, ...requirement });
+    if (requirement) requirements.push(requirement);
   }
   if (!requirements.length) return issues;
   const explanation = basis.microsequence?.explanation;
   const explanationContents = explanation ? [evidenceContent(explanation)] : [];
+  const sequence = units.map(unit => ({
+    id: unit?.id ?? unit?.content?.id,
+    content: { ...evidenceContent(unit?.content), response: unit?.content?.response },
+    practices: Array.isArray(unit?.application?.practiceApplications)
+      ? unit.application.practiceApplications : []
+  }));
   const addIssues = (requirement, percurso, missing, extra = {}) => {
     for (const { componente } of missing ?? []) {
       const path = percurso === "explicacao"
@@ -344,26 +350,13 @@ export function representationCommitmentIssues(basis) {
         missingRepresentations([requirement], "explicacao", explanationContents));
     }
     if (!requirement.unidades?.length) continue;
-    let attempted = false;
-    for (const [index, unit] of units.entries()) {
-      const applications = Array.isArray(unit?.application?.practiceApplications)
-        ? unit.application.practiceApplications : [];
-      if (!applications.some(application => application?.evidenceRequirementId === requirement.id)) continue;
-      if (!unit?.content?.response) continue;
-      attempted = true;
-      const eligible = units.slice(0, index + 1).map(item => evidenceContent(item?.content));
-      const missing = missingRepresentations([requirement], "unidades", eligible);
-      if (!missing.length) continue;
-      const posicao = unitPosition(unit, index);
-      const unidade = typeof unit?.content?.title === "string" ? unit.content.title : "";
-      addIssues(requirement, "unidades", missing,
-        { unidadeId: unit?.id ?? unit?.content?.id ?? null, unidadeIndice: index, posicao, unidade });
-    }
-    if (!attempted && units.length) {
-      const last = units.at(-1);
-      addIssues(requirement, "unidades", missingRepresentations([requirement], "unidades",
-        units.map(unit => evidenceContent(unit.content))), { posicao: unitPosition(last, units.length - 1),
-        unidade: last.content?.title ?? "", unidadeIndice: units.length - 1, unidadeId: last.id ?? null });
+    for (const { index, missing } of representationOpportunities(requirement, sequence)) {
+      const unit = units[index];
+      if (!unit || !missing.length) continue;
+      addIssues(requirement, "unidades", missing, {
+        unidadeId: sequence[index].id ?? null, unidadeIndice: index, posicao: unitPosition(unit, index),
+        unidade: typeof unit.content?.title === "string" ? unit.content.title : ""
+      });
     }
   }
   return issues;

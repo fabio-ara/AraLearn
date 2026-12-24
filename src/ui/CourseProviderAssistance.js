@@ -2,6 +2,7 @@ import { studyModelBudget } from "../domain/studyModelBudgets.js";
 import { explanationRenderingUnit } from "../study/studyExplanation.js";
 import { markStudySuggestions } from "./studyAssistanceHighlights.js";
 import {
+  assistanceRepresentationErrors,
   buildCourseAssistanceContext,
   prepareCourseAssistanceProposal,
   requestCourseAssistanceDiscussion,
@@ -561,6 +562,8 @@ export function createCourseProviderAssistance({
     const candidate = prepared;
     render();
     try {
+      const gaps = assistanceRepresentationErrors({ ...active, candidate: candidate.candidate, scope: candidate.scope });
+      if (gaps.length) throw new Error(gaps[0]);
       await Promise.resolve(active.onApplyDraft(candidate, { save }));
       if (!active || epoch !== requestEpoch) return false;
       return close({ resume: false, restoreFocus: !active.explanationOnly });

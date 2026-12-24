@@ -21,6 +21,10 @@ v10](revisao-v10-estudo-implementacao.md) situa a publicação da versão 0.0.10
 Outros termos recorrentes estão no
 [glossário técnico](glossario-tecnico.md).
 
+## 20261224000100 — vínculos de prática durante a revisão
+
+Quando uma edição invalida a aplicação pedagógica de uma unidade, a inspeção da unidade conserva os identificadores dos requisitos que a prática atendia. A próxima edição pode assim preservar os recursos necessários antes da resposta. A reaplicação explícita substitui essa pendência. Ao copiar o curso, os vínculos pendentes passam a apontar para os requisitos correspondentes no novo plano. A migração não reconstitui vínculos perdidos anteriormente e mantém as permissões de leitura.
+
 ## 20261223231621 — requisitos de evidência no planejamento e no repertório
 
 A leitura do plano e a consulta de repertório voltam a entregar a descrição gravada em cada requisito. É nesse campo que o autor registra quais componentes usar na Explicação e nas unidades. A produção e a assistência de estudo podem conferir essas escolhas ao retomar a microssequência. A migração altera as duas funções de leitura e a revisão do manifesto. Conserva textos livres, cursos, progresso e permissões.

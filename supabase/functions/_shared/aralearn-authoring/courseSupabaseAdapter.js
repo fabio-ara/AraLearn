@@ -427,7 +427,7 @@ function normalizeInspectionPage(
   }
   const items = value.items.map((item) => {
     const itemFields = new Set(INSPECTION_ITEM_FIELDS);
-    for (const field of ["contentReview", "pendingAuthoringObservationCount", "designApplication", "designSnapshot"]) {
+    for (const field of ["contentReview", "pendingAuthoringObservationCount", "designApplication", "designSnapshot", "pendingPracticeRequirementIds"]) {
       if (item && Object.hasOwn(item, field)) itemFields.add(field);
     }
     if (!exactRecord(item, itemFields) || !jsonRecord(item.studyUnit) ||
@@ -460,6 +460,11 @@ function normalizeInspectionPage(
     const studyUnitValidation = validateCourseEntityContent("study_unit", item.studyUnit);
     if (!studyUnitValidation.valid) invalidInspectionRead();
     const reviewMetadata = {};
+    if (item.pendingPracticeRequirementIds != null) {
+      const ids = item.pendingPracticeRequirementIds;
+      if (!Array.isArray(ids) || ids.some(id => typeof id !== "string" || !boundedInspectionId(id))) invalidInspectionRead();
+      reviewMetadata.pendingPracticeRequirementIds = [...ids];
+    }
     for (const field of ["designApplication", "designSnapshot"]) if (Object.hasOwn(item, field)) {
       if (item[field] !== null && (!jsonRecord(item[field]) ||
           new TextEncoder().encode(JSON.stringify(item[field])).byteLength > 65_536)) invalidInspectionRead();
