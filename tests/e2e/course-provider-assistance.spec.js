@@ -375,6 +375,13 @@ test("configuração ausente preserva a mensagem e revela o primeiro campo neces
   })).toHaveAttribute("aria-expanded", "true");
   await expect(dialog.locator("[data-course-assistance-provider]"))
     .toBeFocused();
+  const info = dialog.getByRole("button", { name: "Informações sobre a chave e o envio" });
+  await info.press("Enter");
+  const details = page.getByRole("dialog", { name: "Chave e envio de dados" });
+  await expect(details).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(details).toBeHidden();
+  await expect(info).toBeFocused();
   await dialog.getByRole("button", { name: "Configurar IA" }).click();
   await expect(connection.getByRole("button", {
     name: "Configurar IA"
@@ -526,6 +533,7 @@ const mountStudyChat = async ({ project, unitConfig, microConfig, userId, naviga
     }
   });
   state.sync = value => app.setSynchronizationState(value);
+  state.back = () => app.handleBack();
   await app.openEntityPath([course.id, mod.id, lesson.id, micro.id, unit.id]);
 };
 
@@ -582,7 +590,27 @@ for (const [width, height] of [[320, 640], [360, 740], [390, 844], [430, 932], [
     const initialFields = await fields();
     expect(initialFields.every(([, , , h]) => h === 44)).toBe(true);
     await dialog.getByLabel("Serviço").selectOption("opencode-go");
-    await expect(dialog.getByText(/A chave e a conversa passam/u)).toBeVisible();
+    const notice = page.getByText(/A chave e a conversa passam/u);
+    await expect(notice).toBeHidden();
+    const info = dialog.getByRole("button", { name: "Informações sobre a chave e o envio" });
+    await expect(info).toHaveAttribute("aria-haspopup", "dialog");
+    await expect(info).toHaveCSS("width", "44px");
+    await dialog.getByLabel("Chave do OpenCode Go").fill("chave-ficticia");
+    await dialog.getByLabel("Mensagem").fill("Dúvida em andamento");
+    await info.click();
+    const details = page.getByRole("dialog", { name: "Chave e envio de dados" });
+    await expect(details).toBeVisible();
+    await expect(details).toContainText("só neste dispositivo e nesta conta");
+    await expect(notice).toBeVisible();
+    await expect(details).toContainText("OpenCode Go");
+    await expect(details).toContainText("não grava a chave");
+    await expect(details).toContainText("O envio ao DeepSeek é direto.");
+    await details.getByRole("button", { name: "Fechar informações" }).click();
+    await expect(notice).toBeHidden();
+    await expect(info).toBeFocused();
+    await expect(dialog.getByLabel("Chave do OpenCode Go")).toHaveValue("chave-ficticia");
+    await expect(dialog.getByLabel("Mensagem")).toHaveValue("Dúvida em andamento");
+    expect(await page.evaluate(() => globalThis.__studyChat.requests.length)).toBe(0);
     expect(await fields()).toEqual(initialFields);
     expect(await geometry()).toEqual(base);
     await dialog.getByLabel("Serviço").selectOption("deepseek");
@@ -669,6 +697,11 @@ test("texto longo e área útil reduzida conservam o envio e a rolagem independe
   expect(await send.boundingBox()).toEqual(position);
   await dialog.getByRole("button", { name: "Configurar IA" }).click();
   await expect(dialog.getByLabel("Serviço")).toBeInViewport();
+  const info = dialog.getByRole("button", { name: "Informações sobre a chave e o envio" });
+  await info.click();
+  await expect(page.getByRole("dialog", { name: "Chave e envio de dados" })).toBeInViewport({ ratio: 1 });
+  await page.evaluate(() => globalThis.__studyChat.back());
+  await expect(info).toBeFocused();
   await dialog.getByLabel("Chave da DeepSeek").scrollIntoViewIfNeeded();
   await expect(dialog.getByLabel("Chave da DeepSeek")).toBeInViewport();
   expect(await send.boundingBox()).toEqual(position);
@@ -759,6 +792,13 @@ test("a barra permanece, a conversa acompanha a unidade e a Explicação tem con
   await ai.click();
   await expect(sheet.locator("[data-course-assistance]")).toBeVisible();
   await expect(chat.locator("li")).toHaveCount(0);
+  await chat.getByRole("button", { name: "Configurar IA" }).click();
+  const info = chat.getByRole("button", { name: "Informações sobre a chave e o envio" });
+  await info.click();
+  await expect(page.getByRole("dialog", { name: "Chave e envio de dados" })).toBeVisible();
+  await page.evaluate(() => globalThis.__studyChat.back());
+  await expect(info).toBeFocused();
+  await chat.getByRole("button", { name: "Configurar IA" }).click();
   await sendChat(chat, "Explique o exemplo da inscrição.");
   await expect(chat.locator(".is-assistant")).toHaveCount(1);
   expect(await sheet.boundingBox()).toEqual(frame);
