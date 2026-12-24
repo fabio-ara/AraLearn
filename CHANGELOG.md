@@ -7,6 +7,12 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.150] - 2026-12-24
+
+### Alterado
+
+- Em **Configurar IA**, o botão de informação ao lado de **Serviço** mostra onde a chave fica salva e como a conversa é enviada. Ao fechar o aviso, os campos preenchidos e a mensagem em rascunho permanecem no painel.
+
 ## [0.0.149] - 2026-12-24
 
 ### Corrigido
