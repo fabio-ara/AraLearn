@@ -114,7 +114,16 @@
   padding-inline: 9px;
   background: transparent;
 }
-.course-turns [data-author=accept] { background: var(--action-primary); color: white; }
+.course-turns [data-author=accept], .course-turn-status [data-author=reenter] {
+  background: var(--action-primary);
+  color: white;
+}
+.course-turns [data-author=accept]:disabled, .course-composer-buttons [data-author=send]:disabled {
+  background: transparent;
+  color: inherit;
+  opacity: .6;
+  cursor: default;
+}
 .course-ia-dialog {
   position: fixed;
   inset: 0;

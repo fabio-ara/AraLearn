@@ -710,6 +710,28 @@ test("erro de confirmação no callback é removido da URL e exposto à porta de
   assert.deepEqual(historyCalls[0], [null, "", "/app/?origem=email"]);
 });
 
+test("a nova entrada encerra apenas a sessão local e preserva o alcance da saída comum", async () => {
+  const paths = [];
+  const store = createSessionStore();
+  const auth = new SupabaseAuthClient({
+    projectUrl: "https://projeto.supabase.co",
+    publishableKey: "public-key",
+    sessionStore: store,
+    fetchImpl: async (url) => {
+      if (url.includes("grant_type=password")) return response(200, session());
+      paths.push(url.slice(url.indexOf("/auth/v1")));
+      return response(204, null);
+    }
+  });
+  for (const options of [{ local: true }, undefined]) {
+    await auth.signIn({ email: "pessoa@example.com", password: "segredo" });
+    await auth.signOut(options);
+    assert.equal(auth.getSession(), null);
+    assert.equal(await store.getSyncState("auth.session"), null);
+  }
+  assert.deepEqual(paths, ["/auth/v1/logout?scope=local", "/auth/v1/logout"]);
+});
+
 test("renovação em voo não ressuscita a sessão depois de sair", async () => {
   const store = createSessionStore();
   let releaseRefresh;

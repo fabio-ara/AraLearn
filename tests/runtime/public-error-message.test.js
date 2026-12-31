@@ -6,6 +6,13 @@ import { publicErrorMessage } from "../../src/ui/publicErrorMessage.js";
 
 const FALLBACK = "Não foi possível carregar esta área agora.";
 
+test("somente a restrição de sessão de criação pede nova entrada em vez de negar permissão", () => {
+  assert.match(publicErrorMessage({ status: 403, code: "course_creation_session_expired" }, FALLBACK),
+    /entre novamente na mesma conta/);
+  assert.doesNotMatch(publicErrorMessage({ status: 403, code: "authoring_disabled" }, FALLBACK),
+    /entre novamente/);
+});
+
 test("fronteira pública preserva uma orientação humana segura", () => {
   assert.equal(
     publicErrorMessage(

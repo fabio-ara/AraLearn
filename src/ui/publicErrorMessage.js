@@ -29,6 +29,9 @@ export function publicErrorMessage(error, fallback, { conflict = "", network = "
   const message = String(error?.message || (typeof error === "string" ? error : "")).trim();
   const code = errorCode(error);
   const status = errorStatus(error);
+  if (code === "course_creation_session_expired") {
+    return "Para criar ou copiar um curso, entre novamente na mesma conta.";
+  }
   if (code === "person_handle_unavailable" || code === "ph409") {
     return "Este identificador já está em uso. Escolha outro.";
   }

@@ -517,11 +517,12 @@ export class SupabaseAuthClient {
     );
   }
 
-  async signOut() {
+  async signOut({ local = false } = {}) {
     const accessToken = this.session?.access_token || null;
     if (accessToken) {
       try {
-        await this.http.request("/auth/v1/logout", { method: "POST", accessToken });
+        const path = local ? "/auth/v1/logout?scope=local" : "/auth/v1/logout";
+        await this.http.request(path, { method: "POST", accessToken });
       } catch {
         // A revogação remota pode falhar offline; o token local nunca deve sobreviver ao pedido de saída.
       }

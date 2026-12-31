@@ -24,6 +24,7 @@ const COURSE_TURN_STAGES = new Set([
   "conversa", "leitura", "planejamento", "producao", "revisao", "resultado"
 ]);
 const COURSE_TURN_MAX_TOKENS = 8192;
+const EXPANDED_OUTPUT = 16384;
 const COURSE_TURN_TIMEOUT_MS = 270_000;
 // Identidade estável da estratégia e do formato, independente de credencial,
 // latência e preferências visuais. Guias, contratos e dados entram no juízo.
@@ -149,13 +150,18 @@ function buildCourseTurnRequest({ configuration, sessionId, system, context, usa
     throw invalidRequest("A etapa da autoria é inválida.");
   }
   const interrupted = wireContext.resultados?.at(-1)?.resultado?.codigo === "provider_output_incomplete";
+  const reasoning = studyModelBudget(configuration).reasoning;
+  // The initial proposal must account for each document. Follow-up
+  // checks have a narrower task and keep their ordinary budget.
+  const compareDocuments = reasoning?.recoveryTokens && wireContext.etapa === "conversa" &&
+    !wireContext.curso && !wireContext.proximoPasso?.operacao && wireContext.anexos?.length > 1;
   const expanded = configuration.providerId !== "opencode-go" &&
-    (["planejamento", "producao"].includes(wireContext.etapa) ||
+    (compareDocuments || ["planejamento", "producao"].includes(wireContext.etapa) ||
      wireContext.leituraAtual?.revisaoPedagogica?.etapa === "confronto" ||
      interrupted);
   // A long reasoning response can leave too little room for a complete
   // chapter even in the larger budget. Only enlarge an actual recovery.
-  const recovery = (interrupted || recoverLength === true) && studyModelBudget(configuration).reasoning?.recoveryTokens;
+  const recovery = (interrupted || recoverLength === true) && reasoning?.recoveryTokens;
   const request = {
     model: configuration.model,
     ...providerRouting(configuration.providerId),
@@ -165,7 +171,7 @@ function buildCourseTurnRequest({ configuration, sessionId, system, context, usa
     ],
     response_format: { type: "json_object" },
     ...modelReasoning(configuration),
-    max_tokens: recovery || (expanded ? 16384 : COURSE_TURN_MAX_TOKENS)
+    max_tokens: recovery || (expanded ? EXPANDED_OUTPUT : COURSE_TURN_MAX_TOKENS)
   };
   const serializedRequest = JSON.stringify(request);
   const requestBytes = encoder.encode(serializedRequest).byteLength;
@@ -519,7 +525,7 @@ export async function inferCourseTurn(options = {}) {
     const timer = globalThis.setTimeout(() => {
       timedOut = true;
       controller.abort();
-    }, COURSE_TURN_TIMEOUT_MS);
+    }, COURSE_TURN_TIMEOUT_MS * Math.max(1, request.max_tokens / EXPANDED_OUTPUT));
     try {
       let response;
       try {

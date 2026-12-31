@@ -84,17 +84,18 @@ function usageText(row) {
   return lines.join("\n");
 }
 
-function markup(row, busy, warning) {
+function markup(row, busy, warning, reenter) {
   const job = row.question ?? row.job;
   const messages = row.history.map(item => `<article class="turn-${item.role}">
     <div${item.summary ? ' class="course-offer"' : ""}><span>${escape(item.summary ?? item.text)}</span>${item.summary ?
       action("proposal-details", "info", "Ver proposta completa", 'aria-haspopup="dialog" data-id="' + escape(item.id) + '"') : ""}</div>${(item.files ?? []).map(name => "<small>" + escape(name) + "</small>").join("")}
     ${item.decision ? "<strong>" + escape(item.decision) + "</strong>" : ""}
     ${row.proposal && row.proposal.id === item.id ? `<div class="turn-actions">
-      <button type="button" data-author="accept" data-id="${item.id}">${row.courseId ? "Aplicar proposta" : "Criar curso privado"}</button>
+      <button type="button" data-author="accept" data-id="${item.id}"${reenter ? " disabled" : ""}>${row.courseId ? "Aplicar proposta" : "Criar curso privado"}</button>
       <button type="button" data-author="decline" data-id="${item.id}">Recusar</button></div>` : ""}</article>`).join("");
   const files = row.staged.map(item => `<span>${escape(item.name)}${action("remove", "trash", "Retirar " + escape(item.name), 'data-id="' + item.id + '"')}</span>`).join("");
   const status = busy ? `<span>${escape(job?.subject || "Conferindo")}</span><button type="button" data-author="pause">Pausar</button>` :
+    reenter ? '<span>Para criar o curso, entre na mesma conta. O rascunho fica neste dispositivo.</span><button type="button" data-author="reenter">Entrar novamente</button>' :
     !row.proposal && needsCourseRequest(job) ?
       `<span>${escape(job.progress.halted)}</span><button type="button" data-author="adjust">Ajustar pedido</button>` :
     job && !row.proposal ? `<span>Em pausa · ${escape(job.blocked || job.checkpoint || job.subject)}</span>${job.uncertain ?
@@ -106,7 +107,7 @@ function markup(row, busy, warning) {
        placeholder="${row.courseId ? "O que quer fazer no curso?" : "Descreva o curso…"}">${escape(row.draft)}</textarea>
     <div class="course-composer-buttons">${action("attach", "paperclip", "Anexar PDF ou TXT")}
       ${action("settings", "settings", "Configurar autoria por IA")}
-      ${action("send", "arrow-up", "Enviar mensagem")}</div></div>`;
+      ${action("send", "arrow-up", "Enviar mensagem", reenter ? "disabled" : "")}</div></div>`;
 }
 
 // No queue, local conversation or provider settings are read until the server
@@ -153,7 +154,7 @@ export function createCourseConversation(options) {
   };
 }
 
-function openCourseConversation({ root, editorRoot, api, controller, store, session, redraw, onChanged }, checkAccess, disable) {
+function openCourseConversation({ root, editorRoot, api, controller, store, session, redraw, onChanged, onReenter }, checkAccess, disable) {
   const account = api.authClient.getSession()?.user?.id;
   const rows = new Map();
   const owned = new Map();
@@ -162,6 +163,7 @@ function openCourseConversation({ root, editorRoot, api, controller, store, sess
   const slots = new Map();
   let selectedId = "";
   let selectedByUser = false;
+  let creationExpired = false;
   let destroyed = false;
   let pending = null;
   let authorized = null;
@@ -181,6 +183,13 @@ function openCourseConversation({ root, editorRoot, api, controller, store, sess
     }
   }
   const storageError = row => warn(row, "Não foi possível guardar as últimas mudanças neste dispositivo. Confira o espaço e as outras abas.");
+  function needsLogin(row, error) {
+    if (row.courseId || !current(row) || error?.code !== "course_creation_session_expired") return false;
+    creationExpired = true;
+    notices.delete(row.thread);
+    update();
+    return true;
+  }
   function queue(row, write) {
     const previous = slots.get(row.thread) ?? Promise.resolve();
     const next = previous.catch(() => {}).then(write);
@@ -259,6 +268,10 @@ function openCourseConversation({ root, editorRoot, api, controller, store, sess
     notices.delete(row.thread);
     try {
       await save(row);
+      // Check before spending on a new proposal. Only acceptance binds
+      // a generation. A pending creation must reconcile its original request.
+      if (!row.courseId && !row.job?.creation) await api.getCourseCreationGeneration();
+      if (task.signal.aborted || !current(row)) return;
       await runCourseTurn({ row, api, config, signal: task.signal, checkAccess,
         requestGo: input => api.requestGoAuthoring(input),
         active: () => current(row) && configFor()?.apiKey === config.apiKey,
@@ -278,6 +291,7 @@ function openCourseConversation({ root, editorRoot, api, controller, store, sess
     } catch (error) {
       if (!current(row)) return;
       if (error.code === "authoring_disabled") return disable();
+      if (needsLogin(row, error)) return;
       if (error.code === "course_revision_conflict" || error.status === 410) {
         row.history.push({ role: "status", text: error.status === 410 ?
           "O pedido de criação expirou. Confira os dados e faça um novo pedido." :
@@ -291,6 +305,9 @@ function openCourseConversation({ root, editorRoot, api, controller, store, sess
         void reloadDetails(row);
       } else if (!task.signal.aborted) {
         if (turn.blocked) notices.delete(row.thread);
+        else if (error.code === "provider_timeout") {
+          notices.set(row.thread, "O serviço de IA demorou a responder. A solicitação ficou em pausa.");
+        }
         else notices.set(row.thread, publicErrorMessage(error, turn.pending || turn.creation ?
           "Gravação em conferência. Retome para verificar o resultado." :
           "Não foi possível continuar. Confira a conexão e o serviço de IA."));
@@ -302,6 +319,11 @@ function openCourseConversation({ root, editorRoot, api, controller, store, sess
     }
   }
   async function reloadDetails(row) {
+    if (current(row) && !row.courseId && row.open && row.proposal && !creationExpired) {
+      try { await api.getCourseCreationGeneration(); }
+      catch (error) { needsLogin(row, error); }
+      return;
+    }
     if (!current(row) || !row.courseId || !owned.has(row.id)) return;
     const gen = (row.generation ?? 0) + 1;
     row.generation = gen;
@@ -430,7 +452,7 @@ function openCourseConversation({ root, editorRoot, api, controller, store, sess
     const running = busy.has(row.thread);
     const chatHtml = row.legacy ? `<p>${escape(row.legacy.title)}</p><p>${escape(row.legacy.objective)}</p>
       <button data-author="recover">Confirmar o mesmo pedido</button><p>${escape(notices.get(row.thread))}</p>` :
-      markup(row, running, notices.get(row.thread) || pending);
+      markup(row, running, notices.get(row.thread) || pending, creationExpired && !row.courseId);
     return { ...base, open: row.open, view: row.view, collapsed: row.open && row.collapsed,
       access: row.access ?? { count: null, visibility: owned.get(row.id)?.visibility },
       facts: row.facts, usageText: usageText(row), chatHtml, hasHistory: row.history.length > 0,
@@ -686,6 +708,14 @@ function openCourseConversation({ root, editorRoot, api, controller, store, sess
       row.view = view;
       persist(row);
       if (view === "plan") void reloadDetails(row);
+    } else if (name === "reenter" && creationExpired && !row.courseId) {
+      if (busy.size || [...rows.values()].some(item => item.accepting)) {
+        return warn(row, "Pause a autoria em andamento antes de entrar novamente.");
+      }
+      if (!globalThis.confirm("Sair apenas neste dispositivo e entrar novamente? As conversas e os anexos salvos ficam disponíveis para a mesma conta.")) return;
+      await save(row, false);
+      await Promise.all(slots.values());
+      if (current(row) && row === active() && !busy.size) await onReenter();
     } else if (name === "adjust") {
       editorRoot.querySelector("[data-field=course-message]")?.focus();
     } else if (name === "settings") openSettings(row);
@@ -754,6 +784,7 @@ function openCourseConversation({ root, editorRoot, api, controller, store, sess
       } catch { warn(row, "Não foi possível confirmar a criação."); }
       finally { busy.delete(row.thread); update(); }
     } else if (["send", "accept", "resume"].includes(name)) {
+      if (creationExpired && !row.courseId) return;
       if (busy.has(row.thread)) {
         if (name === "send" && row.draft.trim()) { row.queued = true; pause(row); }
         return;
@@ -768,9 +799,12 @@ function openCourseConversation({ root, editorRoot, api, controller, store, sess
         row.position = null;
       } else if (name === "accept") {
         try { await acceptCourseProposal(row, id, api); }
-        catch {
+        catch (error) {
           persist(row);
-          warn(row, "A proposta precisa ser revista. Confira o curso, o pedido e os anexos.");
+          if (needsLogin(row, error)) return;
+          warn(row, error.status || error instanceof TypeError
+            ? publicErrorMessage(error, "Não foi possível conferir a proposta. Tente novamente.")
+            : "A proposta precisa ser revista. Confira o curso, o pedido e os anexos.");
           return;
         }
       }

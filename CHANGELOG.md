@@ -7,6 +7,19 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.152] - 2026-12-31
+
+### Corrigido
+
+- Quando a criação exige entrar novamente, a conversa indica como voltar à
+  mesma conta neste dispositivo. O pedido, a proposta e os anexos salvos ficam
+  disponíveis para retomar o trabalho. A verificação ocorre antes de enviar um
+  novo pedido à IA e outra vez ao confirmar a criação.
+- A preparação de propostas com vários anexos admite respostas mais longas.
+  Quando o serviço corta uma resposta por falta de espaço, a recuperação
+  dispõe de tempo proporcional ao limite maior de saída. A conversa avisa se
+  a espera terminar sem resposta.
+
 ## [0.0.151] - 2026-12-30
 
 ### Adicionado

@@ -80,6 +80,21 @@ test("o Flash 1214 usa somente Token Pass e não repete a chamada sem rede, cred
   }
 });
 
+test("a proposta com várias fontes ganha espaço sem ampliar perguntas e conferências", async () => {
+  const config = { providerId: "vercel", model: "deepseek/deepseek-v4.1-flash-1214", apiKey: SECRET };
+  const anexos = [{ numero: 1 }, { numero: 2 }];
+  const budgets = [];
+  for (const item of [{}, { anexos: anexos.slice(0, 1) }, { anexos }, { anexos, curso: { revisao: 1 } },
+    { anexos, proximoPasso: { operacao: "conferir_fundamento" } }]) {
+    await inferCourseTurn(params({ config, context: { etapa: "conversa", ...item },
+      fetchImpl: async (_url, init) => {
+        budgets.push(JSON.parse(init.body).max_tokens);
+        return responseJson(successPayload({ ok: true }, config.model));
+      } }));
+  }
+  assert.deepEqual(budgets, [8192, 8192, 16384, 8192, 8192]);
+});
+
 test("o Flash 1214 abre espaço extra só ao recuperar uma resposta de autoria truncada", async () => {
   const config = { providerId: "vercel", model: "deepseek/deepseek-v4.1-flash-1214", apiKey: SECRET };
   const budgets = [];
@@ -511,6 +526,35 @@ test("cancelamento e prazo interrompem o transporte e esperam onUsage", async ()
     }
   })), (error) => error.code === "provider_cancelled");
   assert.equal(beforeCalls, 0);
+});
+
+test("a recuperação longa pode completar após 270 s, com cancelamento e prazo finito", async (t) => {
+  const config = { providerId: "vercel", model: "deepseek/deepseek-v4.1-flash-1214", apiKey: SECRET };
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    for (const end of ["stop", "cancel", "timeout"]) {
+      let finish, active;
+      const cancel = new AbortController();
+      const answer = inferCourseTurn(params({ config, recoverLength: true, signal: cancel.signal,
+        fetchImpl: (_url, { signal }) => {
+          active = signal;
+          return new Promise(resolve => { finish = resolve; });
+        } }));
+      t.mock.timers.tick(300_000);
+      assert.equal(active.aborted, false);
+      if (end === "stop") {
+        finish(responseJson(successPayload({ ok: true }, config.model)));
+        assert.deepEqual(await answer, { ok: true });
+      } else {
+        if (end === "cancel") cancel.abort();
+        else t.mock.timers.tick(105_000);
+        await assert.rejects(answer, { code: end === "cancel" ? "provider_cancelled" : "provider_timeout" });
+        assert.equal(active.aborted, true);
+      }
+    }
+  } finally {
+    t.mock.timers.reset();
+  }
 });
 
 test("o prazo local de 270s vira provider_timeout sem retry", async (t) => {
