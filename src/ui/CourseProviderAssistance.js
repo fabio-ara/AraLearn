@@ -9,6 +9,7 @@ import {
   COURSE_ASSISTANCE_LIMITS
 } from "../assist/courseContextualAssistance.js";
 import { publicErrorMessage } from "./publicErrorMessage.js";
+import { escapeHtml, renderConversationText } from "./conversationText.js";
 import { renderUiIcon } from "./renderUiIcons.js";
 import { renderPackageStudyUnitBlocks } from "../render/renderPackageStudyUnit.js";
 import { RESOURCE_PACKAGE_REGISTRY } from "../resources/packages/index.js";
@@ -30,15 +31,6 @@ function text(value) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function escapeHtml(value) {
-  return String(value ?? "")
-    .replace(/&/gu, "&amp;")
-    .replace(/</gu, "&lt;")
-    .replace(/>/gu, "&gt;")
-    .replace(/"/gu, "&quot;")
-    .replace(/'/gu, "&#39;");
-}
-
 function modelOptions(selected, providerId) {
   return MODEL_PRESETS.filter(item => item.providerId === providerId)
     .map(({ value, label }) => `<option value="${value}"${selected === value ? " selected" : ""}>${label}</option>`).join("");
@@ -54,7 +46,7 @@ function conversationHtml(conversation) {
   if (!conversation.length) return "";
   return '<ol class="course-assistance-conversation" aria-label="Histórico da conversa">' +
     conversation.map((turn) => `<li class="is-${turn.role}"><span>${turn.role === "user" ? "Você" : "Assistência"}</span>` +
-      `<p>${escapeHtml(turn.message)}</p></li>`).join("") + "</ol>";
+      renderConversationText(turn.message) + "</li>").join("") + "</ol>";
 }
 
 function proposalHtml(proposal, pending) {

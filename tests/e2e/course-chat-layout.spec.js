@@ -1,0 +1,117 @@
+import { test, expect } from "@playwright/test";
+
+async function openDraft(page) {
+  await page.route("**/main.js", route => route.fulfill({ contentType: "application/javascript", body: "" }));
+  await page.goto("/");
+  await page.evaluate(async () => {
+    const { createCourseConversation } = await import("/src/ui/CourseConversation.js");
+    const { renderHomeScreen } = await import("/src/ui/renderHomeScreen.js");
+    const root = document.getElementById("app-root");
+    const original = [
+      "Crie um curso sobre jardins.", "```yaml", "plantas:", "  - manjericão", "  - hortelã", "```",
+      "Inclua um exemplo de consulta.", "```sql", "SELECT nome FROM plantas WHERE altura < 25;",
+      "-- " + "exemplo".repeat(10), "```"
+    ].join("\n");
+    const row = {
+      id: "draft:1", thread: "t", version: 1, usage: [], draft: "", documents: [], staged: [],
+      open: true, view: "course", collapsed: true,
+      history: [{ role: "user", text: original, files: ["plantas.txt"] }, {
+        role: "assistant", id: "p1", summary: "Horta em casa\nPlano de 3 lições\nPlanejar o curso sem produzir aulas",
+        text: "Cultivo em vasos\n```txt\n  Umidade < 50%\n```\nObserve as folhas."
+      }], proposal: { id: "p1", hashes: [] }
+    };
+    const cache = { ["course.v1.conversation:" + row.id]: row };
+    const chat = createCourseConversation({
+      root, editorRoot: root, session: {},
+      api: {
+        authClient: { getSession: () => ({ user: { id: "a" } }) },
+        requestCourseApi: async path => ({ enabled: path.endsWith("/access") }),
+        getCourseCreationGeneration: async () => null
+      },
+      store: {
+        readCachePrefix: async () => [{ value: structuredClone(row) }],
+        getCache: async k => k.endsWith("selection") ? row.id : null,
+        async updateCaches(keys, update) { Object.assign(cache, structuredClone(update(cache))); }
+      },
+      controller: { listCourses: async () => ({ items: [] }) },
+      redraw() {
+        root.innerHTML = renderHomeScreen({
+          project: { contract: "aralearn.course.v1", scope: "course", courses: [] },
+          progress: { version: 1, lessons: {} }, authoring: chat.model()
+        });
+        chat.mount();
+      }
+    });
+    await chat.start();
+  });
+}
+
+test("conversa contém o foco, mostra código e mantém ações acessíveis no celular e no desktop", async ({ page }, testInfo) => {
+  await openDraft(page);
+  await expect(page.locator(".course-authoring-card-select-row option:checked"))
+    .toHaveText("Rascunho 1 · Crie um curso sobre jardins.");
+  const log = page.getByRole("log");
+  await expect(log.locator("pre code")).toHaveCount(2);
+  expect(await log.locator("pre code").first().textContent()).toBe("plantas:\n  - manjericão\n  - hortelã");
+  await expect(log.locator("pre code").last()).toContainText("altura < 25;");
+  await expect(log).not.toContainText("```");
+  for (const [width, height, theme] of [[360, 800, "light"], [390, 530, "dark"], [1280, 900, "light"]]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(value => { document.documentElement.dataset.colorMode = value; }, theme);
+    await page.getByRole("textbox", { name: "Mensagem de autoria" }).focus();
+    await log.evaluate(node => { node.scrollTop = node.scrollHeight; });
+    for (const name of ["Criar curso privado", "Recusar", "Ver proposta completa", "Enviar mensagem"]) {
+      const button = page.getByRole("button", { name, exact: true });
+      await expect(button).toHaveAttribute("title", name);
+      await expect(button).toHaveText("");
+      await expect(button.locator("svg")).toHaveCount(1);
+      const rect = await button.boundingBox();
+      expect(rect.width).toBeGreaterThanOrEqual(44);
+      expect(rect.height).toBeGreaterThanOrEqual(44);
+    }
+    const box = await page.locator(".course-composer").evaluate(el => {
+      const style = getComputedStyle(el);
+      return { width: parseFloat(style.outlineWidth), offset: parseFloat(style.outlineOffset) };
+    });
+    expect(box.width).toBeGreaterThan(0);
+    expect(box.width + box.offset).toBeLessThanOrEqual(0);
+    expect(await page.locator(".course-turns, .conversation-code pre, .course-composer").evaluateAll(nodes =>
+      nodes.every(el => el.scrollWidth <= el.clientWidth + 1))).toBe(true);
+    await page.screenshot({ scale: "css", path: testInfo.outputPath(`chat-${width}.png`) });
+  }
+  await page.getByRole("button", { name: "Ver proposta completa" }).click();
+  await expect(page.getByRole("dialog").locator("pre code")).toHaveText("Umidade < 50%");
+  await page.getByRole("button", { name: "Fechar proposta" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("o foco de teclado cabe nos controles de acesso, estudo e edição", async ({ page }) => {
+  await page.route("**/main.js", route => route.fulfill({ contentType: "application/javascript", body: "" }));
+  await page.goto("/");
+  await page.evaluate(() => {
+    document.body.innerHTML = `
+      <label class="auth-field">Conta<input type="email"></label>
+      <label class="field">Texto<textarea></textarea></label>
+      <select aria-label="Idioma"><option>Português</option></select>
+      <textarea class="study-observation-textarea" aria-label="Observação"></textarea>
+      <button class="multiple-choice-option">Alternativa</button>
+      <button class="token-option">Expressão</button>
+      <button class="source-marker">Fonte</button>
+      <div class="course-assistance-sheet"><textarea aria-label="Assistência"></textarea></div>
+    `;
+  });
+  for (const element of await page.locator("input, textarea, select, button").all()) {
+    await page.keyboard.press("Tab");
+    await expect(element).toBeFocused();
+    const focus = await element.evaluate(el => {
+      const style = getComputedStyle(el);
+      const size = parseFloat(style.outlineWidth);
+      return {
+        visible: size > 0 || style.boxShadow.includes("inset"),
+        outside: size + parseFloat(style.outlineOffset) > 0 ||
+          (style.boxShadow !== "none" && !style.boxShadow.includes("inset"))
+      };
+    });
+    expect(focus).toEqual({ visible: true, outside: false });
+  }
+});

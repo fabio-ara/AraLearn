@@ -3,7 +3,7 @@
 .study-reader-screen.is-manual-edit-mode .runtime-resource-edit-target:not(.is-inline-editing) {
   border-radius: 10px;
   outline: 1px dashed color-mix(in srgb, var(--action-primary) 58%, transparent);
-  outline-offset: 3px;
+  outline-offset: -2px;
 }
 
 .study-reader-screen.is-manual-edit-mode .runtime-resource-edit-target:not(.is-inline-editing) .runtime-resource-selection-surface:hover {
@@ -27,7 +27,7 @@
   font-family: var(--font-display);
   text-align: start;
   outline: 1px dashed color-mix(in srgb, var(--action-primary) 58%, transparent);
-  outline-offset: 2px;
+  outline-offset: -2px;
   cursor: pointer;
 }
 
@@ -64,7 +64,7 @@
   font-size: 1.1rem;
   line-height: 1.4;
   outline: 1px dashed var(--action-primary);
-  outline-offset: 2px;
+  outline-offset: -2px;
   overflow-wrap: anywhere;
   caret-color: var(--action-primary);
   cursor: text;
@@ -81,7 +81,7 @@
 
 .study-explanation-component [data-manual-edit-path] {
   outline: 1px dashed var(--action-primary);
-  outline-offset: 2px;
+  outline-offset: -2px;
   caret-color: var(--action-primary);
   cursor: text;
 }

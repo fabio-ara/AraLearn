@@ -83,7 +83,7 @@ dialog.course-sharing-dialog::backdrop {
 
 .course-sharing-dialog :is(button, a, input, select, summary):focus-visible {
   outline: 3px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: -3px;
 }
 
 .course-sharing-dialog button:disabled,
@@ -251,7 +251,7 @@ dialog.course-sharing-dialog::backdrop {
   border-color: var(--border-default);
   box-shadow: var(--shadow-control);
 }
-.course-sharing-choices input:focus-visible + span { outline: 2px solid var(--action-primary); }
+.course-sharing-choices input:focus-visible + span { outline: 2px solid var(--action-primary); outline-offset: -2px; }
 .course-sharing-choices input:disabled + span { opacity: .6; color: var(--text-secondary); }
 .course-sharing-caption { color: var(--text-secondary); font-size: var(--type-xs); }
 .course-sharing-status { flex: 0 0 44px; overflow: auto; }

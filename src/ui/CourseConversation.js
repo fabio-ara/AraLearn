@@ -8,6 +8,7 @@ import { AUTHORING_MODELS, authoringProfile } from "../assist/courseAuthoringPro
 import { studyModelBudget } from "../domain/studyModelBudgets.js";
 import { renderUiIcon } from "./renderUiIcons.js";
 import { publicErrorMessage } from "./publicErrorMessage.js";
+import { escapeHtml as escape, renderConversationText } from "./conversationText.js";
 
 const prefix = "course.v1.conversation:";
 const selectedKey = "course.v1.conversation-selection";
@@ -52,11 +53,9 @@ function restoreWork(row, work) {
   }
 }
 const permissionKey = "course.v1.conversation-permission";
-const escape = value => String(value ?? "").replace(/[&<>"']/gu, c =>
-  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const icon = name => renderUiIcon(name, "home-tab-icon");
 const action = (name, symbol, label, data = "") =>
-  `<button type="button" class="icon-ghost" data-author="${name}" title="${label}" aria-label="${label}" ${data}>${icon(symbol)}</button>`;
+  `<button type="button" class="icon-ghost" data-author="${name}" title="${escape(label)}" aria-label="${escape(label)}" ${data}>${icon(symbol)}</button>`;
 
 function emptyRow(id, course) {
   return { id, thread: createUuid(), courseId: course ? id : null,
@@ -86,20 +85,22 @@ function usageText(row) {
 
 function markup(row, busy, warning, reenter) {
   const job = row.question ?? row.job;
+  const acceptLabel = row.courseId ? "Aplicar proposta" : "Criar curso privado";
   const messages = row.history.map(item => `<article class="turn-${item.role}">
-    <div${item.summary ? ' class="course-offer"' : ""}><span>${escape(item.summary ?? item.text)}</span>${item.summary ?
+    <div${item.summary ? ' class="course-offer"' : ""}>${renderConversationText(item.summary ?? item.text)}${item.summary ?
       action("proposal-details", "info", "Ver proposta completa", 'aria-haspopup="dialog" data-id="' + escape(item.id) + '"') : ""}</div>${(item.files ?? []).map(name => "<small>" + escape(name) + "</small>").join("")}
     ${item.decision ? "<strong>" + escape(item.decision) + "</strong>" : ""}
     ${row.proposal && row.proposal.id === item.id ? `<div class="turn-actions">
-      <button type="button" data-author="accept" data-id="${item.id}"${reenter ? " disabled" : ""}>${row.courseId ? "Aplicar proposta" : "Criar curso privado"}</button>
-      <button type="button" data-author="decline" data-id="${item.id}">Recusar</button></div>` : ""}</article>`).join("");
-  const files = row.staged.map(item => `<span>${escape(item.name)}${action("remove", "trash", "Retirar " + escape(item.name), 'data-id="' + item.id + '"')}</span>`).join("");
-  const status = busy ? `<span>${escape(job?.subject || "Conferindo")}</span><button type="button" data-author="pause">Pausar</button>` :
-    reenter ? '<span>Para criar o curso, entre na mesma conta. O rascunho fica neste dispositivo.</span><button type="button" data-author="reenter">Entrar novamente</button>' :
+      <span>${acceptLabel}?</span>
+      ${action("decline", "remove-state", "Recusar", 'data-id="' + escape(item.id) + '"')}
+      ${action("accept", "ready-state", acceptLabel, 'data-id="' + escape(item.id) + '"' + (reenter ? " disabled" : ""))}</div>` : ""}</article>`).join("");
+  const files = row.staged.map(item => `<span>${escape(item.name)}${action("remove", "trash", "Retirar " + item.name, 'data-id="' + escape(item.id) + '"')}</span>`).join("");
+  const status = busy ? `<span>${escape(job?.subject || "Conferindo")}</span>${action("pause", "excluded-state", "Pausar")}` :
+    reenter ? '<span>Para criar o curso, entre novamente na mesma conta. O rascunho fica neste dispositivo.</span>' + action("reenter", "sign-in", "Entrar novamente") :
     !row.proposal && needsCourseRequest(job) ?
-      `<span>${escape(job.progress.halted)}</span><button type="button" data-author="adjust">Ajustar pedido</button>` :
+      `<span>${escape(job.progress.halted)}</span>${action("adjust", "edit", "Ajustar pedido")}` :
     job && !row.proposal ? `<span>Em pausa · ${escape(job.blocked || job.checkpoint || job.subject)}</span>${job.uncertain ?
-      '<button type="button" data-author="check-write">Conferir</button>' : ""}<button type="button" data-author="resume">Retomar</button>` : "";
+      action("check-write", "search", "Conferir") : ""}${action("resume", "play", "Retomar")}` : "";
   return `<div class="course-turns" role="log" aria-label="Conversa de autoria" tabindex="0">${messages}</div>
     ${status || warning ? `<div class="course-turn-status" role="status">${warning ? "<span>" + escape(warning) + "</span>" : ""}${status}</div>` : ""}
     <div class="course-composer">${files ? '<div class="course-staged-files">' + files + "</div>" : ""}
@@ -442,16 +443,18 @@ function openCourseConversation({ root, editorRoot, api, controller, store, sess
     const courses = [...owned.values()];
     let index = 0;
     for (const row of rows.values()) if (!row.courseId) {
+      const firstLine = (row.history[0]?.text || row.draft || "").split(/\r?\n/u)
+        .map(line => line.trim()).find(line => line && !line.startsWith("```")) || "";
+      const preview = firstLine.length > 56 ? firstLine.slice(0, 55).trimEnd() + "…" : firstLine;
       courses.push({ id: row.id, draft: true, title: row.legacy ? "Criação pendente · " + row.title :
-        "Rascunho " + (++index) + (row.history[0]?.text || row.draft ? " · " +
-          (row.history[0]?.text || row.draft).slice(0, 56) : ""), objective: "" });
+        "Rascunho " + (++index) + (preview ? " · " + preview : ""), objective: "" });
     }
     const row = active();
     const base = { courses, selectedId };
     if (!row || row.courseId && !owned.has(row.id)) return base;
     const running = busy.has(row.thread);
     const chatHtml = row.legacy ? `<p>${escape(row.legacy.title)}</p><p>${escape(row.legacy.objective)}</p>
-      <button data-author="recover">Confirmar o mesmo pedido</button><p>${escape(notices.get(row.thread))}</p>` :
+      ${action("recover", "ready-state", "Confirmar o mesmo pedido")}<p>${escape(notices.get(row.thread))}</p>` :
       markup(row, running, notices.get(row.thread) || pending, creationExpired && !row.courseId);
     return { ...base, open: row.open, view: row.view, collapsed: row.open && row.collapsed,
       access: row.access ?? { count: null, visibility: owned.get(row.id)?.visibility },
@@ -684,7 +687,7 @@ function openCourseConversation({ root, editorRoot, api, controller, store, sess
     dialog.setAttribute("aria-labelledby", "course-offer-title");
     dialog.innerHTML = `<header><h2 id="course-offer-title">Proposta</h2>
       ${action("close-details", "remove-state", "Fechar proposta")}</header><div tabindex="0"></div>`;
-    dialog.querySelector("div").textContent = item.text;
+    dialog.querySelector("div").innerHTML = renderConversationText(item.text);
     dialog.querySelector("button").onclick = () => dialog.close();
     dialog.onclose = () => {
       dialog.remove();

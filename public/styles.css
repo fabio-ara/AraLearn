@@ -239,7 +239,7 @@ textarea {
 
 .auth-field input:focus {
   border-color: var(--action-primary);
-  box-shadow: 0 0 0 3px var(--action-primary-subtle);
+  box-shadow: inset 0 0 0 3px var(--action-primary-subtle);
 }
 
 .auth-actions {
@@ -707,7 +707,7 @@ select:focus-visible,
 textarea:focus-visible,
 [tabindex]:focus-visible {
   outline: 3px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: -3px;
 }
 
 input:-webkit-autofill,
@@ -897,7 +897,7 @@ button.account-settings-back[hidden] {
   min-width: 0;
   border-radius: 4px;
   outline: 1px dashed color-mix(in srgb, var(--action-primary) 48%, transparent);
-  outline-offset: 3px;
+  outline-offset: -1px;
   cursor: text;
 }
 
@@ -1679,7 +1679,7 @@ button.account-settings-back[hidden] {
 
 .runtime-resource-selection-surface:focus-visible {
   outline: 3px solid var(--focus-ring);
-  outline-offset: 3px;
+  outline-offset: -3px;
 }
 
 .runtime-resource-selection-surface:disabled {
@@ -1881,7 +1881,7 @@ button.account-settings-back[hidden] {
 
 .runtime-text-gap-blank:focus {
   outline: none;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--resource-gap-focus) 28%, transparent);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--resource-gap-focus) 28%, transparent);
   border-color: var(--resource-gap-focus);
 }
 
@@ -2138,7 +2138,7 @@ button.account-settings-back[hidden] {
 
 .multiple-choice-option:focus-visible {
   outline: 3px solid var(--resource-gap-focus);
-  outline-offset: 2px;
+  outline-offset: -3px;
 }
 
 .multiple-choice-option:active,
@@ -3235,7 +3235,7 @@ button.account-settings-back[hidden] {
 
 .package-diagram-toolbar button:focus-visible {
   outline: 3px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: -3px;
 }
 
 .package-diagram-toolbar button:disabled {
@@ -5186,7 +5186,7 @@ button.account-settings-back[hidden] {
 
 .study-observation-review-action:focus-visible {
   outline: 3px solid var(--focus-ring);
-  outline-offset: 0;
+  outline-offset: -3px;
 }
 
 .study-observation-item {
@@ -5378,7 +5378,7 @@ button.account-settings-back[hidden] {
 .study-observation-textarea:focus-visible {
   border-color: transparent;
   outline: 3px solid var(--focus-ring);
-  outline-offset: -1px;
+  outline-offset: -3px;
   box-shadow: none;
 }
 
@@ -5402,7 +5402,7 @@ button.account-settings-back[hidden] {
 }
 
 .study-observation-composer-actions :focus-visible {
-  outline-offset: -1px;
+  outline-offset: -3px;
 }
 
 .study-observation-action-spacer {
@@ -5546,7 +5546,7 @@ button.account-settings-back[hidden] {
 .source-marker-group { display: inline-flex; flex-wrap: wrap; align-items: center; vertical-align: baseline; gap: 2px; }
 .source-marker { min-width: 44px; min-height: 44px; padding: 4px 8px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--action-primary); font-size: .8rem; cursor: pointer; }
 .source-marker sup { font-size: inherit; font-weight: 700; }
-.source-marker:focus-visible { outline: 2px solid var(--action-primary); outline-offset: 1px; }
+.source-marker:focus-visible { outline: 2px solid var(--action-primary); outline-offset: -2px; }
 .source-marker:hover { background: var(--action-secondary-hover); }
 
 @media (max-width: 390px) {
@@ -5631,7 +5631,7 @@ button.account-settings-back[hidden] {
 .navigation-list-card.is-structure-selected,
 .runtime-resource-edit-target.is-selected {
   outline: 2px solid color-mix(in srgb, var(--action-primary) 58%, transparent);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .study-structure-edit-dock {
@@ -5770,7 +5770,7 @@ button.account-settings-back[hidden] {
 .runtime-annotated-text-segment:focus-visible {
   background: color-mix(in srgb, var(--resource-accent) 24%, transparent);
   outline: 1px solid var(--resource-accent);
-  outline-offset: 2px;
+  outline-offset: -1px;
 }
 
 .runtime-annotated-text-notes {
@@ -5954,7 +5954,7 @@ button.account-settings-back[hidden] {
   max-width: 100%;
   border-radius: 4px;
   outline: 1px dashed color-mix(in srgb, var(--resource-accent) 42%, transparent);
-  outline-offset: 1px;
+  outline-offset: -2px;
   caret-color: var(--action-primary);
   cursor: text;
   overflow-wrap: anywhere;
@@ -5970,7 +5970,7 @@ button.account-settings-back[hidden] {
 .runtime-resource-edit-target [data-manual-edit-active="true"] {
   background: color-mix(in srgb, var(--resource-accent) 12%, transparent);
   outline: 2px solid var(--resource-accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
   box-shadow: none;
 }
 
@@ -6127,7 +6127,7 @@ button.account-settings-back[hidden] {
 
 .home-product-switch > button:focus-visible {
   outline: 3px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: -3px;
 }
 
 .study-home-feedback {
@@ -6579,7 +6579,7 @@ body:has(:is([role="dialog"], [role="alertdialog"]):not([hidden], [hidden] *)) .
 .runtime-ordering-slot:focus {
   outline: none;
   border-color: var(--resource-gap-focus);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--resource-gap-focus) 28%, transparent);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--resource-gap-focus) 28%, transparent);
 }
 
 .runtime-ordering-value {
@@ -6742,7 +6742,7 @@ body:has(:is([role="dialog"], [role="alertdialog"]):not([hidden], [hidden] *)) .
 .course-source-file-access > summary:focus-visible,
 .course-source-file-access-form :is(select, button):focus-visible {
   outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 .course-source-file-access-form button:not(:disabled):hover {
   background: var(--action-primary-hover);
@@ -7127,7 +7127,7 @@ body:has(:is([role="dialog"], [role="alertdialog"]):not([hidden], [hidden] *)) .
   font: inherit;
 }
 .study-tool-body button:focus-visible,
-.study-tool-body :is(input, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.study-tool-body :is(input, select):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* Ações equivalentes mantêm as mesmas arestas em Estudo e Autoria. */
 .topbar.navigation-topbar,

@@ -7,6 +7,17 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.153] - 2026-12-31
+
+### Corrigido
+
+- Nas conversas de autoria e de estudo, blocos entre linhas de três crases
+  aparecem separados do texto, com a linguagem indicada e a indentação original.
+- A conversa de autoria usa a mesma escala de texto do cartão. As ações de
+  confirmar e recusar usam ícones com nomes acessíveis junto à pergunta.
+- O contorno de foco fica dentro do campo ou botão, inclusive nos formulários,
+  nas atividades e na edição de conteúdo.
+
 ## [0.0.152] - 2026-12-31
 
 ### Corrigido

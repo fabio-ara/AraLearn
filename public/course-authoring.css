@@ -26,6 +26,7 @@
 
 .course-authoring-card .course-authoring-card-select-row > select {
   flex: 1 1 auto;
+  text-overflow: ellipsis;
   width: auto;
   min-width: 0;
   min-height: var(--tap);

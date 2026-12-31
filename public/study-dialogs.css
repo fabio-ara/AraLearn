@@ -14,7 +14,7 @@
   cursor: pointer;
 }
 .assistant-connection a { color: var(--action-primary); }
-.assistant-connection :is(input, button, a):focus-visible { outline: 2px solid var(--action-primary); outline-offset: 3px; }
+.assistant-connection :is(input, button, a):focus-visible { outline: 2px solid var(--action-primary); outline-offset: -2px; }
 .assistant-connection :is(a, p) { overflow-wrap: anywhere; }
 .assistant-connection [role=status]:empty { display: none; }
 .contextual-settings .account-settings-groups { display: grid; gap: 8px; }
@@ -143,7 +143,6 @@
 @media (pointer: coarse) {
   .course-assistance-connection-fields :is(input, select) { font-size: max(16px, var(--type-base)); }
 }
-.course-assistance-sheet .course-assistance-conversation p { white-space: pre-wrap; line-height: 1.5; }
 .course-assistance-sheet .course-assistance-body { padding-inline: 4px; font-size: var(--type-sm); }
 .course-assistance-overlay.is-docked .course-assistance-sheet > form { padding-top: 0; border: none; }
 .course-assistance-sheet .course-assistance-message textarea {
@@ -467,7 +466,7 @@ dialog.course-copy-dialog::backdrop { background: color-mix(in srgb, var(--surfa
 .course-copy-field label { font-size: var(--type-xs); font-weight: var(--weight-label); color: var(--text-primary); }
 .course-copy-dialog :is(input, textarea) { width: 100%; min-width: 0; height: var(--tap); padding: 8px; border: 1px solid var(--border-default); border-radius: var(--radius-control); color: var(--text-primary); background: var(--input-surface); font: inherit; }
 .course-copy-dialog textarea { height: 5em; resize: vertical; }
-.course-copy-dialog :is(input, textarea):focus-visible { outline-offset: -2px; }
+.course-copy-dialog :is(input, textarea):focus-visible { outline-offset: -3px; }
 .course-copy-feedback { height: 80px; overflow-y: auto; overscroll-behavior: contain; }
 .course-copy-dialog .course-authoring-confirm-actions { min-height: var(--tap); display: flex; justify-content: flex-end; }
 .course-copy-dialog .course-authoring-confirm-actions button[aria-label] { width: var(--tap); padding: 8px; flex: none; }
@@ -856,7 +855,7 @@ dialog.course-copy-dialog::backdrop { background: color-mix(in srgb, var(--surfa
   opacity: 0;
   cursor: pointer;
 }
-.course-source-new-pdf-picker:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.course-source-new-pdf-picker:focus-within { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 
 .course-source-form-grid {
   min-width: 0;
@@ -1315,7 +1314,7 @@ dialog.course-copy-dialog::backdrop { background: color-mix(in srgb, var(--surfa
 
 .course-source-anchor.is-deep-linked:focus-visible {
   outline: 3px solid var(--action-primary);
-  outline-offset: 3px;
+  outline-offset: -3px;
 }
 
 .course-source-deep-link-label {
@@ -1527,7 +1526,7 @@ dialog.course-copy-dialog::backdrop { background: color-mix(in srgb, var(--surfa
 .course-audio-file-choice > .course-audio-file-name:focus-visible {
   outline: 2px solid var(--focus-ring); outline-offset: -2px;
 }
-.course-audio-file-choice > button:focus-visible { outline-offset: -2px; }
+.course-audio-file-choice > button:focus-visible { outline-offset: -3px; }
 .course-audio-form label { font-size: var(--type-sm); }
 .course-audio-form :is(input, select, textarea), .course-audio-panel button { min-height: 44px; max-width: 100%; }
 .course-audio-form :is(input, select, textarea) { width: 100%; min-width: 0; }
@@ -1542,7 +1541,7 @@ dialog.course-copy-dialog::backdrop { background: color-mix(in srgb, var(--surfa
   flex: 0 0 var(--tap); width: var(--tap); height: var(--tap); padding: 0;
 }
 .course-audio-panel :is(button, input, select, textarea, summary):focus-visible {
-  outline: 2px solid var(--focus-ring); outline-offset: 2px;
+  outline: 2px solid var(--focus-ring); outline-offset: -2px;
 }
 .course-audio-form :is(input:not([type='checkbox']), select, textarea) {
   padding: 10px;
@@ -1795,7 +1794,7 @@ dialog.course-copy-dialog::backdrop { background: color-mix(in srgb, var(--surfa
 .study-observation-target-editor select, .study-observation-new-targets select { min-height: 5rem; }
 .study-observation-central-controls :focus-visible,
 .study-observation-target-editor select:focus-visible,
-.study-observation-new-targets select:focus-visible { outline-offset: -1px; }
+.study-observation-new-targets select:focus-visible { outline-offset: -3px; }
 @media (max-width: 600px) { .study-observation-comparison { grid-template-columns: 1fr; } }
 [data-inspection-observations] { position: relative; }
 
