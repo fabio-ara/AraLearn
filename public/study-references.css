@@ -74,7 +74,7 @@
 .study-bibliography .study-citation-link:focus-visible,
 .study-bibliography .study-citation-web-link:focus-visible,
 .study-citation-info > summary:focus-visible,
-.study-citation-backlink:focus-visible, .study-bibliography [data-citation-reference-id]:focus { outline: 2px solid var(--action-primary); outline-offset: 3px; }
+.study-citation-backlink:focus-visible, .study-bibliography [data-citation-reference-id]:focus { outline: 2px solid var(--action-primary); outline-offset: -2px; }
 /* P014/O017: na folha de estudo a referência da obra conduz a hierarquia; o trecho
    citado e a localização da âncora ficam menores e em cor secundária. */
 .study-explanation-body .study-bibliography .study-citation-quote {

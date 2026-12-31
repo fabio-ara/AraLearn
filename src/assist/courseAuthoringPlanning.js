@@ -338,7 +338,7 @@ function validateModuleIdentity(outlineModule, source, allSources) {
   }
 }
 
-function validateLessonIdentity(current, source, allLessons) {
+function lessonConflict(current, source, allLessons) {
   const ownTheme = source.tema;
   const ownObjective = source.objetivo;
   const ownPauta = source.lesson.pauta;
@@ -348,11 +348,10 @@ function validateLessonIdentity(current, source, allLessons) {
   if (ownObjective) {
     if ((samePhrase(title, ownObjective) || (phraseContains(title, ownObjective) && !phraseContains(title, ownTheme) && !titleOwn)) &&
         !samePhrase(title, ownTheme)) {
-      throw invalid("O objetivo de " + source.lesson.codigo + " ocupou o lugar do tema. Preserve tema e objetivo de cada item da ementa.");
+      return "O objetivo de " + source.lesson.codigo + " ocupou o lugar do tema. Preserve tema e objetivo de cada item da ementa.";
     }
-    if ((samePhrase(objective, ownTheme) || (phraseContains(objective, ownTheme) && !phraseContains(objective, ownObjective))) &&
-        !samePhrase(objective, ownObjective)) {
-      throw invalid("O tema de " + source.lesson.codigo + " ocupou o lugar do objetivo. Preserve tema e objetivo de cada item da ementa.");
+    if (samePhrase(objective, ownTheme) && !samePhrase(objective, ownObjective)) {
+      return "O tema de " + source.lesson.codigo + " ocupou o lugar do objetivo. Preserve tema e objetivo de cada item da ementa.";
     }
   }
   for (const other of allLessons) {
@@ -361,28 +360,28 @@ function validateLessonIdentity(current, source, allLessons) {
     const exactOther = samePhrase(title, otherTema) || samePhrase(title, other.lesson.pauta);
     const titleInOther = exactOther || (phraseContains(title, otherTema) && !phraseContains(title, ownTheme));
     if (titleInOther && !titleOwn) {
-      throw invalid("O tema de " + other.lesson.codigo + " foi deslocado para o código " + source.lesson.codigo + ". Preserve o tema de cada item da ementa.");
+      return "O tema de " + other.lesson.codigo + " foi deslocado para o código " + source.lesson.codigo + ". Preserve o tema de cada item da ementa.";
     }
     if (ownObjective && samePhrase(objective, otherTema) &&
         !samePhrase(objective, ownObjective) && !samePhrase(objective, ownTheme)) {
-      throw invalid("O tema de " + other.lesson.codigo + " foi deslocado para o objetivo de " + source.lesson.codigo + ".");
+      return "O tema de " + other.lesson.codigo + " foi deslocado para o objetivo de " + source.lesson.codigo + ".";
     }
     if (other.objetivo) {
       const objectiveOwnExact = ownObjective && samePhrase(objective, ownObjective);
       const objectiveOtherExact = samePhrase(objective, other.objetivo);
       if (objectiveOtherExact && !objectiveOwnExact) {
-        throw invalid("O objetivo de " + other.lesson.codigo + " foi trocado com o de " + source.lesson.codigo + ". Preserve o objetivo de cada item da ementa.");
+        return "O objetivo de " + other.lesson.codigo + " foi trocado com o de " + source.lesson.codigo + ". Preserve o objetivo de cada item da ementa.";
       }
       const objectiveOwn = ownObjective && (samePhrase(objective, ownObjective) || phraseContains(objective, ownObjective));
       const objectiveOther = samePhrase(objective, other.objetivo) ||
         (phraseContains(objective, other.objetivo) && !phraseContains(objective, ownObjective));
       if (objectiveOther && !objectiveOwn) {
-        throw invalid("O objetivo de " + other.lesson.codigo + " foi trocado com o de " + source.lesson.codigo + ". Preserve o objetivo de cada item da ementa.");
+        return "O objetivo de " + other.lesson.codigo + " foi trocado com o de " + source.lesson.codigo + ". Preserve o objetivo de cada item da ementa.";
       }
       const titleOtherObjective = samePhrase(title, other.objetivo) ||
         (phraseContains(title, other.objetivo) && !phraseContains(title, ownTheme));
       if (titleOtherObjective && !titleOwn) {
-        throw invalid("O objetivo de " + other.lesson.codigo + " foi deslocado para o código " + source.lesson.codigo + ".");
+        return "O objetivo de " + other.lesson.codigo + " foi deslocado para o código " + source.lesson.codigo + ".";
       }
     }
   }
@@ -502,10 +501,10 @@ function checkedProgramme(outline, programme) {
         checkExtraLesson(lesson);
         continue;
       }
-      validateLessonIdentity(lesson, target, allSourceLessons);
       target.used = true;
-      rows.set(lesson, { area: source.section.titulo, ramo: source.index + 1,
-        codigo: target.lesson.codigo, pauta: target.lesson.pauta });
+      rows.set(lesson, { conflict: lessonConflict(lesson, target, allSourceLessons),
+        row: { area: source.section.titulo, ramo: source.index + 1,
+          codigo: target.lesson.codigo, pauta: target.lesson.pauta } });
     }
     for (const sourceLesson of source.lessons) {
       if (sourceLesson.used) continue;
@@ -544,14 +543,18 @@ export function acceptOutline(result, job, verified = new Set()) {
   // here. Absence of shared terms calls for a semantic check, not rejection
   // of a paraphrase. Keep the untouched programme in every lesson.
   const doubts = [];
-  for (const [item, row] of rows ?? []) {
-    const terms = value => fold(value).match(/[\p{L}\p{N}]{4,}/gu) ?? [];
-    const source = new Set(terms(row.pauta));
-    if (source.size > 1 && !terms(item.objetivo).some(term => source.has(term)) && !verified.has(item)) {
-      doubts.push({ item, row });
-    }
+  const terms = value => fold(value).match(/[\p{L}\p{N}]{4,}/gu) ?? [];
+  for (const [item, { row, conflict }] of rows ?? []) {
+    const { tema, objetivo } = splitPauta(row.pauta);
+    const source = new Set(terms(objetivo || row.pauta));
+    // A colon can introduce a list of requirements, not a verbatim objective.
+    // A mention of the heading alone cannot prove or disprove alignment.
+    const mentions = objetivo && phraseContains(item.objetivo, tema) && !fold(item.objetivo).includes(fold(objetivo));
+    const unrelated = source.size > 1 && !terms(item.objetivo).some(term => source.has(term));
+    if (conflict || (!verified.has(item) && (mentions || unrelated))) doubts.push({ item, row, conflict });
   }
-  if (doubts.length) throw Object.assign(invalid("Confira o vínculo entre a pauta e o objetivo da lição."), { doubts });
+  if (doubts.length) throw Object.assign(invalid(doubts[0].conflict ||
+    "Confira o vínculo entre a pauta e o objetivo da lição."), { doubts });
   return { publico, preRequisitos, modulos: modulos.map(module => ({
     titulo: module.titulo.trim(), objetivo: module.objetivo,
     licoes: module.licoes.map(item => {
@@ -560,35 +563,69 @@ export function acceptOutline(result, job, verified = new Set()) {
           job.analysis?.extracts && n > job.analysis.extracts.length)) {
         throw Object.assign(invalid("Em janelas use as posições de evidencias ou uma lista vazia."), { invalidWindows: true });
       }
-      const row = rows?.get(item);
+      const row = rows?.get(item)?.row;
       return { titulo: item.titulo.trim(), objetivo: item.objetivo, janelas: [...new Set(janelas)],
         ...(row && { programa: row }) };
     })
   })) };
 }
 
-// Keep the validated programme and order. A page number or a window
-// outside the reading is not a reason to generate every lesson again.
-export async function resolveOutline(result, job, request, send) {
+// Keep the proposed order across targeted checks. Only the fields used by
+// planning belong in the working set, never the complete provider response.
+function pendingDistribution(draft) {
+  return { publico: draft.publico, preRequisitos: draft.preRequisitos,
+    modulos: draft.modulos.map(({ codigo, titulo, objetivo, licoes }) => ({
+      codigo, titulo, objetivo, licoes: licoes.map(({ codigo, titulo, objetivo, janelas }) =>
+        ({ codigo, titulo, objetivo, janelas }))
+    })) };
+}
+
+export async function resolveOutline(result, job, request, send, { checkpoint, reuse } = {}) {
+  const verified = new Set();
+  async function compare(item, row) {
+    const input = { ...row, titulo: item.titulo, objetivo: item.objetivo };
+    const check = async () => {
+      const reply = await send({ etapa: "planejamento", proximoPasso: { operacao: "conferir_objetivo" },
+        ...input, tarefa: "O título e a operação que o objetivo ensina pertencem à pauta deste ramo? Confira o objeto, as condições e a extensão. Mencionar o tema não basta. Aceite paráfrases que preservem o conteúdo. Responda {compativel:boolean,trecho,motivo} citando em trecho a passagem literal decisiva do objetivo." });
+      if (typeof reply?.compativel !== "boolean" || !nonempty(reply.motivo) || !nonempty(reply.trecho) ||
+          !item.objetivo.includes(reply.trecho) || reply.compativel && samePhrase(reply.trecho, splitPauta(row.pauta).tema)) {
+        throw invalid("Confira a operação de “" + item.titulo + "” com uma citação literal do objetivo além do tema.");
+      }
+      return reply.compativel ? { ok: true } : { motivo: reply.motivo };
+    };
+    return reuse ? reuse("objetivo", input, check) : check();
+  }
+
   const check = async draft => {
-    try { return acceptOutline(draft, job); }
+    try { return acceptOutline(draft, job, verified); }
     catch (error) {
       if (!error.doubts) throw error;
-      const verified = new Set();
-      for (const { item, row } of error.doubts) {
-        const reply = await send({ etapa: "planejamento", proximoPasso: { operacao: "conferir_objetivo" },
-          ...row, titulo: item.titulo, objetivo: item.objetivo,
-          tarefa: "O que a lição ensina corresponde à pauta deste ramo? Compare a operação e seu objeto. Um título ou código correto não compensa trocar o assunto no objetivo. Aceite paráfrases e aplicações compatíveis. Responda {compativel:boolean,trecho,motivo} citando em trecho a passagem literal decisiva do objetivo." });
-        if (reply?.compativel !== true || !nonempty(reply.motivo) || !nonempty(reply.trecho) ||
-            !item.objetivo.includes(reply.trecho)) {
-          throw invalid("Confira a lição “" + item.titulo + "” e seu objetivo à luz da pauta “" + row.pauta + "”.");
+      if (checkpoint) await checkpoint(pendingDistribution(draft));
+      for (const { item, row, conflict } of error.doubts) {
+        const reason = conflict || (await compare(item, row)).motivo;
+        if (reason) {
+          const fix = await send({ etapa: "planejamento", proximoPasso: { operacao: "rever_licao" },
+            ...row, titulo: item.titulo, objetivo: item.objetivo, motivo: reason,
+            tarefa: "Corrija somente esta lição em {titulo,objetivo}. Preserve o tema e todo o alcance da pauta. Formule uma operação observável com seu objeto. Não troque de área, não copie apenas o tema." });
+          if (!titled(fix)) throw invalid("Faltam título e objetivo da lição “" + item.titulo + "”.");
+          const repaired = { ...item, titulo: fix.titulo.trim(), objetivo: fix.objetivo.trim() };
+          Object.assign(item, repaired);
+          // A revision of one item cannot change the identity of another or
+          // introduce duplicate titles, even if a model would approve it.
+          try { acceptOutline(draft, job, verified); }
+          catch (problem) {
+            if (!problem.doubts || problem.doubts.some(entry => entry.item === item && entry.conflict)) throw problem;
+          }
+          if (!(await compare(item, row)).ok) throw invalid("O objetivo revisto ainda diverge da pauta “" + row.pauta + "”.");
+          if (checkpoint) await checkpoint(pendingDistribution(draft));
         }
         verified.add(item);
       }
+      // Re-run structural and exact identity checks even after a positive judgment.
       return acceptOutline(draft, job, verified);
     }
   };
-  let draft = result;
+  let draft = structuredClone(result);
   let error;
   try {
     return await check(draft);
@@ -596,7 +633,6 @@ export async function resolveOutline(result, job, request, send) {
     error = caught;
   }
   if (error.missing && Array.isArray(error.missingItems)) {
-    draft = structuredClone(result);
     // Match each missing item by its branch and explicit code. Leave every
     // existing lesson, transversal and source window intact.
     const missing = [...error.missingItems]
@@ -630,7 +666,6 @@ export async function resolveOutline(result, job, request, send) {
   const windows = request.evidencias;
   if (!error.invalidWindows || !job.analysis?.extracts?.length || !Array.isArray(windows) ||
       windows.length !== job.analysis.extracts.length || !windows.every((v, i) => v.janela === i + 1)) throw error;
-  if (draft === result) draft = structuredClone(result);
   for (const item of lessons(draft)) {
     if (item.janelas == null || Array.isArray(item.janelas) &&
         item.janelas.every(n => Number.isSafeInteger(n) && n >= 1 && n <= windows.length)) continue;
