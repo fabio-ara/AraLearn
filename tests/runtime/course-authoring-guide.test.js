@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { beginChapterSections, writeChapter } from "../../src/assist/courseAuthoringGuide.js";
 import { bindUnitGuide, unitContext } from "../../src/assist/courseAuthoringPath.js";
 
 const paragraph = (id, text) => ({
@@ -253,5 +254,83 @@ test("substituir a própria introdução não a transforma em conhecimento prév
     await unitContext(use, job, unitSlot({ position: 4 }));
     assert.doesNotMatch(use.tarefa, /ideiasIntroduzidas:/u);
     assert.deepEqual(context.aplicacaoAnterior.ideiasIntroduzidas, [5, 2]);
+  }
+});
+const agenda = () => ({
+  revision: 9, scope: "producao", finished: ["vincular_repertorio_instrucional"],
+  bound: [{ title: "Percurso", number: 4 }], design: { focus: "Percurso" },
+  teachingBasis: { target: 4, basis: { passos: ["origem", "ponte", "atalho", "destino", "volta"] } }
+});
+
+const request = job => ({ proximoPasso: { foco: { numero: 4, titulo: "Percurso" } },
+  baseComum: job.teachingBasis.basis, biblioteca: [{ numero: 2, titulo: "Atlas" }], tarefa: "Ensine a ler um mapa." });
+
+const excerpt = text => ({
+  content: [paragraph("p-" + text, text)],
+  reconciliacao: [{ papel: "introduced", recurso: 1, motivo: text, ideias: [3], requisitos: [1] }],
+  fontes: [{ fonte: 2, relacao: "supported_by", papeis: ["tecnica_conceitual"], ancoras: ["Rota"], ocorrencias: [{ lugar: "conteudo", recurso: 1, trecho: text }] }],
+  guiaDaUnidade: { termos: ["Rota", text] }
+});
+const cut = () => Object.assign(new Error("interrupção"), { code: "provider_output_incomplete", finishReason: "length" });
+
+test("um corte reduz só o intervalo pendente e preserva cada referência no capítulo reunido", async () => {
+  const job = agenda();
+  const sections = [];
+  const output = await writeChapter(request(job), job, async ({ secao }) => {
+    sections.push(secao?.passos);
+    if (!secao || secao.passos[0] === "destino" && secao.passos.length > 1) throw cut();
+    return excerpt(secao.passos.join(" "));
+  }, async () => {});
+  assert.deepEqual(sections, [undefined, ["origem", "ponte", "atalho"], ["destino", "volta"], ["destino"], ["volta"]]);
+  assert.deepEqual(output.guiaDaUnidade.termos, ["Rota", "origem ponte atalho", "destino", "volta"]);
+  assert.deepEqual(output.reconciliacao.map(r => [r.recurso, ...r.ideias, ...r.requisitos]),
+    [[1, 3, 1], [2, 3, 1], [3, 3, 1]]);
+  assert.equal(output.fontes.length, 3);
+  for (const [i, link] of output.fontes.entries()) {
+    assert.equal(link.fonte, 2);
+    assert.deepEqual(link.ocorrencias, [{ lugar: "conteudo", recurso: i + 1, trecho: output.content[i].data.text }]);
+  }
+});
+
+test("o capítulo curto usa uma chamada e outras falhas não iniciam a divisão", async () => {
+  for (const result of [excerpt("Completo"), Object.assign(cut(), { finishReason: "unknown" }),
+    Object.assign(cut(), { code: "provider_cancelled" }), Object.assign(cut(), { code: "provider_network_failed" })]) {
+    const job = agenda();
+    let calls = 0;
+    const writing = writeChapter(request(job), job, async () => {
+      calls++;
+      if (result instanceof Error) throw result;
+      return result;
+    }, () => assert.fail("divisão indevida"));
+    if (result instanceof Error) await assert.rejects(writing, result);
+    else assert.deepEqual(await writing, result);
+    assert.equal(job.chapterSections, undefined);
+    assert.equal(calls, 1);
+  }
+});
+
+test("a divisão para no menor passo, rejeita outros alvos e não incorpora referência fora da seção", async () => {
+  const job = agenda();
+  job.chapterSections = beginChapterSections(job);
+  const write = answer => writeChapter(request(job), job, answer, async () => {});
+  let count = 0;
+  await assert.rejects(write(async () => { count++; throw cut(); }), { code: "provider_output_incomplete" });
+  assert.equal(count, 3);
+  assert.equal(job.chapterSections.span, 1);
+  for (const field of ["reconciliacao", "fontes"]) {
+    const item = excerpt("Trecho inválido");
+    (field === "fontes" ? item.fontes[0].ocorrencias : item.reconciliacao)[0].recurso = 2;
+    await assert.rejects(write(() => item), { code: "invalid_turn" });
+    assert.equal(job.chapterSections.done, 0);
+  }
+  const wrong = excerpt("Outra obra");
+  wrong.fontes[0].fonte = 7;
+  await assert.rejects(write(() => wrong), { code: "invalid_turn" });
+  assert.equal(job.chapterSections.done, 0);
+  await assert.rejects(write(() => ({ acao: "gravar" })), { code: "invalid_turn" });
+  for (const field of ["revision", "target"]) {
+    job.chapterSections[field]++;
+    await assert.rejects(write(() => assert.fail("envio indevido")), { code: "invalid_turn" });
+    job.chapterSections[field]--;
   }
 });

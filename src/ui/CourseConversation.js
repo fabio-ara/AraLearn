@@ -1,6 +1,6 @@
 import { createUuid, UUID_PATTERN } from "../domain/identifiers.js";
 import { acceptCourseProposal, authoringApi, beginCourseTurn, recordDecision, resolveCourseWrite, runCourseTurn } from "../assist/courseAuthoring.js";
-import { needsCourseRequest } from "../assist/courseAuthoringProgress.js";
+import { canDivideChapter, needsCourseRequest } from "../assist/courseAuthoringProgress.js";
 import { loadCourseAuthoringFacts } from "../assist/courseAuthoringFacts.js";
 import { readCourseDocument } from "../assist/courseAuthoringDocuments.js";
 import { summarizeCourseAccess } from "./CourseSharingDialog.js";
@@ -32,7 +32,7 @@ function persistentRow(row) {
   }
   return saved;
 }
-const workFields = ["pending", "distribution", "material", "prior", "extracts", "analysis", "repair", "requirementRepair", "reapply", "previousChoices", "controls"];
+const workFields = ["pending", "distribution", "material", "chapterSections", "prior", "extracts", "analysis", "repair", "requirementRepair", "reapply", "previousChoices", "controls"];
 function workingSet(row) {
   const files = [...row.staged, ...row.documents.filter(doc => !doc.link)];
   const turns = [];
@@ -97,6 +97,8 @@ function markup(row, busy, warning, reenter) {
   const files = row.staged.map(item => `<span>${escape(item.name)}${action("remove", "trash", "Retirar " + item.name, 'data-id="' + escape(item.id) + '"')}</span>`).join("");
   const status = busy ? `<span>${escape(job?.subject || "Conferindo")}</span>${action("pause", "excluded-state", "Pausar")}` :
     reenter ? '<span>Para criar o curso, entre novamente na mesma conta. O rascunho fica neste dispositivo.</span>' + action("reenter", "sign-in", "Entrar novamente") :
+    !row.proposal && canDivideChapter(job, row.usage) ?
+      `<span>O capítulo ficou longo para uma resposta. Retome para escrever por trechos.</span>${action("resume", "play", "Retomar")}` :
     !row.proposal && needsCourseRequest(job) ?
       `<span>${escape(job.progress.halted)}</span>${action("adjust", "edit", "Ajustar pedido")}` :
     job && !row.proposal ? `<span>Em pausa · ${escape(job.blocked || job.subject || job.checkpoint)}</span>${job.uncertain ?

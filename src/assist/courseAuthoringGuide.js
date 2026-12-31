@@ -160,3 +160,106 @@ export async function teachingBasis(focus, plan, library, send, refusal, solicit
   });
   return { premissas, passos: result.passos };
 }
+
+// A length stop can be recovered by composing smaller stretches of the same
+// chapter. The original target and its teaching plan remain the authority.
+export function beginChapterSections(job) {
+  const { target, basis } = job.teachingBasis;
+  return { target, revision: job.revision, span: Math.ceil(basis.passos.length / 2), done: 0,
+    chapter: { content: [], fontes: [], reconciliacao: [], guiaDaUnidade: {} } };
+}
+
+function invalidSection(message) {
+  return Object.assign(new Error(message), { code: "invalid_turn" });
+}
+
+function appendSection(previous, section, library) {
+  const content = section?.content;
+  const roles = section?.reconciliacao;
+  if (!Array.isArray(content) || !content.length || !Array.isArray(roles) ||
+      roles.length !== content.length || new Set(roles.map(r => r?.recurso)).size !== content.length ||
+      !Array.isArray(section.fontes ?? [])) {
+    throw invalidSection("Envie o conteúdo e uma classificação para cada recurso do trecho.");
+  }
+  // Rebase references to resources in this stretch only. Idea, requirement
+  // and bibliography numbers still refer to the original plan.
+  const located = item => {
+    if (!Number.isSafeInteger(item?.recurso) || item.recurso < 1 || item.recurso > content.length) {
+      throw invalidSection("Numere os recursos a partir de 1 dentro do trecho atual.");
+    }
+    return { ...item, recurso: item.recurso + previous.content.length };
+  };
+  const links = (section.fontes ?? []).map(link => {
+    if (!plainObject(link) || !Array.isArray(link.ocorrencias ?? [])) {
+      throw invalidSection("Confira as fontes e ocorrências deste trecho.");
+    }
+    if (library?.filter(book => book.numero === link.fonte || book.titulo === link.fonte).length !== 1 ||
+        !link.relacao || !Array.isArray(link.papeis) || !link.papeis.length) {
+      throw invalidSection("Identifique cada obra pelo número inteiro da biblioteca e indique a relação e os papéis do vínculo.");
+    }
+    return link.ocorrencias ? { ...link, ocorrencias: link.ocorrencias.map(located) } : link;
+  });
+  const guide = normalizeGuide(section.guiaDaUnidade);
+  const combined = {};
+  for (const field of GUIDE_FIELDS) {
+    combined[field] = uniqueStrings([...(previous.guiaDaUnidade[field] ?? []), ...(guide?.[field] ?? [])]);
+  }
+  return { ...previous, ...(!previous.content.length && section.title && { title: section.title }),
+    content: [...previous.content, ...content], fontes: [...previous.fontes, ...links],
+    reconciliacao: [...previous.reconciliacao, ...roles.map(located)], guiaDaUnidade: combined };
+}
+
+export async function writeChapter(context, job, send, mark) {
+  const focus = context.proximoPasso.foco;
+  const steps = context.baseComum.passos;
+  if (!job.chapterSections) {
+    try {
+      return await send(context);
+    } catch (error) {
+      if (error.code !== "provider_output_incomplete" || error.finishReason !== "length" || steps.length < 2) throw error;
+      job.chapterSections = beginChapterSections(job);
+    }
+  }
+  const work = job.chapterSections;
+  if (work.revision !== job.revision || work.target !== focus.numero || job.teachingBasis.target !== work.target ||
+      !Number.isSafeInteger(work.done) || work.done < 0 || work.done >= steps.length ||
+      !Number.isSafeInteger(work.span) || work.span < 1) {
+    throw invalidSection("O plano do capítulo mudou. Confira o foco e a revisão.");
+  }
+  for (;;) {
+    const end = Math.min(work.done + work.span, steps.length);
+    const last = end === steps.length;
+    const range = end === work.done + 1 ? "passo " + end : "passos " + (work.done + 1) + " a " + end;
+    await mark("Escrevendo “" + focus.titulo + "” · " + range + " de " + steps.length);
+    const request = { ...context, secao: {
+      passos: steps.slice(work.done, end), anteriores: steps.slice(0, work.done), seguintes: steps.slice(end),
+      continuidade: work.chapter.guiaDaUnidade, ultimoRecurso: work.chapter.content.at(-1)
+    }, baseComum: { premissas: context.baseComum.premissas },
+    tarefa: context.tarefa + " Você está escrevendo uma seção de um capítulo único. Agora desenvolva só secao.passos. " +
+      "Confira as premissas nas fontes. Os passos indicam o que ensinar, não são textos para transcrever. " +
+      "Continue a partir do último recurso, mantenha os nomes, as condições e os dados dos exemplos. " +
+      "Não repita a abertura, não anuncie etapas nem antecipe os passos seguintes. " +
+      "Envie o objeto da Explicação apenas com os recursos desta seção, suas fontes, reconciliação e guia. " +
+      "Numere os recursos locais a partir de 1 tanto em reconciliacao quanto em ocorrencias. " +
+      "Para cada fonte informe fonte com o número inteiro de biblioteca.numero, relacao e papeis. " +
+      "Mantenha os números originais das ideias e dos requisitos. Em introduced e established inclua pelo menos uma ideia do foco. " +
+      "Uma seção anterior deste capítulo não conta como outro foco para revisited. Sem título intermediário. " +
+      (last ? "Conclua o raciocínio e confira os limites da decisão." : "Deixe a conclusão para a última seção.") };
+    let section;
+    try {
+      section = await send(request);
+    } catch (error) {
+      if (error.code !== "provider_output_incomplete" || error.finishReason !== "length" || end - work.done <= 1) throw error;
+      work.span = Math.ceil((end - work.done) / 2);
+      continue;
+    }
+    if (section.acao) {
+      if (["pendencia", "original", "pagina", "ler", "guia"].includes(section.acao)) return section;
+      throw invalidSection("Conclua a seção atual antes de gravar a Explicação.");
+    }
+    const chapter = appendSection(work.chapter, section, context.biblioteca);
+    if (last) return chapter;
+    work.chapter = chapter;
+    work.done = end;
+  }
+}

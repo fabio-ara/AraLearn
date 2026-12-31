@@ -624,6 +624,17 @@ test("a criação distribui uma operação em passos sem entregar o texto do cap
   assert.throws(() => draft({ ...choice, cobertura: [8] }), { code: "invalid_turn" });
   assert.throws(() => draft({ ...choice, passos: [choice.passos[0]] }), { code: "invalid_turn" });
   assert.equal(prepareTeaching({ ...context(), aplicacaoAnterior: {} }, slot), undefined);
+
+  const many = { ...slot, teach: [{ posicao: 4 }, { posicao: 6 }] };
+  const interrupted = { ...context(), resultados: [{ operacao: "recusa", resultado: { codigo: "provider_output_incomplete" } }] };
+  const resume = prepareTeaching(interrupted, many);
+  assert.match(interrupted.tarefa, /somente a ideia de avanco/u);
+  assert.deepEqual(resume(choice).unidades.map(u => u.aplicacaoPedagogica.ideiasIntroduzidas), [[6], []]);
+  assert.throws(() => resume({ ...choice, passos: choice.passos.map(s => ({ ...s, ideia: 4 })) }), { code: "invalid_turn" });
+  assert.equal(many.teach.length, 2);
+  const full = prepareTeaching(context(), many);
+  const both = full({ ...choice, passos: choice.passos.map((s, i) => ({ ...s, ideia: i ? 4 : 6 })) });
+  assert.deepEqual(both.unidades.map(u => u.aplicacaoPedagogica.ideiasIntroduzidas), [[6], [4]]);
 });
 
 test("a continuação inclui no cartão a inspeção em pausa e não salta para o foco novo", async () => {

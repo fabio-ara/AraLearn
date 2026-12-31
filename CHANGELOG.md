@@ -7,6 +7,16 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.156] - 2026-12-31
+
+### Corrigido
+
+- Quando uma resposta longa é cortada, a autoria pode escrever o capítulo
+  por trechos e preservar os anteriores ao retomar. A Explicação só segue
+  para conferência como um capítulo reunido com suas fontes.
+- Se o serviço interromper uma sequência com várias ideias, a autoria pode
+  desenvolver a ideia atual e deixar as demais para as unidades seguintes.
+
 ## [0.0.155] - 2026-12-31
 
 ### Corrigido

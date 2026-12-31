@@ -760,3 +760,40 @@ test("Conferir a emenda mantém a competência 3 quando o item correspondente do
   prior.requisito = 4;
   assert.equal(reviewPreviousChoices(review, "Escolha."), undefined);
 });
+test("um capítulo interrompido retoma pelos passos da mesma parte sem refazer vínculos nem gravar uma fração", async () => {
+  const f = fixture({ count: 0 });
+  const row = await f.accepted(focus, "producao", true);
+  const { plan } = await f.api.loadAuthoringPlan();
+  plan.parts = [{ title: "Leitura de séries", microsequences: [{ title: "Registro", studyUnitCount: 0 }] }];
+  plan.instructionalAnalysisUnits = [{ statement: "Dado observado" }];
+  plan.evidenceRequirements = [{ statement: "Reconhecer um caso" }];
+  row.usage = [{ operation: "materializar_parte", finishReason: "length" }];
+  Object.assign(row.job, {
+    finished: ["salvar_parte", "vincular_repertorio_instrucional"],
+    design: { focus: "Registro", args: { analise: [1], evidencias: [1] } },
+    teachingBasis: { target: 1, basis: { premissas: [], passos: ["Ler a série", "Verificar a lacuna"] } },
+    progress: { halted: "Ajustar pedido", refusal: { codigo: "provider_output_incomplete" }, costs: {} }
+  });
+  const section = text => ({
+    content: [{ package: "aralearn.resource.paragraph", version: "1.0.0", data: { text } }],
+    reconciliacao: [{ recurso: 1, papel: "introduced", ideias: [1], requisitos: [1], motivo: text }],
+    fontes: [], guiaDaUnidade: { termos: [text] }
+  });
+  const stopped = new Error("pausa entre seções");
+  const portion = text => context => {
+    assert.deepEqual(context.secao.passos, [text]);
+    return section(text);
+  };
+  await assert.rejects(f.run(row, [portion("Ler a série"), () => { throw stopped; }]), stopped);
+  assert.equal(row.job.chapterSections.done, 1);
+  assert.equal(row.job.material, undefined);
+  const reopened = structuredClone(row);
+  await assert.rejects(f.run(reopened, [portion("Verificar a lacuna"), () => { throw stopped; }]), stopped);
+  const { material, unitGuide } = reopened.job;
+  assert.equal(reopened.job.chapterSections, undefined);
+  assert.deepEqual(material.explicacoes[0].conteudo.content.map(x => x.data.text), unitGuide.termos);
+  assert.deepEqual(unitGuide.termos, ["Ler a série", "Verificar a lacuna"]);
+  assert.deepEqual(material.explicacoes[0].reconciliacao.map(x => x.recurso), [1, 2]);
+  assert.equal(material.unidades.length, 0);
+  assert.equal(f.calls.some(c => ["salvar_parte", "materializar_parte", "vincular_repertorio_instrucional"].includes(c.name)), false);
+});
