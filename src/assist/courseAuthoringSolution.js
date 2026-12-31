@@ -308,8 +308,8 @@ const cluePunctuationSplits = [
   /\s+-\s+/gu,
   /\s*\.\s+/gu
 ];
-const clueTrailingBracket = /^(.+?)\s*[\(\[\{]\s*([^\(\)\[\]\{\}]+?)\s*[\)\]\}]\s*$/u;
-const clueLeadingBracket = /^[\(\[\{]\s*([^\(\)\[\]\{\}]+?)\s*[\)\]\}]\s*(.+)$/u;
+const clueTrailingBracket = /^(.+?)\s*[([{]\s*([^()[\]{}]+?)\s*[)\]}]\s*$/u;
+const clueLeadingBracket = /^[([{]\s*([^()[\]{}]+?)\s*[)\]}]\s*(.+)$/u;
 const clueVerbPattern = /(?<![\p{L}\p{N}_])(?:é aplicada em|é aplicada na|é aplicada a|é aplicado em|é aplicado na|é aplicado a|é definida em|é definida na|é definida como|é definido em|é definido como|aplica-se em|aplica-se na|aplica-se a|corresponde a|equivale a|refere-se a|vale para|válida para|válido para|aplicada em|aplicada na|aplicado em|aplicado na|recebe|utiliza|adota|aplica-se|aplica|paga|cobra|possui|emprega|segue|exige|requer|resulta|produz|define|indica|classifica|corresponde|equivale|significa|refere-se|obedece|gera|leva|usa|tem|é)(?![\p{L}\p{N}_])/giu;
 const cluePrepositionPattern = /(?<![\p{L}\p{N}_])(?:com|para|entre|sobre|sob|nas|nos|na|no|em)(?![\p{L}\p{N}_])/giu;
 
@@ -422,12 +422,12 @@ function clueSplitExplicit(text) {
     }
   }
   const trailing = clueTrailingBracket.exec(source);
-  if (trailing && !/[\(\)\[\]\{\}]/u.test(trailing[1]) && !/[\(\)\[\]\{\}]/u.test(trailing[2])) {
+  if (trailing && !/[()[\]{}]/u.test(trailing[1]) && !/[()[\]{}]/u.test(trailing[2])) {
     const parts = clueMakeParts(trailing[1], trailing[2]);
     if (parts) return parts;
   }
   const leading = clueLeadingBracket.exec(source);
-  if (leading && !/[\(\)\[\]\{\}]/u.test(leading[1]) && !/[\(\)\[\]\{\}]/u.test(leading[2])) {
+  if (leading && !/[()[\]{}]/u.test(leading[1]) && !/[()[\]{}]/u.test(leading[2])) {
     return clueMakeParts(leading[1], leading[2]);
   }
 }
