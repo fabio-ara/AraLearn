@@ -36,6 +36,18 @@ async function openDraft(page, paused = false) {
         material: { microssequencia: "Horta", unidades: [], explicacoes: [{ conteudo: { content: [{}] } }] }
       });
     }
+    if (paused === "review") {
+      row.usage = [{ operation: "materializar_parte", finishReason: "stop" }];
+      Object.assign(row.job, {
+        scope: "producao", bound: [{ number: 1, title: "Horta" }], design: { focus: "Horta" },
+        extension: { elemento: "capitulo", motivo: "Rever a unidade de medida." },
+        material: { microssequencia: "Horta", unidades: [], explicacoes: [{ conteudo: { content: [
+          { package: "aralearn.resource.paragraph", version: "1.0.0", data: { text: "Uma colher de água" } }
+        ] } }] },
+        comparison: { version: "horta", reviews: [{ inputs: "recorte", checked: [{ posicao: 0, trecho: "Uma colher" }] }] },
+        progress: { halted: "Ajustar pedido", issues: [{ versions: ["anterior"] }] }
+      });
+    }
     if (paused === "transfer") {
       row.usage = [{ stage: "revisao", operation: "testar_transferencia", finishReason: "stop" }];
       Object.assign(row.job, {
@@ -91,6 +103,17 @@ test("a emenda interrompida oferece corrigir o rascunho sem pedir um novo capít
   await expect(resume).toHaveText("");
   await expect(page.getByRole("button", { name: "Ajustar pedido" })).toHaveCount(0);
   await page.screenshot({ scale: "css", path: testInfo.outputPath("emenda.png") });
+});
+
+test("a correção de outra passagem oferece retomar no mesmo campo de ações", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 360, height: 620 });
+  await openDraft(page, "review");
+  const resume = page.getByRole("button", { name: "Retomar", exact: true });
+  await expect(resume).toHaveText("");
+  await resume.focus();
+  await expect(resume).toBeFocused();
+  await expect(page.locator(".course-turn-status")).toContainText("corrigir os trechos do capítulo");
+  await page.screenshot({ scale: "css", path: testInfo.outputPath("passagem.png") });
 });
 
 test("uma conferência interrompida oferece retomar as atividades do próprio rascunho", async ({ page }, testInfo) => {

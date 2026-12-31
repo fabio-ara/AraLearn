@@ -1,5 +1,5 @@
 import { advance, canAmendChapter, canDivideChapter, canRecheckPractice, fingerprint, halt, observe, repairLocation, recordUsage, reviewCheckpoint, stalled } from "./courseAuthoringProgress.js";
-import { amendDraft, readPractices, checkQuestionScope, checkResolution, teachingRepair, FOCUS_BUDGET, fitsFocus, fitDraft, compareFocus, reviewExtension, distinguishPractices, confirmDifference } from "./courseAuthoringComparison.js";
+import { amendDraft, chapterIssue, readPractices, checkQuestionScope, checkResolution, teachingRepair, FOCUS_BUDGET, fitsFocus, fitDraft, compareFocus, reviewExtension, distinguishPractices, confirmDifference } from "./courseAuthoringComparison.js";
 import { bindUnitGuide, designRequest, checkReusedDesign, designBatch, settleDesign, confirmedIdeas, confirmedRequirements, unitContext, refineRepresentations } from "./courseAuthoringPath.js";
 import { requestedProgramme, bindReadings, pendingBranch, checkNewBranch, resolveOutline, developLesson, finishPlan, nextLesson, planRequest, FOCUS_SCOPE } from "./courseAuthoringPlanning.js";
 import { beginChapterSections, teachingBasis, writeChapter } from "./courseAuthoringGuide.js";
@@ -750,8 +750,24 @@ export async function runCourseTurn({ row, api, config, active, signal, save, cr
     if (canRecheckPractice(job, row.usage) || canAmendChapter(job, row.usage)) {
       const next = nextProductionStep(job, index);
       if (next?.operacao === "materializar_parte" && next.foco.titulo === job.material.microssequencia) {
-        delete job.blocked;
-        advance(job);
+        if (job.progress.refusal) {
+          delete job.blocked;
+          advance(job);
+        } else {
+          // A complete draft previously stopped under the chapter-wide
+          // guard. Retain its history. Only a different draft with a
+          // verifiable field can resume this pending decision once.
+          job.comparison.targetChecked = true;
+          const issue = await chapterIssue(job.comparison, transportMaterial(job.material));
+          const old = await fingerprint([job.revision, "materializar_parte",
+            ["completar", "capitulo", null, null, null, [], []], null]);
+          const before = job.progress.issues.find(entry => entry.key === old);
+          if (issue && before?.versions.length && !before.versions.includes(await fingerprint(job.material)) &&
+              !await stalled(job, "materializar_parte", ["completar", "capitulo"], issue.attempt, issue.evidence)) {
+            delete job.progress.halted;
+            delete job.blocked;
+          }
+        }
         await save();
       }
     } else if (canDivideChapter(job, row.usage)) {
@@ -1981,9 +1997,13 @@ export async function runCourseTurn({ row, api, config, active, signal, save, cr
           }
           job.extension = await teachingRepair({ elemento, motivo, posicao, antesDe, requisito: choice.requisito }, context, job.material, confirmScope, fits, job);
           const target = job.material.unidades[job.extension.posicao - 1]?.conteudo;
-          if (await stalled(job, "materializar_parte", ["completar", job.extension.elemento, job.extension.posicao, antesDe, choice.requisito,
-            context.planoDoFoco.aindaSemIntroducao, context.planoDoFoco.aindaSemPratica],
-            target ?? job.material, repairLocation(target, choice.trecho))) {
+          const chapterRepair = job.extension.elemento === "capitulo" && job.comparison;
+          if (chapterRepair) chapterRepair.targetChecked = true;
+          const issue = chapterRepair && await chapterIssue(chapterRepair, transportMaterial(job.material), choice.trecho);
+          const cause = issue ? ["completar", "capitulo"] : ["completar", job.extension.elemento,
+            job.extension.posicao, antesDe, choice.requisito, context.planoDoFoco.aindaSemIntroducao, context.planoDoFoco.aindaSemPratica];
+          if (await stalled(job, "materializar_parte", cause, issue?.attempt ?? target ?? job.material,
+            issue?.evidence ?? repairLocation(target, choice.trecho))) {
             await pauseCycle("A revisão voltou à mesma dificuldade. Mantive o rascunho para retomar a correção.");
           }
           rejected = "";

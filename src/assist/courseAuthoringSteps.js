@@ -815,7 +815,7 @@ function checkSupport(tela, sources) {
 }
 
 async function insertionLinks(tela, passages, send) {
-  const claims = await occurrenceChoices({ conteudo: tela }, "unidades");
+  const { choices: claims } = await occurrenceChoices({ conteudo: tela }, "unidades");
   if (!claims.length) throw invalid("A unidade não tem uma afirmação localizável.");
   const request = insertionSupport(passages, claims);
   const proposal = await send(request);
@@ -1190,10 +1190,11 @@ async function choiceCitationCue(item) {
 }
 
 async function occurrenceChoices(item, group) {
-  const { listCourseSourceOccurrenceTargets } = await import("../domain/courseSourceOccurrences.js");
+  const { listCourseSourceOccurrenceTargets, locateCourseSourceOccurrenceTargets } =
+    await import("../domain/courseSourceOccurrences.js");
   const slots = { content: "conteudo", response: "resposta", feedback: "feedback" };
   const choices = [];
-  const leaves = [];
+  const fields = [];
   for (const [slot, lugar] of Object.entries(slots)) {
     if (lugar !== "conteudo" && group === "explicacoes") continue;
     const resources = slot === "response" ? [item.conteudo.response] : item.conteudo[slot];
@@ -1202,32 +1203,48 @@ async function occurrenceChoices(item, group) {
       if (!resource) continue;
       const instance = { ...resource, id: resource.id ?? slot + "-" + (i + 1) };
       const targets = listCourseSourceOccurrenceTargets({ [slot]: slot === "response" ? instance : [instance] });
+      const hidden = path => slot === "response" && instance.package === "aralearn.response.choice" &&
+        visibleChoiceText(instance.data?.options, path);
+      fields.push({ lugar, recurso: i + 1, slot, resourceId: instance.id, targets, hidden });
       for (const target of targets) {
-        const hidden = slot === "response" && instance.package === "aralearn.response.choice" &&
-          visibleChoiceText(instance.data?.options, target.path);
-        leaves.push({ lugar, recurso: i + 1, text: target.text, hidden });
-        if (hidden) continue;
+        if (hidden(target.path)) continue;
         if (!target.text.trim() || target.text.length > 4000 ||
             targets.filter(t => t.text.includes(target.text)).length !== 1) continue;
         choices.push({ numero: choices.length + 1, lugar, recurso: i + 1, trecho: target.text });
       }
     }
   }
-  // Component numbering can drift while the literal quote stays intact.
-  // A fragment may move only when unique across all fields of its slot.
+  // Count even copies that cannot be offered as choices. A whole field
+  // can also occur inside another field or in a hidden alternative.
+  const lugares = new Set(Object.values(slots));
+  const unique = new Map();
+  let missing = false;
   for (const link of item.fontes ?? []) {
     if (!Array.isArray(link?.ocorrencias)) continue;
     for (const mark of link.ocorrencias) {
       const { lugar, trecho } = mark ?? {};
-      if (typeof trecho !== "string" || !trecho.trim() || trecho.length > 4000 || mark.alvo || mark.prefixo || mark.sufixo) continue;
-      const found = leaves.filter(leaf => leaf.lugar === lugar && leaf.text.includes(trecho));
-      if (found.length !== 1 || found[0].hidden || found[0].text.indexOf(trecho) !== found[0].text.lastIndexOf(trecho)) continue;
-      if (!choices.some(c => c.lugar === lugar && c.trecho === trecho)) {
-        choices.push({ numero: choices.length + 1, lugar, recurso: found[0].recurso, trecho });
+      if (!lugares.has(lugar) || typeof trecho !== "string" || !trecho.trim() || trecho.length > 4000) continue;
+      const found = fields.flatMap(field => field.lugar !== lugar ? [] :
+        locateCourseSourceOccurrenceTargets(field.targets, { slot: field.slot, resourceId: field.resourceId,
+          quote: trecho, prefix: mark.prefixo, suffix: mark.sufixo }).map(match => ({ field, match })));
+      // Copies in different leaves stay with the service, which owns that
+      // choice. Repetition in one leaf or a lost context requires a decision.
+      if (!found.length) { missing = true; continue; }
+      if (found.length > 1) continue;
+      const [{ field, match }] = found;
+      if (match.matches > 1) { missing = true; continue; }
+      if (field.recurso !== mark.recurso) missing = true;
+      if (field.hidden(match.path) || mark.alvo || mark.prefixo || mark.sufixo) continue;
+      const { recurso } = field;
+      let choice = choices.find(c => c.lugar === lugar && c.recurso === recurso && c.trecho === trecho);
+      if (!choice) {
+        choice = { numero: choices.length + 1, lugar, recurso, trecho };
+        choices.push(choice);
       }
+      unique.set(mark, choice);
     }
   }
-  return choices;
+  return { choices, missing, exact: missing && exactLocations(item, unique) };
 }
 
 // alvo disambiguates a part of the lesson, not a place in the book.
@@ -1257,25 +1274,19 @@ export async function sourceChoices(material, blockers) {
   const position = (location.unit ?? location.explanation) - 1;
   const item = transportMaterial(material)[group][position];
   if (!item?.fontes?.length || !item.conteudo) return;
-  const choices = await occurrenceChoices(item, group);
+  const { choices, exact } = await occurrenceChoices(item, group);
   if (!choices.length) return;
-  const exact = exactLocations(item, choices);
   return { group, position, sources: item.fontes, choices, basis: JSON.stringify(material[group][position]),
     ...(exact && { exact }) };
 }
 
-function exactLocations(item, choices) {
+function exactLocations(item, unique) {
   // Recover only the ordinal of a uniquely quoted field in the same
   // slot. Never move an answer to a prompt or infer a different quote.
-  const exact = item.fontes.map(link => link.ocorrencias?.map(mark => {
-    if (!mark || mark.prefixo || mark.sufixo || mark.alvo) return;
-    const found = choices.filter(c => c.lugar === mark.lugar && c.trecho === mark.trecho);
-    if (found.length === 1) return found[0];
-  }));
-  const relocated = exact.every((list, i) => list?.length && list.every(Boolean) || scopeOnly(item.fontes[i])) &&
-    exact.some((list, i) => list?.some((entry, j) => entry.recurso !== item.fontes[i].ocorrencias[j].recurso));
-  if (relocated) return exact.map(list => list?.map(c => "A" + c.numero) ?? []);
-
+  const exact = item.fontes.map(link => link.ocorrencias?.map(mark => unique.get(mark)));
+  if (exact.every((list, i) => list?.length && list.every(Boolean) || scopeOnly(item.fontes[i]))) {
+    return exact.map(list => list?.map(c => "A" + c.numero) ?? []);
+  }
 }
 
 export function locationTask(count) {
@@ -1617,7 +1628,7 @@ export async function localCitationFaults(candidate) {
     for (const [i, item] of material[group].entries()) {
       if (!item.conteudo || !Array.isArray(item.fontes) || faults.some(f => f[key] === i + 1) ||
           !item.fontes.some(link => Array.isArray(link?.ocorrencias) && link.ocorrencias.length)) continue;
-      if (exactLocations(item, await occurrenceChoices(item, group))) {
+      if ((await occurrenceChoices(item, group)).missing) {
         faults.push({ [key]: i + 1, code: "source_occurrence_not_located" });
       }
     }
