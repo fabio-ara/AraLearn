@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compareFocus, distinguishPractices, fitDraft, fitsFocus, practiceConflict, locateFinding, readPractices, checkResolution, verifyFindings } from "../../src/assist/courseAuthoringComparison.js";
-import { describeFocus, fitCourseContext, composeContext } from "../../src/assist/courseAuthoringSteps.js";
+import { amendDraft, compareFocus, distinguishPractices, fitDraft, fitsFocus, practiceConflict, locateFinding, readPractices, checkResolution, verifyFindings } from "../../src/assist/courseAuthoringComparison.js";
+import { assembleFocus, describeFocus, fitCourseContext, composeContext, transportMaterial } from "../../src/assist/courseAuthoringSteps.js";
 import { COURSE_TURN_PREFIX, inferCourseTurn } from "../../src/assist/courseAuthoringProvider.js";
 
 const evaluate = (request, value) => request.dados.antes.response.alternativas.map((previsao, i) =>
@@ -29,6 +29,85 @@ const request = batch => ({ etapa: "producao", pedido: "Estudar estoque", biblio
   proximoPasso: { operacao: "materializar_parte" }, tarefa: "Comparar", planoDoFoco: plan, loteEmEdicao: describeFocus(batch) });
 const size = value => Buffer.byteLength(JSON.stringify(value));
 const fits = c => fitsFocus(c, COURSE_TURN_PREFIX, 224 * 1024);
+
+function editing() {
+  const batch = makeBatch();
+  batch.explicacoes[0].conteudo.content.push(resource("A entrada aparece em dobro."), resource("Confira a ficha."));
+  batch.explicacoes[0].reconciliacao = [{ recurso: 1, papel: "support" }];
+  batch.unidades[0] = { posicao: 1, conteudo: { title: "Comparar", role: "theory",
+    content: [resource("A entrada aparece em dobro.")], topics: [] } };
+  const job = { extension: { elemento: "capitulo", motivo: "Conferir a entrada." },
+    comparison: { reviews: [{ checked: [0, 1].map(posicao => ({
+      posicao, trecho: "aparece em dobro", motivo: "O código já foi lançado." })) }] } };
+  return { material: transportMaterial(batch), job, view: request(batch) };
+}
+
+test("uma emenda conjunta conserva os blocos, a classificação, os vínculos e a prática sem achado", async () => {
+  const { material, job, view } = editing();
+  const backup = structuredClone(material);
+  const change = await amendDraft(view, job, material, async req => {
+    assert.equal(req.proximoPasso.operacao, "emendar_rascunho");
+    assert.deepEqual(req.telas.map(t => t.posicao), [0, 1]);
+    assert.equal(JSON.stringify(req).includes("Quanto resta no lote"), false);
+    return { trocas: req.telas.map(t => ({ posicao: t.posicao, campo: t.achados[0].campos[0], texto: "Confira a entrada uma única vez." })) };
+  }, fits);
+  assert.equal(change.acao, "compor");
+  const revised = assembleFocus(material, change.argumentos);
+  const original = material.explicacoes[0], next = revised.explicacoes[0];
+  assert.deepEqual(next.fontes, original.fontes);
+  assert.deepEqual(next.reconciliacao, original.reconciliacao);
+  assert.deepEqual(next.conteudo.content.map(b => b.data.text),
+    ["Foram retiradas cinco peças.", "Confira a entrada uma única vez.", "Confira a ficha."]);
+  assert.equal(revised.unidades[0].conteudo.content[0].data.text, next.conteudo.content[1].data.text);
+  assert.deepEqual(revised.unidades[1], material.unidades[1]);
+  assert.deepEqual(material, backup);
+});
+
+test("o editor recusa um campo fora do recorte, troca duplicada e alteração da chave por caminho livre", async () => {
+  const { material, job, view } = editing();
+  const backup = structuredClone(material);
+  const first = { posicao: 0, campo: 2, texto: "Uma entrada." };
+  const run = (trocas, limit = fits) => amendDraft(view, job, material, async () => ({ trocas }), limit);
+  for (const item of [first, { ...first, campo: 0 }, { ...first, campo: 99 }, { ...first, posicao: 2 },
+    { ...first, posicao: 1, path: "answerIds" }, { ...first, posicao: 1, texto: "" }]) {
+    await assert.rejects(run([first, item]), { code: "invalid_turn" });
+  }
+  await assert.rejects(run([{ ...first, posicao: 1 }]), { code: "invalid_turn" });
+  const one = req => req.telas.length === 1 && req.telas[0].campos.length === 1;
+  await assert.rejects(run([{ ...first, campo: 1 }], one), { code: "invalid_turn" });
+  assert.equal((await run([first], one)).argumentos.explicacoes[0].conteudo.content[1].data.text, first.texto);
+  assert.equal(await amendDraft(view, job, material, async () => ({ recompor: true }), fits), undefined);
+  assert.deepEqual(material, backup);
+});
+
+test("após a emenda só se reutilizam pares limpos com entradas, revisão e modelo idênticos", async () => {
+  const batch = makeBatch();
+  batch.explicacoes[0].conteudo.content.push(...Array.from({ length: 8 }, (_, i) => resource(i + "x".repeat(37000))));
+  const view = request(batch), job = { revision: 2, pair: { model: "um" } };
+  let reads = 0;
+  const judge = async req => {
+    if (!req.recorte) return { acao: "gravar" };
+    reads++;
+    return { achados: [] };
+  };
+  await compareFocus(view, job, judge, fits, async () => {});
+  const total = reads;
+  const reusable = structuredClone(job.comparison.reviews);
+  const run = async (meta, input = view) => {
+    reads = 0;
+    await compareFocus(input, { ...job, ...meta, comparison: { reusable } }, judge, fits, async () => {});
+    return reads;
+  };
+  assert.equal(await run({}), 0);
+  reusable[0].checked = [{ posicao: 0, trecho: "cinco peças", motivo: "Conferir." }];
+  assert.equal(await run({}), 1);
+  assert.equal(await run({ revision: 3 }), total);
+  assert.equal(await run({ pair: { model: "dois" } }), total);
+  assert.equal(await run({}, { ...view, pedido: "Outro problema." }), total);
+  batch.unidades[1].conteudo.response.data.answerIds = ["b"];
+  const changed = await run({});
+  assert.ok(changed > 1 && changed < total);
+});
 const mutate = [
   b => { b.unidades[1].conteudo.response.data.answerIds = ["b"]; },
   b => { b.unidades[0].conteudo.content[0].data.rows[0][1] = "17"; },

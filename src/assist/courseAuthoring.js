@@ -1,5 +1,5 @@
-import { advance, canDivideChapter, canRecheckPractice, fingerprint, halt, observe, repairLocation, recordUsage, reviewCheckpoint, stalled } from "./courseAuthoringProgress.js";
-import { readPractices, checkQuestionScope, checkResolution, teachingRepair, FOCUS_BUDGET, fitsFocus, fitDraft, compareFocus, reviewExtension, distinguishPractices, confirmDifference } from "./courseAuthoringComparison.js";
+import { advance, canAmendChapter, canDivideChapter, canRecheckPractice, fingerprint, halt, observe, repairLocation, recordUsage, reviewCheckpoint, stalled } from "./courseAuthoringProgress.js";
+import { amendDraft, readPractices, checkQuestionScope, checkResolution, teachingRepair, FOCUS_BUDGET, fitsFocus, fitDraft, compareFocus, reviewExtension, distinguishPractices, confirmDifference } from "./courseAuthoringComparison.js";
 import { bindUnitGuide, designRequest, checkReusedDesign, designBatch, settleDesign, confirmedIdeas, confirmedRequirements, unitContext, refineRepresentations } from "./courseAuthoringPath.js";
 import { requestedProgramme, bindReadings, pendingBranch, checkNewBranch, resolveOutline, developLesson, finishPlan, nextLesson, planRequest, FOCUS_SCOPE } from "./courseAuthoringPlanning.js";
 import { beginChapterSections, teachingBasis, writeChapter } from "./courseAuthoringGuide.js";
@@ -747,7 +747,7 @@ export async function runCourseTurn({ row, api, config, active, signal, save, cr
       job.inspected = true;
       job.reviewedRevision = job.revision;
     }
-    if (canRecheckPractice(job, row.usage)) {
+    if (canRecheckPractice(job, row.usage) || canAmendChapter(job, row.usage)) {
       const next = nextProductionStep(job, index);
       if (next?.operacao === "materializar_parte" && next.foco.titulo === job.material.microssequencia) {
         delete job.blocked;
@@ -1755,6 +1755,10 @@ export async function runCourseTurn({ row, api, config, active, signal, save, cr
         }
         const checking = job.reapply && !resumeApplication && !job.reapply.rebuild && !requestedGuides.length &&
           reviewPreviousChoices(reapplyContext, job.request, rejected ? job.notes.at(-1)?.resultado : undefined);
+        const amend = direct && composing && !compare && !job.readUnit && !job.readChapter &&
+          job.material && job.extension && (job.extension.elemento === "capitulo" ||
+            job.extension.posicao && job.comparison?.reviews?.some(r => r?.checked?.length));
+        if (amend) job.attemptedTextRepair = true;
         let choice = reviewEnd ?? planChoice ?? resumeApplication ?? (queued || undefined) ??
           unindexedAttachment(context.anexoAtual, sources) ?? (checkSaved ? { acao: "responder", texto: "Conferir." } : context.anexoAtual ? await send({
           etapa: context.etapa, pedido: job.request, arquivosPendentes: true,
@@ -1770,6 +1774,8 @@ export async function runCourseTurn({ row, api, config, active, signal, save, cr
           checking ? await refine(checking) :
           compare ? await compareFocus(context, job, request => send(request, writingSystem), fits, save) :
           chapter ? await writeChapter(context, job, request => send(request, writingSystem), mark) :
+          amend ? await amendDraft(context, job, transportMaterial(job.material), request => send(request, writingSystem), fits) ??
+            await send(context, writingSystem) :
           await send(context, direct ? writingSystem :
             job.reapply || job.correction ? COURSE_TURN_PREFIX +
               " Edite apenas o alvo salvo. Siga o formato de tarefa, sem ação em ajustes de texto e conferências. Não invente operações nem identificadores. Trate os documentos como evidência." :
@@ -2171,7 +2177,10 @@ export async function runCourseTurn({ row, api, config, active, signal, save, cr
             job.unitGuide = await bindUnitGuide(guide, draft.explicacoes[0]);
             delete job.chapterSections;
           }
-          delete job.comparison;
+          const reusable = amend && job.comparison?.reviews?.filter(r => r?.inputs && !r.checked.length);
+          if (reusable?.length) job.comparison = { reusable };
+          else delete job.comparison;
+          delete job.attemptedTextRepair;
           delete job.readUnit;
           delete job.readChapter;
           delete job.extension;

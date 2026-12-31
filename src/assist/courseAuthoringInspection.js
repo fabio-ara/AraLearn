@@ -374,25 +374,13 @@ export function repairCommand(choice, title) {
   return { acao: "operar", operacao: "aplicar_correcoes", argumentos };
 }
 
-// A small editorial change must not require the model to reconstruct a
-// table, the other alternatives, the answer key or the quoted source.
-export async function amendUnit(choice, view) {
+// Fields are supplied by the resource registry. Never resolve a path from
+// the author. Work on a private copy until the whole amendment is valid.
+export async function amendTextFields(body, swaps) {
   const { listCourseSourceOccurrenceTargets } = await import("../domain/courseSourceOccurrences.js");
-  const matches = view?.studyUnits?.filter(entry => entry.studyUnit?.title === choice.unidade);
-  const remark = choice.gabarito != null && !(Array.isArray(choice.gabarito) &&
-    !choice.gabarito.length && matches?.length === 1 && !matches[0].studyUnit.response);
-  const rename = choice.novoTitulo != null;
-  if (rename && (typeof choice.novoTitulo !== "string" || !choice.novoTitulo.trim() ||
-      choice.novoTitulo.trim().length > 300)) throw invalid("Indique um título válido para a unidade.");
-  if (matches?.length !== 1 || !Array.isArray(choice.trocas) || !choice.trocas.length && !rename && !remark) {
-    throw invalid("Escolha uma unidade da tela salva e indique as trocas de texto.");
-  }
-  const { title, role, content, response, feedback, topics } = matches[0].studyUnit;
-  const body = structuredClone({ title, role, content, ...(response && { response }),
-    ...(feedback && { feedback }), ...(topics && { topics }) });
   const fields = listCourseSourceOccurrenceTargets(body);
   const edits = new Map();
-  for (const pair of choice.trocas) {
+  for (const pair of swaps) {
     if (pair?.campo != null) {
       const index = typeof pair.campo === "string" && /^[1-9][0-9]*$/u.test(pair.campo) ? Number(pair.campo) : pair.campo;
       const field = Number.isSafeInteger(index) && fields[index - 1];
@@ -423,7 +411,6 @@ export async function amendUnit(choice, view) {
     group.push({ start: offset, end: offset + antes.length, depois });
     edits.set(field, group);
   }
-  if (rename) body.title = choice.novoTitulo.trim();
   for (const [field, changes] of edits) {
     let text = field.text;
     let limit = text.length;
@@ -439,6 +426,26 @@ export async function amendUnit(choice, view) {
     for (const key of keys.slice(0, -1)) container = container[key];
     container[keys.at(-1)] = text;
   }
+  return edits.size;
+}
+
+// A small editorial change must not require the model to reconstruct a
+// table, the other alternatives, the answer key or the quoted source.
+export async function amendUnit(choice, view) {
+  const matches = view?.studyUnits?.filter(entry => entry.studyUnit?.title === choice.unidade);
+  const remark = choice.gabarito != null && !(Array.isArray(choice.gabarito) &&
+    !choice.gabarito.length && matches?.length === 1 && !matches[0].studyUnit.response);
+  const rename = choice.novoTitulo != null;
+  if (rename && (typeof choice.novoTitulo !== "string" || !choice.novoTitulo.trim() ||
+      choice.novoTitulo.trim().length > 300)) throw invalid("Indique um título válido para a unidade.");
+  if (matches?.length !== 1 || !Array.isArray(choice.trocas) || !choice.trocas.length && !rename && !remark) {
+    throw invalid("Escolha uma unidade da tela salva e indique as trocas de texto.");
+  }
+  const { title, role, content, response, feedback, topics } = matches[0].studyUnit;
+  const body = structuredClone({ title, role, content, ...(response && { response }),
+    ...(feedback && { feedback }), ...(topics && { topics }) });
+  const changedFields = await amendTextFields(body, choice.trocas);
+  if (rename) body.title = choice.novoTitulo.trim();
   let changedKey = false;
   if (remark) {
     const answers = choice.gabarito;
@@ -453,7 +460,7 @@ export async function amendUnit(choice, view) {
     changedKey = ids.length !== data.answerIds.length || ids.some(id => !data.answerIds.includes(id));
     if (changedKey) data.answerIds = ids;
   }
-  if (!edits.size && body.title === title && !changedKey) throw invalid("A emenda não mudou nenhum campo.");
+  if (!changedFields && body.title === title && !changedKey) throw invalid("A emenda não mudou nenhum campo.");
   const entry = { unidade: choice.unidade, conteudo: body };
   if (choice.fontes !== undefined) entry.fontes = choice.fontes;
   return { acao: "operar", operacao: "aplicar_correcoes", argumentos: { correcoes: [entry] } };

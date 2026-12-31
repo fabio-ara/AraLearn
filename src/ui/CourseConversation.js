@@ -1,6 +1,6 @@
 import { createUuid, UUID_PATTERN } from "../domain/identifiers.js";
 import { acceptCourseProposal, authoringApi, beginCourseTurn, recordDecision, resolveCourseWrite, runCourseTurn } from "../assist/courseAuthoring.js";
-import { canDivideChapter, canRecheckPractice, needsCourseRequest } from "../assist/courseAuthoringProgress.js";
+import { canAmendChapter, canDivideChapter, canRecheckPractice, needsCourseRequest } from "../assist/courseAuthoringProgress.js";
 import { loadCourseAuthoringFacts } from "../assist/courseAuthoringFacts.js";
 import { readCourseDocument } from "../assist/courseAuthoringDocuments.js";
 import { summarizeCourseAccess } from "./CourseSharingDialog.js";
@@ -99,6 +99,8 @@ function markup(row, busy, warning, reenter) {
     reenter ? '<span>Para criar o curso, entre novamente na mesma conta. O rascunho fica neste dispositivo.</span>' + action("reenter", "sign-in", "Entrar novamente") :
     !row.proposal && canDivideChapter(job, row.usage) ?
       `<span>O capítulo ficou longo para uma resposta. Retome para escrever por trechos.</span>${action("resume", "play", "Retomar")}` :
+    !row.proposal && canAmendChapter(job, row.usage) ?
+      `<span>Retome para corrigir os trechos do capítulo.</span>${action("resume", "play", "Retomar")}` :
     !row.proposal && canRecheckPractice(job, row.usage) ?
       `<span>Retome para conferir as atividades do rascunho.</span>${action("resume", "play", "Retomar")}` :
     !row.proposal && needsCourseRequest(job) ?

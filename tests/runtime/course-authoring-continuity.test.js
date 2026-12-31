@@ -760,6 +760,47 @@ test("Conferir a emenda mantém a competência 3 quando o item correspondente do
   prior.requisito = 4;
   assert.equal(reviewPreviousChoices(review, "Escolha."), undefined);
 });
+test("uma emenda cortada retoma pela tela do capítulo e volta à conferência sem gravar", async () => {
+  const f = fixture({ count: 0 });
+  const row = await f.accepted(focus, "producao", true);
+  const { plan } = await f.api.loadAuthoringPlan();
+  plan.parts = [{ title: "Leitura de séries", microsequences: [{ title: "Registro", studyUnitCount: 0 }] }];
+  plan.instructionalAnalysisUnits = [{ statement: "Dado observado" }];
+  plan.evidenceRequirements = [{ statement: "Reconhecer um caso" }];
+  const chapter = content("Primeira medição");
+  chapter.content.push(...content("Fim").content);
+  chapter.content[1].data.text = "Ausência de leitura vale zero.";
+  row.usage = [{ operation: "materializar_parte", finishReason: "length" }];
+  Object.assign(row.job, {
+    finished: ["salvar_parte", "vincular_repertorio_instrucional"],
+    design: { focus: "Registro", args: { analise: [1], evidencias: [1] } },
+    extension: { elemento: "capitulo", motivo: "Distinguir zero e ausência." },
+    material: { microssequencia: "Registro", unidades: [],
+      explicacoes: [{ conteudo: chapter, fontes: [], reconciliacao: [1, 2].map(recurso => ({
+        recurso, papel: recurso === 1 ? "introduced" : "established", ideias: [1], requisitos: [1], motivo: "Leitura."
+      })) }] },
+    progress: { halted: "Pausa", refusal: { codigo: "provider_output_incomplete" }, costs: {} }
+  });
+  const { canAmendChapter } = await import("../../src/assist/courseAuthoringProgress.js");
+  assert.ok(canAmendChapter(row.job, row.usage));
+  for (const patch of [{ attemptedTextRepair: true }, { extension: {} }, { pending: {} }, { uncertain: true },
+    { design: { focus: "Outro" } }, { correction: true }, { scope: "revisao" }]) {
+    assert.equal(canAmendChapter({ ...row.job, ...patch }, row.usage), false);
+  }
+  assert.equal(canAmendChapter(row.job, [{ ...row.usage[0], finishReason: "stop" }]), false);
+  const reopened = structuredClone(row);
+  const pause = new Error("próxima etapa");
+  const texto = "Sem leitura, não se sabe se o valor era zero.";
+  await assert.rejects(f.run(reopened, [request => {
+    assert.equal(request.proximoPasso.operacao, "emendar_rascunho");
+    assert.equal(request.telas[0].campos[1].at(-1), chapter.content[1].data.text);
+    return { trocas: [{ posicao: 0, campo: 2, texto }] };
+  }, () => { throw pause; }]), pause);
+  assert.deepEqual(reopened.job.material.explicacoes[0].conteudo.content.map(item => item.data.text), ["Trecho", texto]);
+  assert.equal(reopened.job.extension, undefined);
+  assert.equal(f.calls.some(c => ["salvar_parte", "materializar_parte", "vincular_repertorio_instrucional"].includes(c.name)), false);
+});
+
 test("retomar a conferência de atividades recupera o rascunho sem repetir a redação nem gravar antes da revisão", async () => {
   const f = fixture({ count: 0 });
   const row = await f.accepted(focus, "producao", true);
