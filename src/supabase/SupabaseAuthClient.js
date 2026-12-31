@@ -26,9 +26,12 @@ function normalizeEmail(value) {
 
 function sessionExpiry(session, nowSeconds) {
   const explicit = Number(session?.expires_at);
-  if (Number.isFinite(explicit) && explicit > 0) return explicit;
   const lifetime = Number(session?.expires_in);
-  return Number.isFinite(lifetime) && lifetime > 0 ? nowSeconds + lifetime : 0;
+  // An absolute server timestamp alone can trigger a late refresh when the
+  // device clock lags. Store the earlier deadline, never a renewed duration.
+  const relative = Number.isFinite(lifetime) && lifetime > 0 ? nowSeconds + lifetime : 0;
+  if (!Number.isFinite(explicit) || explicit <= 0) return relative;
+  return relative ? Math.min(explicit, relative) : explicit;
 }
 
 function userFromAccessToken(accessToken) {

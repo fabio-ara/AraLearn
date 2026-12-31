@@ -7,6 +7,18 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.154] - 2026-12-31
+
+### Corrigido
+
+- A verificação de acesso durante a autoria pode recuperar uma interrupção
+  breve de conexão quando a sincronização automática está ativa. Uma recusa de
+  acesso continua interrompendo a tarefa.
+- Em dispositivos com o relógio atrasado, o aplicativo considera também a
+  duração recebida ao entrar ou renovar a sessão para antecipar a renovação.
+- Ao retomar uma conversa, o aviso de pausa identifica a etapa interrompida,
+  mesmo quando o último registro salvo era de uma atividade anterior.
+
 ## [0.0.153] - 2026-12-31
 
 ### Corrigido

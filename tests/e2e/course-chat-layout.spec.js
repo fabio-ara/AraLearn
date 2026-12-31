@@ -1,9 +1,9 @@
 import { test, expect } from "@playwright/test";
 
-async function openDraft(page) {
+async function openDraft(page, paused = false) {
   await page.route("**/main.js", route => route.fulfill({ contentType: "application/javascript", body: "" }));
   await page.goto("/");
-  await page.evaluate(async () => {
+  await page.evaluate(async paused => {
     const { createCourseConversation } = await import("/src/ui/CourseConversation.js");
     const { renderHomeScreen } = await import("/src/ui/renderHomeScreen.js");
     const root = document.getElementById("app-root");
@@ -20,6 +20,10 @@ async function openDraft(page) {
         text: "Cultivo em vasos\n```txt\n  Umidade < 50%\n```\nObserve as folhas."
       }], proposal: { id: "p1", hashes: [] }
     };
+    if (paused) {
+      row.proposal = null;
+      row.job = { id: "p1", checkpoint: "Vinculando o documento à obra", subject: "Planejando “Cultivo em vasos” · 2/3" };
+    }
     const cache = { ["course.v1.conversation:" + row.id]: row };
     const chat = createCourseConversation({
       root, editorRoot: root, session: {},
@@ -43,8 +47,19 @@ async function openDraft(page) {
       }
     });
     await chat.start();
-  });
+  }, paused);
 }
+
+test("a conversa pausada mostra a etapa interrompida mesmo com uma gravação anterior", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 360, height: 620 });
+  await openDraft(page, true);
+  await expect(page.locator(".course-turn-status")).toHaveText("Em pausa · Planejando “Cultivo em vasos” · 2/3");
+  const resume = page.getByRole("button", { name: "Retomar", exact: true });
+  await resume.focus();
+  await expect(resume).toBeFocused();
+  await expect(resume).toHaveText("");
+  await page.screenshot({ scale: "css", path: testInfo.outputPath("pausa.png") });
+});
 
 test("conversa contém o foco, mostra código e mantém ações acessíveis no celular e no desktop", async ({ page }, testInfo) => {
   await openDraft(page);

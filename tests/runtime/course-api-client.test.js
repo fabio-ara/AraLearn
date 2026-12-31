@@ -843,6 +843,43 @@ test("Autoria usa RPCs owner-only sem mudar a leitura compartilhada do Estudo", 
 
 
 
+test("acesso da autoria recupera uma queda de conexão sem repetir o trabalho nem inferir autorização", async () => {
+  for (const enabled of [true, false]) {
+    const paths = [];
+    const { client } = clientWithFetch(async (url, init) => {
+      paths.push([new URL(url).pathname, init.method, parsedBody(init)]);
+      if (paths.length === 1) throw new TypeError("Failed to fetch");
+      return jsonResponse({ ok: true, data: { enabled } });
+    });
+    client.setReadRecoveryEnabled(true);
+    assert.deepEqual(await client.requestCourseApi("/v1/course-conversation/access", {
+      method: "POST", body: {}
+    }), { enabled });
+    assert.equal(paths.length, 2);
+    assert.deepEqual(paths[0], paths[1]);
+  }
+});
+
+test("sem confirmação da permissão, a consulta falha fechada e não estende o tratamento a comandos", async () => {
+  for (const [path, manual, status, expected] of [
+    ["access", false, 0, 2], ["access", true, 0, 1], ["access", false, 401, 1],
+    ["access", false, 403, 1], ["acquire", false, 0, 1], ["release", false, 0, 1]
+  ]) {
+    let requests = 0;
+    const state = clientWithFetch(async () => {
+      requests++;
+      if (status) return jsonResponse({ error: { code: "denied" } }, status);
+      throw new TypeError("Failed to fetch");
+    });
+    state.client.setReadRecoveryEnabled(!manual);
+    await assert.rejects(state.client.requestCourseApi("/v1/course-conversation/" + path, {
+      method: "POST", body: {}
+    }));
+    assert.equal(requests, expected);
+    assert.equal(state.cleared, status === 401);
+  }
+});
+
 test("repete uma vez a operação idempotente quando a Edge reinicia", async () => {
   const requests = [];
   const { client } = clientWithFetch(async (url, init) => {

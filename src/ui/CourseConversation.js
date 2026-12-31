@@ -99,7 +99,7 @@ function markup(row, busy, warning, reenter) {
     reenter ? '<span>Para criar o curso, entre novamente na mesma conta. O rascunho fica neste dispositivo.</span>' + action("reenter", "sign-in", "Entrar novamente") :
     !row.proposal && needsCourseRequest(job) ?
       `<span>${escape(job.progress.halted)}</span>${action("adjust", "edit", "Ajustar pedido")}` :
-    job && !row.proposal ? `<span>Em pausa · ${escape(job.blocked || job.checkpoint || job.subject)}</span>${job.uncertain ?
+    job && !row.proposal ? `<span>Em pausa · ${escape(job.blocked || job.subject || job.checkpoint)}</span>${job.uncertain ?
       action("check-write", "search", "Conferir") : ""}${action("resume", "play", "Retomar")}` : "";
   return `<div class="course-turns" role="log" aria-label="Conversa de autoria" tabindex="0">${messages}</div>
     ${status || warning ? `<div class="course-turn-status" role="status">${warning ? "<span>" + escape(warning) + "</span>" : ""}${status}</div>` : ""}

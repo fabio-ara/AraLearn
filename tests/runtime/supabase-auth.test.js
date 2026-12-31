@@ -233,6 +233,34 @@ test("login persiste a sessão e envia apenas a chave pública no cabeçalho", a
   });
 });
 
+test("o prazo relativo antecipa a renovação com relógio atrasado sem prolongar o vencimento explícito", async () => {
+  const base = 1_700_000_000;
+  for (const offset of [180, -180, 0]) {
+    const store = createSessionStore();
+    let now = base;
+    let refreshes = 0;
+    const auth = new SupabaseAuthClient({
+      projectUrl: "https://projeto.supabase.co",
+      publishableKey: "public-key",
+      sessionStore: store,
+      clock: () => now * 1000,
+      fetchImpl: async url => {
+        if (url.endsWith("grant_type=refresh_token")) refreshes++;
+        return response(200, session({ access_token: "session-" + refreshes, expires_at: now + 3600 + offset }));
+      }
+    });
+    await auth.signIn({ email: "pessoa@example.com", password: "teste" });
+    const deadline = base + 3600 + Math.min(0, offset);
+    assert.equal((await store.getSyncState("auth.session")).expires_at, deadline);
+    now = deadline - 61;
+    assert.equal(await auth.getAccessToken(), "session-0");
+    now++;
+    assert.deepEqual(await Promise.all([auth.getAccessToken(), auth.getAccessToken()]), ["session-1", "session-1"]);
+    assert.equal(refreshes, 1);
+    assert.equal((await store.getSyncState("auth.session")).expires_at, now + 3600 + Math.min(0, offset));
+  }
+});
+
 test("inicialização reduz uma sessão legada ao identificador necessário", async () => {
   const store = createSessionStore();
   await store.putSyncState("auth.session", session({
