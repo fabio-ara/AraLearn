@@ -760,6 +760,43 @@ test("Conferir a emenda mantém a competência 3 quando o item correspondente do
   prior.requisito = 4;
   assert.equal(reviewPreviousChoices(review, "Escolha."), undefined);
 });
+test("retomar a conferência de atividades recupera o rascunho sem repetir a redação nem gravar antes da revisão", async () => {
+  const f = fixture({ count: 0 });
+  const row = await f.accepted(focus, "producao", true);
+  const { plan } = await f.api.loadAuthoringPlan();
+  plan.parts = [{ title: "Leitura de séries", microsequences: [{ title: "Registro", studyUnitCount: 0 }] }];
+  plan.instructionalAnalysisUnits = [{ statement: "Dado observado" }];
+  plan.evidenceRequirements = [{ statement: "Reconhecer um caso" }];
+  row.usage = [{ stage: "revisao", operation: "testar_transferencia", finishReason: "stop" }];
+  const material = {
+    microssequencia: "Registro", explicacoes: [{ conteudo: content("Uma série") }],
+    unidades: [
+      { posicao: 1, conteudo: { ...content("Primeiro dia"), role: "theory" },
+        aplicacaoPedagogica: { ideiasIntroduzidas: [1], explicacoes: [{ ideia: 1, formas: ["plain_definition"] }] } },
+      { posicao: 2, conteudo: { ...content("Segundo dia"), role: "practice",
+        response: { package: "aralearn.response.choice", version: "1.0.0", data: {
+          question: "Quando houve coleta?", selectionMode: "single", selectionCriterion: "correct", answerIds: ["a"],
+          options: [{ id: "a", text: "Ontem" }, { id: "b", text: "Hoje" }] } } },
+        aplicacaoPedagogica: { ideiasUtilizadas: [1], praticas: [{ requisito: 1, oportunidade: "Ler a série" }] } }
+    ]
+  };
+  Object.assign(row.job, {
+    material, finished: ["salvar_parte", "vincular_repertorio_instrucional"],
+    design: { focus: "Registro", args: { analise: [1], evidencias: [1] } },
+    progress: { halted: "Ajustar pedido", refusal: { codigo: "invalid_turn" }, costs: {} }
+  });
+  const reopened = structuredClone(row);
+  const pause = new Error("pausa da leitura");
+  await assert.rejects(f.run(reopened, [context => {
+    assert.equal(context.proximoPasso.operacao, "resolver_atividade");
+    throw pause;
+  }]), pause);
+  assert.equal(reopened.job.progress.halted, undefined);
+  assert.equal(reopened.job.transferReviewVersion, 2);
+  assert.deepEqual(reopened.job.material, material);
+  assert.equal(f.calls.some(c => ["salvar_parte", "materializar_parte", "vincular_repertorio_instrucional"].includes(c.name)), false);
+});
+
 test("um capítulo interrompido retoma pelos passos da mesma parte sem refazer vínculos nem gravar uma fração", async () => {
   const f = fixture({ count: 0 });
   const row = await f.accepted(focus, "producao", true);

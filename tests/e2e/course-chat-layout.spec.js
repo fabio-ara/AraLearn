@@ -32,6 +32,14 @@ async function openDraft(page, paused = false) {
         progress: { halted: "Ajustar pedido", refusal: { codigo: "provider_output_incomplete" } }
       });
     }
+    if (paused === "transfer") {
+      row.usage = [{ stage: "revisao", operation: "testar_transferencia", finishReason: "stop" }];
+      Object.assign(row.job, {
+        scope: "producao", bound: [{ number: 1, title: "Horta" }], design: { focus: "Horta" },
+        material: { microssequencia: "Horta", unidades: [{ conteudo: { response: { package: "aralearn.response.choice" } } }] },
+        progress: { halted: "Ajustar pedido", refusal: { codigo: "invalid_turn" } }
+      });
+    }
     const cache = { ["course.v1.conversation:" + row.id]: row };
     const chat = createCourseConversation({
       root, editorRoot: root, session: {},
@@ -67,6 +75,18 @@ test("a conversa pausada mostra a etapa interrompida mesmo com uma gravação an
   await expect(resume).toBeFocused();
   await expect(resume).toHaveText("");
   await page.screenshot({ scale: "css", path: testInfo.outputPath("pausa.png") });
+});
+
+test("uma conferência interrompida oferece retomar as atividades do próprio rascunho", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 360, height: 620 });
+  await openDraft(page, "transfer");
+  await expect(page.locator(".course-turn-status")).toContainText("conferir as atividades do rascunho");
+  const resume = page.getByRole("button", { name: "Retomar", exact: true });
+  await resume.focus();
+  await expect(resume).toBeFocused();
+  await expect(resume).toHaveText("");
+  await expect(page.getByRole("button", { name: "Ajustar pedido" })).toHaveCount(0);
+  await page.screenshot({ scale: "css", path: testInfo.outputPath("atividades.png") });
 });
 
 test("uma resposta longa em pausa oferece continuar o mesmo capítulo pelo teclado", async ({ page }, testInfo) => {

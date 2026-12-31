@@ -15,6 +15,9 @@ export const COURSE_TURN_PREFIX = [
   "Responda somente com um único objeto JSON completo e válido, obedecendo ao contrato e à etapa indicados na orientação pedagógica e no contexto."
 ].join(" ") + "\n\n";
 
+export const COURSE_FOCAL_CHECK = COURSE_TURN_PREFIX +
+  " Resolva só a verificação focal solicitada. Responda em português brasileiro com o objeto solicitado, sem ação, resposta ao usuário ou argumentos.";
+
 export const AUTHORING_MODELS = Object.freeze({
   vercel: Object.freeze(Object.keys(STUDY_MODEL_BUDGETS.vercel)),
   deepseek: Object.freeze(["deepseek-flash", "deepseek-v4-pro"]),
