@@ -7,6 +7,14 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.155] - 2026-12-31
+
+### Corrigido
+
+- Na autoria, o aplicativo aguarda mais tempo pelas respostas longas da IA
+  que combinam raciocínio e redação. A pessoa pode interromper a espera e
+  retomar o trabalho salvo. As consultas breves mantêm o prazo anterior.
+
 ## [0.0.154] - 2026-12-31
 
 ### Corrigido

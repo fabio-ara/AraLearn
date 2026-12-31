@@ -557,6 +557,44 @@ test("a recuperação longa pode completar após 270 s, com cancelamento e prazo
   }
 });
 
+test("o prazo da autoria no gateway acompanha a saída sem repetir a solicitação", async (t) => {
+  const config = { providerId: "vercel", model: "deepseek/deepseek-v4.1-flash-1214", apiKey: SECRET };
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    for (const [etapa, tokens, elapsed, end] of [
+      ["conversa", 8192, 270_000, "timeout"],
+      ["planejamento", 16384, 315_000, "stop"],
+      ["producao", 16384, 305_000, "cancel"],
+      ["producao", 16384, 330_000, "timeout"]
+    ]) {
+      let finish, active;
+      let calls = 0;
+      const cancel = new AbortController();
+      const answer = inferCourseTurn(params({
+        config, context: { etapa }, signal: cancel.signal,
+        fetchImpl: (_url, { body, signal }) => {
+          active = signal;
+          calls += 1;
+          assert.equal(JSON.parse(body).max_tokens, tokens);
+          return new Promise(resolve => { finish = resolve; });
+        }
+      }));
+      t.mock.timers.tick(elapsed);
+      assert.equal(active.aborted, end === "timeout");
+      if (end === "stop") {
+        finish(responseJson(successPayload({ ok: true }, config.model)));
+        assert.deepEqual(await answer, { ok: true });
+      } else {
+        if (end === "cancel") cancel.abort();
+        await assert.rejects(answer, { code: end === "cancel" ? "provider_cancelled" : "provider_timeout" });
+      }
+      assert.equal(calls, 1);
+    }
+  } finally {
+    t.mock.timers.reset();
+  }
+});
+
 test("o prazo local de 270s vira provider_timeout sem retry", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   try {

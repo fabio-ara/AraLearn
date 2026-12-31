@@ -26,6 +26,16 @@ const COURSE_TURN_STAGES = new Set([
 const COURSE_TURN_MAX_TOKENS = 8192;
 const EXPANDED_OUTPUT = 16384;
 const COURSE_TURN_TIMEOUT_MS = 270_000;
+
+function courseTurnTimeout(request) {
+  // No gateway, o raciocínio e o texto dividem a saída. Reservar tempo
+  // para a resposta ampliada sem alongar as conferências curtas.
+  if (request.max_tokens === EXPANDED_OUTPUT && request.reasoning?.effort === "max") {
+    return 330_000;
+  }
+  return COURSE_TURN_TIMEOUT_MS * Math.max(1, request.max_tokens / EXPANDED_OUTPUT);
+}
+
 // Identidade estável da estratégia e do formato, independente de credencial,
 // latência e preferências visuais. Guias, contratos e dados entram no juízo.
 export function authoringProfile({ providerId, model }) {
@@ -525,7 +535,7 @@ export async function inferCourseTurn(options = {}) {
     const timer = globalThis.setTimeout(() => {
       timedOut = true;
       controller.abort();
-    }, COURSE_TURN_TIMEOUT_MS * Math.max(1, request.max_tokens / EXPANDED_OUTPUT));
+    }, courseTurnTimeout(request));
     try {
       let response;
       try {
