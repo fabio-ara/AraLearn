@@ -1105,11 +1105,15 @@ export class CourseApiClient {
         }
         );
       };
+      // The permission probe is a read despite its POST envelope. Use the
+      // normal read policy for this endpoint only, never for the authoring turn.
+      const read = normalizedMethod === "GET" ||
+        (normalizedMethod === "POST" && pathname === "/v1/course-conversation/access");
       let response;
       try {
-        response = await (normalizedMethod === "GET" ? this.#recoverRead(execute, { signal }) : execute());
+        response = await (read ? this.#recoverRead(execute, { signal }) : execute());
       } catch (error) {
-        if (normalizedMethod === "GET" || !courseRequestCanBeReplayed(normalizedMethod, normalizedBody) ||
+        if (read || !courseRequestCanBeReplayed(normalizedMethod, normalizedBody) ||
             !transientCourseEdgeFailure(error)) {
           throw error;
         }
