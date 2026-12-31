@@ -6,6 +6,26 @@ import { readCourseDocument, documentWindows, restoreCourseTexts } from "../../s
 import { createCourseProviderSession } from "../../src/assist/courseProviderSession.js";
 import { courseConversation } from "../../supabase/functions/_shared/aralearn-authoring/courseConversation.js";
 
+test("só um corte confirmado no capítulo atual oferece a nova estratégia de retomada", async () => {
+  const { canDivideChapter } = await import("../../src/assist/courseAuthoringProgress.js");
+  const job = {
+    scope: "producao", bound: [{ number: 3, title: "Intervalos" }], design: { focus: "Intervalos" },
+    teachingBasis: { target: 3, basis: { passos: ["Início", "Fim"] } },
+    progress: { halted: "Parada", refusal: { codigo: "provider_output_incomplete" } }
+  };
+  const usage = [{ operation: "materializar_parte", finishReason: "length" }];
+  assert.equal(canDivideChapter(job, usage), true);
+  for (const patch of [{ chapterSections: {} }, { uncertain: true }, { scope: "revisao" }, { pending: {} },
+    { bound: [{ number: 2, title: "Intervalos" }] }, { design: { focus: "Outro" } },
+    { material: {} }, { teachingBasis: { target: 3, basis: { passos: ["Único"] } } }]) {
+    assert.equal(canDivideChapter({ ...job, ...patch }, usage), false);
+  }
+  for (const next of [{ operation: "conferir", finishReason: "length" },
+    { operation: "materializar_parte", finishReason: "stop" }]) {
+    assert.equal(canDivideChapter(job, [...usage, next]), false);
+  }
+});
+
 test("o aviso pede ajuste só quando retomar repetiria uma parada definitiva", async () => {
   const { needsCourseRequest } = await import("../../src/assist/courseAuthoringProgress.js");
   const halted = { progress: { halted: "Esclareça o pedido." }, finished: ["salvar_parte"], saved: true };

@@ -24,6 +24,18 @@ export function advance(job) {
   if (job.progress) job.progress = { reads: [], issues: [], costs: job.progress.costs, tokens: 0 };
 }
 
+// An older client can have stopped after trying the entire chapter twice.
+// Offer a different operation only for an identified, unwritten chapter.
+export function canDivideChapter(job, usage) {
+  const last = usage?.at(-1);
+  return Boolean(job?.progress?.halted && !job.chapterSections && !job.material &&
+    !job.pending && !job.uncertain && !job.correction && !job.reapply && !job.inspectionTarget &&
+    job.scope === "producao" && job.progress.refusal?.codigo === "provider_output_incomplete" &&
+    last?.operation === "materializar_parte" && last.finishReason === "length" &&
+    job.teachingBasis?.basis?.passos?.length > 1 && job.bound?.some(target =>
+      target.number === job.teachingBasis.target && target.title === job.design?.focus));
+}
+
 // A user pause, an uncertain write and a final check of saved work can
 // all resume. A stopped draft needs an instruction before another attempt.
 export function needsCourseRequest(job) {

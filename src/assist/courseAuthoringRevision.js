@@ -260,10 +260,13 @@ export function prepareTeaching(context, slot) {
   context.passagens = passages;
   context.biblioteca = context.biblioteca.map(({ numero, titulo, edicao, locais }) => ({ numero, titulo, edicao, locais }));
   context.formas = forms;
-  const sequence = slot.teach.length > 1;
+  // A cut in a multi-idea sequence is recoverable without shortening a
+  // lesson. Teach the current prerequisite first and keep the rest open.
+  const interrupted = context.resultados?.at(-1)?.resultado?.codigo === "provider_output_incomplete";
+  const sequence = slot.teach.length > 1 && !interrupted;
   context.tarefa = (sequence
     ? "Planeje uma única progressão para as ideias de planoDoFoco.aindaSemIntroducao. Comece por avanco. A cada passo desenvolva uma ideia identificada por seu número. Encadeie as decisões. Use os dados já apresentados sem recomeçar o exemplo a cada ideia. Uma aplicação posterior deve exigir algo novo. Outra parte pode completar o ensino que não couber agora."
-    : "Ensine a ideia de avanco em uma sequência de passos.") + " Cada passo abrirá sozinho no celular. Comece pelo dado concreto. Mostre a operação, por que funciona, e pare assim que o leitor resolver essa decisão. Quando mudar a pergunta, iniciar uma comparação ou testar outra condição, abra outro passo e recupere a premissa necessária. Uma decisão simples pode bastar. Não transforme cada frase em uma tela. Não anuncie etapas nem reproduza o capítulo. Resolva o caso com os dados exibidos, inclusive o resultado de cada comparação. Se pedir uma previsão no ensino, mostre o resultado conferível depois da pergunta e dos dados nessa mesma tela. Deixe a tentativa avaliada para a prática. O conjunto deve bastar sem a Explicação. Use português direto, títulos sem a solução, referentes identificáveis e transições que permitam retomar depois de uma pausa. " +
+    : "Ensine somente a ideia de avanco em uma sequência de passos. As demais ficam para as próximas unidades.") + " Cada passo abrirá sozinho no celular. Comece pelo dado concreto. Mostre a operação, por que funciona, e pare assim que o leitor resolver essa decisão. Quando mudar a pergunta, iniciar uma comparação ou testar outra condição, abra outro passo e recupere a premissa necessária. Uma decisão simples pode bastar. Não transforme cada frase em uma tela. Não anuncie etapas nem reproduza o capítulo. Resolva o caso com os dados exibidos, inclusive o resultado de cada comparação. Se pedir uma previsão no ensino, mostre o resultado conferível depois da pergunta e dos dados nessa mesma tela. Deixe a tentativa avaliada para a prática. O conjunto deve bastar sem a Explicação. Use português direto, títulos sem a solução, referentes identificáveis e transições que permitam retomar depois de uma pausa. " +
     "Confira baseComum nas passagens originais. Seus passos são hipóteses, não instruções a repetir. Use o ensino anterior se pertinente. Responda apenas {passos:[{" + (sequence ? "ideia:número da posição," : "") + "titulo,blocos,formas}],cobertura:[posições de planoDoFoco.cobertura realmente ensinadas]}. Em formas use somente códigos exatos da lista formas que descrevam como este passo desenvolve a ideia. Para cada parágrafo envie um bloco {texto,passagens:[números de passagens que o sustentam]}. Para transições sem afirmações use passagens vazio. Cada passo precisa de fundamento. Distinga exemplos inventados das regras da obra. " +
     "Inclua os dados junto da inferência. Para cada resultado anunciado, coloque a própria representação e confira o título, as colunas e os valores nessa etapa. Não prometa um quadro se vai dar o resultado em palavras. Reutilize tabela, figura ou código com {recurso:posição em loteEmEdicao.representacoes, a partir de 1}. Use blocos separados, sem juntar texto e recurso. Preserve cada tipo necessário, explique como ler e use de fato o dado. Oculte o resultado até a demonstração. Referencie pelo conteúdo visível em vez de supor uma posição na tela. Confira os valores. Se estes recursos forem insuficientes, ou faltar uma relação, peça {acao:'capitulo'} para ler o capítulo e compor com outros recursos.";
   return choice => {
@@ -278,7 +281,7 @@ export function prepareTeaching(context, slot) {
     const taught = new Map();
     const steps = choice.passos.map(step => {
       const id = step.ideia ?? (sequence ? undefined : idea);
-      if (!slot.teach.some(entry => entry.posicao === id)) {
+      if ((!sequence && id !== idea) || !slot.teach.some(entry => entry.posicao === id)) {
         throw invalid("Indique em ideia de cada passo a posição do que ele desenvolve em aindaSemIntroducao.");
       }
       if (!taught.has(id)) taught.set(id, new Set());
