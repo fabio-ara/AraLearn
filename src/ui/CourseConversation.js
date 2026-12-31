@@ -32,7 +32,7 @@ function persistentRow(row) {
   }
   return saved;
 }
-const workFields = ["pending", "material", "prior", "extracts", "analysis", "repair", "requirementRepair", "reapply", "previousChoices", "controls"];
+const workFields = ["pending", "distribution", "material", "prior", "extracts", "analysis", "repair", "requirementRepair", "reapply", "previousChoices", "controls"];
 function workingSet(row) {
   const files = [...row.staged, ...row.documents.filter(doc => !doc.link)];
   const turns = [];

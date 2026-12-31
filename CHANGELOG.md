@@ -17,6 +17,9 @@ explica os termos usados na implementação atual.
   confirmar e recusar usam ícones com nomes acessíveis junto à pergunta.
 - O contorno de foco fica dentro do campo ou botão, inclusive nos formulários,
   nas atividades e na edição de conteúdo.
+- Ao planejar um curso, a conversa pode conferir um objetivo que menciona o
+  tema da lição e corrigir o item em dúvida sem refazer a distribuição das
+  demais lições. O trabalho fica disponível para retomar no mesmo dispositivo.
 
 ## [0.0.152] - 2026-12-31
 
