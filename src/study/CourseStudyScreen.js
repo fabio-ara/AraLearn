@@ -752,6 +752,7 @@ export function renderCourseStudyScreen({
   runtimeStatus = {},
   coursePermissionsById,
   selectedCourseId = null,
+  authoring = null,
   homeLoadingCourseId = "",
   homeError = "",
   homeNotice = "",
@@ -770,6 +771,7 @@ export function renderCourseStudyScreen({
 }) {
   if (view === "courses") {
     return renderHomeScreen({
+      authoring,
       project,
       progress,
       reviewItems,

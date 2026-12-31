@@ -2,7 +2,7 @@ import { RESOURCE_PACKAGE_REGISTRY } from "../resources/packages/index.js";
 import { inspectBpmnSemantics } from "../resources/packages/bpmn-process/semantics.js";
 import { courseSourceOccurrenceResolves, listCourseSourceOccurrenceTargets } from "./courseSourceOccurrences.js";
 import { missingRepresentations, requiredRepresentations, representationChecks, representationOpportunities } from "./courseDesignParameters.js";
-import { learnerBlockText } from "./courseLearnerView.js";
+import { learnerBlockText, learnerEvidenceSegments, learnerPassages, projectLearnerView } from "./courseLearnerView.js";
 import { inspectCourseAudioReadiness } from "./courseMedia.js";
 import { CONTEXTUAL_STUDY_TOOLS } from "../resources/studySupport.js";
 import { responseAuthoredFeedback, responseFeedbackStates, responseFeedbackMessages, responseDefaultFeedback } from "../resources/sdk/responseFeedback.js";
@@ -139,10 +139,16 @@ export function pedagogicalAuditScopes(basis) {
   const own = chapter
     ? (basis.microsequence?.explanation?.content ?? []).flatMap(block => presentedInstance(block, "content")).map(comparable)
     : units.flatMap(unit => unit.before);
+  // Reproject the exact target of this inspection. A package can join
+  // several fields, or mask them, before presenting them to the reader.
+  const view = projectLearnerView(basis);
+  const visible = view.limitations.length ? [] : learnerPassages(view.screen).map(comparable);
+  if (!view.limitations.length) own.push(...learnerPassages(view.screen, true).map(comparable));
+  if (!chapter && units.length === 1) units[0].before.push(...own);
   const material = units.flatMap(unit => [...unit.before, ...unit.after]);
   if (chapter) material.push(...own);
   const practices = units.filter(unit => unit.practice);
-  return { material, own, practices, chapter };
+  return { material, own, practices, chapter, visible };
 }
 
 const cites = (scope, quotes) => quotes.some(quote => scope.some(passage => passage.includes(comparable(quote))));
@@ -475,9 +481,20 @@ export function normalizePedagogicalAudit(checks, basis = null) {
       new Set(checks.map(check => check?.dimension)).size !== checks.length) {
     fail("A inspeção deve examinar alinhamento, evidência, representação, feedback, suficiência e realização da configuração.");
   }
-  const passages = basis === null ? null : strings(basis).map(comparable);
   const scopes = basis === null ? null : pedagogicalAuditScopes(basis);
   if (basis !== null && !scopes) fail("A auditoria exige a base do alvo e o material apresentado.");
+  const passages = scopes && strings(basis).map(comparable);
+  const pieces = new Map();
+  const locate = quote => {
+    const text = comparable(quote);
+    if (passages.some(passage => passage.includes(text))) return [quote];
+    if (!pieces.has(text)) pieces.set(text, learnerEvidenceSegments(basis, quote));
+    const parts = pieces.get(text);
+    if (!parts || parts.some(part => !passages.some(passage => passage.includes(part)))) {
+      fail("Localize apenas a citação em um campo visível deste alvo. Conserve a crítica.");
+    }
+    return parts;
+  };
   const normalized = checks.map(check => {
     if (!check || typeof check !== "object" || Object.keys(check).sort().join() !== "dimension,evidence,reason,result" ||
         !dimensions.includes(check.dimension) || !["sufficient", "insufficient", "not_applicable"].includes(check.result) ||
@@ -486,16 +503,18 @@ export function normalizePedagogicalAudit(checks, basis = null) {
         check.evidence.some(quote => typeof quote !== "string" || !quote.trim() || [...quote].length > 500 || controlText(quote))) {
       fail("Cada dimensão precisa de julgamento, justificativa e trechos observados na base salva.");
     }
-    if (passages && check.evidence.some(quote => !passages.some(passage => passage.includes(comparable(quote))))) {
-      fail(`A evidência de ${check.dimension} não foi encontrada na base inspecionada.`);
-    }
     if (scopes && check.result === "sufficient" && !supportsJudgment(scopes, check)) {
       const source = scopes.chapter && ["alignment", "sufficiency"].includes(check.dimension)
         ? "o ensino no capítulo da própria Explicação" : { evidence: "a tarefa antes da resposta", feedback: "o retorno da própria prática",
         sufficiency: "o ensino no próprio alvo, antes da solução" }[check.dimension] ?? "uma passagem visível";
       fail(`Em ${check.dimension}, cite ${source} no material apresentado ao aluno neste alvo. Títulos e metadados não demonstram ensino.`);
     }
-    return structuredClone(check);
+    const result = structuredClone(check);
+    if (passages) {
+      result.evidence = check.evidence.flatMap(locate);
+      if (result.evidence.length > 6) fail("Localize apenas a citação em até seis campos visíveis. Conserve a crítica.");
+    }
+    return result;
   });
   if (scopes?.practices.length) {
     const positive = dimension => normalized.find(item => item.dimension === dimension && item.result === "sufficient");

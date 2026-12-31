@@ -2813,6 +2813,10 @@ export class CourseController {
     return this.api.listCourseAccess(courseId);
   }
 
+  listCourseAccessPeople(courseId, options) {
+    return this.api.listCourseAccessPeople(courseId, options);
+  }
+
   searchCourseAccessPeople(courseId, options) {
     return this.api.searchCourseAccessPeople(courseId, options);
   }

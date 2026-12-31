@@ -47,6 +47,7 @@ import { normalizeCurricularMapSlice, normalizeCurricularMapRead, normalizeCurri
 const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u;
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/u;
 const SOURCE_CURSOR_PATTERN = /^[A-Za-z0-9+/_-]+={0,2}$/u;
+const ACCESS_DIRECTORY_CURSOR_PATTERN = /^[A-Za-z0-9_-]{8,1024}={0,2}$/u;
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const AVATAR_BUCKET = "person-avatars";
 const AVATAR_MAX_BYTES = 512 * 1024;
@@ -376,6 +377,14 @@ function reviewCursor(value) {
     beforeCourseId: uuid(source.beforeCourseId, "Curso da fila Rever"),
     beforeStudyUnitId
   };
+}
+
+function accessDirectoryCursor(value) {
+  if (value == null) return null;
+  if (typeof value !== "string" || !ACCESS_DIRECTORY_CURSOR_PATTERN.test(value)) {
+    throw new TypeError("Cursor de pessoas inválido.");
+  }
+  return value;
 }
 
 function normalizeReviewItem(value) {
@@ -735,7 +744,15 @@ export class CourseApiClient {
     }
   }
 
-  async requestGoAssistance({ apiKey, sessionId, request, signal }) {
+  requestGoAssistance(input) {
+    return this.#goRequest("assistenciaGo", input);
+  }
+
+  requestGoAuthoring(input) {
+    return this.#goRequest("autoriaGo", input);
+  }
+
+  async #goRequest(action, { apiKey, sessionId, request, signal }) {
     const accessToken = await this.#authenticatedAccessToken({ signal });
     if (!accessToken) throw new Error("Entre novamente para continuar.");
     const url = new URL(this.http.projectUrl);
@@ -743,10 +760,11 @@ export class CourseApiClient {
         ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))) {
       throw new Error("Conexão de assistência insegura.");
     }
-    const response = await this.fetchImpl(new URL("/functions/v1/aralearn-course-api/app/assistenciaGo", url), {
+    const response = await this.fetchImpl(new URL("/functions/v1/aralearn-course-api/app/" + action, url), {
       method: "POST", redirect: "error", credentials: "omit", cache: "no-store", signal,
       headers: {
         "Content-Type": "application/json", apikey: this.http.publishableKey,
+        "X-AraLearn-App-Contract": "study-v4",
         Authorization: `Bearer ${accessToken}`
       },
       body: JSON.stringify({ apiKey, sessionId, request })
@@ -1734,6 +1752,50 @@ export class CourseApiClient {
 
   listCourseAccess(courseId) {
     return this.requestCourseApi(`${courseResourcePath(courseId)}/access`);
+  }
+
+  async listCourseAccessPeople(courseId, {
+    cursor: cursorValue = null,
+    limit = 10,
+    query = ""
+  } = {}) {
+    const course = uuid(courseId, "Curso");
+    const maximum = positiveInteger(limit, "Limite de pessoas", { maximum: 10 });
+    const cursor = accessDirectoryCursor(cursorValue);
+    const normalizedQuery = query == null || typeof query === "string" && query.trim() === ""
+      ? ""
+      : personHandle(query, { prefix: true });
+    const result = await this.requestCourseApi(`${courseResourcePath(course)}/access/directory`, {
+      query: { query: normalizedQuery, cursor, limit: maximum }
+    });
+    const source = exactObject(result, new Set(["people", "nextCursor"]),
+      "Resultado do diretório de pessoas");
+    if (!Object.hasOwn(source, "people") || !Object.hasOwn(source, "nextCursor") ||
+        !Array.isArray(source.people) || source.people.length > maximum) {
+      throw new TypeError("Resultado do diretório de pessoas inválido.");
+    }
+    const people = source.people.map((person) => {
+      const entry = exactObject(person, new Set(["userId", "username"]), "Pessoa do diretório");
+      if (!Object.hasOwn(entry, "userId") || !Object.hasOwn(entry, "username")) {
+        throw new TypeError("Pessoa do diretório inválida.");
+      }
+      const userId = uuid(entry.userId, "Pessoa");
+      const username = personHandle(entry.username);
+      if (username !== entry.username || normalizedQuery && !username.startsWith(normalizedQuery)) {
+        throw new TypeError("Pessoa do diretório inválida.");
+      }
+      return { userId, username };
+    });
+    if (new Set(people.map(({ userId }) => userId)).size !== people.length ||
+        new Set(people.map(({ username }) => username)).size !== people.length) {
+      throw new TypeError("Diretório de pessoas repetiu uma conta.");
+    }
+    const nextCursor = source.nextCursor;
+    if (nextCursor !== null && (typeof nextCursor !== "string" ||
+        !ACCESS_DIRECTORY_CURSOR_PATTERN.test(nextCursor) || people.length !== maximum)) {
+      throw new TypeError("Cursor do diretório de pessoas inválido.");
+    }
+    return { people, nextCursor };
   }
 
   async searchCourseAccessPeople(courseId, { query, limit = 10 } = {}) {

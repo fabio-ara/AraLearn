@@ -74,3 +74,21 @@ test("identidades e posições derivadas não colidem com valores explícitos", 
   assert.deepEqual(result.units.map(unit => unit.posicao), [1, 2, 3]);
   assert.throws(() => completeHumanContent({ title: "Inválido", content: {} }), { code: "human_content_shape" });
 });
+
+test("a derivação respeita os limites de lote e de partes sem bloquear a continuação do foco", () => {
+  const parts = Array.from({ length: 64 }, (_, position) => ({
+    id: String(position), position, microsequences: [{ id: "m" + position, title: "Caso " + position }]
+  }));
+  const more = { id: "extra", title: "Outra aplicação" };
+  const plan = { parts, curriculum: { modules: [{ lessons: [{ microsequences: [more] }] }] } };
+  const run = (name, length, existing = []) => completeFocalMaterialization({
+    microssequencia: name, unidades: Array.from({ length }, () => ({ conteudo: theory() }))
+  }, { plan: { plan } }, existing);
+  assert.throws(() => run(more.title, 1), { code: "invalid_course_authoring_part", message: /salvar_parte/u });
+  assert.equal(run("Caso 63", 64).units.length, 64);
+  const existing = [{ curriculumPath: { didacticMicrosequence: { id: "m63" } }, studyUnit: { position: 64 } }];
+  assert.equal(run("Caso 63", 1, existing).units[0].posicao, 65);
+  parts.pop();
+  assert.throws(() => run(more.title, 65), { code: "invalid_human_materialization", message: /concluir:false/u });
+  assert.equal(run(more.title, 1).part.position, 63);
+});

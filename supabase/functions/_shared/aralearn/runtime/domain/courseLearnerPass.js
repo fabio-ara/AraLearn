@@ -1,5 +1,6 @@
+import { learnerPassages } from "./courseLearnerView.js";
 import { isCourseContentInspectionSatisfied, normalizeCourseContentInspectionReport } from "./courseContentInspection.js";
-import { normalizePedagogicalAudit, PEDAGOGICAL_AUDIT_DIMENSIONS, requirePedagogicalAuditConsistency } from "./coursePedagogicalAudit.js";
+import { normalizePedagogicalAudit, pedagogicalAuditScopes, PEDAGOGICAL_AUDIT_DIMENSIONS, requirePedagogicalAuditConsistency } from "./coursePedagogicalAudit.js";
 
 const origins = new Set(["tela", "percurso", "pre_requisito", "sondagem", "lacuna"]);
 const collectiveReason = "Conclusão de conjunto. Consulte o confronto no resumo.";
@@ -41,13 +42,7 @@ export function validateLearnerReading(reading, target, targets, view, priorView
       (reading.origem === "percurso" || reading.origem === "sondagem")) {
     invalid("Julgue a Explicação sem usar unidades. Use tela, pre_requisito ou lacuna.");
   }
-  const teaching = screen => [screen.conteudo.map(({ texto, enunciado, formula }) => [texto, enunciado, formula]),
-    screen.atividade?.pergunta, screen.atividade?.enunciado];
-  // Texto visível pode dar uma pista sem constituir ensino da regra.
-  const visible = screen => [screen.cabecalho, screen.titulo, teaching(screen), screen.atividade?.instrucao,
-    screen.atividade?.alternativas,
-    screen.atividade?.ordemInicial, screen.atividade?.lacunas];
-  if (view.limitations.length || !containsText(visible(view.screen), normalize(reading.trecho))) {
+  if (view.limitations.length || !containsText(learnerPassages(view.screen), normalize(reading.trecho))) {
     invalid("Localize o trecho na tela desta leitura. Uma projeção incompleta exige verificação antes de prosseguir.");
   }
   if (reading.origem === "pre_requisito") {
@@ -58,7 +53,7 @@ export function validateLearnerReading(reading, target, targets, view, priorView
   } else if (reading.origem === "percurso" || reading.origem === "tela" && view.screen.atividade) {
     const source = reading.origem === "percurso" ? priorView : view;
     if (!reading.apoio || !source || source.limitations.length ||
-        !containsText(teaching(source.screen), normalize(reading.apoio))) {
+        !containsText(learnerPassages(source.screen, true), normalize(reading.apoio))) {
       invalid("Em apoio cite a passagem que fornece a premissa antes da resposta, na tela ou na posição indicada.");
     }
   } else if (reading.apoio !== undefined) {
@@ -132,17 +127,24 @@ export function prepareLearnerReport(value, comparison, reading, basis) {
   }
   const { outcome } = value;
   const positive = outcome === "consistent";
+  const scope = pedagogicalAuditScopes(basis);
+  if (!scope || !containsText(scope.visible, normalize(reading.trecho))) {
+    throw Object.assign(new TypeError("Localize apenas o trecho da leitura na apresentação atual do alvo."),
+      { code: "invalid_pedagogical_audit" });
+  }
+  const presented = [...scope.visible, ...scope.material];
   let findings = [];
   if (positive) {
     if (!exact(value, ["outcome", "verified"], ["evidence"]) || value.verified !== true ||
-        (Object.hasOwn(value, "evidence") && !boundedEvidence(value.evidence, 6, 500))) {
+        (Object.hasOwn(value, "evidence") && (!boundedEvidence(value.evidence, 6, 500) ||
+          !value.evidence.every(quote => containsText(presented, normalize(quote)))))) {
       invalid("Para declarar consistência, envie verified:true após conferir todos os critérios e ramos aplicáveis.");
     }
   } else if (outcome === "needs_attention" && exact(value, ["outcome", "findings"]) &&
       Array.isArray(value.findings) && value.findings.length >= 1 && value.findings.length <= 20 && value.findings.every(item =>
         exact(item, ["dimension", "reason"], ["evidence"]) && PEDAGOGICAL_AUDIT_DIMENSIONS.includes(item.dimension) &&
         bounded(item.reason, 600) && /\p{L}/u.test(item.reason) && (!Object.hasOwn(item, "evidence") ||
-          boundedEvidence(item.evidence, 2, 150) && item.evidence.every(quote => containsText(basis, normalize(quote)))))) {
+          boundedEvidence(item.evidence, 2, 150) && item.evidence.every(quote => containsText(presented, normalize(quote)))))) {
     findings = value.findings;
   } else {
     invalid("Registre de um a vinte achados com dimensão, problema e, se útil, trechos da base salva.");

@@ -1,9 +1,11 @@
 import { studyAssistanceGo } from "./studyAssistanceGo.js";
+import { courseAuthoringGo } from "./courseAuthoringGo.js";
+import { courseConversation } from "./courseConversation.js";
 import { asAuthoringApiError, AuthoringApiError } from "./errors.js";
 import { corsHeaders, preflightHeaders, readAuthoringOAuthAuthorization } from "./security.js";
 import { routeCourseRequest } from "./courseProtocol.js";
 import { executeCourseRoute } from "./courseRouter.js";
-import { toolErrorData } from "./toolErrorEnvelope.js";
+import { projectHumanMaterializationPreflight, toolErrorData } from "./toolErrorEnvelope.js";
 import { CourseMediaError, inspectCourseAudioBytes, normalizeCourseAudioFileName } from "../aralearn/runtime/domain/courseMedia.js";
 import { COURSE_AUTHORING_EXPORT_CONTRACT, COURSE_AUTHORING_EXPORT_MAX_BYTES, serializeCourseAuthoringExport } from "../aralearn/runtime/domain/courseAuthoringComparison.js";
 
@@ -52,9 +54,13 @@ function courseApiRequestFromPath(pathname) {
     .map((segment) => decodeURIComponent(segment));
   const slugIndex = segments.lastIndexOf("aralearn-course-api");
   const route = slugIndex >= 0 ? segments.slice(slugIndex + 1) : segments;
+  if (route.join("/") === "v1/account/deepseek") return { kind: "special", name: "deepseekConnection" };
+  if (route.length === 3 && route[0] === "v1" && route[1] === "course-conversation") {
+    return { kind: "special", name: "conversation", command: route[2] };
+  }
   if (route.length === 2 && route[0] === "app" && new Set([
     ACCOUNT_DELETION_ACTION,
-    PDF_INGESTION_ACTION, AUDIO_INGESTION_ACTION, "assistenciaGo"
+    PDF_INGESTION_ACTION, AUDIO_INGESTION_ACTION, "assistenciaGo", "autoriaGo"
   ]).has(route[1])) {
     return { kind: "special", name: route[1] };
   }
@@ -287,10 +293,12 @@ async function readFileMultipart(request, { deadlineAt, audio = false }) {
 /**
  * @param {{
  *   adapter?: import("./courseSupabaseAdapter.js").CourseSupabaseAdapter,
+ *   assistanceFetch?: typeof globalThis.fetch,
+ *   authoringGoFetch?: typeof globalThis.fetch,
  *   allowedOrigins?: Set<string>
  * }} [options]
  */
-export function createCourseApiHandler({ adapter, assistanceFetch = globalThis.fetch, allowedOrigins = new Set() } = {}) {
+export function createCourseApiHandler({ adapter, assistanceFetch = globalThis.fetch, authoringGoFetch, allowedOrigins = new Set() } = {}) {
   if (!adapter) throw new TypeError("A borda do aplicativo exige um adaptador de Curso.");
   if (!(allowedOrigins instanceof Set) || allowedOrigins.size === 0 || allowedOrigins.has("*")) {
     throw new TypeError("A borda do aplicativo exige origens exatas.");
@@ -352,10 +360,60 @@ export function createCourseApiHandler({ adapter, assistanceFetch = globalThis.f
         const principal = publicDownload
           ? { actorId: null, authenticationKind: "public", scopes: [] }
           : await adapter.resolveApplicationPrincipal(authentication.credential, { deadlineAt });
-        if (actionName === "assistenciaGo") {
+        if (actionName === "deepseekConnection") {
+          if (!principal?.actorId || principal.authenticationKind !== "application" ||
+              !principal.scopes?.includes("authoring:write") ||
+              request.headers.get("X-AraLearn-App-Contract") !== "study-v4") {
+            throw new AuthoringApiError(403, "insufficient_scope", "Entre na sua conta.");
+          }
+          const body = await readBody(request);
+          const saving = body.action === "save";
+          if (!["read", "save", "forget"].includes(body.action) ||
+              Object.keys(body).some(key => !["action", "connectionId", "apiKey"].includes(key)) ||
+              (saving ? typeof body.apiKey !== "string" || !/^sk-[a-zA-Z0-9_-]{7,509}$/u.test(body.apiKey) :
+                body.apiKey !== undefined) ||
+              (body.connectionId != null && !/^[0-9a-f-]{36}$/u.test(body.connectionId))) {
+            throw new AuthoringApiError(422, "invalid_connection", "Confira a configuração do serviço.");
+          }
+          const reply = await adapter.rpc("deepseek_account_connection_for_actor_v1", {
+            p_actor_id: principal.actorId, p_action: body.action,
+            p_generation: body.connectionId ?? null, p_secret: saving ? body.apiKey : null
+          }, { deadlineAt, retry: false, responseLimitBytes: 4096 });
+          const data = Array.isArray(reply) ? reply[0] : reply;
+          if (data?.conflict) throw new AuthoringApiError(409, "connection_changed",
+            "A conexão mudou em outro dispositivo. Entre de novo para atualizar.");
+          if (typeof data?.configured !== "boolean") throw new AuthoringApiError(503,
+            "connection_unavailable", "Conexão indisponível.");
+          return jsonResponse(200, { ok: true, requestId: null, data }, cors);
+        }
+        if (actionName === "conversation" || actionName === "autoriaGo") {
+          if (!principal?.actorId || principal.authenticationKind !== "application" ||
+              !principal.scopes?.includes("authoring:write")) {
+            throw new AuthoringApiError(403, "insufficient_scope", "Entre na sua conta.");
+          }
+          if (request.headers.get("X-AraLearn-App-Contract") !== "study-v4") {
+            throw new AuthoringApiError(426, "app_update_required", "Atualize o AraLearn para continuar a autoria.");
+          }
+          const enabled = principal.courseAuthoring === true;
+          if (actionName === "conversation" && apiRequest.command === "access") {
+            return jsonResponse(200, { ok: true, requestId: null, data: { enabled } }, cors);
+          }
+          if (!enabled) {
+            throw new AuthoringApiError(403, "authoring_disabled", "Autoria por IA indisponível para esta conta.");
+          }
+        }
+        if (actionName === "assistenciaGo" || actionName === "autoriaGo") {
           if (!principal?.actorId || principal.authenticationKind !== "application" ||
               !principal.scopes?.includes("authoring:write")) {
             throw new AuthoringApiError(403, "insufficient_scope", "A sessão não permite esta operação.");
+          }
+          if (actionName === "autoriaGo") {
+            // The study integration does not grant eligibility to use Go for autonomous authorship.
+            if (typeof authoringGoFetch !== "function") {
+              throw new AuthoringApiError(403, "provider_unavailable", "Via indisponível para autoria.");
+            }
+            const response = await courseAuthoringGo(await readBody(request), request.signal, authoringGoFetch);
+            return jsonResponse(response.status, response.payload, cors);
           }
           const { status, payload } = await studyAssistanceGo(
             await readBody(request), request.signal, assistanceFetch
@@ -376,7 +434,11 @@ export function createCourseApiHandler({ adapter, assistanceFetch = globalThis.f
             "A sessão não permite esta operação."
           );
         }
-        if (pdfIngestion || audioIngestion) {
+        if (actionName === "conversation") {
+          result = { requestId: null, data: await courseConversation({
+            adapter, principal, command: apiRequest.command, body: await readBody(request), deadlineAt
+          }) };
+        } else if (pdfIngestion || audioIngestion) {
           const { metadata, bytes } = await readFileMultipart(request, {
             deadlineAt: requestStartedAt + PDF_BODY_TIMEOUT_MS, audio: audioIngestion
           });
@@ -438,10 +500,13 @@ export function createCourseApiHandler({ adapter, assistanceFetch = globalThis.f
       const headers = { ...cors };
       if (normalized.status === 401) headers["WWW-Authenticate"] = "Bearer";
       if (normalized.status === 429) headers["Retry-After"] = "60";
+      const failure = toolErrorData(normalized, { requestId });
+      const preflight = projectHumanMaterializationPreflight(normalized);
+      if (preflight) failure.details = { ...failure.details, preflight };
       return jsonResponse(normalized.status, {
         ok: false,
         requestId,
-        error: toolErrorData(normalized, { requestId })
+        error: failure
       }, headers);
     }
   };

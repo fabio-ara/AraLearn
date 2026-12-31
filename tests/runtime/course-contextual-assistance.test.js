@@ -719,7 +719,7 @@ test("diff manual inclui o alvo estrutural e somente seus descendentes", () => {
   assert.deepEqual(lessonChange.upserts.map(({ entityType }) => entityType), ["lesson"]);
 });
 
-test("transporte DeepSeek solicita 1200 tokens na discussão, 8000 na geração e preserva contrato e escopo", async () => {
+test("transporte DeepSeek reserva raciocínio além do texto de discussão e geração e preserva contrato e escopo", async () => {
   const discussionRequests = [];
   await rawDiscussion({
     project: fixture,
@@ -732,7 +732,7 @@ test("transporte DeepSeek solicita 1200 tokens na discussão, 8000 na geração 
   });
   const discussion = parsedRequest(discussionRequests[0]);
   assert.equal(discussionRequests[0].url, "https://api.deepseek.com/chat/completions");
-  assert.equal(discussion.body.max_tokens, 1_200);
+  assert.equal(discussion.body.max_tokens, 5_296);
   assert.deepEqual(discussion.body.messages.map(({ role }) => role), ["system", "user"]);
   assert.equal(discussionRequests[0].body.messages[0].content,
     `${discussion.system}${SCHEMA_MARKER}${JSON.stringify(discussion.schema)}`);
@@ -765,7 +765,7 @@ test("transporte DeepSeek solicita 1200 tokens na discussão, 8000 na geração 
     fetchImpl: sequenceFetch([{ message: "Regra revista.", candidate: changed }], generationRequests)
   });
   const generation = parsedRequest(generationRequests[0]);
-  assert.equal(generationRequests[0].body.max_tokens, 8_000);
+  assert.equal(generationRequests[0].body.max_tokens, 12_096);
   assert.equal(generation.prompt.contract, "aralearn.course-contextual-assistance.v1");
   assert.equal(generation.prompt.scope, "study_unit");
   assert.match(generation.system, /metadados, IDs, slots/iu);
@@ -1115,7 +1115,7 @@ test("explanationOnly discute a Explicação com payload completo, flag no envel
   });
   assert.equal(requests.length, 1);
   const sent = parsedRequest(requests[0]);
-  assert.equal(requests[0].body.max_tokens, 1_200);
+  assert.equal(requests[0].body.max_tokens, 5_296);
   assert.equal(sent.prompt.contract, "aralearn.course-contextual-assistance.v1");
   assert.equal(sent.prompt.scope, "didactic_microsequence");
   assert.equal(sent.prompt.explanationOnly, true);
@@ -1178,9 +1178,10 @@ test("explanationOnly devolve prévia validada da Explicação e permite refinam
         before: "só é verdadeira",
         after: "é verdadeira"
       }]
-    }], requests)
+    }, { errors: [] }], requests)
   });
-  assert.equal(requests.length, 1);
+  assert.equal(requests.length, 2);
+  assert.equal(parsedRequest(requests[1]).prompt.review, true);
   assert.deepEqual(Object.keys(result).sort(), ["message", "prepared", "proposal"]);
   assert.equal(result.message, "Removi a redundância apenas na Explicação.");
   assert.equal(result.proposal, null);
@@ -1255,7 +1256,7 @@ test("explanationOnly devolve prévia validada da Explicação e permite refinam
         before: "Uma única condição",
         after: "Qualquer condição"
       }]
-    }], refineRequests)
+    }, { errors: [] }], refineRequests)
   });
   const refinePrompt = parsedRequest(refineRequests[0]).prompt;
   assert.deepEqual(Object.keys(refinePrompt.previousCandidate).sort(), ["content", "title"]);
@@ -1547,7 +1548,7 @@ test("explanationOnly valida trechos literais, duplicações e prosa resultante 
   assert.deepEqual(project, before);
 });
 
-test("correção rápida de prosa em uma chamada devolve proposta refinável e prévia validada com rewrites", async () => {
+test("correção literal de prosa com conferência de sentido devolve proposta refinável e prévia validada com rewrites", async () => {
   const project = structuredClone(fixture);
   const before = structuredClone(project);
   const requests = [];
@@ -1567,10 +1568,10 @@ test("correção rápida de prosa em uma chamada devolve proposta refinável e p
       message: "Removi a ênfase redundante sem mudar a regra.",
       proposal: null,
       rewrites
-    }], requests)
+    }, { errors: [] }], requests)
   });
-  assert.equal(requests.length, 1);
-  assert.equal(requests[0].body.max_tokens, 1_200);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].body.max_tokens, 5_296);
   assert.deepEqual(Object.keys(result).sort(), ["message", "prepared", "proposal"]);
   assert.equal(result.message, "Removi a ênfase redundante sem mudar a regra.");
   assert.equal(result.proposal.scope, "study_unit");
@@ -1829,7 +1830,7 @@ test("appendOnly recebe só novas unidades, monta o candidato completo localment
   });
   assert.equal(requests.length, 1);
   const sent = parsedRequest(requests[0]);
-  assert.equal(requests[0].body.max_tokens, 8_000);
+  assert.equal(requests[0].body.max_tokens, 12_096);
   assert.equal(sent.prompt.appendOnly, true);
   assert.equal(sent.prompt.contract, "aralearn.course-contextual-assistance.v1");
   assert.equal(sent.prompt.scope, "didactic_microsequence");
@@ -2206,6 +2207,7 @@ test("uma sequência longa passa por planejamento, produção por unidade e revi
   assert.equal(calls.length, 3);
   assert.deepEqual(result.candidate.studyUnits.slice(-2).map(unit => unit.id), ["passo-1", "passo-2"]);
   assert.equal(parsedRequest(calls[1]).prompt.written[0].id, "passo-1");
+  assert.deepEqual(parsedRequest(calls[1]).prompt.written[0].content, stages[0].newStudyUnits[0].content);
   assert.equal(parsedRequest(calls[2]).prompt.readOnlyContext.studyUnits.length, 2);
   const controller = new AbortController();
   await assert.rejects(() => prepareCourseAssistanceProposal({
@@ -2470,4 +2472,71 @@ test("a conferência independente examina o diagrama alterado na microssequênci
     const checks = requests.map(r => parsedRequest(r).prompt).filter(p => p.questions);
     assert.deepEqual(checks.map(p => p.instruction), [message], "uma leitura da regra vale também nos reparos");
   }
+});
+
+test("a pista parte só do que está na tela, inclusive ao reabrir depois de uma prévia", async () => {
+  const project = structuredClone(fixture);
+  const micro = project.courses[0].modules[0].lessons[0].microsequences[0];
+  const unit = micro.studyUnits[0];
+  unit.role = "practice";
+  unit.content[0].data.text = "Na figura, um círculo junto à barra marca o extremo do lado das encomendas.";
+  unit.response = { id: "id-oculto", package: "aralearn.response.choice", version: "1.0.0",
+    data: { question: "A associação é obrigatória?", selectionMode: "single", selectionCriterion: "correct",
+      options: [{ id: "id-certa", text: "Facultativa", feedback: "Solução guardada." },
+        { id: "id-outra", text: "Obrigatória", feedback: "Comentário escondido." }], answerIds: ["id-certa"] } };
+  unit.feedback[0].data.text = "Retorno escondido.";
+  micro.studyUnits[1].feedback[0].data.text = "Resposta vizinha.";
+  const sent = [];
+  const props = { project, selection, providerConfig, runtimeConfig,
+    message: "Uma pista, sem resolver.", conversation: [{ role: "assistant", message: "Diálogo antigo." }],
+    previousCandidate: structuredClone(unit),
+    fetchImpl: sequenceFetch([{ message: "Observe o extremo.", proposal: null },
+      { message: "Confira sua escolha.", proposal: null }], sent) };
+  await requestCourseAssistanceDiscussion(props);
+  const prompt = JSON.stringify(parsedRequest(sent[0]).prompt);
+  assert.match(prompt, /círculo junto à barra/u);
+  assert.match(prompt, /associação é obrigatória/u);
+  assert.doesNotMatch(prompt, /id-certa|id-oculto|answerIds|escondido|Solução guardada|Resposta vizinha|Diálogo antigo/u);
+  await requestCourseAssistanceDiscussion({ ...props, attempt: { feedback: "wrong", selected: ["id-outra"] } });
+  const after = parsedRequest(sent[1]).prompt;
+  assert.deepEqual(after.attempt.selected, ["Obrigatória"]);
+  assert.match(JSON.stringify(after.readOnlyContext.target), /Solução guardada/u);
+});
+
+
+test("uma troca literal ainda precisa preservar o sentido e o gabarito", async () => {
+  const project = structuredClone(fixture);
+  const unit = project.courses[0].modules[0].lessons[0].microsequences[0].studyUnits[0];
+  const source = "Um centro pode ficar sem equipe. Ainda não há obrigatoriedade.";
+  unit.content[0].data.text = source;
+  const requests = [];
+  await assert.rejects(requestCourseAssistanceDiscussion({
+    project, selection, message: "Melhore a grafia sem mudar a regra.", providerConfig, runtimeConfig,
+    fetchImpl: sequenceFetch([{ proposal: null, message: "Revisei.", rewrites: [
+      { id: unit.content[0].id, before: "pode", after: "deve" }
+    ] }, { errors: ["deve impõe a ausência de equipe"] }], requests)
+  }), { code: "assistance_candidate_invalid" });
+  assert.equal(requests.length, 2);
+  const view = parsedRequest(requests[1]).prompt;
+  assert.equal(view.review, true);
+  assert.match(JSON.stringify(view.readOnlyContext.target), /pode ficar/u);
+  assert.match(JSON.stringify(view.readOnlyContext.studyUnits), /deve ficar/u);
+  assert.equal(unit.content[0].data.text, source);
+});
+
+
+test("ilustrar uma teoria não obriga o autor a transformá-la em exercício", async () => {
+  const requests = [];
+  await assert.rejects(prepareCourseAssistanceProposal({
+    project: fixture, selection, providerConfig, runtimeConfig,
+    confirmedProposal: { summary: "Comparar os resultados.", changes: ["Inclua uma tabela."],
+      scope: "study_unit", componentNeeds: [{ query: "tabela com os resultados", slot: "content" }] },
+    fetchImpl: sequenceFetch([{ content: ["aralearn.resource.table@1.0.0"], feedback: [] },
+      { message: "Falta o recurso.", candidate: currentStudyUnit() }], requests)
+  }), { code: "assistance_candidate_invalid" });
+  const first = parsedRequest(requests[0]);
+  assert.equal(first.prompt.funcaoAtual, "theory");
+  assert.equal(first.schema.properties.response, undefined);
+  assert.ok(!first.prompt.indice.some(([ref]) => ref.startsWith("aralearn.response.")));
+  assert.ok(parsedRequest(requests[1]).prompt.exactComponentContracts.some(t => t.package === "aralearn.resource.table"));
 });

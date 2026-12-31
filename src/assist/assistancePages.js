@@ -100,10 +100,16 @@ export async function writeUnitSequence({ ask, input, system, schema, budget, ma
   const stepSchema = structuredClone(schema);
   stepSchema.properties.newStudyUnits.maxItems = 1;
   for (const [index, step] of plan.steps.entries()) {
+    const written = size(units) <= budget.readingPageBytes ? units :
+      (await readInParts({
+        context: { contract: input.contract, scope: input.scope,
+          readOnlyContext: { target: { title: step }, studyUnits: units } },
+        request: step, budget: { ...budget, contextBytes: budget.readingPageBytes }, ask
+      })).readOnlyContext.reading;
     const reply = await ask({
-      system: system + " Produza só uma unidade para o passo em foco. Distribua os componentes selecionados pelo conjunto conforme a função prevista. Use os títulos anteriores para preservar a continuidade e evitar repetições.",
+      system: system + " Produza só uma unidade para o passo em foco. Distribua os componentes selecionados pelo conjunto conforme a função prevista. Consulte os exemplos, condições e resultados de written para avançar sem repetir a mesma ação.",
       prompt: JSON.stringify({ ...input, confirmedProposal: { summary: step, changes: [step] }, sequence: plan.steps, step: index + 1, objective: step,
-        written: units.map(({ id, title }) => ({ id, title })) }),
+        written }),
       schema: stepSchema, maxTokens: budget.generationTokens
     });
     if (!Array.isArray(reply?.newStudyUnits) || reply.newStudyUnits.length !== 1 ||

@@ -2,12 +2,20 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
 
-select plan(35);
+select plan(39);
 
 select has_function('public','get_aralearn_runtime_manifest',array[]::text[],
   'o banco expõe o manifesto final');
 select is(public.get_aralearn_runtime_manifest()->>'schemaRevision',
-  '20261224000100','o manifesto identifica as capacidades correntes em ordem canônica');
+  '20261226000500','o manifesto identifica as capacidades correntes em ordem canônica');
+select is(has_function_privilege('anon','public.course_app_work_for_actor_v1(uuid,uuid,uuid,text,uuid,text,bigint)','EXECUTE'),
+  false,'o visitante não tem acesso a operações pendentes');
+select is(has_function_privilege('authenticated','public.course_app_work_for_actor_v1(uuid,uuid,uuid,text,uuid,text,bigint)','EXECUTE'),
+  false,'a sessão não confirma gravações sem passar pela Edge');
+select is(has_function_privilege('service_role','public.course_app_work_for_actor_v1(uuid,uuid,uuid,text,uuid,text,bigint)','EXECUTE'),
+  true,'a Edge pode conciliar a operação');
+select is(has_table_privilege('authenticated','private.course_app_operations','SELECT,INSERT,UPDATE,DELETE'),
+  false,'os recibos da aplicação continuam privados');
 select is(has_function_privilege('authenticated','public.record_course_learner_pass_for_actor_v1(uuid,uuid,bigint,text,text,text,text,jsonb,jsonb,text)','EXECUTE'),
   false,'o perfil autenticado não grava leituras fora da validação Edge');
 select is(has_function_privilege('anon','public.get_course_learner_pass_for_actor_v1(uuid,uuid,text,text)','EXECUTE'),
@@ -22,7 +30,7 @@ select is(private.course_component_catalog_v1()->>'schemaFingerprint',
   'a projeção SQL acompanha a impressão regenerada do contrato de pacotes');
 select is(public.get_aralearn_runtime_manifest()->>'contractVersion','1',
   'o contrato do manifesto permanece estável');
-select is(jsonb_array_length(public.get_aralearn_runtime_manifest()->'features'),66,
+select is(jsonb_array_length(public.get_aralearn_runtime_manifest()->'features'),67,
   'o manifesto contém somente capacidades correntes');
 select ok(public.get_aralearn_runtime_manifest()->'features' ?
   'course-export-annotation-version-fence-v1',
@@ -50,6 +58,7 @@ select ok((public.get_aralearn_runtime_manifest()->'features') @> '[
   "course-source-roles-v1",
   "course-source-current-state-v1",
   "course-source-atomic-bundle-v1",
+  "course-source-private-texts-v1",
   "course-authoring-part-materialization-receipt-v1",
   "course-authoring-part-materialization-receipt-discovery-v1",
   "contextual-design-command-atomic-batch-v1",
@@ -363,10 +372,13 @@ select is((select count(*) from pg_trigger trigger_value
   join pg_namespace namespace_value on namespace_value.oid=relation.relnamespace
   where namespace_value.nspname='private' and not trigger_value.tgisinternal
     and trigger_value.tgname not in ('course_prepared_read_invalidation','course_prepared_read_truncate')
+    and not (relation.relname = 'course_sources'
+      and trigger_value.tgname = 'course_source_private_texts_on_retire_v1'
+      and trigger_value.tgfoid = 'private.course_source_private_texts_on_retire_v1()'::regprocedure)
     and relation.relname in(
       'course_sources','course_source_anchors','course_source_attributions',
       'course_source_attribution_sources','course_source_attribution_anchors'
-    )),0::bigint,'Fontes correntes não conservam histórico; triggers novos invalidam apenas leituras efêmeras');
+    )),0::bigint,'Fontes não conservam histórico e só invalidam leituras efêmeras ou retiram textos privados');
 
 select is((select count(*) from private.course_design_parameter_definitions),
   12::bigint,'catálogo de parâmetros de conteúdo, prática, conversa e cadência');

@@ -12,7 +12,7 @@ import { validateCourseEntityContent } from
 import { observeCoursePracticeDistribution } from
   "../aralearn/runtime/domain/coursePracticeDistribution.js";
 import { normalizeCourseSourceLinks, requireCourseSourceEvidence } from "../aralearn/runtime/domain/courseSources.js";
-import { normalizeCourseSourceOccurrence, listCourseSourceOccurrenceTargets, locateCourseSourceOccurrenceTargets,
+import { COURSE_SOURCE_MAX_OCCURRENCES, normalizeCourseSourceOccurrence, listCourseSourceOccurrenceTargets, locateCourseSourceOccurrenceTargets,
   courseSourceOccurrenceResolves }
   from "../aralearn/runtime/domain/courseSourceOccurrences.js";
 import { normalizeMicrosequenceExplanation } from "../aralearn/runtime/domain/courseExplanation.js";
@@ -378,6 +378,15 @@ export function preserveMatchingSourceIdentities(links, currentLinks, requestedS
     }
     const matches = currentLinks.filter((current) => binding(current) === binding(link));
     if (matches.length > 1 || matches.length === 1 && used.has(matches[0].linkId)) {
+      // An explicitly bound, full link may continue with distinct occurrences.
+      // This never selects an old ID implicitly or changes its attribution.
+      const prior = links.slice(0, index).filter(item => binding(item) === binding(link));
+      const named = prior.filter(item => requestedSources[links.indexOf(item)].vinculo !== undefined);
+      const existing = new Set(prior.flatMap(item => item.occurrences.map(occurrence)));
+      if (named.length === matches.length && matches.every(item => used.has(item.linkId)) &&
+          prior.every(item => item.occurrences.length === COURSE_SOURCE_MAX_OCCURRENCES &&
+            canonicalAuthoringValue(item.roles) === canonicalAuthoringValue(link.roles)) &&
+          link.occurrences.length && link.occurrences.every(item => !existing.has(occurrence(item)))) return link;
       fail("ambiguous_human_source_link", "A seleção não identifica um único vínculo da fonte; inspecione os vínculos antes de salvar.");
     }
     const previous = matches[0];
@@ -1099,7 +1108,26 @@ export async function preflightHumanCourseMaterialization({ adapter, principal, 
     const group = groups.get(micro.id);
     // A Explicação está inteira neste ponto. As unidades podem chegar em
     // vários lotes. Só o fechamento exige o conjunto, incluindo as já salvas.
-    const links = designs.get(micro.id)?.targetPlanItems?.evidenceRequirementIds;
+    const targets = designs.get(micro.id)?.targetPlanItems;
+    // A fully classified chapter can still omit an entire planned idea.
+    // Compare it to the focus, independently of what arrived in the units.
+    const introduced = new Set(group?.units.flatMap(unit => unit.noveltyIds));
+    if (reconciliation.ready && targets?.instructionalAnalysisUnitIds?.length) {
+      const covered = new Set(explanation.reconciliation.entries
+        .filter(entry => !["preview", "deferred"].includes(entry.role))
+        .flatMap(entry => entry.analysisUnitIds));
+      const required = new Set(targets.instructionalAnalysisUnitIds);
+      for (const item of planItems(context.plan, "instructionalAnalysisUnits")) {
+        const origin = item.introducedAt?.didacticMicrosequenceId;
+        if (!required.has(item.id) || covered.has(item.id) || (origin && origin !== micro.id)) continue;
+        // A partial batch need not yet contain the rest of this focus.
+        if (!complete && !introduced.has(item.id)) continue;
+        add("explanation_reconciliation_missing_analysis",
+          `Confira na Explicação o ensino de “${item.statement}”. Desenvolva a ideia se faltar ou vincule a passagem que a ensina.`,
+          { microsequence: micro.title, idea: item.statement });
+      }
+    }
+    const links = targets?.evidenceRequirementIds;
     if (links?.length) {
       const ordered = [...(group?.units ?? [])].sort((a, b) => a.source.posicao - b.source.posicao);
       const gaps = [];
@@ -1120,7 +1148,6 @@ export async function preflightHumanCourseMaterialization({ adapter, principal, 
       }
     }
     if (complete && group) {
-      const introduced = new Set(group.units.flatMap(unit => unit.noveltyIds));
       const practiced = new Set(group.units.flatMap(unit => unit.practices.map(practice => practice.evidenceRequirementId)));
       for (const id of reconciliation.introduced) if (!introduced.has(id)) {
         const statement = planItems(context.plan, "instructionalAnalysisUnits").find(item => item.id === id)?.statement;

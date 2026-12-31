@@ -32,18 +32,19 @@ function relationTemplate(relation) {
 }
 
 function referenceLabel(reference) {
-  return reference.cardinality === "one-to-one" ? "1 : 1" : "N : 1";
+  return reference.cardinality.split("-to-").map(limit => limit === "one" ? "1" : "N").join(" : ");
 }
 
 function accessibleText(data) {
   const relations = new Map(data.relations.map((relation) => [relation.id, relation]));
+  const column = (table, id) => table?.attributes.find(attribute => attribute.id === id)?.name;
   return [
     data.prompt,
     ...data.relations.map((relation) => `Relação ${relation.name}: ${relation.attributes.map(attributeLine).join(", ")}.`),
     ...data.references.map((reference) => {
       const from = relations.get(reference.fromRelation);
       const to = relations.get(reference.toRelation);
-      return `${from?.name}.${reference.fromAttribute} referencia ${to?.name}.${reference.toAttribute}; cardinalidade ${reference.cardinality}.`;
+      return `${from?.name}.${column(from, reference.fromAttribute)} referencia ${to?.name}.${column(to, reference.toAttribute)}. Cardinalidade ${referenceLabel(reference)}.`;
     })
   ].filter(Boolean).join(" ");
 }
@@ -55,7 +56,7 @@ function graphvizSource(data) {
     "  node [fontname=\"Arial\", fontsize=\"15\", penwidth=\"1.15\", color=\"#64748b\", fontcolor=\"#111827\", shape=\"box\", style=\"rounded\", margin=\"0.16,0.12\"];",
     "  edge [fontname=\"Arial\", fontsize=\"13\", penwidth=\"1.15\", color=\"#64748b\", fontcolor=\"#111827\", arrowsize=\"0.7\"];",
     ...data.relations.map((relation) => `  ${dotQuote(relation.id)} ${dotAttributes({ id: `system-node-${relation.id}`, class: "package-relational-relation", label: relationPlainLabel(relation) })};`),
-    ...data.references.map((reference) => `  ${dotQuote(reference.fromRelation)} -> ${dotQuote(reference.toRelation)} ${dotAttributes({ id: `system-edge-${reference.id}`, class: "package-relational-reference", label: referenceLabel(reference), arrowhead: "normal", arrowtail: reference.cardinality === "one-to-one" ? "tee" : "crow", dir: "both" })};`),
+    ...data.references.map((reference) => `  ${dotQuote(reference.fromRelation)} -> ${dotQuote(reference.toRelation)} ${dotAttributes({ id: `system-edge-${reference.id}`, class: "package-relational-reference", label: referenceLabel(reference), arrowhead: "normal", dir: "forward" })};`),
     "}"
   ].join("\n");
 }

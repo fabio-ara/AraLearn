@@ -32,6 +32,7 @@ const defaultOrigins = [
 
 const handler = createCourseApiHandler({
   adapter,
+  authoringGoFetch: globalThis.fetch,
   allowedOrigins: parseAllowedOrigins(
     Deno.env.get("ARALEARN_COURSE_API_ALLOWED_ORIGINS")
       || defaultOrigins

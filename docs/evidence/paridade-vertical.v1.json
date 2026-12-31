@@ -234,7 +234,12 @@
           "function:public.get_owned_course_review_plan_for_actor_v2(p_actor_id uuid, p_course_id uuid, p_expected_revision bigint, p_explanation_ids text[], p_if_none_match text)",
           "function:private.course_instructional_command_bytes_limit_v1()",
           "function:private.preserve_practice_requirements()",
-          "trigger:private.course_entities/preserve_practice_requirements"
+          "trigger:private.course_entities/preserve_practice_requirements",
+          "table:private.course_app_operations",
+          "table:private.course_app_work",
+          "function:public.course_app_work_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_run_id uuid, p_action text, p_operation_id uuid, p_operation_hash text, p_revision bigint)",
+          "function:private.course_app_operation_receipt_revision_v1(p_actor_id uuid, p_operation_id uuid, p_course_id uuid, p_base_revision bigint, p_expected_operation text, p_receipt_request_id text)",
+          "function:private.course_app_operation_observed_receipt_revision_v1(p_actor_id uuid, p_operation_id uuid, p_course_id uuid, p_base_revision bigint, p_expected_operation text, p_receipt_request_id text)"
         ]
       },
       "ui": [
@@ -259,12 +264,12 @@
           "token": "beginStructuralEdit"
         },
         {
-          "path": "src/ui/PrivateCourseDialog.js",
-          "token": "createPrivateCourseDialog"
+          "path": "src/ui/CourseConversation.js",
+          "token": "createCourseConversation"
         },
         {
           "path": "src/ui/renderHomeScreen.js",
-          "token": "data-action=\"create-private-course\""
+          "token": "value=\":new\""
         },
         {
           "path": "src/ui/CourseProviderAssistance.js",
@@ -413,6 +418,10 @@
         {
           "path": "public/main.js",
           "token": "saveStudyAssistedStructure"
+        },
+        {
+          "path": "supabase/functions/_shared/aralearn-authoring/courseConversation.js",
+          "token": "course_app_work_for_actor_v1"
         }
       ],
       "routes": [
@@ -508,9 +517,11 @@
         "tests/runtime/course-human-read-context.test.js",
         "tests/e2e/course-authoring-context-local.spec.js",
         "tests/e2e/course-draft-upgrade.spec.js",
-        "tests/e2e/course-study-cutover.spec.js"
+        "tests/e2e/course-study-cutover.spec.js",
+        "tests/runtime/course-app-work-recovery.test.js",
+        "tests/runtime/course-authoring-continuity.test.js"
       ],
-      "justification": "O editor direto no Estudo, o MCP operam o mesmo curso vivo. O mapa curricular global precede partes operacionais, configuração corrente e materialização incremental. Expansão do mapa, folhas de contexto e seleção vertical preservam a leitura; a seleção não cria parte. Dividir, reunir e reordenar partes reutiliza o escritor com revisão e recibo, preservando currículo e aplicações históricas. Ramos podem ser incluídos, editados, movidos, duplicados ou removidos por intenção expressa, mantendo descendentes e vínculos úteis; dependência sobrevivente impede remoção incompatível. Reordenar unidades exige a seleção completa e conserva suas identidades. A aprovação do mapa usa referência à versão persistida inspecionada e não declara revisão de conteúdo. A base explicativa pode ser salva antes das unidades. O repertório mantém análise e evidência por item versionado, sem remoção por omissão; vínculos e aplicações são operações expressas. Aplicar configuração às unidades existentes resolve a intenção corrente, exige calibração contextual para parâmetros automáticos e respeita fixações e condições de pesquisa. Texto e base permanecem; mudança material no snapshot ou na aplicação desatualiza a revisão pertinente. Orientações percorrem os cinco níveis reais. Edição manual conserva o restante da microssequência e sua proveniência. Escrita incerta conserva a identidade e reconcilia recibo e efeito pela leitura prevista no caso de uso. A existência dos testes listados é rastreabilidade do contrato, não recibo de execução, prova hospedada ou revisão humana de curso real. O preflight agrega repertório, vínculos, cobertura reconciliada, formas, componentes e práticas avaliáveis com feedback offline antes da escrita. Materialização incremental conserva conteúdo omitido e exige identidade explícita para substituir unidades, com posição final transacional. Parecer contextual da IA registra a base e permanece distinto da declaração humana; mudanças editoriais invalidam somente a evidência pertinente. A origem corrente é ai, com intervenções humanas e de IA contadas por alternância efetiva. Links tipados conservam intenção e identidade mesmo após mover um alvo. A base pedagógica focal reúne contexto, aplicações e fontes para a inspeção; o registro do parecer exige trechos dessa base, sem converter correspondência textual em certificação pedagógica."
+      "justification": "O editor direto no Estudo, a conversa e o MCP operam o mesmo curso vivo. O mapa curricular global precede partes operacionais, configuração corrente e materialização incremental. Expansão do mapa, folhas de contexto e seleção vertical preservam a leitura; a seleção não cria parte. Dividir, reunir e reordenar partes reutiliza o escritor com revisão e recibo, preservando currículo e aplicações históricas. Ramos podem ser incluídos, editados, movidos, duplicados ou removidos por intenção expressa, mantendo descendentes e vínculos úteis; dependência sobrevivente impede remoção incompatível. Reordenar unidades exige a seleção completa e conserva suas identidades. A aprovação do mapa usa referência à versão persistida inspecionada e não declara revisão de conteúdo. A base explicativa pode ser salva antes das unidades. O repertório mantém análise e evidência por item versionado, sem remoção por omissão; vínculos e aplicações são operações expressas. Aplicar configuração às unidades existentes resolve a intenção corrente, exige calibração contextual para parâmetros automáticos e respeita fixações e condições de pesquisa. Texto e base permanecem; mudança material no snapshot ou na aplicação desatualiza a revisão pertinente. Orientações percorrem os cinco níveis reais. Edição manual conserva o restante da microssequência e sua proveniência. Escrita incerta conserva a identidade e reconcilia recibo e efeito pela leitura prevista no caso de uso. A existência dos testes listados é rastreabilidade do contrato, não recibo de execução, prova hospedada ou revisão humana de curso real. O preflight agrega repertório, vínculos, cobertura reconciliada, formas, componentes e práticas avaliáveis com feedback offline antes da escrita. Materialização incremental conserva conteúdo omitido e exige identidade explícita para substituir unidades, com posição final transacional. Parecer contextual da IA registra a base e permanece distinto da declaração humana; mudanças editoriais invalidam somente a evidência pertinente. A origem corrente é ai, com intervenções humanas e de IA contadas por alternância efetiva. Links tipados conservam intenção e identidade mesmo após mover um alvo. A base pedagógica focal reúne contexto, aplicações e fontes para a inspeção; o registro do parecer exige trechos dessa base, sem converter correspondência textual em certificação pedagógica. A conversa delimita os alvos no mapa e concilia gravações interrompidas pelo recibo da operação."
     },
     {
       "id": "course-audio-media",
@@ -653,7 +664,8 @@
           "course-source-human-locators-v1",
           "course-source-pdf-access-lifecycle-v1",
           "course-source-current-state-v1",
-          "course-source-atomic-bundle-v1"
+          "course-source-atomic-bundle-v1",
+          "course-source-private-texts-v1"
         ],
         "databasePatterns": [
           "^table:private\\.(?:course_sources|course_source_(?:anchors|attributions|attribution_sources|attribution_anchors|attachments|pdf_upload_intents|pdf_delete_intents))$",
@@ -671,7 +683,13 @@
         "database": [
           "function:private.course_source_anchor_bytes_limit_v1()",
           "function:private.course_source_anchor_bytes_v1(p_course_id uuid, p_anchor_id text, p_source_id text, p_source_revision bigint, p_selector jsonb, p_content_hash text, p_human_locator text, p_verification_excerpt text)",
-          "function:private.course_source_anchor_count_limit_v1()"
+          "function:private.course_source_anchor_count_limit_v1()",
+          "table:private.course_source_private_texts",
+          "function:private.course_source_private_text_utf8_v1(p_content text)",
+          "function:private.course_source_private_texts_on_retire_v1()",
+          "function:public.put_course_source_private_text_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_expected_course_revision bigint, p_source_id text, p_expected_source_revision bigint, p_content text, p_content_hash text, p_channel text)",
+          "function:public.list_course_source_private_texts_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_expected_course_revision bigint, p_source_id text, p_expected_source_revision bigint, p_channel text, p_after_content_hash text, p_limit integer)",
+          "function:public.get_course_source_private_text_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_expected_course_revision bigint, p_source_id text, p_expected_source_revision bigint, p_content_hash text, p_channel text)"
         ]
       },
       "ui": [
@@ -766,6 +784,10 @@
         {
           "path": "supabase/migrations/20260916030333_editorial_interventions_and_observation_files.sql",
           "token": "execute_course_source_command_without_interventions_v1"
+        },
+        {
+          "path": "supabase/functions/_shared/aralearn-authoring/courseConversation.js",
+          "token": "get_course_source_private_text_for_actor_v1"
         }
       ],
       "routes": [
@@ -803,9 +825,11 @@
         "tests/runtime/course-source-pdf-lifecycle-hardening-pglite.test.js",
         "tests/runtime/course-data-lifecycle-pglite.test.js",
         "tests/e2e/course-study-cutover.spec.js",
-        "tests/e2e/course-sources-overlay.spec.js"
+        "tests/e2e/course-sources-overlay.spec.js",
+        "tests/runtime/course-private-text-pglite.test.js",
+        "tests/runtime/course-context-pages.test.js"
       ],
-      "justification": "Catálogo, Âncora, atribuição e anexo conservam somente o estado corrente necessário à citação. A ingestão autenticada recebe o arquivo no servidor, deriva identidade e path, aplica cota e deduplicação e confirma Fonte e vínculo atomicamente; o bucket é privado e nenhuma política autoriza acesso direto do navegador."
+      "justification": "Catálogo, Âncora, atribuição e anexo conservam somente o estado corrente necessário à citação. A ingestão autenticada recebe o arquivo no servidor, deriva identidade e path, aplica cota e deduplicação e confirma Fonte e vínculo atomicamente; o bucket é privado e nenhuma política autoriza acesso direto do navegador. As passagens do texto privado permanecem consultáveis pelo titular enquanto a fonte está ativa."
     },
     {
       "id": "course-anchored-annotations",
@@ -1119,6 +1143,12 @@
           "alterar_acesso",
           "definir_acesso_arquivos",
           "definir_politica_revisao"
+        ],
+        "database": [
+          "table:private.deepseek_account_connections",
+          "function:private.clear_deepseek_account_secret_v1()",
+          "function:public.deepseek_account_connection_for_actor_v1(p_actor_id uuid, p_action text, p_generation uuid, p_secret text)",
+          "function:public.list_course_access_people_for_actor_v1(p_actor_id uuid, p_course_id uuid, p_query text, p_cursor text, p_limit integer)"
         ]
       },
       "ui": [
@@ -1136,7 +1166,7 @@
         },
         {
           "path": "src/ui/CourseSharingDialog.js",
-          "token": "data-course-sharing-action=\"open-grant\""
+          "token": "data-course-sharing-visibility"
         },
         {
           "path": "src/ui/renderHomeScreen.js",
@@ -1185,6 +1215,14 @@
         {
           "path": "supabase/migrations/20260909063859_contextual_access_policy_read.sql",
           "token": "'reviewPolicy'"
+        },
+        {
+          "path": "supabase/functions/_shared/aralearn-authoring/courseSupabaseAdapter.js",
+          "token": "list_course_access_people_for_actor_v1"
+        },
+        {
+          "path": "supabase/functions/_shared/aralearn-authoring/courseApiServer.js",
+          "token": "deepseek_account_connection_for_actor_v1"
         }
       ],
       "routes": [
@@ -1211,9 +1249,12 @@
         "tests/runtime/course-content-review-access-pglite.test.js",
         "tests/runtime/course-sharing-dialog.test.js",
         "tests/runtime/course-main-cutover.test.js",
-        "tests/e2e/course-copy-permission.spec.js"
+        "tests/e2e/course-copy-permission.spec.js",
+        "tests/runtime/course-access-directory-pglite.test.js",
+        "tests/runtime/course-access-directory.test.js",
+        "tests/runtime/course-conversation.test.js"
       ],
-      "justification": "A área Perfil permanece reservada enquanto identificador público e avatar opcional são mantidos nas Configurações sem expor e-mail. Permissões e política de cópia e arquivos são operadas pelo CourseSharingDialog. Busca por prefixo tem cota e resultados mínimos; concessão confirma UUID e identificador. Publicação confirma política de arquivos, com exceção por fonte e PDF, mantendo Storage privado. Escrita pertence somente ao proprietário em todos os canais; observação exige conta autorizada. Perfil e concessões não criam catálogo genérico de papéis. A migração conserva o nome anterior em backup privado sem leitor ou escritor no runtime; identificador escolhido e UUID estável governam o acesso atual. Os canais consultam e alteram as mesmas decisões expressas de acesso por referência humana. A leitura própria projeta a política de revisão, independente da visibilidade e dos direitos de arquivo; conteúdo completo salvo é o padrão, e somente revisado é uma escolha explícita. Declaração de revisão não concede acesso nem publica o curso."
+      "justification": "A área Perfil permanece reservada enquanto identificador público e avatar opcional são mantidos nas Configurações sem expor e-mail. Permissões e política de cópia e arquivos são operadas pelo CourseSharingDialog. Busca por prefixo tem cota e resultados mínimos; concessão confirma UUID e identificador. Publicação confirma política de arquivos, com exceção por fonte e PDF, mantendo Storage privado. Escrita pertence somente ao proprietário em todos os canais; observação exige conta autorizada. Perfil e concessões não criam catálogo genérico de papéis. A migração conserva o nome anterior em backup privado sem leitor ou escritor no runtime; identificador escolhido e UUID estável governam o acesso atual. Os canais consultam e alteram as mesmas decisões expressas de acesso por referência humana. A leitura própria projeta a política de revisão, independente da visibilidade e dos direitos de arquivo; conteúdo completo salvo é o padrão, e somente revisado é uma escolha explícita. Declaração de revisão não concede acesso nem publica o curso. A lista de acessos identifica as pessoas com permissão. A conexão opcional ao serviço de IA pertence à conta do titular."
     },
     {
       "id": "didactic-component-runtime",

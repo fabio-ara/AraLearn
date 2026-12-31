@@ -630,6 +630,15 @@ export class CourseStudyRepository {
       return inflight.promise;
     }
     const execute = async () => {
+      let ownedDescriptor;
+      if (operation === "delete_owned_course" && !this.courseList.some(item => item.courseId === courseId) &&
+          !this.pendingCourseLifecycles.some(item => item.courseId === courseId)) {
+        const header = await this.api.getCourse(courseId, { ownerOnly: true });
+        this.#assertLifecycleActor();
+        if (header?.courseId !== courseId || header.ownership !== "owned" || !header.canEdit ||
+            header.title !== title) throw new Error("Confira a edição antes de excluir.");
+        ownedDescriptor = header;
+      }
       const attempts = await this.cache.updateCache(COURSE_LIFECYCLE_CACHE_KEY, cached => {
         const current = normalizeLifecycleAttempts(cached, actorId);
         const pending = current.find(item => item.courseId === courseId);
@@ -639,7 +648,7 @@ export class CourseStudyRepository {
           }
           return current;
         }
-        const descriptor = this.courseList.find(item => item.courseId === courseId);
+        const descriptor = this.courseList.find(item => item.courseId === courseId) ?? ownedDescriptor;
         if (!descriptor || (operation === "delete_owned_course" ? descriptor.ownership !== "owned"
           : descriptor.ownership !== "shared")) throw new Error("O curso não está disponível para esta ação.");
         return normalizeLifecycleAttempts([...current, {

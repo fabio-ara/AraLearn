@@ -1,0 +1,453 @@
+/* Cartão de autoria da Home. Todas as regras ficam confinadas ao cartão. */
+.home-course-selector-card.course-authoring-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: auto;
+  flex: 1 0 340px;
+  min-height: 0;
+  padding: 10px 12px 12px;
+  overflow: hidden;
+}
+
+.course-authoring-card .course-authoring-card-selector {
+  flex: 0 0 auto;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.course-authoring-card .course-authoring-card-select-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.course-authoring-card .course-authoring-card-select-row > select {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 8px 34px 8px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-control);
+  background: var(--input-surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--type-sm);
+  cursor: pointer;
+}
+
+.course-authoring-card .course-authoring-card-select-row > select:disabled {
+  cursor: wait;
+  opacity: 0.72;
+}
+
+.course-authoring-card .course-authoring-card-select-row > .course-authoring-card-menu-trigger {
+  flex: 0 0 var(--tap);
+  width: var(--tap);
+  height: var(--tap);
+  min-width: var(--tap);
+  min-height: var(--tap);
+}
+
+.course-authoring-card .course-authoring-card-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 100%;
+  min-height: 0;
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 1px solid var(--border-subtle);
+  overflow: hidden;
+}
+
+.course-authoring-card .course-authoring-card-layout {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.course-authoring-card .course-authoring-card-heading {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.course-authoring-card .course-authoring-card-title {
+  display: block;
+  margin: 0;
+  min-width: 0;
+  overflow: visible;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.28;
+  letter-spacing: 0.01em;
+  font-variant-caps: normal;
+  text-transform: none;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.course-authoring-card .course-authoring-card-actions {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.course-authoring-card .course-authoring-card-icon {
+  position: relative;
+  flex: 0 0 var(--tap);
+  width: var(--tap);
+  height: var(--tap);
+  min-width: var(--tap);
+  min-height: var(--tap);
+  overflow: visible;
+  background: transparent;
+  border-color: transparent;
+}
+
+.course-authoring-card .course-authoring-card-chat {
+  margin-inline-start: auto;
+}
+
+.course-authoring-card .course-authoring-card-chat.is-active,
+.course-authoring-card .course-authoring-card-chat[aria-expanded="true"] {
+  border-color: transparent;
+  background: var(--action-primary-subtle);
+  color: var(--action-primary-hover);
+}
+
+.course-authoring-card .course-authoring-card-access-icon {
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}
+
+.course-authoring-card .course-authoring-card-access-badge {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--action-primary);
+  color: var(--text-on-action);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.course-authoring-card .course-authoring-card-views {
+  flex: 0 1 calc(3 * var(--tap) + 8px);
+  display: flex;
+  margin-inline-start: auto;
+  padding: 3px;
+  border-radius: 13px;
+  background: var(--surface-sunken);
+  min-width: 0;
+}
+
+.course-authoring-card .course-authoring-card-view-button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 0;
+  display: grid;
+  place-content: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--type-xs);
+  font-weight: var(--weight-label);
+  line-height: 1.15;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.course-authoring-card .course-authoring-card-view-button:hover:not(.is-active) {
+  background: var(--action-secondary-hover);
+}
+
+.course-authoring-card .course-authoring-card-view-button.is-active {
+  border-color: var(--border-default);
+  background: var(--surface-raised);
+  color: var(--action-primary);
+  box-shadow: var(--shadow-control);
+}
+
+.course-authoring-card .course-authoring-card-play {
+  flex: 0 0 var(--tap);
+  width: var(--tap);
+  min-width: var(--tap);
+  height: var(--tap);
+  min-height: var(--tap);
+}
+
+.course-authoring-card .course-authoring-card-menu[popover] {
+  position: fixed;
+  inset: min(228px, 32dvh) auto auto 50%;
+  width: min(320px, calc(100vw - 24px));
+  max-height: min(64dvh, 420px);
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  transform: translateX(-50%);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-floating);
+}
+
+.course-authoring-card .course-authoring-card-menu::backdrop {
+  background: transparent;
+}
+
+.course-authoring-card .course-authoring-card-menu > button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--type-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.course-authoring-card .course-authoring-card-menu > button:hover,
+.course-authoring-card .course-authoring-card-menu > button:focus-visible {
+  background: var(--action-secondary-hover);
+}
+
+.course-authoring-card .course-authoring-card-menu > button.is-danger {
+  color: var(--status-danger);
+}
+
+.course-authoring-card .course-authoring-card-menu > button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.course-authoring-card .course-authoring-card-menu-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.course-authoring-card .course-authoring-view {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+  padding: 9px 5px 0;
+  border-inline-start: 5px solid var(--action-primary-subtle);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  overflow-anchor: none;
+}
+
+.course-authoring-card .course-authoring-view[hidden] {
+  display: none;
+}
+
+.course-authoring-card .course-authoring-view:focus-visible {
+  border-radius: 6px;
+  outline-offset: -3px;
+}
+
+.course-authoring-card .course-authoring-chat {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  flex-basis: 110px;
+  border: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+}
+
+.course-authoring-card .course-authoring-chat[hidden] {
+  display: none;
+}
+
+.course-authoring-card .course-authoring-card-layout.is-view-collapsed .course-authoring-view {
+  display: none;
+}
+
+.course-authoring-card .course-authoring-card-layout.is-view-collapsed .course-authoring-chat {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.course-authoring-card .course-authoring-card-objective {
+  display: block;
+  margin: 0;
+  overflow: visible;
+  color: var(--text-secondary);
+  font-size: var(--type-sm);
+  line-height: var(--leading-normal);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: initial;
+  -webkit-line-clamp: unset;
+}
+
+.course-authoring-card .course-authoring-card-progress {
+  margin: 0;
+  gap: 5px;
+}
+
+.course-authoring-card .course-authoring-card-draft-note,
+.course-authoring-card .course-authoring-card-empty-copy {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--type-xs);
+  line-height: var(--leading-normal);
+  overflow-wrap: anywhere;
+}
+
+.course-authoring-card .course-authoring-card-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.course-authoring-card .course-authoring-card-metric {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.course-authoring-card .course-authoring-card-metric .progress-meta-item {
+  gap: 3px;
+  min-width: 0;
+}
+
+.course-authoring-card .course-authoring-card-metric .progress-meta-item-icon {
+  width: 12px;
+  height: 12px;
+}
+
+.course-authoring-card .course-authoring-card-plan-summary {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--type-xs);
+  line-height: var(--leading-normal);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.course-authoring-card .course-authoring-card-outline {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  list-style: none;
+}
+
+.course-authoring-card .course-authoring-card-outline-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+}
+
+.course-authoring-card .course-authoring-card-outline-title {
+  min-width: 0;
+  font-size: var(--type-xs);
+  overflow-wrap: anywhere;
+}
+
+.course-authoring-card .course-authoring-card-outline-state {
+  flex: 0 0 auto;
+  max-width: 45%;
+  color: var(--text-secondary);
+  font-size: var(--type-xs);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.course-authoring-card .course-authoring-card-usage-text {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--type-sm);
+  line-height: var(--leading-relaxed);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.course-authoring-card .course-authoring-card-empty {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  min-height: 0;
+  padding: 8px 2px;
+  overflow-y: auto;
+}
+
+.course-authoring-card .home-course-selector-preview:not(.course-authoring-card-body) {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+  overflow: hidden;
+}
+
+.course-authoring-card .home-course-selector-preview:not(.course-authoring-card-body) .home-course-preview-copy {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.course-authoring-card .home-course-selector-preview:not(.course-authoring-card-body) .home-course-preview-actions {
+  flex: 0 0 auto;
+}

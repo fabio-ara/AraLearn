@@ -2,7 +2,7 @@
 
 O AraLearn reúne estudo e criação de cursos em uma única interface pública. Em **Estudo**, a pessoa escolhe um curso, percorre explicações e unidades, responde às práticas, retoma o ponto interrompido e, quando é proprietária, edita textos diretamente. A criação mais ampla pode ser conduzida por um assistente conectado. O seletor **Perfil** está reservado e não coleta dados.
 
-A referência de implementação é **0.0.150**, conferida em **2026-12-24**. A seção de [verificação técnica](#verificação-técnica) encaminha às evidências e aos testes correspondentes.
+A referência de implementação é **0.0.151**, conferida em **2026-12-30**. A seção de [verificação técnica](#verificação-técnica) encaminha às evidências e aos testes correspondentes.
 
 ## Quadro de capacidades
 
@@ -19,6 +19,7 @@ Um **visitante** abre cursos públicos sem entrar numa conta. Uma **pessoa com a
 | Usar Ações deste curso | proprietário ou pessoa com acesso, conforme a ação | conexão para compartilhar, consultar fontes e áudio, copiar ou alterar o ciclo de vida; ações locais aparecem mesmo sem rede | menu reúne compartilhamento, fontes e arquivos, áudio, cópia, reinício de progresso e saída ou exclusão; [uso do aplicativo](uso-do-app.md#ações-deste-curso) |
 | Registrar observações | pessoa autenticada com acesso | internet para enviar; uma observação pendente pode aguardar no dispositivo | a contribuição chega ao proprietário para triagem e correção; [observações](observacoes-pedagogicas.md) |
 | Conceder, revogar ou tornar público | proprietário | internet para alterar o acesso e abrir o curso pela primeira vez | conteúdo, arquivos e permissão de cópia seguem regras próprias; [acesso](uso-do-app.md#conceder-e-revogar-acesso) |
+| Planejar e produzir por partes na conversa de um curso próprio | proprietário com autoria habilitada | internet, configuração da IA e autorização de consumo no aparelho | a conversa e o trabalho em pausa ficam no aparelho de origem |
 | Conduzir a criação por MCP | proprietário | internet e um cliente compatível com MCP remoto e OAuth | 49 ferramentas; cada tarefa usa o processo e o mandato correntes do curso; [autoria por MCP](autoria-mcp.md) |
 | Consultar, comparar e exportar registros de autoria | proprietário dos cursos consultados | internet e uma tarefa autorizada do assistente | os dados descrevem o estado salvo; [dados de autoria](analytics-instrucionais.md) |
 | Inspecionar e declarar revisão humana | proprietário, por tarefa autorizada no canal conectado | internet para ler a base e gravar a decisão | a declaração é separada da edição, da correção e da aprovação de observação; [explicação e revisão humana](explicacao-e-revisao-humana.md) |

@@ -1060,11 +1060,23 @@ test("autentica sessão do aplicativo sem resolver governança paralela", async 
     actorId: USER_ID,
     sessionId: MCP_SOURCE_SESSION_ID,
     authenticationKind: "application",
+    courseAuthoring: false,
     scopes: ["authoring:read", "authoring:write"]
   });
   assert.equal(calls.length, 1);
   assert.match(calls[0].url, /\/auth\/v1\/user$/u);
   assert.equal(calls[0].init.headers.Authorization, `Bearer ${APPLICATION_TOKEN}`);
+});
+
+test("a autorização muda na mesma sessão e ignora preferências e declarações antigas", async () => {
+  let flag = true;
+  const value = adapter(async () => json({ id: USER_ID, user_metadata: { course_authoring: true },
+    app_metadata: { course_authoring: flag } }));
+  const token = jwt({ sub: USER_ID, aud: "authenticated", app_metadata: { course_authoring: true } });
+  assert.equal((await value.resolveApplicationPrincipal(token)).courseAuthoring, true);
+  for (flag of [false, "true", null, undefined]) {
+    assert.equal((await value.resolveApplicationPrincipal(token)).courseAuthoring, false);
+  }
 });
 
 test("recusa token OAuth do MCP antes de consultar a identidade do aplicativo", async () => {

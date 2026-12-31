@@ -103,6 +103,7 @@ export function createCourseStudyApplication({
   onSaveExplanation = null,
   onSaveAssistedStructure = null,
   studyPanelMemory = createStudyPanelMemory(),
+  courseConversation = null,
   providerAssistanceSession = null,
   assistanceFetch,
   visitor = false,
@@ -996,6 +997,7 @@ export function createCourseStudyApplication({
   }
 
   async function selectHomeCourse(courseId) {
+    if (courseConversation && !state.homeLoadingCourseId) courseConversation.select(courseId);
     const selection = selectionForCourse(state.project, courseId);
     if (!selection || state.homeLoadingCourseId) return false;
     navigationGeneration += 1;
@@ -1506,7 +1508,7 @@ export function createCourseStudyApplication({
     if (!courseId || state.homeLoadingCourseId ||
         typeof repository.maintainCourse !== "function") return false;
     const pending = repository.loadPendingCourseLifecycles?.().find(item => item.courseId === courseId);
-    const course = findCourse(state.project, courseId) || pending;
+    const course = findCourse(state.project, courseId) || pending || courseConversation?.course(courseId);
     if (!course) return false;
     operation = pending?.operation || operation;
     const owned = operation === "delete_owned_course";
@@ -1514,6 +1516,7 @@ export function createCourseStudyApplication({
       ? `Excluir definitivamente ${course.title || "este curso"}? Esta ação também remove os dados compartilhados do curso.`
       : `Sair de ${course.title || "este curso"}? Seu acesso compartilhado será encerrado.`;
     if (!pending && typeof globalThis.confirm === "function" && !globalThis.confirm(prompt)) return false;
+    courseConversation?.pause(courseId);
     state.homeLoadingCourseId = courseId;
     state.homeError = "";
     setHomeNotice("");
@@ -1521,6 +1524,7 @@ export function createCourseStudyApplication({
     try {
       if (pending) await repository.resumeCourseLifecycle(courseId);
       else await repository.maintainCourse({ courseId, operation, confirmed: true, title: course.title });
+      await courseConversation?.removed(courseId);
       if (destroyed) return false;
       state.project = repository.loadProject();
       const previousCourseId = state.selection.courseId;
@@ -2005,6 +2009,7 @@ export function createCourseStudyApplication({
       const opened = ensureProviderAssistance().open({
         trigger: explanationOnly ? explanation.discussionTrigger() : studyProviderTriggerFocus(scope),
         history, turns, explanationOnly, loadConfiguration,
+        attempt: scope === "study_unit" && current.studyUnit?.response ? ensureResponseState() : null,
         originalExplanation: explanationOnly ? explanation.content() : null,
         project: baselineProject,
         selection: baselineSelection,
@@ -3323,7 +3328,9 @@ export function createCourseStudyApplication({
     manualInlineController = null;
     studyTools.beforeRender();
     explanation.beforeRender();
+    const card = state.view === "courses" ? courseConversation?.preserve() : null;
     root.innerHTML = `<div class="app-shell">` + renderCourseStudyScreen({
+      authoring: state.view === "courses" ? courseConversation?.model(state.selection.courseId) : null,
       project: state.project,
       view: state.view,
       selection: state.selection,
@@ -3378,6 +3385,7 @@ export function createCourseStudyApplication({
     onViewChange(state.view);
     syncAccountControl();
     bindActions();
+    if (state.view === "courses") courseConversation?.mount(card);
     studyTools.afterRender();
     if (!providerAssistance?.explanationOnly) providerAssistance?.attach();
     void RESOURCE_PACKAGE_REGISTRY.hydrate(root.querySelector(".app-shell > .screen") || root).then(() => {
@@ -3412,6 +3420,9 @@ export function createCourseStudyApplication({
   render({ preserveFocus: false });
 
   return Object.freeze({
+    refreshCourseCard() {
+      if (!destroyed && state.view === "courses") render();
+    },
     setAccountProfile(profile) {
       state.accountProfile = profile && typeof profile === "object"
         ? { ...profile }

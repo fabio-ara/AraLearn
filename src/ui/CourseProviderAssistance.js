@@ -238,7 +238,9 @@ export function createCourseProviderAssistance({
     const previousScrollTop = previousBody?.scrollTop || 0;
     const config = session.read();
     const provider = PROVIDERS[config.providerId];
+    const inAccount = session.connection?.(config.providerId)?.account === true;
     const keyLabel = config.providerId === "opencode-go" ? "Chave do OpenCode Go" :
+      config.providerId === "vercel" ? "Chave do Vercel AI Gateway" :
       provider ? "Chave da DeepSeek" : "Chave de API";
     const busy = pending ? " disabled" : "";
     const button = (name, icon, label, extra = "") =>
@@ -258,7 +260,8 @@ export function createCourseProviderAssistance({
       '<header><h2 id="course-assistance-info-title">Chave e envio de dados</h2>' +
       button("close-info", "remove-state", "Fechar informações") + '</header>' +
       '<div class="study-scroll-region" id="course-assistance-notice">' +
-      '<p>A chave fica salva só neste dispositivo e nesta conta.</p>' +
+      (inAccount ? '<p>A chave fica cifrada na conta e está disponível nos aparelhos em que você entrar. Para trocá-la, use a engrenagem do cartão Curso.</p>' :
+        '<p>A chave fica salva só neste dispositivo e nesta conta.</p>') +
       '<p>A chave e a conversa passam pelo servidor do AraLearn a cada envio ao OpenCode Go. ' +
       'O servidor não grava a chave.</p>' +
       '<p>O envio ao DeepSeek é direto.</p></div></dialog>';
@@ -273,7 +276,7 @@ export function createCourseProviderAssistance({
       '<div class="course-assistance-field-row course-assistance-secret">' +
       `<label><span>Chave de API</span><input aria-label="${keyLabel}" class="study-field-control" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="512" data-course-assistance-key` +
       ` placeholder="${config.apiKey ? "Chave configurada" : "Informe a chave"}"${busy || (!provider ? " disabled" : "")}></label>` +
-      button("forget", "trash", "Apagar chave deste dispositivo", busy || (!config.apiKey ? " disabled" : "")) +
+      button("forget", "trash", inAccount ? "Apagar chave da conta" : "Apagar chave deste dispositivo", busy || (!config.apiKey ? " disabled" : "")) +
       button("save-settings", "ready-state", "Guardar configuração", busy || (!provider ? " disabled" : "")) +
       '</div></div>';
     const title = '<h2 id="course-assistance-title" class="visually-hidden">Assistência por IA</h2>' +
@@ -452,6 +455,7 @@ export function createCourseProviderAssistance({
         active.configuration = originalScope.configuration = configuration;
       }
       const response = await requestCourseAssistanceDiscussion({
+        attempt: active.attempt,
         project: active.project,
         selection: active.selection,
         configuration: active.configuration,
@@ -487,7 +491,9 @@ export function createCourseProviderAssistance({
         }
         if (!active || epoch !== requestEpoch) return false;
       }
-      if (active.getHost && proposal && !prepared) {
+      const unanswered = active.scope === "study_unit" && active.attempt &&
+        !["correct", "wrong"].includes(active.attempt.feedback);
+      if (active.getHost && proposal && !prepared && !unanswered) {
         pending = false;
         return await acceptProposal();
       }
@@ -817,7 +823,7 @@ export function createCourseProviderAssistance({
       scope,
       targetTitle,
       getHost, onChooseTargets, loadAppend, canSend, loadConfiguration,
-      history = null, turns = [], explanationOnly = false, originalExplanation = null,
+      attempt = null, history = null, turns = [], explanationOnly = false, originalExplanation = null,
       writeTargetId = "",
       writeTargetIds = [],
       onApplyDraft,
@@ -836,7 +842,7 @@ export function createCourseProviderAssistance({
           return normalized.length ? normalized : scope === "study_unit" ? ["study_unit"] : [];
         })(),
         onApplyDraft, onClosed, getHost, onChooseTargets, loadAppend, canSend, loadConfiguration,
-        history, explanationOnly, originalExplanation
+        attempt: structuredClone(attempt), history, explanationOnly, originalExplanation
       };
       originalScope = { scope, configuration, targetTitle, writeTargetIds: active.writeTargetIds, appendOnly: false };
       sessionId = globalThis.crypto.randomUUID();

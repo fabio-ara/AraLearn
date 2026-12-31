@@ -78,3 +78,71 @@ export function projectLearnerView(basis) {
     return { screen: {}, limitations: ["A apresentação deste recurso não pôde ser conferida antes da resposta."] };
   }
 }
+
+// Contiguous text in reading order. Only adjacent teaching blocks can
+// straddle components. Keep headings, controls and each choice separate.
+export function learnerPassages(screen, teachingOnly = false) {
+  const activity = screen.atividade;
+  const blocks = (screen.conteudo ?? []).flatMap(({ texto, enunciado, formula }) =>
+    [texto, enunciado, formula].filter(Boolean));
+  const passages = [blocks.join(" "), activity?.pergunta, activity?.enunciado];
+  if (!teachingOnly) {
+    passages.push(screen.cabecalho, screen.titulo, activity?.instrucao,
+      ...(activity?.alternativas ?? []).map(item => typeof item === "string" ? item : item.codigo),
+      ...activity?.ordemInicial ?? [],
+      ...(activity?.lacunas ?? []).flatMap(item => [item.rotulo, ...item.aoAbrir ?? []]));
+  }
+  return passages.filter(value => typeof value === "string" && value.trim());
+}
+
+// The database verifies individual leaves. Recover them in display order
+// only after the entire quote has matched the masked presentation.
+export function learnerEvidenceSegments(basis, quote) {
+  const normalize = value => String(value).normalize("NFC").replace(/\s+/gu, " ").trim().toLocaleLowerCase("pt-BR");
+  const unit = basis.targetKind === "study_unit"
+    ? basis.studyUnits.find(item => item.id === basis.targetId)?.content : basis.microsequence?.explanation;
+  if (!unit) return;
+  const { screen, limitations } = projectLearnerView(basis);
+  if (limitations.length) return;
+  const passages = registry.prepareStudyUnitForSemantics(unit).content.filter(instance =>
+    !registry.get(instance.package, instance.version)?.manifest.tool);
+  const fields = [];
+  let line = "";
+  for (const [index, block] of screen.conteudo.entries()) {
+    const instance = passages[index];
+    const data = instance.data;
+    for (const value of [block.texto, block.enunciado, block.formula].filter(Boolean)) {
+      if (line) line += " ";
+      const text = normalize(value);
+      const start = line.length;
+      line += text;
+      const table = instance.package === "aralearn.resource.table";
+      // Inline code delimiters belong to the saved paragraph, not to
+      // the visible quote. Split only when all parts reproduce the exact
+      // masked presentation, with no hidden characters supplied.
+      const inline = instance.package === "aralearn.resource.paragraph" && data.text?.includes("\x60")
+        ? data.text.split(/\x60+/u) : null;
+      const parts = value !== block.texto ? [value] : table
+        ? [data.title, ...data.columns, ...data.rows.flat(), data.legend, data.note].filter(Boolean)
+        : instance.package === "aralearn.resource.annotated_text" ? data.segments.map(item => item.text) : inline ?? [value];
+      const join = table ? ". " : "";
+      if (normalize(parts.join(join)) !== text) continue;
+      let offset = 0;
+      for (const part of parts) {
+        const field = normalize(part);
+        if (!field) continue;
+        const at = text.indexOf(field, offset);
+        if (at < 0) break;
+        offset = at + field.length;
+        fields.push([start + at, start + offset]);
+      }
+    }
+  }
+  const needle = normalize(quote);
+  const first = line.indexOf(needle);
+  if (first < 0 || line.indexOf(needle, first + 1) >= 0) return;
+  const last = first + needle.length;
+  const segments = fields.filter(([a, b]) => b > first && a < last)
+    .map(([a, b]) => line.slice(Math.max(first, a), Math.min(b, last)).trim()).filter(Boolean);
+  return segments.length ? segments : undefined;
+}

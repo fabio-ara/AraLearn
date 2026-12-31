@@ -175,7 +175,8 @@ test("DER e esquema atual — as duas pontas e as restrições existentes mudam 
       assert.ok(model.includes("Estudio, " + (required ? "duas barras" : "círculo e barra")));
       assert.ok(model.includes("Gravacao, " + (unique ? "círculo e barra" : "círculo e três pontas")));
       assert.ok(schema.includes("[FK] estudio : integer " + (mandatoryNow ? "[NOT NULL]" : "[NULL]")));
-      assert.ok(schema.includes(uniqueNow ? "one-to-one" : "many-to-one"));
+      assert.ok(schema.includes("Gravacao.estudio referencia Estudio.codigo."));
+      assert.ok(schema.includes(uniqueNow ? "Cardinalidade 1 : 1." : "Cardinalidade N : 1."));
       assert.equal(index.includes("UNIQUE"), uniqueNow);
       const answer = solve(basis);
       const outcomes = [[mandatoryNow, uniqueNow], [!mandatoryNow, uniqueNow],

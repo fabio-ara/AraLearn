@@ -3,6 +3,7 @@ import fs from "node:fs";
 import test from "node:test";
 
 import { RESOURCE_PACKAGE_REGISTRY } from "../../src/resources/packages/index.js";
+import { databaseSchemaPackage } from "../../src/resources/packages/database-schema/index.js";
 import { graphvizLayoutAttributes } from "../../src/resources/sdk/graphviz.js";
 
 const GRAPHVIZ_PACKAGE_DIRECTORIES = Object.freeze([
@@ -42,6 +43,25 @@ function renderExample(packageId, dataTransform = (data) => data) {
     data: dataTransform(structuredClone(contract.contract.example))
   }, "content");
 }
+
+test("o esquema relacional mantém a ordem da referência no desenho e na leitura acessível", () => {
+  const data = structuredClone(databaseSchemaPackage.authoringContract.example);
+  data.references.length = 1;
+  const ref = data.references[0];
+  for (const [cardinality, label] of Object.entries({
+    "one-to-one": "1 : 1", "one-to-many": "1 : N", "many-to-one": "N : 1", "many-to-many": "N : N"
+  })) {
+    ref.cardinality = cardinality;
+    const html = databaseSchemaPackage.render(data);
+    const dot = html.match(/data-graphviz-source="([^"]+)"/u)[1].replaceAll("&quot;", '"');
+    const edge = dot.replaceAll("&gt;", ">").split("&#10;").find(line => line.includes("package-relational-reference"));
+    assert.ok(edge.includes('"order" -> "customer"') && edge.includes(`label="${label}"`), edge);
+    assert.doesNotMatch(edge, /arrowtail|dir="both"/u);
+    const description = databaseSchemaPackage.accessibleText(data);
+    assert.ok(description.includes(`PEDIDO.id_cliente referencia CLIENTE.id_cliente. Cardinalidade ${label}.`), description);
+    assert.ok(!description.includes(ref.fromAttribute) && !description.includes(ref.toAttribute));
+  }
+});
 
 test("SDK traduz fluxo de leitura em orientação Graphviz sem aceitar rankdir local", () => {
   assert.deepEqual(graphvizLayoutAttributes("block", { pad: "0.2" }), { pad: "0.2", rankdir: "TB" });

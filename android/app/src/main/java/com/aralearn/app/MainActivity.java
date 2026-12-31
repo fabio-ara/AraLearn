@@ -146,10 +146,12 @@ public class MainActivity extends ComponentActivity {
         controller.setAppearanceLightStatusBars(false);
         controller.setAppearanceLightNavigationBars(false);
         ViewCompat.setOnApplyWindowInsetsListener(container, (view, windowInsets) -> {
-            int types = WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout();
+            int types = WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+                | WindowInsetsCompat.Type.ime();
             Insets safeArea = windowInsets.getInsets(types);
             view.setPadding(safeArea.left, safeArea.top, safeArea.right, safeArea.bottom);
-            // Avoid duplicate CSS safe-area padding; retain IME changes for the WebView.
+            // Resize the actual WebView even when the IME leaves visualViewport unchanged.
+            // The container has already applied the largest inset on each edge.
             return new WindowInsetsCompat.Builder(windowInsets)
                 .setInsets(types, Insets.NONE)
                 .build();

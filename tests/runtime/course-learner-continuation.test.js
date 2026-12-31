@@ -266,6 +266,19 @@ test("o confronto paginado reutiliza o literal e só a última página libera o 
   assert.ok(page.nextDecision.length <= 1000);
   assert.equal(harness.calls.getCourseLearnerPass.length, 1);
   assert.equal(harness.calls.getCourseContentInspection.length, 1);
+  const app = { ...prepareArgs(harness, args), principal: { ...PRINCIPAL, authenticationKind: "application" } };
+  const direct = await prepareLearnerPass({ ...app, preparedRead });
+  assert.equal(direct.context.temMais, false);
+  assert.equal(direct.context.continuacao, null);
+  assert.equal(direct.context.referencia, page.context.referencia);
+  assert.deepEqual(JSON.parse(JSON.stringify(direct.context.auditoriaPedagogica)), audit);
+  basis.studyUnits[0].design.parameters[0].reason = "í".repeat(270_000);
+  const oversized = await prepareLearnerPass({ ...app, preparedRead });
+  assert.equal(oversized.context.temMais, true);
+  assert.equal(oversized.context.referencia, undefined);
+  await assert.rejects(prepareLearnerPass({ ...app,
+    preparedRead: { ...preparedRead, stamp: { ...preparedRead.stamp, revision: INITIAL_REVISION + 1 } }
+  }), { code: "course_ai_inspection_conflict" });
   await assert.rejects(prepareLearnerPass({ ...prepareArgs(harness, args),
     preparedRead: { ...preparedRead, stamp: { ...preparedRead.stamp, revision: INITIAL_REVISION + 1 } }
   }), { code: "course_ai_inspection_conflict" });

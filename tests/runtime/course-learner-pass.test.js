@@ -359,3 +359,43 @@ test("a confirmação exige ocorrência localizada e âncora vigente do vínculo
   occurrence.resourceId = "outra-passagem";
   assert.throws(approve, /ocorrência/u);
 });
+
+test("a leitura composta continua localizável no confronto e só na mesma projeção", () => {
+  const table = { id: "card", package: "aralearn.resource.table", version: "1.0.0",
+    data: { columns: ["Loja", "Lotes"], rows: [["Azul", "dois"], ["Cinza", "dois"]],
+      legend: "Cada lote pesa uma tonelada.", note: "A última coluna conta lotes." } };
+  const unit = { ...content, content: [table, paragraph("A loja azul abriu ontem.")] };
+  const data = basis(unit);
+  data.studyUnits.push({ id: "outra", content: { ...content, content: [paragraph("Da outra filial.")] } });
+  const failure = { outcome: "needs_attention", findings: [{ dimension: "alignment", reason: "Falta indicar o mês." }] };
+  const report = trecho => prepareLearnerReport(failure, "Falta a data em " + trecho, { ...reading, trecho }, data);
+  for (const trecho of ["Azul. dois. Cinza. dois", "pesa uma tonelada.. A última", "conta lotes. A loja", "abriu ontem"]) {
+    validateLearnerReading({ ...reading, trecho }, target(1), [], projectLearnerView(data));
+    const result = report(trecho);
+    assert.equal(result.outcome, "needs_attention");
+    assert.ok(result.summary.includes(trecho));
+    const expected = {
+      "Azul. dois. Cinza. dois": ["azul", "dois", "cinza", "dois"],
+      "pesa uma tonelada.. A última": ["pesa uma tonelada.", "a última"],
+      "conta lotes. A loja": ["conta lotes.", "a loja"]
+    };
+    assert.deepEqual(result.checks[0].evidence, expected[trecho] ?? [trecho]);
+  }
+  for (const bad of ["Da outra filial", "Objetivo interno", "Retorno confidencial", "Material facultativo", "Azul. três"]) {
+    assert.throws(() => report(bad), { code: "invalid_pedagogical_audit" });
+  }
+  table.data.note = "Outra ressalva.";
+  assert.throws(() => report("pesa uma tonelada.. A última"));
+});
+
+test("o achado continua negativo quando a passagem visível atravessa código em linha", () => {
+  const { basis, reading, comparison } = compactReportFixture();
+  basis.studyUnits[0].content.content[0].data.text = "O arquivo `azul` chegou antes do verde.";
+  const report = { outcome: "needs_attention", findings: [
+    { dimension: "sufficiency", reason: "Falta identificar a ordem completa da fila." }] };
+  const result = prepareLearnerReport(report, comparison, reading, basis);
+  assert.equal(result.outcome, "needs_attention");
+  assert.deepEqual(result.checks.find(c => c.dimension === "sufficiency").evidence, ["arquivo", "azul"]);
+  assert.throws(() => prepareLearnerReport(report, comparison, { ...reading, trecho: "arquivo verde" }, basis));
+  assert.throws(() => prepareLearnerReport(report, comparison, { ...reading, trecho: "Retorno confidencial." }, basis));
+});

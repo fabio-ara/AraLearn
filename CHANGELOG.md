@@ -7,6 +7,18 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.151] - 2026-12-30
+
+### Adicionado
+
+- Nas contas com autoria habilitada, **Novo curso** abre uma conversa para planejar o curso e produzir aulas por partes. Você pode anexar PDF ou TXT, conferir a proposta, pausar e retomar no mesmo aparelho. **Plano e produção** distingue o conteúdo planejado do que já pode ser estudado.
+- A assistência e a autoria oferecem a opção **Vercel Token Pass**. A chave desse serviço fica no aparelho. Você precisa autorizar o consumo de autoria em cada dispositivo.
+
+### Alterado
+
+- Ao compartilhar um curso, você pode localizar a pessoa pelo identificador público e escolher se ela pode fazer uma cópia. Uma cópia já feita continua independente do original.
+- Na assistência durante o estudo, a revisão de uma prática considera se você já tentou responder.
+
 ## [0.0.150] - 2026-12-24
 
 ### Alterado

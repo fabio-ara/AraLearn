@@ -95,12 +95,17 @@ function derivedTechnicalPart(planRead, reference, groupedIds, position) {
 // Parts remain operational groups. One request asks the model to reason about
 // exactly one microsequence; the existing transactional backend may still batch.
 export function completeFocalMaterialization(args, context, existing = []) {
+  // A parte derivada pode ser gravada antes de o lote chegar à validação final.
+  if (args.unidades?.length > 64) fail("invalid_human_materialization",
+    "Envie até 64 unidades por vez. Salve o trecho com concluir:false e continue na mesma microssequência.");
   const parts = context.plan?.plan?.parts ?? [];
   const groupedIds = new Set(parts.flatMap(part => (part.microsequences ?? []).map(item => item.id)));
   let derived = null;
   if (!context.part) {
     derived = derivedTechnicalPart(context.plan, args.microssequencia, groupedIds, parts.length) ??
       derivedTechnicalPart(context.plan, (args.unidades ?? [])[0]?.microssequencia, groupedIds, parts.length);
+    if (derived && parts.length >= 64) fail("invalid_course_authoring_part",
+      "O curso já tem 64 partes. Use salvar_parte para agrupar microssequências sem reduzir o conteúdo planejado.");
   }
   const candidates = context.part?.microsequences ??
     (derived ? derived.microsequences : parts.flatMap(part => part.microsequences ?? []));

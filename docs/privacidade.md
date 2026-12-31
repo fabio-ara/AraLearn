@@ -179,12 +179,23 @@ mudou. Busca e concessão têm cotas separadas: sessenta buscas e dez concessõe
 a cada dez minutos. Ao atingir uma cota, a interface informa a espera necessária.
 Repetir o mesmo pedido recupera seu recibo antes de executar de novo.
 
+Para alcançar uma conta sem conhecer seu prefixo, o proprietário de um curso privado
+pode percorrer páginas de até dez contas elegíveis pela área de acesso desse curso. O
+filtro por prefixo continua opcional. Cada página devolve somente o UUID e o
+identificador público efetivo, sem e-mail, avatar ou nome anterior, e remove o próprio
+proprietário, contas sem identificador escolhido e contas anônimas, excluídas ou
+suspensas. A ordem é estável e a continuação fica vinculada ao curso e ao filtro. Outra
+combinação é recusada. Estudantes e visitantes não alcançam essa enumeração, que
+também não existe para cursos públicos. Cada página consome a mesma cota de sessenta
+buscas por ator a cada dez minutos, separada das dez concessões.
+
 O perfil e a lista de concessões usam projeções autorizadas. Pessoas com acesso não
 recebem os perfis de colegas. A busca fornece somente a apresentação mínima necessária
 à seleção. Fotos permanecem no bucket privado; nessa busca recebem um endereço
 com autorização temporária, chamado **URL assinada**, válido por sessenta segundos.
 Uma URL já emitida pode funcionar até expirar. A tabela de perfis e o diretório
-completo permanecem inacessíveis ao visitante.
+geral de contas permanecem inacessíveis ao visitante; a enumeração paginada fica
+restrita ao proprietário do curso privado.
 
 ## Propriedade, acesso público e recuperação
 
@@ -443,7 +454,7 @@ microssequência ou à lição escolhida. A interface inicia a chamada quando vo
 envia a mensagem, sem exibir outra tela com a íntegra do pedido.
 
 O pedido é montado a partir do alvo e do contexto curricular selecionados. O acervo de
-fontes, os anexos e o perfil da conta não são consultados para compô-lo. No DeepSeek,
+fontes, os anexos e o perfil da conta não são consultados para compô-lo. No DeepSeek e no Vercel AI Gateway,
 a chave segue no cabeçalho da requisição ao serviço. No OpenCode Go, a chave e a
 conversa são enviadas a cada chamada à rota autenticada `/app/assistenciaGo`; a rota
 repassa a chamada ao serviço e não grava a chave no servidor AraLearn.
@@ -456,18 +467,35 @@ As prévias em edição e os diálogos estruturais permanecem apenas na memória
 sessão. Remover os dados locais da conta também apaga os históricos e o último
 cálculo.
 
+Na conversa de autoria, o serviço escolhido também recebe o pedido, o material
+do curso necessário à tarefa e o conteúdo dos documentos anexados para leitura.
+Um anexo incorporado ao curso passa a integrar a biblioteca privada. Para usar
+Vercel Token Pass, a chave permanece neste aparelho e vai diretamente à Vercel
+a cada chamada. A autorização de consumo da autoria é local e separada por conta.
+
 A configuração local é mantida por conta e dispositivo, separada por serviço. Ela
-guarda a escolha do modelo e a chave fornecida. A chave é cifrada com Web Crypto e
+guarda a escolha do modelo e, por padrão, a chave. A chave local é cifrada com Web Crypto e
 armazenada no IndexedDB daquela conta. A chave criptográfica correspondente é não
 exportável e permanece no mesmo dispositivo. Essa proteção evita a leitura direta do
 valor guardado, mas um script malicioso executado na mesma origem ainda pode usar a
-capacidade de decifração enquanto a página está aberta. A configuração não é
-sincronizada nem enviada ao PostgreSQL, ao Storage ou aos artefatos gerados.
+capacidade de decifração enquanto a página está aberta.
+
+A opção **Guardar a chave na minha conta** envia a chave DeepSeek à API autenticada
+do AraLearn para armazenamento no [Supabase Vault](https://supabase.com/docs/guides/database/vault).
+O servidor associa o segredo ao titular da sessão. Ao entrar em outro aparelho,
+o aplicativo lê essa chave em memória para enviar os pedidos diretamente ao
+DeepSeek. Um terceiro com acesso à sessão também poderia obtê-la. A autorização
+de consumo da autoria precisa ser dada por dispositivo e por conexão.
+Nenhuma chave é incorporada ao curso, ao MCP, às cópias ou aos arquivos publicados.
 
 O proprietário pode remover a chave de um serviço individualmente. Sair normalmente
 mantém a configuração local. **Remover dados deste dispositivo** ou **Sair e remover
 dados deste dispositivo** apaga o IndexedDB da conta e, com ele, a chave. Em outro
-dispositivo, a configuração precisa ser refeita. Esta configuração não altera as
+dispositivo, a configuração local precisa ser refeita. A chave vinculada à conta
+permanece disponível até **Apagar chave da conta** ou excluir a conta. Apagar
+a chave não a revoga no provedor e uma sessão já aberta pode continuar a usá-la.
+Para interromper o acesso em toda parte, revogue também a chave na DeepSeek.
+Esta configuração não altera as
 credenciais da voz Gemini nem do MCP, que seguem fluxos próprios.
 
 Erros apresentados pelo AraLearn conservam o código e a orientação úteis sem repetir
@@ -630,8 +658,8 @@ pertinentes à pessoa.
 A hospedagem, o cliente conversacional e o provedor de IA podem receber dados em
 percursos diferentes. A instituição precisa conhecer os destinatários, as localizações
 de tratamento, a retenção e os termos aplicáveis a cada serviço. Na Assistência por IA,
-o dispositivo mantém a chave cifrada e o histórico recente em registros separados
-do IndexedDB da conta. O conteúdo enviado diretamente ao DeepSeek ou pela rota do
+o dispositivo mantém o histórico separado da chave, que pode ser local ou, para
+DeepSeek, guardada na conta por escolha explícita. O conteúdo enviado diretamente ao DeepSeek, ao Vercel AI Gateway ou pela rota do
 AraLearn ao OpenCode Go segue também as condições de tratamento desse destinatário.
 A voz Gemini e o MCP mantêm seus próprios fluxos de credencial.
 

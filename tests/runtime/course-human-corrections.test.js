@@ -1082,3 +1082,22 @@ test("#275 correção focal exige rematerialização para mudar teoria em práti
     /rematerialize a Parte/iu.test(error.message));
   assert.equal(adapter.commits.length, 0);
 });
+
+test("apenas um vínculo explicitamente selecionado e cheio aceita desdobramento sem trocar a identidade", async () => {
+  const { preserveMatchingSourceIdentities } = await import("../../supabase/functions/_shared/aralearn-authoring/courseHumanMaterialization.js");
+  const prior = existingSourceLink("anterior", "source-1", "anchor-1", "occ-1", "r1", "A");
+  const full = { ...prior, linkId: "slot-1", occurrences: Array.from({ length: 16 }, (_, i) =>
+    ({ ...prior.occurrences[0], occurrenceId: "p" + i, quote: i === 0 ? "A" : "Texto " + i })) };
+  const extra = { ...prior, linkId: "slot-2", occurrences: [{ ...prior.occurrences[0], occurrenceId: "extra", quote: "B" }] };
+  const run = (first, second, selected = 1) => preserveMatchingSourceIdentities([first, second], [prior],
+    [{ vinculo: selected, ocorrencias: first.occurrences }, { ocorrencias: second.occurrences }]);
+  const saved = run(full, extra);
+  assert.deepEqual(saved.map(item => item.linkId), ["anterior", "slot-2"]);
+  assert.equal(saved[0].occurrences[0].occurrenceId, "occ-1");
+  assert.equal(saved[1].occurrences[0].quote, "B");
+  for (const fn of [() => run(prior, extra), () => run(full, prior), () => run(full, extra, 2),
+    () => run(full, { ...extra, roles: ["assessment_evidence"] }),
+    () => run(full, extra, null), () => preserveMatchingSourceIdentities([full, extra], [prior], [{}, {}])]) {
+    assert.throws(fn, { code: "ambiguous_human_source_link" });
+  }
+});

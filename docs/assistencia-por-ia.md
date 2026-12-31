@@ -21,12 +21,12 @@ No curso, uma unidade apresenta uma relação ou uma atividade; uma microssequê
 
 | Caminho | Onde ocorre e como se usa |
 | --- | --- |
-| **Assistência por IA** | Conversa aberta pelo proprietário no contexto do Estudo. A implementação local aceita DeepSeek direto e OpenCode Go pela rota autenticada `/app/assistenciaGo`; o uso depende de o serviço e os modelos estarem ativos no ambiente. |
+| **Assistência por IA** | Conversa aberta pelo proprietário no contexto do Estudo. É possível usar DeepSeek direto, Vercel Token Pass e OpenCode Go pela rota autenticada `/app/assistenciaGo`; o uso depende de o serviço e os modelos estarem ativos no ambiente. |
 | **Model Context Protocol (MCP)** | Um cliente externo compatível descobre as tarefas de autoria e as utiliza sobre o curso, com autorização da conta. |
 
 A conexão MCP usa credenciais e sessão próprias, distintas do login no site. Uma **credencial** permite ao serviço reconhecer o acesso autorizado; uma **sessão** conserva o contexto de uma interação.
 
-A assistência interna prepara cada chamada para o serviço escolhido. O DeepSeek é chamado diretamente pelo dispositivo. O OpenCode Go passa pela rota autenticada `/app/assistenciaGo`: o dispositivo envia a chave a cada chamada e a rota a repassa ao serviço sem gravá-la no servidor AraLearn. Nas conversas externas, a separação entre tarefas de autoria e modelos favorece o uso de clientes diferentes, cuja compatibilidade depende dos recursos e da autenticação disponíveis.
+A assistência interna prepara cada chamada para o serviço escolhido. O dispositivo chama a DeepSeek ou o Vercel AI Gateway diretamente. O OpenCode Go passa pela rota autenticada `/app/assistenciaGo`: o dispositivo envia a chave a cada chamada e a rota a repassa ao serviço sem gravá-la no servidor AraLearn. Nas conversas externas, a separação entre tarefas de autoria e modelos favorece o uso de clientes diferentes, cuja compatibilidade depende dos recursos e da autenticação disponíveis.
 
 O catálogo conversacional cobre o ciclo dos cursos e sua disponibilização a
 outras pessoas. O MCP publica 49 ferramentas. Cada tarefa recebe seu processo e
@@ -136,7 +136,7 @@ configuração local. Na descoberta, o modelo também recebe o índice curto dos
 componentes permitidos no recorte. Na geração e na conferência, recebe os
 contratos e as regras didáticas dos componentes envolvidos.
 
-No DeepSeek, o dispositivo envia esse contexto diretamente ao serviço. No OpenCode
+Na DeepSeek e na Vercel, o dispositivo envia esse contexto diretamente ao serviço. No OpenCode
 Go, a chamada passa pela rota autenticada `/app/assistenciaGo` do AraLearn, que a
 repassa ao OpenCode Go. Os serviços podem aplicar seus próprios termos de
 tratamento. A revisão humana continua necessária mesmo com essa seleção de campos,
@@ -274,14 +274,43 @@ do serviço, a alteração principal permanece salva e a interface informa que a
 orientação ficou pendente. Essa falha não repete a gravação principal nem
 desfaz a decisão já confirmada.
 
+## Autoria no cartão de curso
+
+O cartão oferece a conversa de autoria nas contas habilitadas. Se o acesso
+for retirado durante uma tarefa, a conversa deixa de estar disponível.
+O material já salvo continua acessível pelas regras de estudo do curso.
+
+Escolha **Novo curso** ou abra a conversa pelo balão do curso selecionado.
+Descreva o que deseja aprender. Você pode anexar PDFs com texto e arquivos
+TXT em UTF-8. O cartão mostra o que será feito e onde o trabalho vai parar.
+Use o botão de informação para ler a proposta completa antes de aceitar.
+
+Um pedido de planejamento deixa a produção das aulas para uma nova decisão.
+Se você pediu apenas uma lição, as outras podem ficar no plano. Consulte
+**Plano e produção** para conferir o que já está disponível.
+
+Você pode perguntar pelo andamento sem autorizar outra etapa. Para mudar de
+direção, confira a nova proposta antes de aceitar. Se a mudança for recusada,
+o pedido anterior continua disponível. Use **Retomar** para continuar de onde
+parou. A conversa e os rascunhos ficam neste dispositivo.
+
+Se uma gravação perder a confirmação, confira o material salvo antes de
+encerrar a tentativa. O pedido fica em pausa e as aulas salvas são preservadas.
+
+Na engrenagem, escolha o serviço e um modelo disponível. Ao trocar o modelo, confira a cobrança e autorize novamente o envio no dispositivo. O botão de informação ao lado de **Serviço** explica o uso da chave e dos dados. A conexão pode ser compartilhada com a assistência durante o estudo. O OpenCode Go fica indisponível para a autoria enquanto as condições de uso desse canal não estiverem confirmadas.
+
 ## Serviços, configuração local e conversa
 
-A implementação local aceita somente DeepSeek direto e OpenCode Go. Em
-**Configurar IA**, o proprietário escolhe o serviço e o modelo conforme a
+Em **Configurar IA**, o proprietário escolhe o serviço e o modelo conforme a
 disponibilidade de cada ambiente e guarda a chave de cada serviço com **Guardar
 configuração**. O botão de informação ao lado de **Serviço** mostra onde a
 chave fica salva e como a conversa é enviada a cada provedor. O uso depende de
 o serviço e os modelos estarem ativos no ambiente.
+
+Na opção **Vercel Token Pass**, o dispositivo envia a chave, o pedido e o
+contexto diretamente ao Vercel AI Gateway. O aplicativo solicita apenas a
+rota Token Pass. Se a franquia acabar, a autoria fica em pausa. A chave da
+Vercel permanece neste aparelho e também pode ser usada na assistência.
 
 No **DeepSeek direto**, o dispositivo envia a chamada ao serviço com a chave no
 cabeçalho. No **OpenCode Go**, o dispositivo envia a chamada à rota autenticada
@@ -290,8 +319,8 @@ conversa passam pelo servidor do AraLearn a cada envio; a rota repassa a chamada
 ao OpenCode Go e não grava a chave no servidor AraLearn. O uso desta rota
 depende de ativação do serviço e dos modelos no ambiente.
 
-A escolha de serviço e modelo e a chave de cada serviço ficam configuradas
-localmente, por conta e dispositivo. A chave é cifrada com Web Crypto e guardada
+A escolha de serviço e modelo é local, por conta e dispositivo. Se você
+usar a chave apenas no aparelho, ela é cifrada com Web Crypto e guardada
 no IndexedDB da conta. A chave criptográfica que a protege é não exportável e
 permanece no mesmo dispositivo. Essa proteção evita a leitura direta do valor
 guardado, mas um script malicioso executado na mesma origem ainda pode usar a
@@ -300,8 +329,15 @@ capacidade de decifração enquanto a página está aberta.
 O proprietário pode remover a chave de um serviço individualmente com **Apagar
 chave deste dispositivo**. Sair normalmente mantém a configuração local.
 **Remover dados deste dispositivo** ou **Sair e remover dados deste dispositivo**
-apaga o IndexedDB da conta, incluindo a chave. A configuração não é sincronizada.
-Um novo dispositivo exige nova configuração.
+apaga o IndexedDB da conta, incluindo a chave local.
+
+Na conversa do curso, abra a engrenagem para configurar o DeepSeek.
+Ao marcar **Guardar a chave na minha conta** e salvar, você poderá usar a mesma
+chave ao entrar em outro dispositivo, tanto para a assistência como para a
+autoria. O servidor entrega essa chave à sessão autenticada do aplicativo.
+Autorize separadamente o envio e o consumo de autoria em cada aparelho.
+**Apagar chave da conta** impede que novas sessões a recuperem. Revogue a
+chave no provedor para interromper o uso também nas sessões já abertas.
 
 Fechar o painel ou mudar de unidade interrompe a espera e ignora respostas
 tardias. Cada chamada já recebida pelo serviço pode consumir cota, inclusive nas
@@ -312,7 +348,7 @@ salvas. O histórico local das conversas concluídas permanece até sua exclusã
 a remoção dos dados da conta neste dispositivo. O histórico não é sincronizado
 entre aparelhos.
 
-Esta configuração local vale somente para a Assistência por IA do Estudo. A
+A configuração atende à autoria e à assistência no Estudo. A
 voz Gemini e o MCP mantêm suas próprias credenciais e regras.
 
 Consulte a documentação oficial do
