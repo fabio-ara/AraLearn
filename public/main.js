@@ -46,6 +46,7 @@ let courseProviderSession = null;
 let pendingCompositionCleanup = null;
 let authenticatedApplicationCleanup = null;
 let removeLocalDataOnShutdown = false;
+let returnToLoginOnShutdown = false;
 
 function wait(milliseconds) {
   return new Promise((resolve) => globalThis.setTimeout(resolve, milliseconds));
@@ -213,6 +214,13 @@ function shutDownAuthenticatedRuntime(root) {
       return;
     }
     await wait(150);
+    if (returnToLoginOnShutdown) {
+      const url = new URL(globalThis.location.href);
+      url.search = "?acesso=entrar";
+      url.hash = "";
+      globalThis.location.replace(url.href);
+      return;
+    }
     replaceWithStudy();
   })();
   return authenticationShutdown;
@@ -1173,6 +1181,20 @@ async function renderApplication(root, config, authClient, { visitor = false } =
   const courseConversation = visitor ? null : createCourseConversation({
     root, editorRoot, api: courseApi, controller: ownerController, store: courseLocalStore,
     session: courseProviderSession, redraw: () => editorApp?.refreshCourseCard(),
+    async onReenter() {
+      returnToLoginOnShutdown = true;
+      quiesceAraLearnAuthenticatedInteractions();
+      try {
+        await repository.flush();
+        await authClient.signOut({ local: true });
+      } catch (error) {
+        renderQuiescedOperationRecovery(root, {
+          title: "A saída foi interrompida.",
+          message: "Recarregue o AraLearn para conferir a sessão antes de entrar novamente.",
+          error
+        });
+      }
+    },
     onChanged: () => {
       if (editorRoot.querySelector("#home-course-select")) return refreshStudy({ explicit: true });
     }
