@@ -18,7 +18,8 @@ const RUNTIME = Object.freeze({
   developmentRuntime: true,
   assistAllowedOrigins: Object.freeze([
     "https://opencode.ai",
-    "https://api.deepseek.com"
+    "https://api.deepseek.com",
+    "https://ai-gateway.vercel.sh"
   ])
 });
 
@@ -52,7 +53,7 @@ test("sessão contextual mantém configuração em memória e zera a credencial 
   });
   assert.doesNotMatch(JSON.stringify(session.snapshot()), /segredo-da-sessao/u);
   assert.deepEqual([...new Set(COURSE_ASSISTANCE_MODEL_PRESETS.map(item => item.providerId))],
-    ["deepseek", "opencode-go"]);
+    ["deepseek", "opencode-go", "vercel"]);
   session.destroy();
   assert.equal(session.snapshot().hasCredential, false);
   assert.equal(session.snapshot().destroyed, true);
@@ -61,7 +62,7 @@ test("sessão contextual mantém configuração em memória e zera a credencial 
 
 test("runtime autenticado oferece assistência no Estudo sem carregar a antiga superfície", () => {
   const source = readFileSync(new URL("../../public/main.js", import.meta.url), "utf8");
-  assert.match(source, /courseProviderSession\s*=\s*visitor\s*\?\s*null\s*:\s*createCourseProviderSession\(\{ store: courseLocalStore \}\)/u);
+  assert.match(source, /courseProviderSession\s*=\s*visitor\s*\?\s*null\s*:\s*createCourseProviderSession\(\{ store: courseLocalStore, api: courseApi \}\)/u);
   assert.match(source,
     /createCourseStudyApplication\(\{[\s\S]*?providerAssistanceSession:\s*courseProviderSession/u);
   assert.doesNotMatch(source, /createCourseAuthoringSurface|onOpenStudyContent/u);
@@ -76,16 +77,27 @@ test("cada modelo usa somente a origem oficial, credencial separada, JSON e teto
     const request = buildStudyUnitProviderRequest(config, {
       system: "Sistema", prompt: "Pedido", schema, maxTokens: 1200
     });
-    assert.equal(request.url, providerId === "deepseek" ? "https://api.deepseek.com/chat/completions"
+    assert.equal(request.url, providerId === "vercel" ? "https://ai-gateway.vercel.sh/v1/chat/completions"
+      : providerId === "deepseek" ? "https://api.deepseek.com/chat/completions"
       : "https://opencode.ai/inference/go/v1/chat/completions");
     assert.equal(request.init.headers.authorization, "Bearer secret-test");
     assert.equal(request.init.redirect, "error");
     assert.equal(request.init.credentials, "omit");
     assert.doesNotMatch(request.url + request.init.body, /secret-test/u);
     const body = JSON.parse(request.init.body);
+    if (providerId === "vercel") assert.deepEqual(body.providerOptions, { gateway: { only: ["token-pass"] } });
     assert.equal(body.response_format.type, "json_object");
     assert.ok(body.messages[0].content.endsWith(JSON.stringify(schema)));
-    assert.equal(body.max_tokens, 1200);
+    if (providerId === "vercel") {
+      assert.deepEqual(body.reasoning, { effort: "max" });
+      assert.ok(!("thinking" in body || "reasoning_effort" in body));
+    }
+    if (providerId === "deepseek") {
+      assert.equal(body.reasoning_effort, "max");
+      assert.deepEqual(body.thinking, { type: "enabled" });
+    }
+    assert.ok(!("temperature" in body));
+    assert.ok(body.max_tokens > 1200);
     assert.equal(body.model, model);
     assert.equal(body.messages[1].content, "Pedido");
     assert.deepEqual(parseStudyUnitProviderOutput(providerId,

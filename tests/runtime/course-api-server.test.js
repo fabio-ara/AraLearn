@@ -70,6 +70,28 @@ function request(path, {
   });
 }
 
+test("a autorização da conversa não pode vir do cliente ou de uma sessão de integração", async () => {
+  const principal = { actorId: COURSE_ID, authenticationKind: "application", scopes: ["authoring:write"] };
+  const handler = createCourseApiHandler({ allowedOrigins: new Set([ORIGIN]), adapter: {
+    async resolveApplicationPrincipal() { return principal; }
+  } });
+  const access = (headers = {}) => handler(request("/v1/course-conversation/access", { headers, body: { enabled: true } }));
+  assert.deepEqual((await (await access()).json()).data, { enabled: false });
+  assert.equal((await access({ "X-AraLearn-App-Contract": "obsolete" })).status, 426);
+  principal.courseAuthoring = true;
+  assert.deepEqual((await (await access()).json()).data, { enabled: true });
+  principal.authenticationKind = "oauth";
+  assert.equal((await access()).status, 403);
+  principal.authenticationKind = "application";
+  principal.courseAuthoring = false;
+  for (const path of ["/app/autoriaGo", "/v1/course-conversation/acquire", "/v1/course-conversation/guides",
+    "/v1/course-conversation/abandon"]) {
+    const response = await handler(request(path, { body: { courseAuthoring: true } }));
+    assert.equal(response.status, 403, path);
+    assert.equal((await response.json()).error.code, "authoring_disabled");
+  }
+});
+
 function pdfIngestionRequest({
   sourceId = "fonte-pdf",
   file = new Blob(["%PDF-1.7\nfixture"], { type: "application/pdf" }),

@@ -586,7 +586,7 @@ test("validator canônico cerca RPCs e observações pessoais removidos", () => 
     path.join(repositoryRoot, "supabase", "runtime-manifest.json"),
     "utf8"
   ));
-  assert.equal(manifest.schemaRevision, "20261224000100");
+  assert.equal(manifest.schemaRevision, "20261226000500");
   assert.equal(manifest.requiredFeatures.includes("gpt-actions-openapi-v1"), false);
   assert.doesNotMatch(
     source,
@@ -664,6 +664,7 @@ test("validator canônico cerca RPCs e observações pessoais removidos", () => 
   assert.equal(manifest.requiredFeatures.includes("single-authoring-runtime-v1"), true);
   assert.equal(manifest.requiredFeatures.includes("course-product-operations-v1"), true);
   assert.equal(manifest.requiredFeatures.includes("course-source-atomic-bundle-v1"), true);
+  assert.equal(manifest.requiredFeatures.includes("course-source-private-texts-v1"), true);
   assert.equal(manifest.requiredFeatures.includes("contextual-design-command-atomic-batch-v1"), true);
   assert.equal(manifest.requiredFeatures.includes("course-review-plan-projection-v1"), true);
   assert.equal(manifest.requiredFeatures.includes("course-review-plan-conditional-snapshot-v1"), true);
@@ -678,8 +679,8 @@ test("manifesto estático acompanha a última migration que avança o runtime", 
   ));
   const latest = await latestRuntimeManifestMigration(migrationsDirectory);
   assert.deepEqual(latest, {
-    fileName: "20261224000100_preserve_pending_practice_requirements.sql",
-    revision: "20261224000100"
+    fileName: "20261226000500_course_app_work_recovery.sql",
+    revision: "20261226000500"
   });
   await validateRuntimeManifestRevision(manifest, migrationsDirectory);
 

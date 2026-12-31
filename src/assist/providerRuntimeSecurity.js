@@ -1,7 +1,8 @@
 export const DEFAULT_ASSIST_ALLOWED_ORIGINS = Object.freeze([
   "https://opencode.ai",
   "https://generativelanguage.googleapis.com",
-  "https://api.deepseek.com"
+  "https://api.deepseek.com",
+  "https://ai-gateway.vercel.sh"
 ]);
 
 export const DEVELOPMENT_VENDOR_ASSIST_ORIGINS = DEFAULT_ASSIST_ALLOWED_ORIGINS;

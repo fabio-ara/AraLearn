@@ -420,7 +420,7 @@ async function installContextualAssistanceResponses(page, {
     globalThis.fetch = async (_url, init) => {
       const request = JSON.parse(init.body);
       const prompt = JSON.parse(request.messages[1].content);
-      const value = prompt.indice ? { content: [], response: [], feedback: [] }
+      const value = prompt.indice ? { content: [], ...(prompt.funcaoAtual === "theory" ? {} : { response: [] }), feedback: [] }
         : prompt.review ? { errors: [] }
         : !prompt.confirmedProposal
         ? {
@@ -458,6 +458,8 @@ async function prepareContextualAssistance(page, request) {
   await dialog.getByLabel("Chave da DeepSeek").fill("segredo-somente-em-memoria");
   await dialog.getByLabel("Mensagem").fill(request);
   await dialog.getByRole("button", { name: "Enviar" }).click();
+  await expect(dialog.getByRole("region", { name: "Proposta" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Preparar prévia" }).click();
   await expect(dialog.getByRole("region", { name: "Prévia da alteração" })).toBeVisible();
   return dialog;
 }

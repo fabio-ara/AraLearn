@@ -48,6 +48,7 @@ const ENTITY_CHILD_FIELDS = Object.freeze({
 const AVATAR_OBJECT_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(?:jpg|png|webp)$/u;
 const ANCHORED_ANNOTATIONS_REQUEST_TARGET_LIMIT_BYTES = 8 * 1024;
 const AUTHORING_ANALYTICS_REQUEST_TARGET_LIMIT_BYTES = 8 * 1024;
+const ACCESS_DIRECTORY_CURSOR = /^[A-Za-z0-9_-]{8,1024}={0,2}$/u;
 
 function fail(code, message, details = null, status = 422) {
   throw new AuthoringApiError(status, code, message, details);
@@ -925,6 +926,28 @@ function accessPeopleQuery(request) {
     limit: positiveInteger(params.get("limit"), "limit", { defaultValue: 10, maximum: 10 }) };
 }
 
+function accessDirectoryQuery(request) {
+  const params = new URL(request.url).searchParams;
+  const fields = [...params.keys()];
+  if (fields.some((key) => !new Set(["query", "cursor", "limit"]).has(key)) ||
+      fields.some((key) => params.getAll(key).length !== 1)) {
+    fail("invalid_people_search", "A consulta do diretório de pessoas é inválida.");
+  }
+  const rawQuery = params.get("query");
+  const query = rawQuery == null || rawQuery.trim() === ""
+    ? ""
+    : personHandle(rawQuery, { prefix: true });
+  const cursor = params.get("cursor");
+  if (cursor !== null && !ACCESS_DIRECTORY_CURSOR.test(cursor)) {
+    fail("invalid_pagination", "O cursor de pessoas é inválido.", { field: "cursor" });
+  }
+  return {
+    query,
+    cursor,
+    limit: positiveInteger(params.get("limit"), "limit", { defaultValue: 10, maximum: 10 })
+  };
+}
+
 function validateFileAccess(body, request, { course = false } = {}) {
   exactFields(body, new Set(course
     ? ["requestId", "expectedRevision", "visibility", "publicFileAccess", "confirmed"]
@@ -1312,6 +1335,12 @@ export async function executeCourseRoute({ request, route, adapter, principal, d
     assertApplicationPrincipal(principal);
     return { requestId: null, data: await adapter.searchCourseAccessPeople({
       principal, courseId: route.courseId, ...accessPeopleQuery(request), deadlineAt
+    }) };
+  }
+  if (route.name === "listCourseAccessPeople") {
+    assertApplicationPrincipal(principal);
+    return { requestId: null, data: await adapter.listCourseAccessPeople({
+      principal, courseId: route.courseId, ...accessDirectoryQuery(request), deadlineAt
     }) };
   }
   if (route.name === "setCourseVisibility" || route.name === "setCourseSourceFileAccess") {

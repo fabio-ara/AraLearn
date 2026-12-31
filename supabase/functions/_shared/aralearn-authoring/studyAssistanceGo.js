@@ -1,4 +1,4 @@
-import { STUDY_MODEL_BUDGETS } from "../aralearn/runtime/domain/studyModelBudgets.js";
+import { STUDY_MODEL_BUDGETS, modelReasoning } from "../aralearn/runtime/domain/studyModelBudgets.js";
 import { AuthoringApiError } from "./errors.js";
 
 const GO_URL = "https://opencode.ai/inference/go/v1/chat/completions";
@@ -77,8 +77,8 @@ export async function studyAssistanceGo({ apiKey, sessionId, request }, signal, 
         Authorization: `Bearer ${apiKey}`, "x-opencode-session": sessionId
       },
       body: JSON.stringify({
-        model, messages, max_tokens, temperature: 0.1, response_format: { type: "json_object" },
-        ...(model.startsWith("deepseek-") ? { thinking: { type: "disabled" } } : {})
+        model, messages, max_tokens, response_format: { type: "json_object" },
+        ...modelReasoning({ providerId: "opencode-go", model })
       })
     });
     if (!response.ok) {

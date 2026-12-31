@@ -1,5 +1,5 @@
 {
-  "schemaRevision": "20261224000100",
+  "schemaRevision": "20261226000500",
   "contractVersion": 1,
   "requiredFeatures": [
     "object-content-review-v1",
@@ -61,6 +61,7 @@
     "contextual-design-writer-edges-v1",
     "contextual-design-course-scope-applications-v1",
     "course-source-atomic-bundle-v1",
+    "course-source-private-texts-v1",
     "course-authoring-part-materialization-receipt-v1",
     "course-authoring-part-materialization-receipt-discovery-v1",
     "contextual-design-command-atomic-batch-v1",

@@ -374,6 +374,11 @@ async function stageRuntime({ target, outputPath }) {
   await fs.rm(outputPath, { recursive: true, force: true });
   await fs.mkdir(outputPath, { recursive: true });
   await copyTree(path.join(repositoryRoot, "public"), publicDestination);
+  const pdf = path.join(repositoryRoot, "node_modules", "pdfjs-dist");
+  for (const module of ["pdf.min", "pdf.worker.min"]) {
+    await fs.copyFile(path.join(pdf, "build", module + ".mjs"), path.join(publicDestination, "vendor", module + ".js"));
+  }
+  await fs.copyFile(path.join(pdf, "LICENSE"), path.join(publicDestination, "vendor", "pdfjs-LICENSE.txt"));
   await writeRuntimeConfig(publicDestination, target);
   await writeExactContentSecurityPolicy(publicDestination, target);
   await copyRuntimeJavaScript(runtimeRoot);

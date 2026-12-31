@@ -183,6 +183,9 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     let resolved = safeResolve(targetPath);
+    if (!artifactMode && /^\/(?:public\/)?vendor\/pdf(?:\.worker)?\.min\.js$/u.test(targetPath)) {
+      resolved = path.join(repoRoot, "node_modules/pdfjs-dist/build", path.basename(targetPath, ".js") + ".mjs");
+    }
     if (!resolved) {
       res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
       res.end("Requisição inválida.");

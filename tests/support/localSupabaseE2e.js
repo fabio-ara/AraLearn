@@ -379,7 +379,7 @@ export async function createLocalMcpClient(config, accessToken) {
           `MCP ${name}: ${safeRemoteFailure(result?.structuredContent?.error) || "falha da ferramenta"}.`
         );
       }
-      return result?.structuredContent?.data;
+      return result?.structuredContent?.data ?? result?.structuredContent;
     }
   });
 }

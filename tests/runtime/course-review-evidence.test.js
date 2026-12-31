@@ -1,0 +1,429 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { checkAmendment, traceFinding } from "../../src/assist/courseAuthoringRevision.js";
+import { transferCheck, testTransfer } from "../../src/assist/courseAuthoringTransfer.js";
+import { advance, reviewCheckpoint } from "../../src/assist/courseAuthoringProgress.js";
+import { checkRepairEffect, checkRepairSources, inspectScreen } from "../../src/assist/courseAuthoringInspection.js";
+
+const paragraph = (text, id = "p") => ({
+  id, package: "aralearn.resource.paragraph", version: "1.0.0", data: { text }
+});
+
+const choiceUnit = () => ({
+  title: "Escolha da rota",
+  role: "practice",
+  content: [paragraph("O quadro registra 12 marcos e 4 pontes.", "p-rota")],
+  response: {
+    id: "resposta-rota",
+    package: "aralearn.response.choice",
+    version: "1.0.0",
+    data: {
+      question: "Qual alternativa usa as 12 marcas e as 4 pontes?",
+      selectionMode: "single",
+      selectionCriterion: "correct",
+      options: [
+        { id: "norte", text: "Norte", feedback: "Retorno reservado do norte." },
+        { id: "sul", text: "Sul", feedback: "Retorno reservado do sul." },
+        { id: "leste", text: "Leste", feedback: "Retorno reservado do leste." }
+      ],
+      answerIds: ["sul"]
+    }
+  },
+  feedback: [paragraph("Retorno geral reservado.", "feedback-rota")]
+});
+
+test("traceFinding vincula a decisão a cada tela original e limita o escopo da correção", async () => {
+  const regra = "A regra da maré informa que o sinal sobe após seis horas.";
+  const condicao = "Com vento forte, o sinal pode atrasar.";
+  const view = {
+    explicacoes: [{
+      conteudo: {
+        title: "Explicação sintética",
+        content: [paragraph(regra, "explicacao")],
+        reconciliation: { memorando: "não enviar este registro" }
+      }
+    }],
+    studyUnits: [
+      {
+        studyUnit: {
+          id: "u-1",
+          position: 1,
+          role: "theory",
+          title: "Leitura da maré",
+          content: [paragraph(regra, "leitura")],
+          response: null,
+          feedback: [],
+          anotacaoPrivada: "não enviar esta anotação"
+        }
+      },
+      {
+        studyUnit: {
+          id: "u-2",
+          position: 2,
+          role: "practice",
+          title: "Aplicação da maré",
+          content: [paragraph(condicao, "condicao")],
+          response: {
+            package: "aralearn.response.choice",
+            version: "1.0.0",
+            data: { question: "O prazo sempre é de seis horas?", options: [], answerIds: [] }
+          },
+          feedback: [paragraph("Compare o prazo com a condição observada.", "retorno")]
+        }
+      }
+    ]
+  };
+  const repair = {
+    motivos: [{ dimension: "evidence", reason: "A regra ignora a condição de vento.", evidence: [regra] }],
+    apoios: [{ obra: "Manual sintético", local: "capítulo 2", trecho: "O vento altera o prazo." }]
+  };
+  const request = { pedido: "Delimite a correção desta regra.", mandato: "Preserve os usos válidos." };
+  const answer = {
+    premissa: "A regra foi apresentada como universal.",
+    contraprova: "Com vento forte, o prazo observado aumenta.",
+    telas: [
+      { numero: 0, trecho: regra, efeito: "corrigir", motivo: "Falta a condição de vento na origem." },
+      { numero: 1, trecho: "Leitura da maré", efeito: "preservar", motivo: "A retomada é independente." },
+      { numero: 2, trecho: condicao, efeito: "corrigir", motivo: "A prática precisa explicitar o novo prazo." }
+    ]
+  };
+  let sent;
+  const result = await traceFinding(view, repair, request, async query => {
+    sent = query;
+    return structuredClone(answer);
+  });
+
+  assert.equal(sent.proximoPasso.operacao, "rastrear_premissa");
+  assert.deepEqual(sent.telas.map(item => item.numero), [0, 1, 2]);
+  assert.deepEqual(sent.achados, repair.motivos);
+  assert.deepEqual(sent.fontes, repair.apoios);
+  assert.equal(JSON.stringify(sent).includes("não enviar"), false);
+  assert.deepEqual(result.alterar, {
+    capitulo: true,
+    unidades: ["Aplicação da maré"],
+    estrutura: true
+  });
+  assert.deepEqual(result.usos.map(item => [item.numero, item.titulo]), [
+    [0, "Explicação sintética"],
+    [2, "Aplicação da maré"]
+  ]);
+
+  const misplaced = structuredClone(answer);
+  misplaced.telas[0].trecho = condicao;
+  await assert.rejects(() => traceFinding(view, repair, request, async () => misplaced),
+    { code: "invalid_turn" });
+
+  const preserved = structuredClone(answer);
+  preserved.telas.forEach(item => { item.efeito = "preservar"; });
+  assert.match((await traceFinding(view, repair, request, async () => preserved)).pendencia,
+    /não confirmou o reparo/u);
+
+  const uncertain = structuredClone(answer);
+  uncertain.telas[2] = { ...uncertain.telas[2], efeito: "incerto", motivo: "Falta a medição do vento." };
+  assert.deepEqual(await traceFinding(view, repair, request, async () => uncertain),
+    { pendencia: "Falta a medição do vento." });
+});
+
+test("transferCheck entrega um teste cego com alternativas sem chave nem comentários", () => {
+  const unit = choiceUnit();
+  const chapter = {
+    title: "Exemplo sintético",
+    content: [paragraph("O quadro registra 12 marcos e 4 pontes.", "exemplo")]
+  };
+  const query = transferCheck(unit, chapter, [], { pedido: "Procure um atalho antes da tentativa." });
+  assert.ok(query);
+  assert.equal(query.proximoPasso.operacao, "testar_transferencia");
+  assert.deepEqual(query.exemplos.map(item => item.titulo), ["Exemplo sintético"]);
+  assert.deepEqual(query.alternativas, ["Leste", "Norte", "Sul"]);
+  assert.equal(query.pista, undefined);
+  const serialized = JSON.stringify(query);
+  assert.equal(serialized.includes("answerIds"), false);
+  assert.equal(serialized.includes("Retorno reservado"), false);
+  assert.equal(serialized.includes("Retorno geral reservado"), false);
+
+  const poucoComum = { title: "Outro exemplo", content: [paragraph("O quadro registra 12 marcos.", "outro")] };
+  assert.equal(transferCheck(unit, poucoComum, [], { pedido: "Procure um atalho." }), undefined);
+});
+
+test("testTransfer aceita uma passagem literal e exige demonstração completa", async () => {
+  const unit = choiceUnit();
+  const chapter = { title: "Exemplo sintético", content: [paragraph("O quadro registra 12 marcos e 4 pontes.", "exemplo")] };
+  const query = transferCheck(unit, chapter, [], { pedido: "Procure um atalho." });
+
+  assert.deepEqual(await testTransfer(unit, query, async () => ({ tipo: "sem_atalho" })), { ok: true });
+
+  const literal = await testTransfer(unit, query, async () => ({
+    tipo: "resolvido",
+    escolha: "Sul",
+    motivo: "O exemplo já usa os mesmos marcos e pontes.",
+    variacao: "Com outros marcos, a direção mudaria.",
+    trecho: "O quadro registra 12 marcos e 4 pontes."
+  }));
+  assert.match(literal.problema, /exemplo já resolve a mesma tarefa/u);
+  assert.equal(literal.trecho, "O quadro registra 12 marcos e 4 pontes.");
+
+  await assert.rejects(() => testTransfer(unit, query, async () => ({
+    tipo: "resolvido",
+    escolha: "Sul",
+    motivo: "O exemplo resolve.",
+    trecho: "O quadro registra 12 marcos e 4 pontes."
+  })), { code: "invalid_turn" });
+
+  await assert.rejects(() => testTransfer(unit, query, async () => ({
+    tipo: "pista",
+    escolha: "Sul",
+    motivo: "A distribuição sugere a chave.",
+    variacao: "Mudar os dados exigiria outra escolha."
+  })), { code: "invalid_turn" });
+});
+
+test("testTransfer não aceita nome de campo como passagem literal do exemplo", async () => {
+  const unit = choiceUnit();
+  const chapter = { title: "Exemplo sintético", content: [paragraph("O quadro registra 12 marcos e 4 pontes.", "exemplo")] };
+  const query = transferCheck(unit, chapter, [], { pedido: "Procure um atalho." });
+  await assert.rejects(() => testTransfer(unit, query, async () => ({
+    tipo: "resolvido",
+    escolha: "Sul",
+    motivo: "O exemplo resolve.",
+    variacao: "Com outro valor, a resposta mudaria.",
+    trecho: "text"
+  })), { code: "invalid_turn" });
+});
+
+test("reviewCheckpoint reusa controles isolados e expira juízos quando a revisão muda", async () => {
+  const job = { id: "job-sintetico", revision: 7, pair: { model: "modelo-sintetico" } };
+  let saves = 0;
+  const reuse = reviewCheckpoint(job, ["curso-sintetico"], async () => { saves++; });
+  let controls = 0;
+  let judgments = 0;
+
+  const first = await reuse("controle", [{ texto: "quadro sintético" }], async () => {
+    controls++;
+    return { ok: true, detalhe: { valor: 1 } };
+  });
+  first.detalhe.valor = 99;
+  const cloned = await reuse("controle", [{ texto: "quadro sintético" }], async () => {
+    throw new Error("não deveria reavaliar o controle");
+  });
+  assert.deepEqual(cloned, { ok: true, detalhe: { valor: 1 } });
+  assert.equal(saves, 1);
+
+  const judgment = await reuse("confronto", [{ alvo: "prática" }], async () => {
+    judgments++;
+    return { parecer: "consistente" };
+  });
+  assert.deepEqual(judgment, { parecer: "consistente" });
+  job.revision = 8;
+  assert.deepEqual(await reuse("confronto", [{ alvo: "prática" }], async () => {
+    judgments++;
+    return { parecer: "reavaliado" };
+  }), { parecer: "reavaliado" });
+  assert.equal(judgments, 2);
+  assert.equal(controls, 1);
+
+  let pendingCalls = 0;
+  const pending = async () => ({ pendencia: `aguardando ${++pendingCalls}` });
+  await reuse("confronto", [{ alvo: "pendência" }], pending);
+  await reuse("confronto", [{ alvo: "pendência" }], pending);
+  assert.equal(pendingCalls, 2);
+
+  let failures = 0;
+  const fail = async () => { failures++; throw Object.assign(new Error("interrupção local"), { code: "timeout" }); };
+  await assert.rejects(() => reuse("controle", [{ texto: "falha" }], fail), { code: "timeout" });
+  await assert.rejects(() => reuse("controle", [{ texto: "falha" }], fail), { code: "timeout" });
+  assert.equal(failures, 2);
+
+  advance(job);
+  assert.ok(job.controls && Object.keys(job.controls).length >= 1);
+  assert.equal(job.progress.verified, undefined);
+  await reuse("controle", [{ texto: "quadro sintético" }], async () => {
+    throw new Error("o controle sobreviveu ao recibo");
+  });
+  assert.equal(controls, 1);
+});
+
+const tableBlock = () => ({
+  id: "tabela-placas",
+  package: "aralearn.resource.table",
+  version: "1.0.0",
+  data: {
+    title: "Quadro de placas",
+    legend: "Cada linha associa uma cor a uma direção.",
+    columns: ["Cor", "Direção"],
+    rows: [["Azul", "Sul"], ["Verde", "Norte"]]
+  }
+});
+
+const reuseUnit = () => ({
+  title: "Leitura da placa",
+  role: "practice",
+  content: [
+    paragraph("As placas usam cores e a legenda liga cada cor a uma direção.", "placas-texto"),
+    tableBlock()
+  ],
+  response: {
+    id: "resposta-placa",
+    package: "aralearn.response.choice",
+    version: "1.0.0",
+    data: {
+      question: "Qual direção corresponde à placa azul?",
+      selectionMode: "single",
+      selectionCriterion: "correct",
+      options: [
+        { id: "sul", text: "Sul", feedback: "Retorno da alternativa azul." },
+        { id: "norte", text: "Norte", feedback: "Retorno da alternativa verde." }
+      ],
+      answerIds: ["sul"]
+    }
+  },
+  feedback: [paragraph("A legenda associa azul ao sul.", "retorno-placa")]
+});
+
+test("controles de inspeção sobrevivem só enquanto a revisão mantém suas entradas", async () => {
+  const unit = reuseUnit();
+  const job = { id: "job-inspecao", revision: 13, pair: { model: "modelo-sintetico" } };
+  const calls = { registrar_inspecao: 0, conferir_comentarios: 0, resolver_sem_recurso: 0, verificar_pratica: 0 };
+  let saves = 0;
+  const reuse = reviewCheckpoint(job, ["conta-sintetica", "curso-sintetico"], async () => { saves++; });
+  const question = unit.response.data.question;
+  const retorno = "A legenda associa azul ao sul.";
+  const observation = () => ({
+    title: unit.title,
+    response: true,
+    question,
+    feedback: [retorno],
+    requirements: [{ statement: "Aplicar a legenda para escolher a direção." }]
+  });
+  const view = () => ({
+    referencia: "referencia-sintetica",
+    revisaoPedagogica: { etapa: "confronto" },
+    leitura: { trecho: question, interpretacao: "Sul", premissa: "A legenda liga azul a sul.", origem: "tela" },
+    alvo: { unidade: 1 },
+    auditoriaPedagogica: {
+      units: [{ observation: observation() }],
+      basis: {
+        studyUnits: [{ content: structuredClone(unit) }],
+        citations: [],
+        microsequence: {
+          title: "Foco sintético",
+          goal: "Interpretar uma legenda.",
+          explanation: {
+            title: "Explicação sintética",
+            content: [paragraph("As placas usam cores e a legenda informa a direção.", "explicacao")]
+          }
+        }
+      }
+    }
+  });
+  const send = async ({ proximoPasso: { operacao }, comentarios }) => {
+    calls[operacao]++;
+    if (operacao === "registrar_inspecao") {
+      return { confronto: "A legenda sustenta a direção indicada.", parecer: { outcome: "consistent", verified: true } };
+    }
+    if (operacao === "conferir_comentarios") {
+      return { analise: comentarios.map(({ numero }) => ({ numero, estado: "confere" })) };
+    }
+    if (operacao === "resolver_sem_recurso") {
+      return { conclusao: "Sem o quadro não é possível decidir.", pistas: [] };
+    }
+    assert.equal(operacao, "verificar_pratica");
+    return {
+      desempenho: {
+        meta: "aplicar",
+        caso: "aplicacao",
+        antes: question,
+        depois: retorno,
+        variacao: "Com outra cor, a direção acompanha a legenda."
+      }
+    };
+  };
+  const run = revision => inspectScreen({
+    call: async () => ({ revision, context: view() }),
+    envelope: { revision, courseId: "curso-sintetico" },
+    guard: () => {},
+    target: "Foco sintético",
+    guidance: { operations: [{ name: "registrar_inspecao", inputSchema: {} }], guides: [] },
+    reuse,
+    send
+  });
+
+  const first = await run(13);
+  assert.equal(first.args.parecer.outcome, "consistent");
+  assert.deepEqual(calls, { registrar_inspecao: 1, conferir_comentarios: 1, resolver_sem_recurso: 1, verificar_pratica: 1 });
+  assert.equal(saves, 3);
+
+  job.revision = 14;
+  advance(job);
+  assert.ok(job.controls && Object.keys(job.controls).length >= 2);
+  assert.equal(job.progress.verified, undefined);
+  await run(14);
+  assert.deepEqual(calls, { registrar_inspecao: 2, conferir_comentarios: 1, resolver_sem_recurso: 1, verificar_pratica: 2 });
+
+  unit.feedback[0].data.text = "O retorno foi reescrito.";
+  job.revision = 15;
+  advance(job);
+  await run(15);
+  assert.deepEqual(calls, { registrar_inspecao: 3, conferir_comentarios: 2, resolver_sem_recurso: 2, verificar_pratica: 3 });
+});
+
+test("revisão invalida citação removida e não aceita reenvio idêntico como reparo", () => {
+  const citation = [{
+    tipo: "study_unit",
+    alvo: "Unidade sintética",
+    vinculos: [{ ocorrencias: ["A placa azul indica o sul."] }]
+  }];
+  const changed = {
+    unidade: "Unidade sintética",
+    conteudo: { title: "Unidade sintética", content: [paragraph("O texto foi reescrito.", "novo")] }
+  };
+  assert.throws(() => checkRepairSources(citation, { correcoes: [changed] }), { code: "invalid_turn" });
+  changed.fontes = [{ obra: "Manual sintético", ancoras: ["página 4"] }];
+  checkRepairSources(citation, { correcoes: [changed] });
+  delete changed.fontes;
+
+  const saved = [{ parentId: "foco-sintetico", content: choiceUnit() }];
+  const findings = [{ dimension: "evidence", reason: "A evidência precisa ser ajustada." }];
+  const unchanged = { unidade: saved[0].content.title, conteudo: structuredClone(saved[0].content) };
+  assert.throws(() => checkRepairEffect({ correcoes: [unchanged] }, saved, "foco-sintetico", findings,
+    [saved[0].content.title]), { code: "invalid_turn" });
+  const corrected = structuredClone(unchanged);
+  corrected.conteudo.response.data.options[0].feedback = "Retorno sintético revisado.";
+  checkRepairEffect({ correcoes: [corrected] }, saved, "foco-sintetico", findings, [saved[0].content.title]);
+});
+
+test("checkRepairSources não confunde chave de campo com ocorrência citada", () => {
+  const citation = [{
+    tipo: "study_unit",
+    alvo: "Unidade sintética",
+    vinculos: [{ ocorrencias: ["data"] }]
+  }];
+  const changes = {
+    correcoes: [{
+      unidade: "Unidade sintética",
+      conteudo: { title: "Unidade sintética", content: [paragraph("O registro foi substituído.", "novo")] }
+    }]
+  };
+  assert.throws(() => checkRepairSources(citation, changes), { code: "invalid_turn" });
+});
+
+test("uma ressalva nova ainda exige confirmar os exemplos derivados antes da gravação", async () => {
+  const stale = "uma ficha preenchida garante a participação no passeio.";
+  const fixed = "uma ficha preenchida permite solicitar a inscrição no passeio.";
+  const changes = { explicacoes: [{ conteudo: { title: "Inscrição", content: [
+    paragraph("A seleção depende das vagas disponíveis."), paragraph("Logo, " + stale, "exemplo")
+  ] } }] };
+  const repair = { premissa: "O formulário é condição suficiente?", contraprova: "A turma já está cheia." };
+  const review = async query => {
+    assert.equal(query.proximoPasso.operacao, "conferir_emenda");
+    assert.equal(query.caso, repair.contraprova);
+    const text = query.telas[0].content[1].data.text;
+    const wrong = text.includes(stale);
+    return { premissa: "A inscrição exige a ficha.", contraprova: "Sem vagas, a solicitação aguarda.",
+      telas: [{ numero: 0, trecho: wrong ? "Uma" + stale.slice(3) : fixed,
+        efeito: wrong ? "corrigir" : "preservar", motivo: wrong ? "O exemplo promete a vaga." : "Ainda depende de vaga." }] };
+  };
+  await assert.rejects(checkAmendment(changes, repair, "Ensine a regra.", review),
+    error => error.code === "invalid_turn" && error.message.includes(stale));
+  changes.explicacoes[0].conteudo.content[1].data.text = "Logo, " + fixed;
+  await checkAmendment(changes, repair, "Ensine a regra.", review);
+});

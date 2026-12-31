@@ -2909,6 +2909,32 @@ function sixTeachingUnits(ceiling) {
   return units;
 }
 
+test("o preparo distingue omissões no capítulo, nas unidades e em ambos os percursos", async () => {
+  const { chapterReview } = await import("../../src/assist/courseAuthoringSteps.js");
+  const last = SIX_TEACHINGS.at(-1);
+  for (const missingChapter of [false, true]) for (const missingUnit of [false, true]) {
+    const adapter = sixTeachingAdapter(1);
+    const plan = adapter.getCourseInstructionalPlan;
+    const covered = missingChapter ? SIX_TEACHINGS.slice(0, -1) : SIX_TEACHINGS;
+    const chapter = reconciledExplanationFixture(covered.map(item => ({ text: item.statement, analysisUnitIds: [item.id] })));
+    adapter.getCourseInstructionalPlan = async () => {
+      const current = await plan();
+      current.plan.curriculum.modules[0].lessons[0].microsequences[0].explanation = chapter;
+      return current;
+    };
+    const units = sixTeachingUnits(1);
+    if (missingUnit) units.pop();
+    const result = await prepareMaterialization(adapter, units, { complete: true });
+    const inventory = result.blockers.some(b => b.code === "human_materialization_incomplete_analysis_inventory" &&
+      b.idea === last.statement);
+    const edit = chapterReview({ explicacoes: [{ conteudo: chapter }] }, result.blockers);
+    assert.equal(inventory, missingUnit);
+    assert.equal(Boolean(edit), missingChapter, JSON.stringify(result.blockers));
+    assert.equal(result.state, missingChapter || missingUnit ? "blocked" : "ready");
+    assert.deepEqual(adapter.calls, []);
+  }
+});
+
 test("preflight confronta seis ensinamentos da base com o percurso inteiro sob tetos 1 e 2", async () => {
   for (const ceiling of [1, 2]) {
     const adapter = sixTeachingAdapter(ceiling);

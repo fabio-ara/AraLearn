@@ -146,6 +146,12 @@ export function routeCourseRequest(method, pathname) {
   if (people && verb === "GET") {
     return { name: "searchCourseAccessPeople", courseId: courseUuid(people[1]) };
   }
+  const accessDirectory = path.match(
+    /^\/v1\/courses\/([^/]+)\/access\/directory$/u
+  );
+  if (accessDirectory && verb === "GET") {
+    return { name: "listCourseAccessPeople", courseId: courseUuid(accessDirectory[1]) };
+  }
   const composition = path.match(/^\/v1\/courses\/([^/]+)\/composition$/u);
   if (composition && verb === "POST") {
     return { name: "commitCourseComposition", courseId: courseUuid(composition[1]) };

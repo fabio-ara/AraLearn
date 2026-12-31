@@ -1,3 +1,4 @@
+import { CHATGPT_AUTHORING_BUDGET } from "./courseAuthoringBudgets.js";
 import { shareLearnerPassDesigns } from "./courseHumanAuditContext.js";
 import { EDITORIAL_REVIEW_GUIDANCE } from "./courseKnowledge.js";
 import { learnerPassState, prepareLearnerReport, validateLearnerReading } from "../aralearn/runtime/domain/courseLearnerPass.js";
@@ -145,20 +146,36 @@ export async function prepareLearnerPass({ adapter, principal, args, resolved, d
       context.retomada = pending.length ? { ...view, pendenciasDeRepresentacao: pending } : view;
     }
     context.auditoriaPedagogica = projectPedagogicalAudit(basis);
+    // The public projection removes internal IDs. Preserve equality within
+    // this single audit even for requirements with identical statements.
+    const requirements = basis.planItems.filter(item => item.kind === "evidence_requirement");
+    for (const [index, unit] of context.auditoriaPedagogica.units.entries()) {
+      const practices = basis.studyUnits[index].application?.practiceApplications ?? [];
+      const positions = practices.map(p => requirements.findIndex(item => item.id === p.evidenceRequirementId) + 1).filter(Boolean);
+      unit.observation.requirements.forEach((task, i) => { task.requisito = positions[i]; });
+    }
     context.alvo = target.targetKind === "study_unit" ? { unidade: basis.studyUnits.findIndex(unit => unit.id === target.targetId) + 1 }
       : { consulta: true };
     decision = EDITORIAL_REVIEW_GUIDANCE + " " + comparisonGuide;
     if (target.reading.origem === "pre_requisito") decision += " O público confirma a premissa? Se contradiz o mapa, registre a lacuna.";
   }
   const literal = shareLearnerPassDesigns(project(context));
-  const page = await paginateHumanReadContext(literal, { state });
+  if (preparedRead && (preparedRead.stamp.revision !== snapshot.courseRevision ||
+      preparedRead.stamp.courseId !== snapshot.courseId)) changed();
+  // The app assembles the entire review before sending it to the model.
+  // Avoid a round trip per MCP fragment when it fits the same result limit,
+  // reserving one context window for guidance, the reference and envelope.
+  const inline = principal.authenticationKind === "application" && preparedRead && args.continuacao === undefined &&
+    new TextEncoder().encode(JSON.stringify(literal)).byteLength <=
+      CHATGPT_AUTHORING_BUDGET.resultBytes - CHATGPT_AUTHORING_BUDGET.contextBytes;
+  const page = inline ? { ...literal, continuacao: null, temMais: false }
+    : await paginateHumanReadContext(literal, { state });
   const message = status.etapa === "leitura" ? "Abri a tela salva antes da resposta." :
     status.etapa === "correcao" ? "Há uma dificuldade registrada." : "Abri a leitura registrada e a base de confronto.";
   const instruction = page.temMais ? "Reúna todos os fragmentos na ordem com continuacao antes de registrar." : decision;
   const finalReference = !context.limitacoes && status.etapa !== "correcao" && (!page.temMais || preparedRead)
     ? await reference(input, target, status.etapa, snapshot.courseRevision) : null;
   if (page.fragmento && preparedRead) {
-    if (preparedRead.stamp.revision !== snapshot.courseRevision || preparedRead.stamp.courseId !== snapshot.courseId) changed();
     return presentPersistedHumanRead({ adapter, principal, preparedRead, deadlineAt, state,
       prepared: await prepareHumanReadContextLiteral(literal), envelope: result(message, { nextDecision: instruction }),
       finalNextDecision: decision, finalReference });

@@ -1,6 +1,6 @@
 {
   "name": "aralearn",
-  "version": "0.0.150",
+  "version": "0.0.151",
   "private": true,
   "description": "Aplicativo de estudo offline em microssequências.",
   "type": "module",
@@ -70,6 +70,7 @@
   "dependencies": {
     "@upsetjs/venn.js": "^2.0.0",
     "@viz-js/viz": "^3.27.0",
+    "pdfjs-dist": "6.5.438",
     "vega": "^6.3.1",
     "vega-interpreter": "2.3.1",
     "vega-lite": "^6.4.3"

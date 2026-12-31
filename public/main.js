@@ -21,7 +21,7 @@ import { mountStudyDeviceSettings } from "../src/ui/StudyDeviceSettings.js";
 import { mountAssistantConnectionSettings } from "../src/ui/AssistantConnectionSettings.js";
 import { createStudySynchronizationPreference } from "../src/ui/studySynchronizationPreference.js";
 import { createCourseSharingDialog } from "../src/ui/CourseSharingDialog.js";
-import { createPrivateCourseDialog } from "../src/ui/PrivateCourseDialog.js";
+import { createCourseConversation } from "../src/ui/CourseConversation.js";
 import { buildCourseStudyRoute, parseStudyDestination, resolveStudyDestination } from "../src/domain/courseStudyRoute.js";
 import { createCourseCopyDialog } from "../src/ui/CourseCopyDialog.js";
 import { dispatchApplicationBack } from "../src/ui/applicationBackNavigation.js";
@@ -1155,7 +1155,7 @@ async function renderApplication(root, config, authClient, { visitor = false } =
   const editorRoot = root.querySelector("#aralearn-editor-root");
   const destinationRoot = root.querySelector("#study-destination");
   const settingsRoot = root.querySelector("#aralearn-settings-root");
-  courseProviderSession = visitor ? null : createCourseProviderSession({ store: courseLocalStore });
+  courseProviderSession = visitor ? null : createCourseProviderSession({ store: courseLocalStore, api: courseApi });
   const studyPanelMemory = createStudyPanelMemory(courseLocalStore);
   await Promise.allSettled([courseProviderSession?.restore(), studyPanelMemory.restore()]);
   let editorApp = null;
@@ -1170,11 +1170,17 @@ async function renderApplication(root, config, authClient, { visitor = false } =
   const courseFiles = visitor ? null : createCourseFilesDialog({
     root, controller: ownerController, onChanged: () => refreshStudy({ explicit: true }).catch(() => undefined)
   });
-  const courseSharing = visitor ? null : createCourseSharingDialog({
-    root, controller: ownerController, onChanged: () => refreshStudy({ explicit: true })
+  const courseConversation = visitor ? null : createCourseConversation({
+    root, editorRoot, api: courseApi, controller: ownerController, store: courseLocalStore,
+    session: courseProviderSession, redraw: () => editorApp?.refreshCourseCard(),
+    onChanged: () => {
+      if (editorRoot.querySelector("#home-course-select")) return refreshStudy({ explicit: true });
+    }
   });
-  const privateCourse = visitor ? null : createPrivateCourseDialog({
-    root, controller: ownerController, store: courseLocalStore, onCreated: openOwnedCourse
+  const courseSharing = visitor ? null : createCourseSharingDialog({
+    root, controller: ownerController, onChanged: async () => {
+      await Promise.all([refreshStudy({ explicit: true }), courseConversation?.refresh()]);
+    }
   });
   let profileOpen = false;
   function closeProfile() {
@@ -1369,6 +1375,7 @@ async function renderApplication(root, config, authClient, { visitor = false } =
   };
 
   editorApp = createCourseStudyApplication({
+    courseConversation,
     root: editorRoot,
     repository,
     initialProject: project,
@@ -1415,6 +1422,7 @@ async function renderApplication(root, config, authClient, { visitor = false } =
     providerAssistanceSession: courseProviderSession,
     assistanceFetch: createAssistanceFetch(courseApi)
   });
+  void courseConversation?.start();
   await editorApp.resumePendingManualEdit?.().catch((error) => {
     console.warn("O rascunho preservado poderá ser inspecionado na próxima conexão.", error);
   });
@@ -1429,6 +1437,7 @@ async function renderApplication(root, config, authClient, { visitor = false } =
   };
   const refreshOnForeground = async () => {
     await checkStudyAccess();
+    await courseConversation?.refresh();
     if (synchronizationPreference.get() === "manual") return;
     return refreshVisibleApplication();
   };
@@ -1447,7 +1456,7 @@ async function renderApplication(root, config, authClient, { visitor = false } =
     visibleRefreshTimer = null;
     courseFiles?.destroy();
     courseSharing?.destroy();
-    privateCourse?.destroy();
+    courseConversation?.destroy();
     courseCopyDialog?.destroy();
     editorApp?.destroy?.();
     editorApp = null;
@@ -1469,7 +1478,6 @@ async function renderApplication(root, config, authClient, { visitor = false } =
     if (files && courseFiles) return void courseFiles.open(files.dataset.courseId, files.dataset.courseFiles);
     const share = event.target.closest?.("[data-action='share-course']");
     if (share && courseSharing) return void courseSharing.open(share.dataset.courseId);
-    if (privateCourse && event.target.closest?.("[data-action='create-private-course']")) return void privateCourse.open();
     const copyAction = event.target?.closest?.("[data-action='copy-course']");
     if (copyAction && courseCopyDialog) {
       void courseCopyDialog.open(copyAction.dataset.courseId);
@@ -1570,7 +1578,7 @@ async function renderApplication(root, config, authClient, { visitor = false } =
     flush: bestEffortFlush,
     handleBackPress() {
       const destination = dispatchApplicationBack({
-        closeOverlay: () => settings.handleBack() || privateCourse?.handleBack() || courseFiles?.handleBack() || courseSharing?.handleBack(),
+        closeOverlay: () => settings.handleBack() || courseFiles?.handleBack() || courseSharing?.handleBack() || courseConversation?.handleBack(),
         closeProfile: () => { if (!profileOpen) return false; history.back(); return true; },
         handleStudyBack: () => editorApp?.handleBack?.() === true
       });

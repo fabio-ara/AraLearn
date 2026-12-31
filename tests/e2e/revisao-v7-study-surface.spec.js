@@ -15,6 +15,10 @@ async function mount(page, name, width, practice = false, scenario = null) {
     const definition = registry.get(`aralearn.resource.${name}`, '1.0.0');
     const data = structuredClone(definition.authoringContract.example);
     let practiceResponse = null;
+    if (scenario === 'schema-cardinalities') {
+      data.references[0].cardinality = 'one-to-many';
+      data.references[1].cardinality = 'many-to-many';
+    }
     if (scenario === 'long-stack') {
       data.frames[1].functionName = 'calcularTotalComDescontosEImpostos(itensSelecionados, regrasRegionais)';
       data.frames[1].fields[0].name = 'valorAcumuladoAntesDaAplicacaoDoDesconto';
@@ -75,6 +79,20 @@ for (const width of [320, 390, 1280]) test(`O021: comentário preserva acesso po
   await page.getByRole('button', { name: 'Fechar explicação', exact: true }).click();
   await expect(explanation).toBeFocused();
   await expect(feedback).toBeVisible();
+});
+
+test('database_schema preserva as cardinalidades declaradas ao ampliar o diagrama', async ({ page }, info) => {
+  await mount(page, 'database_schema', 390, false, 'schema-cardinalities');
+  const host = page.locator('.card-sheet-content');
+  await expect(host.locator('[data-graphviz-status="ready"]')).toHaveCount(1);
+  await host.getByRole('button', { name: 'Explorar diagrama em tela inteira', exact: true }).click();
+  const diagram = page.locator('dialog[open] [data-resource-scroll-frame="diagram"]');
+  for (const label of ['1 : N', 'N : N', 'N : 1']) {
+    await expect(diagram.getByText(label, { exact: true })).toBeVisible();
+  }
+  await page.screenshot({ path: info.outputPath('cardinalidades.png') });
+  await page.keyboard.press('Escape');
+  await expect(diagram).toHaveCount(0);
 });
 
 for (const width of [390, 1280]) for (const name of ['entity_relationship', 'database_schema', 'system_internal_block', 'state_machine', 'bpmn_process', 'state_transition_table', 'table']) {

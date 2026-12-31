@@ -364,7 +364,8 @@ function Test-RuntimeConfigurationContent {
     $expectedAssistOrigins = @(
       'https://opencode.ai',
       'https://generativelanguage.googleapis.com',
-      'https://api.deepseek.com'
+      'https://api.deepseek.com',
+      'https://ai-gateway.vercel.sh'
     )
     $missingExpectedAssistOrigins = @($expectedAssistOrigins | Where-Object {
       $_ -cnotin $assistOrigins

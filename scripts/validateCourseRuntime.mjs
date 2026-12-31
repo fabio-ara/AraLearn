@@ -67,6 +67,7 @@ const REQUIRED_FEATURES = Object.freeze([
   "course-product-operations-v1",
   "current-administrative-maintenance-v1",
   "course-source-atomic-bundle-v1",
+  "course-source-private-texts-v1",
   "course-authoring-part-materialization-receipt-v1",
   "course-authoring-part-materialization-receipt-discovery-v1",
   "contextual-design-command-atomic-batch-v1",
@@ -96,7 +97,11 @@ const CANONICAL_RUNTIME_FILES = Object.freeze([
   "src/supabase/CourseApiClient.js",
   "src/supabase/CourseController.js",
   "src/ui/CourseSharingDialog.js",
-  "src/ui/PrivateCourseDialog.js",
+  "src/ui/CourseConversation.js",
+  "src/assist/courseAuthoring.js",
+  "src/assist/courseAuthoringDocuments.js",
+  "src/assist/courseAuthoringProvider.js",
+  "src/assist/courseAuthoringFacts.js",
   "src/domain/courseStudyRoute.js",
   "src/study/studyExplanation.js",
   "src/ui/renderStudyUnitObservationSheet.js",
@@ -300,7 +305,7 @@ export async function validateRuntimeManifestRevision(
 async function validateManifest() {
   const manifest = JSON.parse(await read("supabase/runtime-manifest.json"));
   const required = [...REQUIRED_FEATURES];
-  if (manifest.schemaRevision !== "20261224000100" ||
+  if (manifest.schemaRevision !== "20261226000500" ||
       manifest.contractVersion !== 1 ||
       !Array.isArray(manifest.requiredFeatures) ||
       manifest.requiredFeatures.length !== required.length ||
@@ -517,7 +522,7 @@ async function validateRuntimeFiles() {
   const main = entries.find(({ relativePath }) => relativePath === "public/main.js")?.source || "";
   for (const required of [
     "AuthSessionStore", "CourseLocalStore", "CourseApiClient", "CourseController",
-    "CourseStudyBridge", "CourseStudyRepository", "createCourseSharingDialog", "createPrivateCourseDialog", "openProfile"
+    "CourseStudyBridge", "CourseStudyRepository", "createCourseSharingDialog", "createCourseConversation", "openProfile"
   ]) {
     if (!main.includes(required)) fail(`O entrypoint não usa ${required}.`);
   }

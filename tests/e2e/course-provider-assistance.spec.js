@@ -73,7 +73,7 @@ async function installHarness(page, { delayed = false, configured = true } = {})
       fetchImpl: async (_url, init) => {
         const request = JSON.parse(init.body);
         const prompt = JSON.parse(request.messages[1].content);
-        if (prompt.indice) return response({ content: [], response: [], feedback: [] });
+        if (prompt.indice) return response({ content: [], ...(prompt.funcaoAtual === "theory" ? {} : { response: [] }), feedback: [] });
         if (prompt.review) return response({ errors: [] });
         const generation = Boolean(prompt.confirmedProposal);
         probe.calls += 1;

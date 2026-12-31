@@ -1,9 +1,9 @@
-import { STUDY_MODEL_BUDGETS, studyModelBudget } from "../../domain/studyModelBudgets.js";
+import { STUDY_MODEL_BUDGETS, studyModelBudget, modelReasoning, assistanceTokenLimit } from "../../domain/studyModelBudgets.js";
 import { assertAssistProviderEndpointAllowed } from "../../assist/providerRuntimeSecurity.js";
 
 const RETRYABLE_HTTP_STATUS = new Set([408, 425, 429, 500, 502, 503, 504]);
-const DEFAULT_TIMEOUT_MS = 45_000;
-const MAX_TIMEOUT_MS = 120_000;
+const DEFAULT_TIMEOUT_MS = 150_000;
+const MAX_TIMEOUT_MS = 270_000;
 const MAX_PROVIDER_RESPONSE_BYTES = 256 * 1024;
 const APP_SESSION_FAILURE_CODES = new Set([
   "authentication_required", "invalid_application_token", "invalid_oauth_token"
@@ -28,8 +28,28 @@ export const STUDY_PROVIDERS = Object.freeze({
     label: "OpenCode Go",
     endpoint: "https://opencode.ai/inference/go/v1/chat/completions",
     models: modelLabels("opencode-go")
+  }),
+  vercel: Object.freeze({
+    label: "Vercel Token Pass",
+    endpoint: "https://ai-gateway.vercel.sh/v1/chat/completions",
+    models: modelLabels("vercel")
   })
 });
+
+// Restrict the provider on every request. An order alone permits paid failover.
+export function providerRouting(providerId) {
+  return providerId === "vercel" ? { providerOptions: { gateway: { only: ["token-pass"] } } } : {};
+}
+
+export function checkGatewayRoute(config, data) {
+  if (config.providerId !== "vercel") return;
+  const gateway = data?.provider_metadata?.gateway ?? data?.providerMetadata?.gateway;
+  const provider = gateway?.routing?.finalProvider;
+  if ((provider != null && provider !== "token-pass") || (data?.model && data.model !== config.model)) {
+    throw new StudyUnitProviderError("provider_route_changed",
+      "O serviço retornou outra rota ou outro modelo. O envio foi interrompido.");
+  }
+}
 
 export class StudyUnitProviderError extends Error {
   constructor(code, message, { retryable = false } = {}) {
@@ -50,7 +70,7 @@ function plainObject(value) {
 
 function normalizedModel(value) {
   const model = text(value);
-  if (!model || model.length > 160 || !/^[\p{L}\p{N}._:-]+$/u.test(model)) {
+  if (!model || model.length > 160 || !/^[\p{L}\p{N}._:-]+(?:\/[\p{L}\p{N}._:-]+)?$/u.test(model)) {
     throw new StudyUnitProviderError(
       "provider_model_invalid",
       "Informe um modelo válido para a assistência."
@@ -106,14 +126,14 @@ export function buildStudyUnitProviderRequest(config, { system, prompt, schema, 
   if (providerId === "opencode-go") headers["x-opencode-session"] = sessionId;
   const body = {
     model,
+    ...providerRouting(providerId),
+    ...modelReasoning(config),
     messages: [
       { role: "system", content: `${system}\n\nSchema JSON obrigatório:\n${JSON.stringify(schema)}` },
       { role: "user", content: prompt }
     ],
     response_format: { type: "json_object" },
-    ...(model.startsWith("deepseek-") ? { thinking: { type: "disabled" } } : {}),
-    temperature: 0.1,
-    max_tokens: Math.min(studyModelBudget(config).generationTokens, Math.max(1, Math.floor(maxTokens)))
+    max_tokens: assistanceTokenLimit(config, maxTokens)
   };
   const serialized = JSON.stringify(body);
   if (new TextEncoder().encode(serialized).byteLength > studyModelBudget(config).requestBytes) {
@@ -362,5 +382,6 @@ export async function callStudyUnitProvider({
   }
   // Uma conexão interrompida pode já ter gerado cobrança. Só o usuário repete o envio.
   const data = await fetchAttempt(fetchImpl, request, config, signal);
+  checkGatewayRoute(config, data);
   return parseStudyUnitProviderOutput(config.providerId, data);
 }

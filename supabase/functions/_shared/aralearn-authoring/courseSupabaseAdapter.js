@@ -78,6 +78,10 @@ const COURSE_AUTHORING_EXPORT_ANALYTICS_RESPONSE_LIMIT_BYTES = COURSE_AUTHORING_
 const normalizedAuthoringAnalyticsReads = new WeakSet();
 const normalizedCourseSourceReads = new WeakSet();
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
+const ACCESS_DIRECTORY_CONTRACT = "aralearn.course-access-directory.v1";
+const ACCESS_DIRECTORY_CURSOR_PATTERN = /^[A-Za-z0-9_-]{8,1024}={0,2}$/u;
+const PERSON_HANDLE_PATTERN = /^[a-z0-9][a-z0-9._-]{1,28}[a-z0-9]$/u;
+const PERSON_HANDLE_PREFIX_PATTERN = /^[a-z0-9][a-z0-9._-]{1,29}$/u;
 const INSPECTION_FIELDS = new Set([
   "contract", "courseId", "courseRevision", "scope", "totalCount", "scopeOptions",
   "items", "hasPrevious", "hasMore", "previousCursor", "nextCursor", "pageBytes"
@@ -769,6 +773,15 @@ function databaseError(status, body, { administrative = false } = {}) {
   if (code === "23514" &&
       databaseMessage.startsWith("As âncoras desta revisão de Fonte somam mais de")) {
     return new AuthoringApiError(413, "course_source_anchor_budget_exceeded", databaseMessage);
+  }
+  if (code === "22023" && databaseMessage === "Cursor de pessoas inválido.") {
+    return new AuthoringApiError(422, "invalid_course_people_cursor",
+      "O cursor de pessoas é inválido.");
+  }
+  if (code === "22023" &&
+      databaseMessage === "Cursor de pessoas pertence a outro Curso ou filtro.") {
+    return new AuthoringApiError(422, "invalid_course_people_cursor",
+      "O cursor de pessoas pertence a outro Curso ou filtro.");
   }
   if (code === "22023" && databaseMessage === "O parecer repete as seis verificações de outro alvo.") {
     return new AuthoringApiError(422, "invalid_course_learner_pass",
@@ -1987,6 +2000,8 @@ export class CourseSupabaseAdapter {
       actorId,
       sessionId: strictUuid(decodeJwtClaims(jwt)?.session_id),
       authenticationKind: "application",
+      // Auth returned the current account. Token claims may predate revocation.
+      courseAuthoring: user.app_metadata?.course_authoring === true,
       scopes: ["authoring:read", "authoring:write"]
     };
   }
@@ -3028,6 +3043,67 @@ export class CourseSupabaseAdapter {
       return { ...person, avatarUrl };
     }));
     return { contract: result.contract, courseId, items, rateLimited: result.rateLimited === true };
+  }
+
+  async listCourseAccessPeople({
+    principal,
+    courseId,
+    query = "",
+    cursor = null,
+    limit = 10,
+    deadlineAt = null
+  }) {
+    if (typeof query !== "string" || query !== query.trim() ||
+        query !== "" && !PERSON_HANDLE_PREFIX_PATTERN.test(query) ||
+        !Number.isSafeInteger(limit) || limit < 1 || limit > 10 ||
+        cursor !== null && (typeof cursor !== "string" ||
+          !ACCESS_DIRECTORY_CURSOR_PATTERN.test(cursor))) {
+      throw new AuthoringApiError(422, "invalid_people_search",
+        "A consulta do diretório de pessoas é inválida.");
+    }
+    const result = first(await this.rpc("list_course_access_people_for_actor_v1", {
+      p_actor_id: principal.actorId,
+      p_course_id: courseId,
+      p_query: query,
+      p_cursor: cursor,
+      p_limit: limit
+    }, { deadlineAt, responseLimitBytes: 64 * 1024 }));
+    const invalid = () => new AuthoringApiError(503, "course_service_unavailable",
+      "O diretório de pessoas devolveu uma página inválida.");
+    const fields = new Set(["contract", "courseId", "people", "nextCursor", "rateLimited"]);
+    if (!result || typeof result !== "object" || Array.isArray(result) ||
+        Object.keys(result).some((field) => !fields.has(field)) ||
+        !["contract", "courseId", "people", "nextCursor"].every((field) =>
+          Object.hasOwn(result, field)) ||
+        result.contract !== ACCESS_DIRECTORY_CONTRACT || result.courseId !== courseId ||
+        !Array.isArray(result.people) || result.people.length > limit ||
+        result.rateLimited != null && typeof result.rateLimited !== "boolean" ||
+        result.rateLimited === true && (result.people.length !== 0 || result.nextCursor !== null)) {
+      throw invalid();
+    }
+    if (result.rateLimited === true) {
+      throw new AuthoringApiError(429, "course_access_rate_limited",
+        "Limite de buscas atingido. Aguarde alguns minutos antes de tentar novamente.");
+    }
+    const people = result.people.map((person) => {
+      if (!exactRecord(person, new Set(["userId", "username"])) ||
+          !strictUuid(person.userId) || typeof person.username !== "string" ||
+          !PERSON_HANDLE_PATTERN.test(person.username) ||
+          query !== "" && !person.username.startsWith(query)) {
+        throw invalid();
+      }
+      return { userId: person.userId, username: person.username };
+    });
+    if (new Set(people.map(({ userId }) => userId)).size !== people.length ||
+        new Set(people.map(({ username }) => username)).size !== people.length) {
+      throw invalid();
+    }
+    const nextCursor = result.nextCursor;
+    if (nextCursor !== null && (typeof nextCursor !== "string" ||
+        !ACCESS_DIRECTORY_CURSOR_PATTERN.test(nextCursor) || people.length !== limit)) {
+      throw invalid();
+    }
+    return { people, nextCursor };
   }
 
   async setCourseVisibility({ principal, courseId, expectedRevision, visibility,
