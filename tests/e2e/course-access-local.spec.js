@@ -1226,21 +1226,28 @@ test.describe("acesso direto de Curso no Supabase local", () => {
       await ownerPage.getByRole("combobox", { name: "Selecionar curso", exact: true }).selectOption(courseId);
       await ownerPage.getByRole("button", { name: "Ações deste curso", exact: true }).click();
       await ownerPage.getByRole("menuitem", { name: "Compartilhar curso", exact: true }).click();
-      const sharing = ownerPage.getByRole("dialog", { name: "Compartilhar curso", exact: true });
+      const sharing = ownerPage.getByRole("dialog", { name: "Acesso ao curso", exact: true });
       await expect(sharing).toBeVisible();
-      await expect(sharing.getByRole("heading", { name: "Pessoas e acesso", exact: true })).toBeVisible();
-      await expect(sharing.getByText("Somente você tem acesso.", { exact: true })).toBeVisible();
-      const learnerRow = () => sharing.locator(".course-sharing-person").filter({ hasText: "@" + learnerHandle });
-      await sharing.locator('[data-course-sharing-action="open-grant"]').click();
-      const handleInput = sharing.getByRole("combobox", { name: "Identificador da pessoa", exact: true });
+      // The heading counts the owner as well as each confirmed grant.
+      const people = sharing.getByRole("heading", { name: /^Pessoas\s+\d+$/u });
+      await expect(people).toHaveText("Pessoas 1");
+      await expect(sharing.locator("[data-course-sharing-owner]")).toContainText("Titular");
+      const handleInput = sharing.getByRole("searchbox", { name: "Filtrar pessoas", exact: true });
       await handleInput.fill("@" + learnerHandle);
-      await sharing.getByRole("option", { name: "@" + learnerHandle, exact: true }).click();
-      await sharing.locator("[data-course-sharing-grant] [type='submit']").click();
-      const grantConfirmation = sharing.getByRole("alertdialog", { name: "Confirmar ação" });
-      await expect(grantConfirmation).toContainText("Conceder a @" + learnerHandle + " acesso");
-      await grantConfirmation.getByRole("button", { name: "Conceder acesso", exact: true }).click();
-      await expect(sharing.getByText("Acesso concedido a @" + learnerHandle + ".", { exact: true })).toBeVisible();
-      await expect(learnerRow()).toContainText("Acesso ao Estudo");
+      const learnerAccess = sharing.getByRole("checkbox", { name: "@" + learnerHandle, exact: true });
+      const copyPermission = sharing.locator(
+        `[data-course-sharing-action="set-copy-permission"][data-user-id="${learnerIdentity.userId}"]`
+      );
+      await expect(learnerAccess).toHaveAttribute("data-user-id", learnerIdentity.userId);
+      await expect(learnerAccess).toHaveAttribute("aria-checked", "false");
+      await expect(copyPermission).toHaveCount(0);
+      await learnerAccess.click();
+      await expect(sharing.getByRole("alertdialog")).toHaveCount(0);
+      await expect(sharing.locator("[data-course-sharing-notice]")).toContainText("Acesso concedido a @" + learnerHandle + ".");
+      await expect(learnerAccess).toHaveAttribute("aria-checked", "true");
+      await expect(learnerAccess).toHaveAttribute("title", "Acesso ao estudo");
+      await expect(people).toHaveText("Pessoas 2");
+      await expect(copyPermission).toHaveAttribute("aria-pressed", "false");
       await expectNoHorizontalOverflow(ownerPage, ".course-sharing-dialog");
       await attachScreenshot(ownerPage, testInfo, "acesso-concedido-390.png");
 
@@ -1315,9 +1322,20 @@ test.describe("acesso direto de Curso no Supabase local", () => {
         return url.origin === PROJECT_URL && url.pathname === "/rest/v1/rpc/get_course_v1" &&
           request.method() === "POST" && request.postDataJSON()?.p_course_id === courseId;
       });
+      // The foreground refresh checks authoring access after the course read.
+      // Observe that decision before reloading the document that requested it.
+      const reconnectedAuthoringAccess = learnerPage.waitForResponse(response => {
+        const url = new URL(response.url());
+        return url.origin === PROJECT_URL &&
+          url.pathname === "/functions/v1/aralearn-course-api/v1/course-conversation/access" &&
+          response.request().method() === "POST";
+      });
       await learnerContext.setOffline(false);
       learnerFailures.setOffline(false);
       expect((await reconnectedCourseRead).status()).toBe(200);
+      const access = await reconnectedAuthoringAccess;
+      expect(access.status()).toBe(200);
+      expect((await access.json()).data).toEqual({ enabled: false });
       await learnerPage.waitForLoadState("networkidle");
       await learnerPage.reload();
 
@@ -1331,15 +1349,13 @@ test.describe("acesso direto de Curso no Supabase local", () => {
       await ownerPage.setViewportSize({ width: 1280, height: 900 });
       await expectNoHorizontalOverflow(ownerPage, ".course-sharing-dialog");
       await attachScreenshot(ownerPage, testInfo, "pessoas-1280.png");
-      await sharing.getByRole("button", { name: "Permitir cópia para @" + learnerHandle, exact: true }).click();
-      const copyConfirmation = sharing.getByRole("alertdialog", { name: "Confirmar ação" });
-      await expect(copyConfirmation).toContainText("copie o curso");
-      await copyConfirmation.getByRole("button", { name: "Permitir cópia", exact: true }).click();
-      await expect(sharing.getByText("Cópia permitida para @" + learnerHandle + ".", { exact: true })).toBeVisible();
-      await expect(learnerRow()).toContainText("Estudo e cópia independente");
-      await expect(sharing.getByRole("button", {
-        name: "Revogar permissão de cópia de @" + learnerHandle, exact: true
-      })).toHaveAttribute("aria-pressed", "true");
+      await expect(copyPermission).toHaveAccessibleName("Permitir cópia para @" + learnerHandle);
+      await copyPermission.click();
+      await expect(sharing.getByRole("alertdialog")).toHaveCount(0);
+      await expect(sharing.locator("[data-course-sharing-notice]")).toContainText("Cópia permitida para @" + learnerHandle + ".");
+      await expect(learnerAccess).toHaveAttribute("title", "Estudo e cópia independente");
+      await expect(copyPermission).toHaveAccessibleName("Retirar cópia de @" + learnerHandle);
+      await expect(copyPermission).toHaveAttribute("aria-pressed", "true");
 
       await learnerPage.reload();
       const copySelector = learnerPage.getByRole("combobox", { name: "Selecionar curso", exact: true });
@@ -1368,17 +1384,14 @@ test.describe("acesso direto de Curso no Supabase local", () => {
       expect(copiedCourse).toMatchObject({ courseId: copyCourseId, title: "Cópia autorizada sintética",
         ownership: "owned", canEdit: true });
 
-      await ownerPage.getByRole("button", {
-        name: "Revogar acesso de @" + learnerHandle, exact: true
-      }).click();
-      const revokeConfirmation = sharing.getByRole("alertdialog", { name: "Confirmar ação" });
-      await expect(revokeConfirmation).toContainText("O estado pessoal de Estudo será preservado.");
-      await revokeConfirmation.getByRole("button", { name: "Revogar acesso", exact: true }).click();
-      await expect(sharing.getByText(
-        "Acesso revogado; o estado pessoal foi preservado.",
-        { exact: true }
-      )).toBeVisible();
-      await expect(sharing.getByText("@" + learnerHandle, { exact: true })).toHaveCount(0);
+      await learnerAccess.click();
+      await expect(sharing.getByRole("alertdialog")).toHaveCount(0);
+      await expect(sharing.locator("[data-course-sharing-notice]"))
+        .toContainText("Acesso revogado; o estado pessoal foi preservado.");
+      await expect(people).toHaveText("Pessoas 1");
+      await expect(learnerAccess).toHaveAttribute("aria-checked", "false");
+      await expect(learnerAccess).toHaveAttribute("title", "Sem acesso");
+      await expect(copyPermission).toHaveCount(0);
 
       const learnerAfterRevoke = await rpc("get_course_v1", { p_course_id: courseId }, learnerToken);
       expect([400, 403, 404], failure("leitura após revogação", learnerAfterRevoke))
