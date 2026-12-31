@@ -7,6 +7,16 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.158] - 2026-12-31
+
+### Corrigido
+
+- Durante a revisão do rascunho, a IA pode corrigir os trechos afetados
+  na explicação e nas atividades sem reescrever o capítulo inteiro.
+  A revisão volta a conferir o conjunto antes de salvar.
+- A conversa permite retomar a correção de um capítulo interrompida
+  pelo limite de tamanho da resposta.
+
 ## [0.0.157] - 2026-12-31
 
 ### Corrigido

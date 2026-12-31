@@ -323,6 +323,75 @@ function citedLibrary(base, batch) {
   return { ...base, biblioteca, selecaoDaBiblioteca: "Obras e passagens citadas no lote. Para ler além da seleção use original." };
 }
 
+// A finding on a long draft should not require another transcription of the
+// chapter. Let the author edit existing text on the affected screens together.
+// Only the ordinary composition path may accept the result for another review.
+export async function amendDraft(context, job, material, send, fits) {
+  const edit = job.extension;
+  const target = edit.elemento === "capitulo" ? 0 : edit.posicao;
+  const entries = [material.explicacoes[0], ...material.unidades];
+  if (!Number.isSafeInteger(target) || !entries[target]?.conteudo || edit.antesDe != null) return;
+  const { listCourseSourceOccurrenceTargets } = await import("../domain/courseSourceOccurrences.js");
+  const { amendTextFields } = await import("./courseAuthoringInspection.js");
+  const findings = job.comparison?.reviews?.flatMap(r => r?.checked ?? []) ?? [];
+  const screens = [];
+  for (const posicao of new Set([target, ...findings.map(f => f.posicao)])) {
+    const item = entries[posicao];
+    if (!item?.conteudo || posicao && item.posicao !== posicao) continue;
+    const fields = listCourseSourceOccurrenceTargets(item.conteudo);
+    const achados = findings.filter(f => f.posicao === posicao).map(f => ({ ...f,
+      campos: fields.flatMap((field, i) => field.text.includes(f.trecho) ? [i + 1] : [])
+    })).filter(f => f.campos.length);
+    if (!fields.length || posicao !== target && !achados.length) continue;
+    const data = item.conteudo.response?.data;
+    screens.push({ posicao, titulo: item.conteudo.title, achados,
+      campos: fields.map((f, i) => [i + 1, f.resourceId, f.label, f.text]),
+      corretas: data?.options?.filter(o => data.answerIds?.includes(o.id)).map(o => o.text) });
+  }
+  if (screens[0]?.posicao !== target) return;
+  const task = { etapa: "producao", proximoPasso: { operacao: "emendar_rascunho" },
+    pedido: context.pedido, mandato: context.mandato, plano: context.planoDoFoco,
+    posicaoPrincipal: target, motivo: edit.motivo, telas: screens, biblioteca: context.biblioteca,
+    recusa: job.progress?.refusal?.codigo === "invalid_turn" ? job.progress.refusal.motivo : undefined,
+    tarefa: "Corrija o problema principal e os demais achados confirmados destas telas juntos. Confira as premissas nas fontes e os usos derivados. " +
+      "Um achado é uma hipótese. Preserve o que estiver correto. Revise também as consequências nos exemplos, tabelas, opções e comentários. " +
+      "Cada campo traz [número,recurso,rótulo,texto]. A posição 0 é a Explicação. A numeração dos campos recomeça em cada tela. " +
+      "Retorne somente {trocas:[{posicao,campo,texto}]} com o texto final inteiro de cada campo alterado, uma única vez por campo. " +
+      "Use os números da tela e do campo. Não devolva as telas nem transcreva campos inalterados. Preserve as decisões e o gabarito. " +
+      "Se a correção principal exigir outro componente, uma chave diferente ou outra organização do ensino, retorne somente {recompor:true}." };
+  let request = task;
+  if (!fits(task) && task.biblioteca?.length) request = citedLibrary(task, material);
+  while (screens.length > 1 && !fits(request)) screens.pop();
+  if (!fits(request)) {
+    // Keep the complete affected resources together, including table headers.
+    const screen = screens[0];
+    const found = screen.achados.flatMap(f => f.campos);
+    const resources = new Set(screen.campos.filter(([n]) => found.includes(n)).map(([, id]) => id));
+    screen.campos = screen.campos.filter(([, id]) => resources.has(id));
+    if (!screen.campos.length || !fits(request)) return;
+  }
+  const result = await send(request);
+  if (result?.recompor === true && Object.keys(result).length === 1) return;
+  if (!Array.isArray(result?.trocas) || Object.keys(result).length !== 1 ||
+      !result.trocas.some(change => change?.posicao === target)) {
+    throw invalid("Indique as trocas de texto da tela principal usando as posições e os campos apresentados.");
+  }
+  const args = { microssequencia: material.microssequencia };
+  for (const posicao of new Set(result.trocas.map(change => change?.posicao))) {
+    const screen = screens.find(s => s.posicao === posicao);
+    const changes = result.trocas.filter(change => change?.posicao === posicao);
+    if (!screen || changes.some(change => !screen.campos.some(([n]) => n === change.campo) ||
+        Object.keys(change).some(key => !["posicao", "campo", "texto"].includes(key)))) {
+      throw invalid("Escolha apenas uma posição e um campo que apareçam juntos na mesma tela enviada.");
+    }
+    const entry = structuredClone(entries[posicao]);
+    const count = await amendTextFields(entry.conteudo, changes.map(({ campo, texto }) => ({ campo, texto, modo: "substituir" })));
+    if (!count && posicao === target) throw invalid("O texto da tela principal não mudou. Corrija o campo afetado.");
+    if (count) (args[posicao ? "unidades" : "explicacoes"] ??= []).push(entry);
+  }
+  return { acao: "compor", argumentos: args };
+}
+
 // Reuse only successful reads of this exact material, source set, model
 // and plan. No partial judgment authorizes a write.
 export async function compareFocus(context, job, send, fits, save) {
@@ -348,7 +417,8 @@ export async function compareFocus(context, job, send, fits, save) {
   }
   const complete = { ...base, loteEmEdicao, tarefa };
   if (fits(complete)) return send(complete);
-  const state = job.comparison?.version === version ? job.comparison : { version, reviews: [] };
+  const state = job.comparison?.version === version ? job.comparison :
+    { version, reviews: [], reusable: job.comparison?.reusable };
   if (state.contestacao) base.contestacao = state.contestacao;
   const windows = comparisonWindows(base, batch, fits);
   job.comparison = state;
@@ -357,15 +427,23 @@ export async function compareFocus(context, job, send, fits, save) {
     const key = await fingerprint(parts);
     let result = state.reviews[i];
     if (result?.key !== key) {
-      const { achados } = await send(segmentContext(base, parts));
-      if (!Array.isArray(achados)) throw invalid("Confira o recorte e retorne a lista achados.");
-      const checked = await verifyFindings(parts, achados, send, fits);
-      result = { key, checked };
+      const request = segmentContext(base, parts);
+      // Between edits only a clean reading of these exact inputs survives.
+      // A new full-draft identifier alone does not change a pair of screens.
+      const inputs = await fingerprint([job.revision, job.pair, { ...request, versaoDoLote: undefined }]);
+      result = state.reusable?.find(r => r.key === key && r.inputs === inputs && !r.checked.length);
+      if (!result) {
+        const { achados } = await send(request);
+        if (!Array.isArray(achados)) throw invalid("Confira o recorte e retorne a lista achados.");
+        const checked = await verifyFindings(parts, achados, send, fits);
+        result = { key, inputs, checked };
+      }
       state.reviews[i] = result;
       await save();
     }
     for (const entry of result.checked) findings.set(JSON.stringify(entry), entry);
   }
+  delete state.reusable;
   const decision = { ...base, comparacao: { leituras: windows.length, achados: [...findings.values()],
     ordem: batch.unidades.map(u => ({ posicao: u.posicao, titulo: u.conteudo.title, ensino: u.aplicacaoPedagogica })) },
     tarefa: "Você já leu todos os componentes desta versão em recortes cruzados. Reúna os achados em comparacao. Resolva o primeiro erro demonstrado antes de gravar. " + (findings.size

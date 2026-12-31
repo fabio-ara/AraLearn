@@ -36,6 +36,19 @@ export function canDivideChapter(job, usage) {
       target.number === job.teachingBasis.target && target.title === job.design?.focus));
 }
 
+// A confirmed cut during a correction leaves the original chapter intact.
+// A request to rebuild after the text editor has already run is different.
+export function canAmendChapter(job, usage) {
+  const last = usage?.at(-1);
+  const focus = job?.material?.microssequencia;
+  return Boolean(focus && job.progress?.halted && job.progress.refusal?.codigo === "provider_output_incomplete" &&
+    job.scope === "producao" && job.extension?.elemento === "capitulo" && !job.attemptedTextRepair &&
+    !job.pending && !job.uncertain && !job.correction && !job.reapply && !job.inspectionTarget &&
+    job.bound?.some(t => t.title === focus) && job.design?.focus === focus &&
+    job.material.explicacoes?.[0]?.conteudo?.content?.length &&
+    last?.operation === "materializar_parte" && last.finishReason === "length");
+}
+
 // The former transfer check used the conversation contract. Only resume
 // that interrupted blind read, never a write or a second identical review.
 export function canRecheckPractice(job, usage) {

@@ -24,12 +24,16 @@ async function openDraft(page, paused = false) {
       row.proposal = null;
       row.job = { id: "p1", checkpoint: "Vinculando o documento à obra", subject: "Planejando “Cultivo em vasos” · 2/3" };
     }
-    if (paused === "length") {
+    if (paused === "length" || paused === "amend") {
       row.usage = [{ operation: "materializar_parte", finishReason: "length" }];
       Object.assign(row.job, {
         scope: "producao", bound: [{ number: 1, title: "Horta" }], design: { focus: "Horta" },
         teachingBasis: { target: 1, basis: { passos: ["Semear", "Regar"] } },
         progress: { halted: "Ajustar pedido", refusal: { codigo: "provider_output_incomplete" } }
+      });
+      if (paused === "amend") Object.assign(row.job, {
+        extension: { elemento: "capitulo", motivo: "Corrigir a legenda." },
+        material: { microssequencia: "Horta", unidades: [], explicacoes: [{ conteudo: { content: [{}] } }] }
       });
     }
     if (paused === "transfer") {
@@ -75,6 +79,18 @@ test("a conversa pausada mostra a etapa interrompida mesmo com uma gravação an
   await expect(resume).toBeFocused();
   await expect(resume).toHaveText("");
   await page.screenshot({ scale: "css", path: testInfo.outputPath("pausa.png") });
+});
+
+test("a emenda interrompida oferece corrigir o rascunho sem pedir um novo capítulo", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 360, height: 620 });
+  await openDraft(page, "amend");
+  await expect(page.locator(".course-turn-status")).toContainText("corrigir os trechos do capítulo");
+  const resume = page.getByRole("button", { name: "Retomar", exact: true });
+  await resume.focus();
+  await expect(resume).toBeFocused();
+  await expect(resume).toHaveText("");
+  await expect(page.getByRole("button", { name: "Ajustar pedido" })).toHaveCount(0);
+  await page.screenshot({ scale: "css", path: testInfo.outputPath("emenda.png") });
 });
 
 test("uma conferência interrompida oferece retomar as atividades do próprio rascunho", async ({ page }, testInfo) => {
