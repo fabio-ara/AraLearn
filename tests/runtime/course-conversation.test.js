@@ -26,6 +26,22 @@ test("só um corte confirmado no capítulo atual oferece a nova estratégia de r
   }
 });
 
+test("só se retoma a leitura interrompida de atividades do rascunho com o contrato anterior", async () => {
+  const { canRecheckPractice } = await import("../../src/assist/courseAuthoringProgress.js");
+  const job = { scope: "producao", design: { focus: "Rotas" }, bound: [{ title: "Rotas" }],
+    material: { microssequencia: "Rotas", unidades: [{ conteudo: { response: { package: "aralearn.response.choice" } } }] },
+    progress: { halted: "Ajustar", refusal: { codigo: "invalid_turn" } } };
+  const last = { stage: "revisao", operation: "testar_transferencia", finishReason: "stop" };
+  assert.equal(canRecheckPractice(job, [last]), true);
+  for (const patch of [{ transferReviewVersion: 2 }, { pending: {} }, { uncertain: true }, { inspectionTarget: {} },
+    { material: null }, { design: null }, { scope: "revisao" }, { correction: "A" }, { bound: [{ title: "Mapas" }] }]) {
+    assert.equal(canRecheckPractice({ ...job, ...patch }, [last]), false);
+  }
+  for (const patch of [{ stage: "producao" }, { operation: "conferir" }, { finishReason: "length" }]) {
+    assert.equal(canRecheckPractice(job, [last, { ...last, ...patch }]), false);
+  }
+});
+
 test("o aviso pede ajuste só quando retomar repetiria uma parada definitiva", async () => {
   const { needsCourseRequest } = await import("../../src/assist/courseAuthoringProgress.js");
   const halted = { progress: { halted: "Esclareça o pedido." }, finished: ["salvar_parte"], saved: true };

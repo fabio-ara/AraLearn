@@ -7,6 +7,16 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.157] - 2026-12-31
+
+### Corrigido
+
+- A revisão de atividades verifica se um exemplo já entrega a resposta.
+  Em questões de seleção múltipla, confere o conjunto inteiro das opções.
+  Distingue dados da atividade de identificadores internos e datas.
+- A conversa permite retomar um rascunho cuja revisão parou ao fazer
+  essa conferência, sem precisar pedir outra vez a redação da aula.
+
 ## [0.0.156] - 2026-12-31
 
 ### Corrigido

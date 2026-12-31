@@ -36,6 +36,19 @@ export function canDivideChapter(job, usage) {
       target.number === job.teachingBasis.target && target.title === job.design?.focus));
 }
 
+// The former transfer check used the conversation contract. Only resume
+// that interrupted blind read, never a write or a second identical review.
+export function canRecheckPractice(job, usage) {
+  const last = usage?.at(-1);
+  const focus = job?.material?.microssequencia;
+  return Boolean(focus && job.progress?.halted && job.progress.refusal?.codigo === "invalid_turn" &&
+    !job.transferReviewVersion && !job.pending && !job.uncertain && !job.correction && !job.reapply &&
+    !job.inspectionTarget && job.scope === "producao" && last?.stage === "revisao" &&
+    last.operation === "testar_transferencia" && last.finishReason === "stop" &&
+    job.bound?.some(item => item.title === focus) && job.design?.focus === focus &&
+    job.material.unidades?.some(item => item.conteudo?.response?.package === "aralearn.response.choice"));
+}
+
 // A user pause, an uncertain write and a final check of saved work can
 // all resume. A stopped draft needs an instruction before another attempt.
 export function needsCourseRequest(job) {

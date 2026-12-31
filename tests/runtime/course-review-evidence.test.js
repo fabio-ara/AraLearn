@@ -145,6 +145,60 @@ test("transferCheck entrega um teste cego com alternativas sem chave nem coment�
   assert.equal(transferCheck(unit, poucoComum, [], { pedido: "Procure um atalho." }), undefined);
 });
 
+test("a comparação ignora IDs e números de rótulos e não desmembra uma data em várias medidas", () => {
+  const unit = choiceUnit();
+  const chapter = { title: "Jardim", content: [paragraph("Dia 12/04/2025, 5 canteiros.")] };
+  unit.content[0].data.text = "Dia 12/04/2025, confira T5.";
+  unit.response.data.question = "Qual rota?";
+  assert.equal(transferCheck(unit, chapter, [], "Exercite"), undefined);
+  unit.content[0].data.text = "Dia 12/04/2025, havia 5 canteiros.";
+  assert.deepEqual(transferCheck(unit, chapter, [], "Exercite").exemplos[0].comuns, ["12/04/2025", "5"]);
+  const hidden = { content: [{ data: { segments: [{ id: "5", text: "Dia 12/04/2025." }], targetIds: ["5"] } }] };
+  assert.equal(transferCheck(unit, hidden, [], ""), undefined);
+  unit.content[0].data.text = "Dia 12 de junho de 2027, 3 pontos.";
+  assert.equal(transferCheck(unit, { content: [paragraph("Dia 12 de abril de 2027, 1 ponto.")] }, [], ""), undefined);
+});
+
+test("a transferência confere o conjunto exato sem instruções de conversa e sem revelar a chave", async () => {
+  const unit = choiceUnit();
+  const data = unit.response.data;
+  data.selectionMode = "multiple";
+  data.answerIds = ["leste", "sul"];
+  const trecho = "Com 12 marcos e 4 pontes restam Leste e Sul.";
+  const chapter = { content: [paragraph(trecho)] };
+  const query = transferCheck(unit, chapter, [], "Uma tarefa nova");
+  assert.deepEqual(query.alternativas, ["Leste", "Norte", "Sul"]);
+  assert.match(query.tarefa, /Seleção múltipla/u);
+  const reply = { tipo: "resolvido", trecho, motivo: "São os mesmos dados.", variacao: "Mais uma ponte." };
+  const check = escolhas => testTransfer(unit, query, async (request, system) => {
+    assert.equal(request, query);
+    assert.match(system, /sem ação/u);
+    assert.doesNotMatch(system, /"acao"|propor|operar/u);
+    return { ...reply, escolhas };
+  });
+  assert.equal((await check([3, 1])).trecho, trecho);
+  assert.deepEqual(await check([1]), { ok: true });
+  assert.deepEqual(await check([3, 2]), { ok: true });
+  for (const indices of [[1, 1], [0], [4], ["1"], [], null]) {
+    await assert.rejects(check(indices), { code: "invalid_turn" });
+  }
+  data.options.reverse();
+  data.answerIds = ["norte"];
+  assert.deepEqual(transferCheck(unit, chapter, [], "Uma tarefa nova"), query);
+  assert.deepEqual(await check([3, 1]), { ok: true });
+  await assert.rejects(testTransfer(unit, query, async () => ({ acao: "guia", tipo: "sem_atalho" })), { code: "invalid_turn" });
+});
+
+test("a escolha única é localizada na ordem da leitura e exige uma posição", async () => {
+  const unit = choiceUnit();
+  const trecho = "12 marcos e 4 pontes levam ao Sul.";
+  const query = transferCheck(unit, { content: [paragraph(trecho)] }, [], "");
+  const send = escolhas => async () => ({ tipo: "resolvido", escolhas, trecho, motivo: "Mesmo caso.", variacao: "Outra ponte." });
+  assert.equal((await testTransfer(unit, query, send([3]))).trecho, trecho);
+  assert.deepEqual(await testTransfer(unit, query, send([2])), { ok: true });
+  await assert.rejects(testTransfer(unit, query, send([2, 3])), { code: "invalid_turn" });
+});
+
 test("testTransfer aceita uma passagem literal e exige demonstração completa", async () => {
   const unit = choiceUnit();
   const chapter = { title: "Exemplo sintético", content: [paragraph("O quadro registra 12 marcos e 4 pontes.", "exemplo")] };
