@@ -972,7 +972,11 @@ export function assertContextualPreservation(before, after) {
     value: review.value?.approvedBasisHash ? { legacyMicrosequenceReview: review.value } : review.value }));
   const migratedEntities = migratedEntityOrigins(before.entities);
   const migratedObservations = before.observations.map(observation => ({ ...observation, target_set_version: 1 }));
-  assert.deepEqual(after, { ...before, entities: migratedEntities, observations: migratedObservations, reviews: migratedReviews },
+  // Historical receipts did not record whether a composition advanced its revision.
+  const migrateReceipt = receipt => ({ ...receipt, composition_revision_advanced: null });
+  assert.deepEqual(after, { ...before, entities: migratedEntities, observations: migratedObservations, reviews: migratedReviews,
+    observationReceipts: before.observationReceipts.map(migrateReceipt),
+    changeReceipts: before.changeReceipts.map(migrateReceipt) },
     "Upgrade contextual alterou dados úteis ou inventou revisão por objeto.");
 }
 

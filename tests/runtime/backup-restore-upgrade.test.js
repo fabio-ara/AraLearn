@@ -423,7 +423,12 @@ function contextualState() {
           annotationVersion: version, annotationSetVersion: state.observationReceipts.length + 1, changed: true } });
     }
   }
+  state.changeReceipts = [...structuredClone(state.observationReceipts),
+    { actor_id: owner, course_id: privateId, operation: "execute_course_source_command", result: { changed: true } }];
   const after = structuredClone(state);
+  for (const receipt of [...after.observationReceipts, ...after.changeReceipts]) {
+    receipt.composition_revision_advanced = null;
+  }
   after.observations.forEach(observation => { observation.target_set_version = 1; });
   after.reviews[0].value = { legacyMicrosequenceReview: structuredClone(state.reviews[0].value) };
   return { before: state, after };
@@ -452,7 +457,11 @@ test("comparação contextual aceita só as transformações explícitas da revi
     (value) => { value.sourceLinks = []; },
     (value) => { value.access = []; },
     (value) => { value.courses[0].annotation_set_version = 10; },
-    (value) => { value.observationReceipts.pop(); }
+    (value) => { value.observationReceipts.pop(); },
+    (value) => { value.observationReceipts[0].composition_revision_advanced = true; },
+    (value) => { value.changeReceipts.at(-1).composition_revision_advanced = false; },
+    (value) => { delete value.changeReceipts[0].composition_revision_advanced; },
+    (value) => { value.changeReceipts.at(-1).result.changed = false; }
   ]) {
     const changed = structuredClone(after);
     mutate(changed);
