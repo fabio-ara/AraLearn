@@ -85,6 +85,28 @@ test("o número da opção no arquivo e seu identificador não são passagens li
   assert.deepEqual(checked, [finding("Restam dez.")]);
 });
 
+test("quando uma quantidade varia, a repetição de frase e valor pode indicar a chave", async () => {
+  const { numericalClue } = await import("../../src/assist/courseAuthoringComparison.js");
+  const unit = makeBatch().unidades[0].conteudo;
+  const data = unit.response.data;
+  Object.assign(data, { selectionMode: "single", selectionCriterion: "correct", answerIds: ["b"],
+    options: ["Sobram 9 ingressos", "Sobram 4 ingressos", "Faltam 4 ingressos", "Sobram 7 ingressos"]
+      .map((text, i) => ({ id: "abcd"[i], text })) });
+  const hint = numericalClue(unit);
+  assert.equal(hint.trecho, data.options[1].text);
+  assert.match(hint.motivo, /frase repetida/u);
+  data.options.reverse();
+  assert.deepEqual(numericalClue(unit), hint);
+  data.answerIds = ["c"];
+  assert.equal(numericalClue(unit), undefined);
+  data.answerIds = ["b"];
+  data.options[0].text = "Faltam 7 ingressos";
+  assert.equal(numericalClue(unit), undefined);
+  data.options[0].text = "Sobram 5 ingressos";
+  data.options[1].text = "Faltam 6 ingressos";
+  assert.equal(numericalClue(unit), undefined);
+});
+
 test("a combinação de valores é um indício para o editor e admite contraprova", async () => {
   const { numericalClue } = await import("../../src/assist/courseAuthoringComparison.js");
   const batch = makeBatch();

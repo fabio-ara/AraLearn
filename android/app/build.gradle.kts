@@ -60,8 +60,8 @@ android {
         applicationId = "com.aralearn.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 312
-        versionName = "0.0.166"
+        versionCode = 313
+        versionName = "0.0.167"
     }
 
     signingConfigs {

@@ -785,6 +785,51 @@ test("a versão do componente não é uma quantidade da atividade, mas o dado do
   assert.deepEqual(await checkCalculations(unit, async () => expected), expected);
 });
 
+test("uma conta falsa só deixa de ser achado se o retorno da própria alternativa a refutar", async () => {
+  const { checkCalculations } = await import("../../src/assist/courseAuthoringInspection.js");
+  const options = [
+    { id: "b", kind: "text", text: "Há 18 peças.", feedback: "Somar as seis de reserva seria contar peças já incluídas." },
+    { id: "c", kind: "text", text: "Há 6 peças.", feedback: "Seis é apenas a metade reservada." },
+    { id: "a", kind: "text", text: "Há 12 peças.", feedback: "O registro informa doze." }
+  ];
+  const unit = { response: { package: "aralearn.response.choice", version: "1.0.0", id: "r", data: {
+    question: "Qual é o total de peças?", selectionMode: "single", selectionCriterion: "correct",
+    options, answerIds: ["a"] } }, content: [], feedback: [] };
+  const errors = options.map(o => ({ trecho: o.text, correcao: "A conta diverge da ficha." }));
+  const refuted = { numero: 1, estado: "distrator", apoio: options[0].feedback, motivo: "As reservas já entram no total." };
+  const confirm = { numero: 2, estado: "erro", apoio: options[1].feedback, motivo: "É preciso conferir a chave." };
+  const run = (erros, decide = assert.fail) => checkCalculations(unit, async query => {
+    if (query.leituraAtual) {
+      assert.match(query.tarefa, /distratores/u);
+      return { calculos: [], erros };
+    }
+    assert.equal(query.proximoPasso.operacao, "conferir_distratores");
+    assert.deepEqual(query.atividade.unidade, unit);
+    return decide(query.atividade.objecoes);
+  });
+  const mixed = await run(errors, items => {
+    assert.deepEqual(items.map(item => [item.numero, item.alternativa]), [[1, 1], [2, 2]]);
+    return { decisoes: [refuted, confirm] };
+  });
+  assert.deepEqual(mixed.erros, errors.slice(1));
+  assert.deepEqual((await run([errors[0]], () => ({ decisoes: [refuted] }))).erros, []);
+  for (const decisoes of [[], [refuted, refuted], [confirm], [{ ...refuted, estado: "incerto" }],
+    [{ ...refuted, apoio: options[1].feedback }], [{ ...refuted, motivo: "" }]]) {
+    await assert.rejects(run([errors[0]], () => ({ decisoes })), { code: "invalid_turn" });
+  }
+
+  // A selected option, a statement repeated by the author and a return
+  // still have to be reported, even when identical text is in a distractor.
+  options[0].feedback += " " + options[0].text;
+  const direct = [errors[2], errors[0], { trecho: options[1].feedback, correcao: "Faltam dados." }];
+  assert.deepEqual((await run(direct)).erros, direct);
+  await assert.rejects(run([{ trecho: options[0].text + "\n" + options[0].feedback, correcao: "Campos distintos." }]),
+    { code: "invalid_turn" });
+  unit.response.data.answerIds = ["a", "c"];
+  unit.response.data.selectionMode = "multiple";
+  assert.deepEqual((await run([errors[1]])).erros, [errors[1]]);
+});
+
 test("emenda de marcação usa o texto final, conserva identidades e rejeita opção ambígua", async () => {
   const { amendUnit, repairFields } = await import("../../src/assist/courseAuthoringInspection.js");
   const unit = {
@@ -869,7 +914,13 @@ test("a solução certa não encobre uma exceção falsa no retorno, nem um come
     assert.equal(comentarios.length, 3);
     assert.match(comentarios[2].texto, /columns\[1\] = Custo/u);
     assert.match(comentarios[2].texto, /rows\[0\]\[1\] = 11/u);
+    assert.deepEqual(comentarios.map(row => row.alternativa), [1, 2, undefined]);
     return { analise: [1, 2, 3].map(accept) };
+  });
+  delete unit.response.data.options[0].feedback;
+  await checkFeedback(unit, citations, async ({ comentarios }) => {
+    assert.deepEqual(comentarios.map(row => [row.numero, row.alternativa]), [[1, 2], [2, undefined]]);
+    return { analise: [1, 2].map(accept) };
   });
 });
 
@@ -1253,6 +1304,13 @@ test("Um comentário sobre o caso é confrontado com o dado exibido, mesmo se ou
     await assert.rejects(run(one, { ...two, ...bad }), { code: "invalid_turn" });
   }
   assert.deepEqual(unit.content[1].data.rows[1], ["Sul", "Azul"]);
+  const narrative = structuredClone(unit);
+  narrative.content[1].data.rows[1][1] = "A primeira faixa era azul. Na segunda havia 15 sinais.";
+  const check = base => checkFeedback(narrative, [], async () => ({ analise: [one, { ...two, base }] }));
+  assert.deepEqual(await check("A primeira faixa era azul."), result);
+  for (const bad of ["azul.", "5 sinais.", "faixa era azul", "Azul", "Sul A primeira faixa era azul."]) {
+    await assert.rejects(check(bad), { code: "invalid_turn" });
+  }
   unit.content[1].data.rows[0][1] = "Azul";
   assert.equal((await run(one, { ...two, bloco: undefined, linha: undefined })).length, 1);
   await assert.rejects(run(one, { ...two, bloco: 2, linha: 9 }), { code: "invalid_turn" });
