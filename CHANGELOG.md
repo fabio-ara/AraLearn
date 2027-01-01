@@ -7,6 +7,12 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.165] - 2027-01-01
+
+### Corrigido
+
+- Ao rever várias telas de uma aula extensa, o aplicativo guarda no rascunho as alterações propostas para cada uma. A retomada aproveita o que já foi feito e a conferência das fontes pode pedir somente as justificativas que faltam. O conjunto é verificado antes de salvar.
+
 ## [0.0.164] - 2027-01-01
 
 ### Corrigido

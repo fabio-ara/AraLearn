@@ -277,37 +277,52 @@ function changedFields(before, targets) {
   });
 }
 
+// The field number belongs to this exact screen, including any repeated
+// text. Keep a partial answer only when it is an ordered subset. Never
+// turn a negative decision into a missing field or renumber the evidence.
+async function completeClaims(query, send) {
+  const incomplete = () => Object.assign(invalid("Confira o fundamento de cada campo alterado na emenda."), { checkOnly: true });
+  const rows = new Map();
+  let pending = query.campos;
+  while (pending.length) {
+    const answer = await send(rows.size ? { ...query, campos: pending,
+      tarefa: query.tarefa + " Complete só os campos que faltaram. Preserve a numeração original de campo, frase e passagem. Inclua também os campos sem afirmações técnicas, justificando apoios vazio." } : query);
+    if (answer.pendencia) throw invalid(answer.pendencia);
+    if (!Array.isArray(answer.campos) || !answer.campos.length) throw incomplete();
+    let last = -1;
+    for (const row of answer.campos) {
+      const at = pending.findIndex(field => field.campo === row?.campo);
+      if (row?.pendencia) throw invalid(row.pendencia);
+      if (at <= last || !row.motivo?.trim?.() || !Array.isArray(row.apoios)) throw incomplete();
+      const unsupported = row.apoios.find(item => item?.pendencia);
+      if (unsupported) throw invalid("Confira a afirmação em “" + pending[at].rotulo + "”. " + String(unsupported.pendencia).slice(0, 400));
+      last = at;
+      rows.set(row.campo, row);
+    }
+    pending = pending.filter(field => !rows.has(field.campo));
+  }
+  return query.campos.map(field => rows.get(field.campo));
+}
+
 async function checkNewClaims(content, fields, targets, passages, links, send, displaced, pendingWork) {
   // Keep a numbered clause addressable even when the list is one sentence.
   const sentences = fields.map(field => field.text.split(/(?<=[.!?])\s+|(?<=;)\s+(?=\(?\d+\))|\n+/u)
     .map(text => text.trim()).filter(Boolean));
-  const answer = await send({ etapa: "revisao", proximoPasso: { operacao: "fundamentar_emenda" },
+  const rows = await completeClaims({ etapa: "revisao", proximoPasso: { operacao: "fundamentar_emenda" },
     campos: fields.map(({ slot, label, text }, i) => ({ campo: i + 1, lugar: slot, rotulo: label, texto: text,
       ...(displaced.has(fields[i]) && { anteriores: displaced.get(fields[i]) }),
       frases: sentences[i].map((texto, j) => ({ frase: j + 1, texto })) })),
     passagens: passages.map((entry, i) => ({ ...entry, numero: i + 1 })),
     tarefa: (pendingWork ? "Para cada campo da tela inteira, inclusive os que não mudaram" : "Para cada campo alterado") +
       ", examine as afirmações que dependem de fonte, inclusive novas condições em comentários. Uma alternativa errada não é afirmação do autor. Não atribua os valores de exemplos à fonte. Responda {campos:[{campo,motivo,apoios:[{frase,passagem}]}]} em ordem. Cada apoio selecionado vincula a passagem como fundamento técnico da afirmação, mesmo se antes a obra apenas orientava o exemplo. Para cada regra indique em frase o número da frase dentro desse campo da aula e em passagem o número da passagem da obra que a sustenta. Use apenas os índices de frases e passagens fornecidos. Se a mudança é apenas editorial ou não há afirmação factual, justifique e use apoios vazio. Se uma afirmação não tem apoio, devolva {pendencia} explicando a lacuna." +
-      (displaced.size ? " Onde houver anteriores, também examine cada citação deslocada. Refaça a fundamentação do campo inteiro na obra indicada. Não force uma passagem antiga se ela não sustenta a nova afirmação. Inclua revisou:true nesse campo apenas se conferiu todas as anteriores e apoios contém a fundamentação completa do novo texto, incluindo as ressalvas que continuam valendo." : "") });
-  if (answer.pendencia) throw invalid(answer.pendencia);
-  if (!Array.isArray(answer.campos) || answer.campos.length !== fields.length) {
-    throw invalid("Confira o fundamento de cada campo alterado na emenda.");
-  }
+      (displaced.size ? " Onde houver anteriores, também examine cada citação deslocada. Refaça a fundamentação do campo inteiro na obra indicada. Não force uma passagem antiga se ela não sustenta a nova afirmação. Inclua revisou:true nesse campo apenas se conferiu todas as anteriores e apoios contém a fundamentação completa do novo texto, incluindo as ressalvas que continuam valendo." : "") }, send);
   const decisions = [];
-  for (const [index, row] of answer.campos.entries()) {
-    if (row?.pendencia) throw invalid(typeof row.pendencia === "string" ? row.pendencia :
-      "Confira o fundamento pendente antes de aplicar a correção.");
-    if (row?.campo !== index + 1 || !row.motivo?.trim?.() || !Array.isArray(row.apoios)) {
-      throw invalid("Confira por ordem cada campo alterado e seu fundamento.");
-    }
+  for (const [index, row] of rows.entries()) {
     const field = fields[index];
     const lugar = { content: "conteudo", response: "resposta", feedback: "feedback" }[field.slot];
     const blocks = field.slot === "response" ? [content.response] : content[field.slot];
     const recurso = blocks?.findIndex(block => block.id === field.resourceId) + 1;
     for (const support of row.apoios) {
-      if (typeof support?.pendencia === "string" && support.pendencia.trim()) {
-        throw invalid("Confira a afirmação em “" + field.label + "”. " + support.pendencia.trim().slice(0, 400));
-      }
       const ref = Number.isSafeInteger(support?.passagem) && passages[support.passagem - 1];
       const trecho = Number.isSafeInteger(support?.frase) && support.trecho == null ?
         sentences[index][support.frase - 1] : support?.trecho;

@@ -684,12 +684,22 @@ test("a releitura estrutural extensa entrega os campos inteiros do recorte sem r
   await f.run(row, [context => {
     assert.equal(context.leituraDoReparo, undefined);
     assert.equal(context.camposEditaveis, undefined);
-    assert.deepEqual(context.telasEditaveis.map(item => item.titulo), ["Registro", "Tela 0"]);
-    assert.deepEqual(context.telasEditaveis.map(item => item.campos.map(field => field.valor)),
-      [["Abertura", "Trecho"], ["Tela 0", "Trecho"]]);
+    assert.deepEqual(context.telasEditaveis.map(item => item.titulo), ["Registro"]);
+    assert.deepEqual(context.telasEditaveis[0].campos.map(field => field.valor), ["Abertura", "Trecho"]);
+    assert.match(context.tarefa, /capítulo de consulta/u);
+    assert.doesNotMatch(context.tarefa, /correcoes:/u);
+    assert.deepEqual(context.reparo.alterar.unidades, []);
+    return { mudancas: [{ campo: context.telasEditaveis[0].campos[1].campo, valor: "Texto ajustado." }] };
+  }, context => {
+    assert.deepEqual(context.telasEditaveis.map(item => item.titulo), ["Tela 0"]);
+    assert.deepEqual(context.telasEditaveis[0].campos.map(field => field.valor), ["Tela 0", "Trecho"]);
     assert.match(context.tarefa, /correcoes:/u);
+    assert.match(context.tarefa, /unidade de ensino/u);
+    assert.equal(context.reparo.alterar.capitulo, false);
     return pause;
   }]);
+  assert.equal(row.job.screenDraft.parts.length, 1);
+  assert.equal(row.job.screenDraft.parts[0].answer.mudancas[0].valor, "Texto ajustado.");
   assert.equal(f.calls.some(c => c.name === "aplicar_correcoes"), false);
 });
 

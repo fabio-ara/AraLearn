@@ -156,6 +156,54 @@ test("a emenda extensa divide somente entre telas e reúne a unidade recomposta 
   }
 });
 
+test("após a pausa, a revisão edita apenas a tela restante e reabre a que falhou na conferência", async () => {
+  const { repairScreens, editSavedScreens, reopenScreenEdits } = await import("../../src/assist/courseAuthoringInspection.js");
+  const units = ["Vento", "Nuvens", "Chuva"].map(title => ({ studyUnit: { ...exercise(), title } }));
+  const open = () => repairScreens({ studyUnits: units },
+    { capitulo: false, unidades: units.map(x => x.studyUnit.title) }, true);
+  const context = { tarefa: "Ajuste os enunciados.", reparo: { foco: "O tempo" },
+    resultados: [{ operacao: "recusa", resultado: "Erro de outro alvo." }] };
+  const calls = [];
+  const answer = request => {
+    assert.equal(request.proximoPasso.operacao, "editar_tela");
+    assert.equal(request.telasEditaveis.length, 1);
+    assert.equal(request.resultados, undefined);
+    const screen = request.telasEditaveis[0];
+    calls.push(screen.titulo);
+    const field = screen.campos.find(c => c.local === "question");
+    return { mudancas: [{ campo: field.campo, valor: request.recusa ? "Qual é o rumo indicado agora?" : "Qual o rumo?" }] };
+  };
+  const draft = { parts: [] };
+  const editor = await open();
+  await assert.rejects(editSavedScreens(context, editor, draft, q => {
+    if (q.telasEditaveis[0].titulo === "Chuva") throw Error("Pausa");
+    return answer(q);
+  }, guard), /Pausa/u);
+  assert.equal(draft.parts.length, 2);
+  const resume = JSON.parse(JSON.stringify(draft));
+  const proposal = await editSavedScreens(context, await open(), resume, answer, guard);
+  assert.deepEqual(calls, ["Vento", "Nuvens", "Chuva"]);
+  const amendment = editor.apply(proposal.mudancas, null, proposal.correcoes).argumentos;
+  assert.deepEqual(amendment.correcoes.map(x => x.conteudo.response.data.question), Array(3).fill("Qual o rumo?"));
+  const failed = amendment.correcoes[1];
+  reopenScreenEdits(resume, editor.telas, { checkOnly: true }, failed);
+  assert.deepEqual(await editSavedScreens(context, await open(), resume, assert.fail, guard), proposal);
+  reopenScreenEdits(resume, editor.telas, Error("Faltou o instante."), failed);
+  const final = await editSavedScreens(context, await open(), resume, request => {
+    assert.deepEqual(request.tentativaAnterior.mudancas, [proposal.mudancas[1]]);
+    assert.equal(request.recusa, "Faltou o instante.");
+    return answer(request);
+  }, guard);
+  assert.deepEqual(calls, ["Vento", "Nuvens", "Chuva", "Nuvens"]);
+  assert.equal(final.mudancas[1].valor, "Qual é o rumo indicado agora?");
+  assert.equal(units[1].studyUnit.response.data.question, "Que direção seguir?");
+  reopenScreenEdits(resume, editor.telas, { message: "Rever o par.", amendmentTargets: ["Vento", "Chuva"] });
+  assert.deepEqual(resume.parts.map(x => Boolean(x.reason)), [true, false, true]);
+  await assert.rejects(editSavedScreens(context, await open(), resume,
+    () => ({ mudancas: [final.mudancas[1]] }), guard), { code: "invalid_turn" });
+  assert.equal(resume.parts[0].reason, "Rever o par.");
+});
+
 test("o capítulo relocaliza o atributo quando a legenda perde ou recebe o mesmo termo", async () => {
   const { repairScreens } = await import("../../src/assist/courseAuthoringInspection.js");
   for (const included of [true, false]) {

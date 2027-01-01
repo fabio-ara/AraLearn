@@ -57,6 +57,14 @@ async function openDraft(page, paused = false) {
       });
     }
     const cache = { ["course.v1.conversation:" + row.id]: row };
+    if (paused === "screens") {
+      Object.assign(row.job, { scope: "revisao", correction: "Horta", revision: 7 });
+      cache["course.v1.authoring-work:t"] = { turns: [
+        { id: "outra", screenDraft: { basis: "outra" } },
+        { id: "p1", screenDraft: { basis: "salva", parts: [{ answer: { mudancas: [{ campo: 7, valor: "Regue pela manhã." }] } }] } }
+      ] };
+      window.savedConversation = cache;
+    }
     const chat = createCourseConversation({
       root, editorRoot: root, session: {},
       api: {
@@ -66,7 +74,7 @@ async function openDraft(page, paused = false) {
       },
       store: {
         readCachePrefix: async () => [{ value: structuredClone(row) }],
-        getCache: async k => k.endsWith("selection") ? row.id : null,
+        getCache: async k => k.endsWith("selection") ? row.id : structuredClone(cache[k]),
         async updateCaches(keys, update) { Object.assign(cache, structuredClone(update(cache))); }
       },
       controller: { listCourses: async () => ({ items: [] }) },
@@ -91,6 +99,20 @@ test("a conversa pausada mostra a etapa interrompida mesmo com uma gravação an
   await expect(resume).toBeFocused();
   await expect(resume).toHaveText("");
   await page.screenshot({ scale: "css", path: testInfo.outputPath("pausa.png") });
+});
+
+test("o rascunho por tela acompanha apenas a revisão pausada e não aparece no histórico", async ({ page }) => {
+  await openDraft(page, "screens");
+  await expect(page.getByRole("button", { name: "Retomar", exact: true })).toBeVisible();
+  await page.getByRole("textbox", { name: "Mensagem de autoria" }).fill("Confira o horário.");
+  await expect.poll(() => page.evaluate(() => window.savedConversation["course.v1.conversation:draft:1"].draft))
+    .toBe("Confira o horário.");
+  const cache = await page.evaluate(() => window.savedConversation);
+  expect(JSON.stringify(cache["course.v1.conversation:draft:1"])).not.toContain("Regue pela manhã.");
+  expect(cache["course.v1.authoring-work:t"].turns).toEqual([
+    { id: "p1", screenDraft: { basis: "salva", parts: [{ answer: { mudancas: [{ campo: 7, valor: "Regue pela manhã." }] } }] } }
+  ]);
+  await expect(page.getByText("Regue pela manhã.")).toHaveCount(0);
 });
 
 test("a emenda interrompida oferece corrigir o rascunho sem pedir um novo capítulo", async ({ page }, testInfo) => {

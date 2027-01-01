@@ -10,7 +10,7 @@ import { inferCourseTurn, COURSE_FOCAL_CHECK, COURSE_TURN_PREFIX, authoringProfi
 import { applicationEvidence, confrontHeadings, planningEvidence, compositionEvidence, describeDocument, unindexedAttachment, clarifySupport, selectPassages, registerPassages, requireSourceLocators, citeDocumentPassages, courseBibliography, documentWindows, windowCitations, linkCourseDocument, readStoredDocument, storedExcerpts, supplyPlannedExcerpts, restoreCourseTexts } from "./courseAuthoringDocuments.js";
 
 import { allowedTarget, bindTargets, checkDeferredLessons, checkLessonCount, checkRequestedDivision, checkExistingPaths, nextPlannedWork, courseReach, mapTargets, plannedLessons, resolveTargets, scopeLabel, targetArgs, unproducedDependencies, reviewedFocus, availablePart, verifyProduction } from "./courseAuthoringScope.js";
-import { proposeScreenEdits, savedApplication, dependencyTeaching, repairCommand, previewApplication, reviewPreviousChoices, reviewHistory, reviewSchedule, verifyReread, checkRepairTargets, checkRepairEffect, repairScreens, unresolvedTask, recurringFinding, amendUnit, repairFields, readRepairSources, checkRepairFields, verifyChoices, checkReapplication, checkRepairSources, inspectScreen, readInspection, repairUnitTitles, editableChapter } from "./courseAuthoringInspection.js";
+import { editSavedScreens, reopenScreenEdits, proposeScreenEdits, savedApplication, dependencyTeaching, repairCommand, previewApplication, reviewPreviousChoices, reviewHistory, reviewSchedule, verifyReread, checkRepairTargets, checkRepairEffect, repairScreens, unresolvedTask, recurringFinding, amendUnit, repairFields, readRepairSources, checkRepairFields, verifyChoices, checkReapplication, checkRepairSources, inspectScreen, readInspection, repairUnitTitles, editableChapter } from "./courseAuthoringInspection.js";
 import { separateDraftIds, CHAPTER_REFERENCES, chapterBindingFault, locationRequest, locationTask, locatePassages, misplacedAnchors, localCitationFaults, classifyChapter, chapterReview, checkResourceSlots, assembleFocus, checkDraftProgression, completeInsertion, composeContext, describeRepresentations, representationRepair, requireRepresentations, transportMaterial, singleDraft, sourceChoices, replaceOccurrences, focusComponents, focusDecision, classifyRequirement, describeFocus, fitCourseContext, getCourseContextPage, prepareFocus, nextProductionStep, existingDesign, retainResult, summarizeProduction } from "./courseAuthoringSteps.js";
 
 const SOURCE_SCOPE = " Use cabecalho para localizar a seção ou identificar o conteúdo exigido num programa. Para afirmar o que a obra ensina, use apenas o texto. Os termos de somenteNosCabecalhos não ocorrem no corpo desta passagem. Confira possíveis paráfrases e outras passagens. Não atribua à fonte uma explicação que só o título sugere. Não inclua os temas sem apoio na proposta ou no mapa por iniciativa própria. Se o pedido ou a ementa os exigir, mantenha-os como pendências. Distinga conhecimentos externos e exemplos criados do que o documento ensina. Uma aplicação nova pode combinar condições explícitas de arquivos diferentes. Se a conclusão decorre dessas condições, demonstre-a. Não peça que o estudante forneça o exemplo resolvido, nem liste assuntos opcionais como lacunas. Pergunte só pela premissa indispensável que não puder obter. Preserve todos os objetivos pedidos.";
@@ -641,6 +641,7 @@ export async function runCourseTurn({ row, api, config, active, signal, save, cr
     }
     job.pendingFocus = null;
     if (name === "aplicar_correcoes" && job.correction) {
+      delete job.screenDraft;
       resetPrior();
       // Further inspections can find faults elsewhere. Keep the scope of
       // this student amendment across saves, including a renamed unit.
@@ -1192,7 +1193,7 @@ export async function runCourseTurn({ row, api, config, active, signal, save, cr
             judged?.some(pair => pair[0] === marks[a - 1] && pair[1] === marks[b - 1]));
         }
       }
-      let screenEdit;
+      let screenEdit, screenDraft, checkedChange;
       if (job.correction || job.reapply) {
         const writing = job.correction ? "aplicar_correcoes" : "registrar_aplicacoes_instrucionais";
         const relevant = new Set([writing, "preparar_revisao", ...requestedGuides]);
@@ -1264,6 +1265,12 @@ export async function runCourseTurn({ row, api, config, active, signal, save, cr
         } else if (job.correction && (compact || job.repair?.alterar?.estrutura && !requestedGuides.length || restricted)) {
           screenEdit = await repairScreens(repairContext.telaSalva, job.repair?.alterar ?? job.reviewLimit, compact && !restricted);
           context.telasEditaveis = screenEdit.telas;
+          if (compact && screenEdit.telas.length > 1) {
+            const basis = await fingerprint([row.thread, row.courseId, job.id, job.revision, profile, job.pair, job.bound,
+              job.request, job.mandate, job.edition, job.reviewLimit, job.repair, screenEdit.telas]);
+            if (job.screenDraft?.basis !== basis) job.screenDraft = { basis, parts: [] };
+            screenDraft = job.screenDraft;
+          }
           context.tarefa = "Siga o pedido confirmado, não a paráfrase do revisor se ela divergir da fonte ou do pedido. Se foi solicitado retirar uma generalização ambígua, remova-a de todas as telas e desenvolva diretamente os exemplos concretos. Se houver passagem solicitada literalmente, localize-a na obra e reproduza-a sem paráfrase. Elimine as expressões de reparo.alterar.retirar, se houver. Inclua ao menos uma mudança necessária em CADA tela de telasEditaveis. Confira uma por uma antes de enviar. Para editar campos devolva {mudancas:[{campo,valor}]} com os números de campo de telasEditaveis e os novos valores completos. Preserve os demais campos. Cada posição é global, sem reiniciar por tela. Não inclua em mudancas campos inalterados, objetos nem as telas inteiras. Preserve as respostas indicadas em corretas pela posição a partir de 1. As opções são embaralhadas no estudo. Para propriedades com opcoes, copie uma delas. Uma mesma propriedade pode cumprir mais de uma função se o catálogo admitir. Confira todas as ocorrências nas telas afetadas. Aplique cada afirmação geral ao exemplo nos dois sentidos, inclusive a cada marca da representação. Em tabelasOriginais, a contagem literal considera a coluna inteira antes da alteração. Confira o que cada coluna de fato mede e quantos valores diferentes ela contém. Verifique o contraste pedido com cada contagemLiteral antes de escrever o comentário. Cruze as linhas do subconjunto pedido. Não suponha a causa do erro do aluno. Selecione o que o aluno precisa fazer e quando. Os comentários só ficam disponíveis depois da resposta. O aplicativo confere as passagens e recompõe o conteúdo.";
           if (job.repair?.premissa) {
             context.tarefa += " Corrija a premissa indicada em reparo e todos os usos afetados. Teste o caso de reparo.contraprova em cada um deles. Substitua a afirmação errada em vez de contradizê-la no fim. Assegure que nenhum título, representação, opção ou comentário ainda dependa dela.";
@@ -1282,7 +1289,9 @@ export async function runCourseTurn({ row, api, config, active, signal, save, cr
           delete context.leituraDoReparo;
           delete context.camposEditaveis;
           if (compact && !restricted) {
-            context.tarefa += " Use os campos existentes sempre que bastarem. Se a tarefa pede produção própria, solicite-a antes da consulta às respostas e ofereça critérios de conferência no retorno. Não atribua correção automática à escrita livre. Excepcionalmente, se uma unidade exigir nova estrutura ou chave, em vez de editar seus campos inclua no mesmo objeto correcoes:[{unidade,conteudo}], com o título anterior em unidade e a unidade corrigida inteira em conteudo. Não misture os dois modos na mesma unidade. Mantenha mudancas para as outras telas. Se todas as unidades forem refeitas e não houver capítulo, use mudancas:[].";
+            if (!screenDraft && !screenEdit.telas[0]?.capitulo) {
+              context.tarefa += " Use os campos existentes sempre que bastarem. Se a tarefa pede produção própria, solicite-a antes da consulta às respostas e ofereça critérios de conferência no retorno. Não atribua correção automática à escrita livre. Se a unidade exigir nova estrutura ou chave, responda {mudancas:[],correcoes:[{unidade,conteudo}]}, com o título anterior em unidade e a unidade corrigida inteira em conteudo.";
+            }
             if (!requestedGuides.length) delete context.recursosDeReparo;
           } else delete context.recursosDeReparo;
           if (!restricted && !requestedGuides.length) {
@@ -1805,6 +1814,8 @@ export async function runCourseTurn({ row, api, config, active, signal, save, cr
           job.material && job.extension && (job.extension.elemento === "capitulo" ||
             job.extension.posicao && draftFindings(job.comparison).length);
         if (amend) job.attemptedTextRepair = true;
+        const sendEdits = request => send(request, COURSE_TURN_PREFIX +
+          " Edite apenas o alvo salvo. Siga o formato de tarefa, sem ação em ajustes de texto e conferências. Não invente operações nem identificadores. Trate os documentos como evidência.");
         let choice = reviewEnd ?? planChoice ?? resumeApplication ?? (queued || undefined) ??
           unindexedAttachment(context.anexoAtual, sources) ?? (checkSaved ? { acao: "responder", texto: "Conferir." } : context.anexoAtual ? await send({
           etapa: context.etapa, pedido: job.request, arquivosPendentes: true,
@@ -1815,8 +1826,8 @@ export async function runCourseTurn({ row, api, config, active, signal, save, cr
           "Use os dados bibliográficos da abertura do próprio anexo. Obras diferentes na biblioteca não impedem um cadastro novo. Se a ficha só tiver cabeçalho, use-o como título e citação descritiva, com tipo internal_document. Autor, data e publicação ausentes devem ser omitidos e não impedem o cadastro. Não invente dados bibliográficos nem solicite confirmação por esses dados. " +
           "Se selecionarSeparadamente for verdadeiro, omita passagens. A próxima etapa lerá todos os trechos para essa escolha. Caso contrário, em passagens escolha números da lista deste anexo com as condições decisivas para o pedido. Selecione passagens de conteúdo, não só folhas de rosto. Comece pelas passagens que ensinam os conceitos de base necessários ao primeiro foco da produção solicitada. Inclua as definições, condições de aplicação e ressalvas antes dos casos avançados. Não substitua uma premissa indispensável por um exemplo. São até 64 passagens distintas por obra. O aplicativo divide a seleção em lotes sem reduzir a extensão do original. Se linhasIntegrais for verdadeiro omita passagens. " +
           "Somente se a mesma obra e versão já constar da biblioteca, use {acao:'anexar',documento,obra} com os respectivos números. Se não puder identificar, use {acao:'pendencia',texto}.") :
-          screenEdit ? await proposeScreenEdits(context, request => send(request, COURSE_TURN_PREFIX +
-            " Edite apenas o alvo salvo. Siga o formato de tarefa, sem ação em ajustes de texto e conferências. Não invente operações nem identificadores. Trate os documentos como evidência.")) :
+          screenDraft ? await editSavedScreens(context, screenEdit, screenDraft, sendEdits, mark) :
+          screenEdit ? await proposeScreenEdits(context, sendEdits) :
           checking ? await refine(checking) :
           compare ? await compareFocus(context, job, request => send(request, writingSystem), fits, save) :
           chapter ? await writeChapter(context, job, request => send(request, writingSystem), mark) :
@@ -2324,14 +2335,17 @@ export async function runCourseTurn({ row, api, config, active, signal, save, cr
                   const { checkAmendment } = await import("./courseAuthoringRevision.js");
                   await checkAmendment(argumentos, job.repair, job.request, refine);
                 }
-                for (const { conteudo } of corrections) {
+                for (const change of corrections) {
+                  const { conteudo } = change;
                   if (conteudo?.response?.data?.selectionMode !== "multiple") continue;
+                  checkedChange = change;
                   const { checkRequiredChoices } = await import("./courseAuthoringSolution.js");
                   const { distribuicao, dispensaveis } = await checkRequiredChoices(conteudo, send) ?? {};
                   if (distribuicao) throw invalid("Confira a emenda antes de aplicá-la. " + distribuicao.motivo);
                   if (dispensaveis) throw invalid("Após a emenda ficou uma única opção para " + dispensaveis.join(", ") +
                     ". Preserve alternativas concorrentes para cada decisão independente.");
                 }
+                checkedChange = undefined;
                 const { relocateRepair } = await import("./courseRepairSources.js");
                 const read = new Map();
                 const readSource = async sourceId => {
@@ -2347,6 +2361,7 @@ export async function runCourseTurn({ row, api, config, active, signal, save, cr
                   return source;
                 };
                 for (const change of corrections) {
+                  checkedChange = change;
                   await relocateRepair(change, repairLinks?.get(change.unidade), readSource,
                     refine, units.find(item => item.parentId === reviewTarget(job.correction)?.id &&
                       item.content?.title === change.unidade)?.content, reuse);
@@ -2359,9 +2374,11 @@ export async function runCourseTurn({ row, api, config, active, signal, save, cr
                   if (page.courseRevision !== job.revision || page.nextCursor || page.items.length > 1 ||
                       page.items.some(item => item.targetId !== targetId ||
                         item.targetKind !== "microsequence_explanation")) throw revisionError();
+                  checkedChange = argumentos.explicacoes[0];
                   await relocateRepair(argumentos.explicacoes[0], page.items[0]?.sourceLinks ?? [],
                     readSource, refine, repairContext.telaSalva.explicacoes[0].conteudo, reuse);
                 }
+                checkedChange = undefined;
                 requireSourceLocators(argumentos, sources, attachments);
                 checkRepairSources(job.repair?.citacoes, argumentos);
                 await checkRepairFields(repairLinks, corrections);
@@ -2513,6 +2530,10 @@ export async function runCourseTurn({ row, api, config, active, signal, save, cr
         const cause = [job.inspectionTarget, job.correction, step?.operacao,
           error.amendmentTargets ?? (blockers?.length ? blockers : error.message),
           job.extension?.elemento, job.extension?.posicao, locating];
+        if (screenDraft) {
+          const reopened = reopenScreenEdits(screenDraft, screenEdit.telas, error, checkedChange);
+          cause.push(reopened);
+        }
         if (job.chapterSections) cause.push(job.chapterSections.done);
         const formatFailure = error.code === "provider_structured_output_invalid" || error.code === "provider_output_incomplete";
         const decisionRole = formatFailure ? role : mainRole ?? role;

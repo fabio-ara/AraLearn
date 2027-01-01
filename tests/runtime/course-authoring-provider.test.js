@@ -108,6 +108,20 @@ test("o Flash 1214 abre espaço extra só ao recuperar uma resposta de autoria t
   assert.deepEqual(budgets, [16384, 24576]);
 });
 
+test("a reescrita de uma tela recebe espaço de produção e a conferência conserva o limite focal", async () => {
+  const config = { providerId: "vercel", model: "deepseek/deepseek-v4.1-flash-1214", apiKey: SECRET };
+  const sent = [];
+  for (const operacao of ["editar_tela", "fundamentar_emenda"]) {
+    await inferCourseTurn(params({ config, context: { etapa: "revisao", proximoPasso: { operacao } },
+      fetchImpl: async (_url, init) => {
+        const request = JSON.parse(init.body);
+        sent.push([request.max_tokens, request.reasoning.effort]);
+        return responseJson(successPayload({ ok: true }, config.model));
+      } }));
+  }
+  assert.deepEqual(sent, [[16384, "max"], [8192, "max"]]);
+});
+
 test("uma conferência interrompida por comprimento preserva os dados e o esforço no reenvio focal", async () => {
   const config = { providerId: "vercel", model: "deepseek/deepseek-v4.1-flash-1214", apiKey: SECRET };
   const sent = [];
