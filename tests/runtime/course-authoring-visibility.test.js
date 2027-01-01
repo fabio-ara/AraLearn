@@ -335,6 +335,7 @@ test("A comparação cruza o fim e o começo, teoria e prática distantes, e nã
     if (!c.recorte) {
       assert.equal(c.comparacao.leituras, calls.length);
       assert.deepEqual(c.comparacao.achados, [{ posicao: 1, trecho: "Condição", motivo: "Repor premissa" }]);
+      assert.deepEqual(c.telasEmDiscussao, [{ unidade: batch.unidades[0] }]);
       return { acao: "completar" };
     }
     calls.push(c.recorte.partes);
@@ -706,6 +707,44 @@ test("O rascunho repara somente a descrição longa antes de enviar o lote para 
   copy.aplicacaoPedagogica.praticas[1].oportunidade = oportunidade;
   assert.deepEqual(item, copy);
   await refine(assert.fail);
+});
+
+test("a segunda leitura da premissa distingue exposição, obra e regra criada para a atividade", async () => {
+  const { teachingRepair } = await import("../../src/assist/courseAuthoringComparison.js");
+  const proposal = { elemento: "teoria", posicao: 1, motivo: "Corrija o significado da contagem." };
+  const source = "A separação é feita pela cor da ficha.";
+  const passage = "Ao separar as quatro fichas o total original muda.";
+  const exercise = "A ficha amarela vale três pontos em qualquer lote.";
+  const context = { biblioteca: [{ trechos: [{ trecho: source }] }] };
+  const theory = { role: "theory", content: [resource(passage)] };
+  const material = { unidades: [{ posicao: 1, conteudo: theory },
+    { posicao: 2, conteudo: { role: "practice", content: [resource(exercise)] } }] };
+  const backup = structuredClone(material);
+  const check = (answer, omit = false) => teachingRepair(proposal, context, material, async query => {
+    assert.deepEqual(query.teoriaEmEdicao, omit ? undefined : theory);
+    if (query.proximoPasso.operacao === "verificar_base") {
+      assert.equal(query.atividades, undefined);
+      return { tipo: "sem_base" };
+    }
+    assert.equal(query.proximoPasso.operacao, "examinar_premissa");
+    assert.deepEqual(query.atividades, material.unidades.slice(1));
+    assert.deepEqual(query.fontes, [source]);
+    return answer;
+  }, query => !omit || !query.teoriaEmEdicao);
+  const editorial = { decisao: "ensino", tipo: "editorial", trecho: passage, motivo: "A separação não muda o lote." };
+  const grounded = { ...editorial, tipo: "fundamentada", trecho: source };
+  assert.equal(await check(editorial), proposal);
+  assert.equal(await check(grounded), proposal);
+  assert.equal(await check(grounded, true), proposal);
+  await assert.rejects(check(editorial, true), /Confira a regra/);
+  for (const invalid of [
+    { ...editorial, trecho: exercise }, { ...editorial, trecho: source }, { ...editorial, motivo: "" },
+    { ...grounded, trecho: exercise }, { ...grounded, trecho: passage }, { decisao: "ensino" }, { decisao: "pendencia" }
+  ]) await assert.rejects(check(invalid), /Confira a regra/);
+  const reason = "A pontuação não foi estabelecida.";
+  assert.deepEqual(await check({ decisao: "pratica", posicao: 2, trecho: exercise, motivo: reason }),
+    { elemento: "pratica", posicao: 2, motivo: reason });
+  assert.deepEqual(material, backup);
 });
 
 test("Uma convenção da atividade não vira regra geral na correção da teoria", async () => {
