@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { amendDraft, compareFocus, distinguishPractices, fitDraft, fitsFocus, practiceConflict, locateFinding, readPractices, checkResolution, verifyFindings } from "../../src/assist/courseAuthoringComparison.js";
+import { amendDraft, chapterIssue, compareFocus, distinguishPractices, fitDraft, fitsFocus, practiceConflict, locateFinding, readPractices, checkResolution, verifyFindings } from "../../src/assist/courseAuthoringComparison.js";
 import { assembleFocus, describeFocus, fitCourseContext, composeContext, transportMaterial } from "../../src/assist/courseAuthoringSteps.js";
 import { COURSE_TURN_PREFIX, inferCourseTurn } from "../../src/assist/courseAuthoringProvider.js";
 
@@ -41,6 +41,51 @@ function editing() {
       posicao, trecho: "aparece em dobro", motivo: "O código já foi lançado." })) }] } };
   return { material: transportMaterial(batch), job, view: request(batch) };
 }
+
+test("a revisão distingue células da mesma tabela sem renovar tentativas por uma nova citação do mesmo campo", async () => {
+  const { stalled, recordUsage } = await import("../../src/assist/courseAuthoringProgress.js");
+  const { material } = editing();
+  const table = practice(1, 1).conteudo.content[0];
+  table.data.rows = [["Corte das bobinas", "Reduzir duas voltas"], ["Revisão", "Avaliar duas voltas"]];
+  material.explicacoes[0].conteudo.content.push({ ...table, id: "bobinas" });
+  const job = { revision: 4 };
+  const comparison = { reviews: [{ checked: ["Reduzir", "Reduzir duas", "Avaliar", "duas voltas"]
+    .map(trecho => ({ posicao: 0, trecho })) }] };
+  const check = async quote => {
+    const { evidence, attempt } = await chapterIssue(comparison, material, quote);
+    return stalled(job, "materializar_parte", ["completar", "capitulo"], attempt, evidence);
+  };
+  assert.equal(await check("Reduzir"), false);
+  for (let i = 0; i < 4; i++) recordUsage(job, "materializar_parte", { input: 1000 });
+  assert.equal(await check("Avaliar"), false);
+  table.data.rows[1][1] = "Avaliar três voltas";
+  assert.equal(await check("Reduzir duas"), true);
+  table.data.rows[0][1] = "Reduzir duas voltas agora";
+  assert.equal(await check("Reduzir"), true);
+  table.data.rows[1][1] = "Avaliar duas voltas";
+  assert.equal(await chapterIssue(comparison, material, "duas voltas"), undefined);
+  assert.equal(await chapterIssue(comparison, material, "bobinas"), undefined);
+  assert.equal(await chapterIssue(comparison, material, "um trecho ausente"), undefined);
+});
+
+test("a comparação conserva passagens citadas e evita recortes provocados por material alheio à aula", async () => {
+  const batch = makeBatch();
+  batch.explicacoes[0].conteudo.content.push(resource("p".repeat(111000)));
+  const view = request(batch);
+  const needed = { local: "§ 4", trecho: "Cinco peças foram retiradas." };
+  view.biblioteca = [{ numero: 1, trechos: [{ local: "§ 3", trecho: "r".repeat(75000) }, needed] }];
+  assert.equal(fits(view), false);
+  assert.ok(size(view.biblioteca) < 89000);
+  let calls = 0;
+  await compareFocus(view, { revision: 3 }, async req => {
+    calls++;
+    assert.ok(fits(req));
+    assert.deepEqual(req.loteEmEdicao, view.loteEmEdicao);
+    assert.deepEqual(req.biblioteca[0].trechos, [needed]);
+    return { acao: "gravar" };
+  }, fits, assert.fail);
+  assert.equal(calls, 1);
+});
 
 test("uma emenda conjunta conserva os blocos, a classificação, os vínculos e a prática sem achado", async () => {
   const { material, job, view } = editing();

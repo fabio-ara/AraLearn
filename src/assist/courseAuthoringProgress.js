@@ -41,12 +41,20 @@ export function canDivideChapter(job, usage) {
 export function canAmendChapter(job, usage) {
   const last = usage?.at(-1);
   const focus = job?.material?.microssequencia;
-  return Boolean(focus && job.progress?.halted && job.progress.refusal?.codigo === "provider_output_incomplete" &&
+  const cut = job?.progress?.refusal?.codigo === "provider_output_incomplete" && last?.finishReason === "length";
+  // Older comparisons treated every correction in the chapter as one
+  // problem. Only a completed comparison can supply a more specific target.
+  const review = job?.comparison;
+  const located = !review?.targetChecked && review?.version && review.reviews?.length &&
+    review.reviews.every(r => r?.inputs && Array.isArray(r.checked)) &&
+    review.reviews.some(r => r.checked.some(f => f.posicao === 0 && f.trecho?.trim().length >= 4)) &&
+    last?.finishReason === "stop" && !job.progress?.refusal && job.progress?.issues?.length;
+  return Boolean(focus && job.progress?.halted && (cut || located) &&
     job.scope === "producao" && job.extension?.elemento === "capitulo" && !job.attemptedTextRepair &&
     !job.pending && !job.uncertain && !job.correction && !job.reapply && !job.inspectionTarget &&
     job.bound?.some(t => t.title === focus) && job.design?.focus === focus &&
     job.material.explicacoes?.[0]?.conteudo?.content?.length &&
-    last?.operation === "materializar_parte" && last.finishReason === "length");
+    last?.operation === "materializar_parte");
 }
 
 // The former transfer check used the conversation contract. Only resume

@@ -760,7 +760,8 @@ test("Conferir a emenda mantém a competência 3 quando o item correspondente do
   prior.requisito = 4;
   assert.equal(reviewPreviousChoices(review, "Escolha."), undefined);
 });
-test("uma emenda cortada retoma pela tela do capítulo e volta à conferência sem gravar", async () => {
+for (const interrupted of ["corte", "revisão"]) {
+test("uma emenda interrompida por " + interrupted + " volta à conferência sem gravar", async () => {
   const f = fixture({ count: 0 });
   const row = await f.accepted(focus, "producao", true);
   const { plan } = await f.api.loadAuthoringPlan();
@@ -781,13 +782,30 @@ test("uma emenda cortada retoma pela tela do capítulo e volta à conferência s
       })) }] },
     progress: { halted: "Pausa", refusal: { codigo: "provider_output_incomplete" }, costs: {} }
   });
-  const { canAmendChapter } = await import("../../src/assist/courseAuthoringProgress.js");
+  const { canAmendChapter, fingerprint } = await import("../../src/assist/courseAuthoringProgress.js");
+  if (interrupted === "revisão") {
+    const old = await fingerprint([row.job.revision, "materializar_parte", ["completar", "capitulo", null, null, null, [], []], null]);
+    row.usage[0].finishReason = "stop";
+    row.job.comparison = { version: "lote", reviews: [{ inputs: "leitura", checked: [
+      { posicao: 0, trecho: "Ausência de leitura", motivo: "O valor é desconhecido." }
+    ] }] };
+    row.job.progress = { reads: [], costs: {}, halted: "Pausa", issues: [{ key: old, versions: ["outro"] }] };
+    for (const comparison of [{ targetChecked: true }, { reviews: [null] }, { reviews: [{ inputs: "x", checked: [] }] }]) {
+      assert.equal(canAmendChapter({ ...row.job, comparison: { ...row.job.comparison, ...comparison } }, row.usage), false);
+    }
+    const unchanged = structuredClone(row);
+    unchanged.job.progress.issues[0].versions = [await fingerprint(unchanged.job.material)];
+    await assert.rejects(f.run(unchanged, []));
+    assert.equal(unchanged.job.comparison.targetChecked, true);
+    assert.equal(canAmendChapter(unchanged.job, unchanged.usage), false);
+    assert.ok(unchanged.job.progress.halted);
+  }
   assert.ok(canAmendChapter(row.job, row.usage));
   for (const patch of [{ attemptedTextRepair: true }, { extension: {} }, { pending: {} }, { uncertain: true },
     { design: { focus: "Outro" } }, { correction: true }, { scope: "revisao" }]) {
     assert.equal(canAmendChapter({ ...row.job, ...patch }, row.usage), false);
   }
-  assert.equal(canAmendChapter(row.job, [{ ...row.usage[0], finishReason: "stop" }]), false);
+  assert.equal(canAmendChapter(row.job, [{ ...row.usage[0], finishReason: interrupted === "corte" ? "stop" : "length" }]), false);
   const reopened = structuredClone(row);
   const pause = new Error("próxima etapa");
   const texto = "Sem leitura, não se sabe se o valor era zero.";
@@ -798,8 +816,10 @@ test("uma emenda cortada retoma pela tela do capítulo e volta à conferência s
   }, () => { throw pause; }]), pause);
   assert.deepEqual(reopened.job.material.explicacoes[0].conteudo.content.map(item => item.data.text), ["Trecho", texto]);
   assert.equal(reopened.job.extension, undefined);
+  if (interrupted === "revisão") assert.equal(reopened.job.progress.issues.length, 2);
   assert.equal(f.calls.some(c => ["salvar_parte", "materializar_parte", "vincular_repertorio_instrucional"].includes(c.name)), false);
 });
+}
 
 test("retomar a conferência de atividades recupera o rascunho sem repetir a redação nem gravar antes da revisão", async () => {
   const f = fixture({ count: 0 });

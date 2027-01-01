@@ -196,7 +196,10 @@ function pieces(batch) {
   return blocks;
 }
 
-const partialTask = "Compare somente as relações observáveis neste recorte da mesma versão. A posição capitulo identifica um recurso da Explicação, unidade.posicao indica a ordem original. Pode haver intervalos. Não suponha que o material ausente deste recorte falte no curso. Examine também a dependência entre as duas partes. Retorne {achados:[]} ou, para cada erro demonstrado, {achados:[{posicao,trecho,motivo}]}. Para o capítulo posicao é sempre 0, nunca o número do recurso. Para unidade use a posicao absoluta. Em trecho copie poucas palavras consecutivas da tela afetada e em motivo explique a falha específica e como corrigi-la. Não cite o texto da obra, das instruções ou do parecer do leitor no lugar do texto da aula. Não relate acertos como achados." + READING_TASK;
+const partialTask = "Compare somente as relações observáveis neste recorte da mesma versão. A posição capitulo identifica um recurso da Explicação, unidade.posicao indica a ordem original. Pode haver intervalos. Não suponha que o material ausente deste recorte falte no curso. Examine também a dependência entre as duas partes. Retorne {achados:[]} ou, para cada erro demonstrado, {achados:[{posicao,trecho,motivo}]}. Para o capítulo posicao é sempre 0, nunca o número do recurso. Para unidade use a posicao absoluta. Em trecho copie poucas palavras consecutivas da tela afetada e em motivo explique a falha específica e como corrigi-la. Não cite o texto da obra, das instruções ou do parecer do leitor no lugar do texto da aula. Não relate acertos como achados. " +
+  "Em questões, distinga o erro proposital de uma alternativa do erro da aula. Confira se a chave e o comentário de cada opção correspondem ao que ela de fato afirma. " +
+  "Compare as condições de casos diferentes sem transferir fatos de um para o outro. Só exija coerência dos dados locais quando forem o mesmo caso. " +
+  "Para cada problema registre uma vez a premissa que precisa mudar e em motivo indique os usos afetados. Não trate preferência de estilo como erro." + READING_TASK;
 
 function segmentContext(base, parts) {
   const tarefa = base.contestacao ? partialTask +
@@ -311,16 +314,36 @@ export async function verifyFindings(parts, findings, send, fits) {
 function citedLibrary(base, batch) {
   const items = [...batch.explicacoes, ...batch.unidades];
   const citations = items.flatMap(item => item.fontes ?? []);
-  if (citations.some(ref => !base.biblioteca.some(work => work.numero === ref.fonte))) return base;
+  if (!citations.length || citations.some(ref => !base.biblioteca.some(work => work.numero === ref.fonte))) return base;
   const biblioteca = base.biblioteca.flatMap(work => {
     const refs = citations.filter(ref => ref.fonte === work.numero);
     if (!refs.length) return [];
     if (!work.trechos || refs.some(ref => !ref.ancoras?.length)) return [work];
     const anchors = new Set(refs.flatMap(ref => ref.ancoras));
     const trechos = work.trechos.filter(entry => anchors.has(entry.local));
+    if (new Set(trechos.map(entry => entry.local)).size !== anchors.size) return [work];
     return [{ ...work, trechos, locais: work.locais?.filter(local => anchors.has(local)) }];
   });
   return { ...base, biblioteca, selecaoDaBiblioteca: "Obras e passagens citadas no lote. Para ler além da seleção use original." };
+}
+
+// Two passages in one chapter can require unrelated corrections. Use the
+// field in the rendered resource, never the wording of the criticism. A
+// repeated or unverified quote cannot buy another attempt.
+export async function chapterIssue(comparison, material, quote) {
+  const findings = comparison?.reviews?.flatMap(r => r?.checked ?? [])
+    .filter(f => f.posicao === 0 && typeof f.trecho === "string" && f.trecho.trim().length >= 4);
+  const finding = quote ? findings?.find(f => f.trecho === quote) : findings?.[0];
+  const chapter = material?.explicacoes?.[0]?.conteudo;
+  if (!finding || !chapter?.content?.length) return;
+  const { listCourseSourceOccurrenceTargets } = await import("../domain/courseSourceOccurrences.js");
+  const hits = listCourseSourceOccurrenceTargets(chapter, { targetKind: "microsequence_explanation" })
+    .filter(field => field.text.includes(finding.trecho));
+  if (hits.length !== 1) return;
+  const [field] = hits;
+  const position = chapter.content.findIndex(block => block.id === field.resourceId);
+  if (position < 0) return;
+  return { evidence: ["capitulo", position + 1, field.path], attempt: field.text };
 }
 
 // A finding on a long draft should not require another transcription of the
@@ -355,6 +378,9 @@ export async function amendDraft(context, job, material, send, fits) {
     recusa: job.progress?.refusal?.codigo === "invalid_turn" ? job.progress.refusal.motivo : undefined,
     tarefa: "Corrija o problema principal e os demais achados confirmados destas telas juntos. Confira as premissas nas fontes e os usos derivados. " +
       "Um achado é uma hipótese. Preserve o que estiver correto. Revise também as consequências nos exemplos, tabelas, opções e comentários. " +
+      "Cada caso tem seus próprios dados. Ao mudar uma premissa comum, resolva cada caso com os participantes, condições e valores dele. " +
+      "Preserve o erro que o estudante deve identificar em cada alternativa incorreta. Corrija o comentário se ele atribui à opção algo que ela não diz. " +
+      "Confira se cada opção continua certa ou errada conforme a chave e se continua distinta das demais. Evite pistas de vocabulário, tamanho ou notação. " +
       "Cada campo traz [número,recurso,rótulo,texto]. A posição 0 é a Explicação. A numeração dos campos recomeça em cada tela. " +
       "Retorne somente {trocas:[{posicao,campo,texto}]} com o texto final inteiro de cada campo alterado, uma única vez por campo. " +
       "Use os números da tela e do campo. Não devolva as telas nem transcreva campos inalterados. Preserve as decisões e o gabarito. " +
@@ -400,8 +426,9 @@ export async function compareFocus(context, job, send, fits, save) {
   const version = await fingerprint([job.revision, job.pair, batch, rest.planoDoFoco,
     rest.pedido, rest.mandato, rest.biblioteca, rest.evidencias, rest.proximoPasso, rest.resolucoes, rest.contratos]);
   let base = { ...rest, versaoDoLote: version };
-  if (base.biblioteca?.length && bytes(base.biblioteca) > FOCUS_BUDGET / 2 &&
-      !fits({ ...base, loteEmEdicao, tarefa })) base = citedLibrary(base, batch);
+  // A library smaller than half a request can still force many extra
+  // pairs. Keep the cited editions and passages before partitioning.
+  if (base.biblioteca?.length && !fits({ ...base, loteEmEdicao, tarefa })) base = citedLibrary(base, batch);
   // Resolve a collision with the two complete practices first. This
   // operation cannot commit. The whole focus is compared after the edit.
   const conflict = context.conflitoDePratica;
@@ -447,7 +474,7 @@ export async function compareFocus(context, job, send, fits, save) {
   const decision = { ...base, comparacao: { leituras: windows.length, achados: [...findings.values()],
     ordem: batch.unidades.map(u => ({ posicao: u.posicao, titulo: u.conteudo.title, ensino: u.aplicacaoPedagogica })) },
     tarefa: "Você já leu todos os componentes desta versão em recortes cruzados. Reúna os achados em comparacao. Resolva o primeiro erro demonstrado antes de gravar. " + (findings.size
-      ? "Há achados pendentes. Responda {acao:'completar',elemento:'capitulo'|'teoria'|'pratica',posicao,motivo}. Se o achado é da posição 0 corrija o capítulo e omita posicao. Se é de unidade indique exatamente sua posição existente. Não transfira o achado para outra tela. Se o diagnóstico não se sustenta, peça nova verificação com {acao:'pendencia',texto} e fundamente a divergência."
+      ? "Há achados pendentes. Responda {acao:'completar',elemento:'capitulo'|'teoria'|'pratica',posicao,trecho,motivo}. Copie trecho do achado principal. Se o achado é da posição 0 corrija o capítulo e omita posicao. Se é de unidade indique exatamente sua posição existente. Não transfira o achado para outra tela. Se o diagnóstico não se sustenta, peça nova verificação com {acao:'pendencia',texto} e fundamente a divergência."
       : tarefa) };
   if (!fits(decision)) throw tooLarge("A síntese completa das leituras ainda não cabe na decisão.");
   const choice = await send(decision);

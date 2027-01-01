@@ -189,6 +189,105 @@ test("a posição errada de trecho único é detectada antes da comparação, se
   assert.equal(mark.recurso, 1);
 });
 
+function motor(text, mark) {
+  return { conteudo: { content: [{ package: "aralearn.resource.paragraph", data: { text } }] },
+    fontes: [{ fonte: 1, relacao: "supported_by", papeis: ["tecnica_conceitual"],
+      ancoras: ["Manual do motor, p. 8"], ocorrencias: [{ lugar: "conteudo", recurso: 1, ...mark }] }] };
+}
+
+test("a emenda que perde a passagem do capítulo e da unidade exige nova decisão sobre a obra", async () => {
+  const { amendTextFields } = await import("../../src/assist/courseAuthoringInspection.js");
+  const original = "Inspecione a correia do motor.";
+  const item = motor(original, { trecho: "correia do motor" });
+  const draft = steps.transportMaterial({ explicacoes: [item], unidades: [structuredClone(item)] });
+  assert.deepEqual(await steps.localCitationFaults(draft), []);
+  const texto = "Inspecione o filtro de óleo.";
+  for (const entry of [draft.explicacoes[0], draft.unidades[0]]) {
+    await amendTextFields(entry.conteudo, [{ campo: 1, modo: "substituir", texto }]);
+  }
+  const before = structuredClone(draft);
+  const faults = await steps.localCitationFaults(draft);
+  assert.deepEqual(faults, [{ unit: 1, code: "source_occurrence_not_located" },
+    { explanation: 1, code: "source_occurrence_not_located" }]);
+  for (const fault of faults) {
+    const selection = await steps.sourceChoices(draft, [fault]);
+    assert.equal(selection.group, fault.unit ? "unidades" : "explicacoes");
+    assert.equal(selection.exact, undefined);
+    assert.deepEqual(selection.sources, item.fontes);
+    assert.equal(steps.locationRequest(selection, { biblioteca: [] }), undefined);
+    const obra = { numero: 1, trechos: [{ local: item.fontes[0].ancoras[0], trecho: original }] };
+    const request = steps.locationRequest(selection, { biblioteca: [obra] });
+    assert.deepEqual(request.trechosDaAula, [{ id: "A1", lugar: "conteudo", recurso: 1, trecho: texto }]);
+    assert.deepEqual(request.biblioteca, [obra]);
+  }
+  assert.deepEqual(draft, before);
+});
+
+test("o contexto literal da ocorrência distingue repetições e não migra entre lugares", async () => {
+  const text = "Meça a folga a frio. Confira a folga a quente.";
+  const unit = motor(text, { lugar: "feedback", trecho: "folga", prefixo: "Meça a ", sufixo: " a frio" });
+  unit.conteudo.feedback = structuredClone(unit.conteudo.content);
+  const draft = { unidades: [unit], explicacoes: [] };
+  assert.deepEqual(await steps.localCitationFaults(draft), []);
+  for (const change of [text.replace("Meça", "Confira"), text.replace("frio", "quente")]) {
+    unit.conteudo.feedback[0].data.text = change;
+    const faults = await steps.localCitationFaults(draft);
+    assert.deepEqual(faults, [{ unit: 1, code: "source_occurrence_not_located" }]);
+    assert.equal((await steps.sourceChoices(draft, faults)).exact, undefined);
+  }
+  delete unit.conteudo.feedback;
+  assert.deepEqual(await steps.localCitationFaults(draft), [{ unit: 1, code: "source_occurrence_not_located" }]);
+});
+
+test("uma cópia em campo inteiro e outra dentro de uma frase não autorizam realocação", async () => {
+  const trecho = "filtro de óleo";
+  const unit = motor("Verifique a correia.", { trecho });
+  unit.conteudo.content.push(...motor(trecho).conteudo.content, ...motor("Troque o filtro de óleo.").conteudo.content);
+  const draft = { unidades: [unit], explicacoes: [] };
+  assert.deepEqual(await steps.localCitationFaults(draft), []);
+  assert.equal((await select(draft)).exact, undefined);
+  unit.conteudo.content = [];
+  unit.conteudo.title = trecho;
+  const faults = await steps.localCitationFaults(draft);
+  assert.deepEqual(faults, [{ unit: 1, code: "source_occurrence_not_located" }]);
+  assert.equal(await steps.sourceChoices(draft, faults), undefined);
+});
+
+test("a repetição literal na mesma folha exige nova decisão antes da gravação", async () => {
+  const trecho = "folga";
+  const text = "Meça a folga a frio. Confira a folga a quente.";
+  const unit = motor(text, { trecho });
+  const draft = { unidades: [unit], explicacoes: [] };
+  const faults = await steps.localCitationFaults(draft);
+  assert.deepEqual(faults, [{ unit: 1, code: "source_occurrence_not_located" }]);
+  const selection = await steps.sourceChoices(draft, faults);
+  assert.equal(selection.exact, undefined);
+  const full = selection.choices.find(c => c.trecho === text);
+  assert.ok(full);
+  const fixed = steps.replaceOccurrences(draft, selection,
+    steps.locatePassages(selection, { vinculos: [["A" + full.numero]] }));
+  assert.deepEqual(fixed.unidades[0].fontes[0].ocorrencias, [{ lugar: "conteudo", recurso: 1, trecho: text }]);
+  assert.deepEqual(await steps.localCitationFaults(fixed), []);
+});
+
+test("o capítulo realoca só a ocorrência inequívoca e deixa cópias ambíguas ao serviço", async () => {
+  const trecho = "troca do filtro";
+  const item = motor("Faça a " + trecho + " a cada 10 mil km.", { trecho });
+  item.conteudo.content.unshift(...motor("Confira o nível do óleo.").conteudo.content);
+  const draft = { explicacoes: [item], unidades: [] };
+  const faults = await steps.localCitationFaults(draft);
+  assert.deepEqual(faults, [{ explanation: 1, code: "source_occurrence_not_located" }]);
+  const selection = await steps.sourceChoices(draft, faults);
+  assert.ok(selection.exact);
+  const fixed = steps.replaceOccurrences(draft, selection, steps.locatePassages(selection, { vinculos: selection.exact }));
+  assert.deepEqual(fixed.explicacoes[0].fontes[0].ocorrencias, [{ lugar: "conteudo", recurso: 2, trecho }]);
+  assert.deepEqual(await steps.localCitationFaults(fixed), []);
+  item.conteudo.content.push(...motor("A " + trecho + " usa junta nova.").conteudo.content);
+  assert.deepEqual(await steps.localCitationFaults(draft), []);
+  const forced = [{ code: "source_occurrence_not_located", explanation: 1 }];
+  assert.equal((await steps.sourceChoices(draft, forced)).exact, undefined);
+});
+
 test("um local da obra em alvo é um erro anterior à comparação, um rótulo de parte é legítimo", async () => {
   const draft = lesson();
   const mark = { lugar: "conteudo", recurso: 1, trecho: "Observe a condição do registro.", alvo: "Título" };

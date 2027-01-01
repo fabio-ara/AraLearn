@@ -7,6 +7,17 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.159] - 2026-12-31
+
+### Corrigido
+
+- A revisão distingue correções em campos diferentes do mesmo capítulo.
+  Se a conversa parou por confundi-las, o rascunho pode ser retomado.
+- Antes de comparar as aulas, o aplicativo confere se os trechos
+  associados às fontes ainda aparecem no material em edição.
+- Para rever uma aula extensa, a IA pode consultar apenas as obras e
+  passagens citadas nela, preservando a consulta ao original.
+
 ## [0.0.158] - 2026-12-31
 
 ### Corrigido
