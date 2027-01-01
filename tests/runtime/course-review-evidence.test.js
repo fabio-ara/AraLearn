@@ -113,6 +113,54 @@ test("traceFinding vincula a decisão a cada tela original e limita o escopo da 
   await assert.rejects(() => traceFinding(view, repair, request, async () => misplaced),
     { code: "invalid_turn" });
 
+  const partial = structuredClone(misplaced);
+  partial.telas.pop();
+  const lookups = [];
+  const complete = await traceFinding(view, repair, request, async query => {
+    lookups.push(query);
+    if (!query.revisar) return partial;
+    assert.deepEqual(query.telas.map(t => t.numero), [0, 2]);
+    assert.equal(query.premissa, answer.premissa);
+    assert.equal(query.contraprova, answer.contraprova);
+    assert.equal(query.revisar[0].efeito, "corrigir");
+    assert.equal(query.revisar[1].efeito, undefined);
+    return { telas: [answer.telas[2], answer.telas[0]] };
+  });
+  assert.equal(lookups.length, 2);
+  assert.deepEqual(complete, result);
+
+  const unchanged = { ...answer.telas[1], trecho: "outra tela" };
+  for (const replacement of [
+    [], [unchanged], [answer.telas[1], answer.telas[1]], [answer.telas[0]],
+    [{ ...answer.telas[1], efeito: "corrigir" }]
+  ]) {
+    await assert.rejects(traceFinding(view, repair, request, async query => query.revisar
+      ? { telas: replacement }
+      : { ...answer, telas: [answer.telas[0], unchanged, answer.telas[2]] }),
+    { code: "invalid_turn", checkOnly: true });
+  }
+  const stop = { pendencia: "Não há medida para a comparação." };
+  assert.deepEqual(await traceFinding(view, repair, request, async query => query.revisar ? stop : partial), stop);
+  const summary = await traceFinding(view, repair, request, async query => query.revisar
+    ? { premissa: "Diferente", contraprova: answer.contraprova }
+    : { ...answer, contraprova: { caso: answer.contraprova } });
+  assert.deepEqual(summary, result);
+
+  for (const code of ["assistance_input_too_large", "provider_output_incomplete"]) {
+    const groups = [];
+    assert.deepEqual(await traceFinding(view, repair, request, async query => {
+      const numbers = query.telas.map(t => t.numero);
+      groups.push(numbers);
+      if (numbers.length === 3) throw Object.assign(new Error("Limite de tamanho"), { code });
+      if (!numbers.includes(0)) {
+        assert.equal(query.premissa, answer.premissa);
+        assert.equal(query.contraprova, answer.contraprova);
+      }
+      return { ...answer, telas: numbers.map(n => answer.telas[n]) };
+    }), result);
+    assert.deepEqual(groups, [[0, 1, 2], [0, 1], [2]]);
+  }
+
   const preserved = structuredClone(answer);
   preserved.telas.forEach(item => { item.efeito = "preservar"; });
   assert.match((await traceFinding(view, repair, request, async () => preserved)).pendencia,
@@ -463,7 +511,7 @@ test("checkRepairSources não confunde chave de campo com ocorrência citada", (
 test("uma ressalva nova ainda exige confirmar os exemplos derivados antes da gravação", async () => {
   const stale = "uma ficha preenchida garante a participação no passeio.";
   const fixed = "uma ficha preenchida permite solicitar a inscrição no passeio.";
-  const changes = { explicacoes: [{ conteudo: { title: "Inscrição", content: [
+  const changes = { explicacoes: [{ microssequencia: "Passeio", conteudo: { title: "Inscrição", content: [
     paragraph("A seleção depende das vagas disponíveis."), paragraph("Logo, " + stale, "exemplo")
   ] } }] };
   const repair = { premissa: "O formulário é condição suficiente?", contraprova: "A turma já está cheia." };
@@ -477,7 +525,8 @@ test("uma ressalva nova ainda exige confirmar os exemplos derivados antes da gra
         efeito: wrong ? "corrigir" : "preservar", motivo: wrong ? "O exemplo promete a vaga." : "Ainda depende de vaga." }] };
   };
   await assert.rejects(checkAmendment(changes, repair, "Ensine a regra.", review),
-    error => error.code === "invalid_turn" && error.message.includes(stale));
+    error => error.code === "invalid_turn" && error.message.includes(stale) &&
+      error.amendmentTargets?.length === 1 && error.amendmentTargets[0] === "Passeio");
   changes.explicacoes[0].conteudo.content[1].data.text = "Logo, " + fixed;
   await checkAmendment(changes, repair, "Ensine a regra.", review);
 });

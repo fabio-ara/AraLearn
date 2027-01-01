@@ -7,6 +7,13 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.166] - 2027-01-01
+
+### Corrigido
+
+- A revisão de uma aula salva volta a verificar se o formato das alternativas permite acertar sem consultar os dados. A tentativa inicial continua independente do gabarito.
+- Quando falta localizar uma passagem, a revisão pode conferir a citação na tela correspondente sem repetir as leituras já justificadas. Uma correção ainda sem apoio continua bloqueada.
+
 ## [0.0.165] - 2027-01-01
 
 ### Corrigido

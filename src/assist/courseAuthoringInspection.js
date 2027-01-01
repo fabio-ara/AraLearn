@@ -1,4 +1,4 @@
-import { fitsFocus } from "./courseAuthoringComparison.js";
+import { CHECK_CLUES, FIX_CLUES, choiceSignals, fitsFocus } from "./courseAuthoringComparison.js";
 import { studyModelBudget } from "../domain/studyModelBudgets.js";
 import { containsPassage } from "./courseAuthoringRevision.js";
 import { explanationReconciliationTargets, locateExplanationPassage } from "../domain/courseExplanationReconciliation.js";
@@ -301,15 +301,16 @@ function textChoice(response) {
 
 export async function repairFields(units, links) {
   const { listCourseSourceOccurrenceTargets } = await import("../domain/courseSourceOccurrences.js");
-  return units.filter(item => item.studyUnit).map(({ studyUnit }) => ({
-    unidade: studyUnit.title,
+  const signals = choiceSignals(units.map(item => item.studyUnit));
+  return units.flatMap(({ studyUnit }, i) => !studyUnit ? [] : [{
+    unidade: studyUnit.title, ...signals[i],
     gabaritoAtual: textChoice(studyUnit.response),
     campos: listCourseSourceOccurrenceTargets(studyUnit).map((item, i) => ({
       campo: i + 1, lugar: item.slot, elemento: item.label, texto: item.text,
       preservar: links?.get(studyUnit.title)?.flatMap(link => link.occurrences).filter(ref => ref.slot === item.slot &&
         ref.resourceId === item.resourceId && ref.path === item.path).map(ref => ref.quote)
     }))
-  }));
+  }]);
 }
 
 // Intervening reviews of another screen do not erase a failure here.
@@ -631,6 +632,11 @@ export async function previewApplication(job, index, corrections, send, savedUni
         "Confira a exatidão das premissas, a progressão, o exemplo e as formas de explicação já vinculadas. " +
         "Confronte mudancasConfirmadas com pedido, o conteúdo da unidade e as definições. Em motivo, explique primeiro o que a alteração mudou no sentido, inclusive em outros termos, condições ou referentes. Encerre o objeto com atendeu:true se o resultado respeita o pedido e mantém as premissas corretas ou atendeu:false se há qualquer contradição, omissão ou mudança alheia ao pedido. Tanto no acerto quanto na falha, responda somente {trecho,motivo,atendeu}, com trecho literal da nova redação e atendeu booleano. Se a forma de ensino mudou, acrescente alterar:true.";
     }
+  }
+  const signals = choiceSignals(changes.map(item => item.conteudo));
+  if (signals.some(Boolean)) {
+    prompt.indicios = signals.flatMap((signal, i) => signal ? [{ unidade: changes[i].unidade, ...signal }] : []);
+    prompt.tarefa += CHECK_CLUES + " Em motivo, explique por que a consulta ao caso continua indispensável. Se houver atalho, indique pendencia com os títulos anteriores em unidades.";
   }
   let result = await send(prompt);
   if (prompt.mudancasConfirmadas && !result?.pendencia) {
@@ -1142,7 +1148,7 @@ export async function editSavedScreens(context, editor, draft, send, mark) {
       telasEditaveis: [screen], tentativaAnterior: prior?.answer, recusa: prior?.reason,
       tarefa: context.tarefa + " Esta etapa trata só de “" + screen.titulo + "”. " +
         "As outras telas do pedido são tratadas separadamente. Use apenas os números globais da tela fornecida. " +
-        scope + replace + " " +
+        scope + replace + (screen.papel === "practice" ? FIX_CLUES : "") + " " +
         "Devolva a alteração completa desta tela em relação ao original. Se houver tentativaAnterior, corrija a causa da recusa e preserve os ajustes válidos." };
     // A cut in a single response can be recovered independently. Feedback
     // for a different screen must not be interpreted as an instruction.
@@ -1232,12 +1238,13 @@ export async function repairScreens(view, targets, allowReplacement = false) {
     add(structuredClone({ unidade: name, conteudo: { title, role, content, ...(response && { response }),
       ...(feedback && { feedback }), ...(topics && { topics }) } }));
   }
+  const signals = choiceSignals(entries.map(item => item.entry.conteudo));
   return {
     allowReplacement,
-    telas: entries.map(({ entry, title, before, start, end }) => {
+    telas: entries.map(({ entry, title, before, start, end }, i) => {
       const choice = entry.conteudo.response;
       const data = choice?.package === "aralearn.response.choice" && choice.data;
-      return { titulo: title, capitulo: Boolean(before), ...(!before && { papel: entry.conteudo.role }),
+      return { titulo: title, capitulo: Boolean(before), ...signals[i], ...(!before && { papel: entry.conteudo.role }),
         ...(Array.isArray(data?.answerIds) && { corretas: data.options.flatMap((option, i) => data.answerIds.includes(option.id) ? [i + 1] : []) }),
         tabelasOriginais: rowMatches(entry.conteudo.content, true),
         campos: fields.slice(start, end).map(item => item.public) };
@@ -1932,6 +1939,14 @@ export async function inspectScreen({ call, envelope, send, guard, target, focus
     leituraAtual: current, ensinoAnterior: stage === "leitura" && !view.consultaFacultativa ? teaching :
       previous.length ? previous : undefined,
     recusaAnterior: rejection && "Orientação ao revisor sobre uma resposta recusada. Não faz parte da aula. " + rejection };
+  if (observation?.response && screen.auditoriaPedagogica.basis?.studyUnits) {
+    const signals = choiceSignals(screen.auditoriaPedagogica.basis.studyUnits.map(item => item?.content));
+    const hint = signals[screen.alvo.unidade - 1];
+    if (hint) {
+      review.indicios = hint;
+      review.tarefa += CHECK_CLUES + " Se o indício se confirmar, registre um achado com uma citação literal da atividade. Caso contrário, explique em confronto qual dado é indispensável e por quê.";
+    }
+  }
   const requests = confrontationPages(tableReview(reviewPayload(review)), requestBytes);
   const judge = async request => {
     const value = await send(request, reader);

@@ -170,6 +170,39 @@ export function numericalClue(unit) {
   };
 }
 
+// Use visible text, never the key's position or the option ID, to
+// make each prediction. A run of hits warrants a check, not a finding.
+// Only an editor or a reviewer after the blind attempt sees these hints.
+export function choiceSignals(units) {
+  const sizes = units.map(unit => {
+    const block = unit?.response;
+    if (block?.package !== "aralearn.response.choice") return;
+    const { selectionMode, selectionCriterion, answerIds, options } = block.data ?? {};
+    if (selectionMode !== "single" || selectionCriterion !== "correct" || answerIds?.length !== 1 ||
+        !Array.isArray(options) || options.length < 3 ||
+        !options.every(item => typeof item?.text === "string" && (!item.kind || item.kind === "text"))) return;
+    const lengths = options.map(item => [...item.text.trim().replace(/\s+/gu, " ")].length);
+    const index = options.findIndex(o => o.id === answerIds[0]);
+    if (index < 0) return;
+    const other = lengths.filter((_, i) => i !== index);
+    const mode = lengths[index] > Math.max(...other) ? "longa" : lengths[index] < Math.min(...other) ? "curta" : null;
+    if (mode) return { mode, lengths };
+  });
+  return units.map((unit, i) => {
+    const indicioNumerico = numericalClue(unit);
+    const size = sizes[i];
+    const repeat = size && [sizes[i - 1], sizes[i + 1]].some(other => other?.mode === size.mode);
+    if (!indicioNumerico && !repeat) return;
+    return { ...(indicioNumerico && { indicioNumerico }), ...(repeat && {
+      extensao: { caracteres: size.lengths, motivo: "Escolher a alternativa mais " + size.mode +
+        " acerta esta e outra atividade vizinha sem consultar o caso. Verifique se a correta se destaca por acumular ressalvas ou explicações ausentes nas demais." }
+    }) };
+  });
+}
+
+export const CHECK_CLUES = " Teste os indícios de escolha sem os dados do caso. Verifique se a forma, a extensão, a maioria dos traços ou a repetição de valores permite acertar sem fazer a operação. Mude uma condição e verifique se o padrão continua apontando para a resposta antiga. A repetição ou a diferença de tamanho, isoladamente, não prova o atalho.";
+export const FIX_CLUES = CHECK_CLUES + " Se houver pista, preserve os dados e o raciocínio correto. Use alternativas comparáveis, baseadas em erros plausíveis. Deixe para os comentários a explicação da escolha. Não iguale mecanicamente o tamanho das frases.";
+
 const OPTION_DISPLAY = " No estudo, o aplicativo embaralha as opções de escolha. A posição na lista de autoria e os identificadores internos não aparecem como pistas. Não peça para reordenar essa lista. Teste a resposta pelo que o estudante lê em qualquer ordem.";
 
 export const READING_TASK = " Em loteEmEdicao, leia os componentes completos em ordem. Título, content, pergunta e opções chegam antes de responder. Gabarito, comentários de opções e feedback só chegam depois. Julgue o capítulo e as teorias como caminhos independentes. Para cada passo confira qual dificuldade ainda em aberto ele resolve. Verifique a origem e as condições de cada afirmação. Na prática derive a resposta dos dados efetivamente dados, sem completar a situação por suposição. Teste se cada decisão pedida faz falta para acertar. Tente também acertar só pelo título e pelas opções. Se o título dá a decisão, reescreva o título sem revelar o resultado. Se puder ignorar parte delas, separe as decisões ou faça uma decisão integrada que dependa de todas as condições. Não converta mera escolha em exigência de escrita. Se a prática exige aplicação nova, compare seus dados e pergunta com os exemplos já resolvidos em qualquer percurso. O aluno pode abrir a Explicação durante a tentativa. Se ela ou uma teoria já deu a resposta dessa mesma situação, não grave. Preserve o caso que o pedido ou a proposta reservou para o aluno e corrija o exemplo que o resolveu. Compartilhar uma regra, um resultado possível ou um conjunto de dados para OUTRA decisão não é antecipar a solução. Um pedido explícito de refazer o exemplo permite repeti-lo." + OPTION_DISPLAY;
@@ -414,6 +447,7 @@ export async function amendDraft(context, job, material, send, fits) {
   const { listCourseSourceOccurrenceTargets } = await import("../domain/courseSourceOccurrences.js");
   const { amendTextFields } = await import("./courseAuthoringInspection.js");
   const findings = draftFindings(job.comparison);
+  const signals = choiceSignals(entries.map(item => item?.conteudo));
   const screens = [];
   for (const posicao of new Set([target, ...findings.map(f => f.posicao)])) {
     const item = entries[posicao];
@@ -424,7 +458,7 @@ export async function amendDraft(context, job, material, send, fits) {
     })).filter(f => f.campos.length);
     if (!fields.length || posicao !== target && !achados.length) continue;
     const data = item.conteudo.response?.data;
-    screens.push({ posicao, titulo: item.conteudo.title, achados, indicioNumerico: numericalClue(item.conteudo),
+    screens.push({ posicao, titulo: item.conteudo.title, achados, ...signals[posicao],
       campos: fields.map((f, i) => [i + 1, f.resourceId, f.label, f.text]),
       corretas: data?.options?.filter(o => data.answerIds?.includes(o.id)).map(o => o.text) });
   }
@@ -442,7 +476,7 @@ export async function amendDraft(context, job, material, send, fits) {
       "Confira se cada opção continua certa ou errada conforme a chave e se continua distinta das demais. " +
       "Oculte os dados e tente adivinhar a chave pelas opções finais. Teste tanto a presença quanto a ausência de uma marca, inclusive na combinação das corretas. " +
       "Se isso revelar a solução, reconstrua os distratores com erros plausíveis que só os dados permitam distinguir. Não inverta a pista." + OPTION_DISPLAY +
-      " Se houver indicioNumerico, confira todos os valores das opções finais lado a lado. Quando a pista funcionar, mantenha os resultados do caso e refaça as opções incorretas e seus comentários até o padrão deixar de isolar a resposta. " +
+      FIX_CLUES + " Se houver indicioNumerico, confira todos os valores das opções finais lado a lado. Quando a pista funcionar, mantenha os resultados do caso e refaça as opções incorretas e seus comentários até o padrão deixar de isolar a resposta. " +
       "Cada campo traz [número,recurso,rótulo,texto]. A posição 0 é a Explicação. A numeração dos campos recomeça em cada tela. " +
       "Retorne somente {trocas:[{posicao,campo,texto}]} com o texto final inteiro de cada campo alterado, uma única vez por campo. " +
       "Use os números da tela e do campo. Não devolva as telas nem transcreva campos inalterados. Preserve as decisões e o gabarito. " +
@@ -585,6 +619,7 @@ export async function readPractices(context, job, material, send, save) {
   const all = [];
   const retained = {};
   const conflict = context.conflitoDePratica;
+  const signals = choiceSignals(material.unidades.map(item => item.conteudo));
   for (const entry of practices) {
     const unit = entry.conteudo;
     const sources = selections(entry, context.biblioteca);
@@ -636,7 +671,7 @@ export async function readPractices(context, job, material, send, save) {
     retained[key] = record;
     all.push({ posicao: entry.posicao, semAlternativas: record.prior, solucaoIndependente: record.answer,
       apoio: record.support, tarefasExclusivas: record.tasks, atalho: record.transfer?.result.problema,
-      indicioNumerico: numericalClue(unit) });
+      ...signals[material.unidades.indexOf(entry)] });
   }
   job.resolutions = retained;
   context.resolucoes = { atividades: all };
@@ -647,6 +682,7 @@ export async function readPractices(context, job, material, send, save) {
   if (all.some(item => item.atalho)) {
     context.tarefa += " Um leitor chegou à chave pelo atalho descrito. Preserve a operação e mude os dados e a conclusão em relação ao exemplo resolvido. Quando o caso da prática foi reservado pelo pedido, substitua o exemplo. Retire a pista ou separe a classificação de sua consequência. Só conteste demonstrando qual operação ainda é indispensável.";
   }
+  if (all.some(a => a.extensao)) context.tarefa += FIX_CLUES;
   if (all.some(a => a.indicioNumerico)) {
     context.tarefa += " Teste o indicioNumerico sem ver os dados. Se revelar a chave, corrija a prática no lugar. A repetição por si só é permitida. Se o indício não se sustenta, demonstre com a tarefa real por que os dados são indispensáveis.";
   }
