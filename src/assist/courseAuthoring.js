@@ -131,6 +131,15 @@ export function parseCourseProposal(value, row, index, map, saved) {
       bound.every(target => saved?.some(item => item.foco === target.number && item.unidades?.length))) {
     throw invalid("Todos os focos propostos já têm unidades. Para terminar a revisão ou corrigir, proponha revisao e delimite a edição. Para continuar produzindo, indique os focos planejados ainda sem aulas.");
   }
+  // An empty index alone cannot prove absence. The pending draft and
+  // its current focus must agree with the explicit count in the part.
+  if (escopo === "revisao" && row.question && row.job?.scope === "producao" &&
+      row.job.revision === turn.revision && bound?.some(target =>
+        target.title === row.job.material?.microssequencia && row.job.bound?.some(old => old.id === target.id) &&
+        index?.partes?.some(p => p.focos.some(f => f.titulo === target.title && f.unidades === 0)) &&
+        !saved?.some(s => s.foco === target.number && s.unidades?.length))) {
+    throw invalid("Ainda não há aula salva para o foco em rascunho. Para concluir o rascunho e salvar a aula, proponha producao no alcance solicitado. Se o pedido é só examinar uma aula existente, esclareça o alvo antes de prosseguir.");
+  }
   const reviewMode = escopo === "revisao" && ["diagnostico", "desdobrar"].includes(value.modoRevisao) ?
     value.modoRevisao : undefined;
   if (reviewMode && value.edicao != null) {
@@ -1013,7 +1022,7 @@ export async function runCourseTurn({ row, api, config, active, signal, save, cr
           producao: job.scope && job.scope !== "planejamento" ? guides.production : [] },
         contratos: guides.operations, guias: guides.guides,
         tarefa: !job.scope ? "Respeite o pedido. A ação propor é o único modo de apresentar uma alteração para aceite." +
-          (row.question && row.job.material ? " Se o estudante pedir para refazer o rascunho em pausa desde o início, inclua novoRascunho:true em propor e compare o efeito. Se puder aproveitar a redação em andamento, omita." : "") +
+          (row.question && row.job.material ? " Para continuar e corrigir o rascunho ainda não salvo, proponha producao. A ação revisao é para aulas já salvas. Se o estudante pedir para refazer o rascunho em pausa desde o início, inclua novoRascunho:true em propor e compare o efeito. Se puder aproveitar a redação em andamento, omita." : "") +
           (row.courseId && map?.length ? " Cada entrada de indiceConfirmado.ordem é um foco, não uma lição. Para preparar a parte sugerida na conversa, delimite exatamente os focos sugeridos. Exemplo para um único foco {acao:'propor',escopo:'producao',alcance:{tipo:'focos',numeros:[1]},texto:'síntese breve do que será feito',ate:'ponto de parada',pedidoExpresso:'citação literal',comparacao:'efeito da mudança em uma frase'}. Use revisao para alterar o material disponível. Evite reproduzir contagens. A lista exata será anexada pelo aplicativo." : "") :
           "A proposta já foi aceita. Execute agora pelas operações, sem propor de novo nem pedir autorização para etapas internas. " +
           (production && !job.newCourse ? "Preserve o plano salvo e os trechos alheios ao pedido. " :

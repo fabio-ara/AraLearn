@@ -68,6 +68,74 @@ test("a revisão distingue células da mesma tabela sem renovar tentativas por u
   assert.equal(await chapterIssue(comparison, material, "um trecho ausente"), undefined);
 });
 
+test("o número da opção no arquivo e seu identificador não são passagens lidas pelo aluno", async () => {
+  const unidade = practice(1, 1);
+  const data = unidade.conteudo.response.data;
+  data.options[0].id = "somente_escritor";
+  data.answerIds = ["somente_escritor"];
+  data.selectionMode = "single";
+  const finding = trecho => ({ posicao: 1, trecho, motivo: "Conferir" });
+  const verify = t => locateFinding([{ unidade }], finding(t));
+  for (const hidden of ["somente_escritor", "answerIds", "single", "aralearn.response.choice"]) {
+    assert.throws(() => verify(hidden), { code: "invalid_turn" });
+  }
+  for (const visible of ["Quanto resta", "10", "Restam dez."]) assert.deepEqual(verify(visible), finding(visible));
+  const checked = await verifyFindings([{ unidade }], [finding("somente_escritor")], async () =>
+    ({ locais: [{ posicao: 1, trecho: "Restam dez." }] }), fits);
+  assert.deepEqual(checked, [finding("Restam dez.")]);
+});
+
+test("a combinação de valores é um indício para o editor e admite contraprova", async () => {
+  const { numericalClue } = await import("../../src/assist/courseAuthoringComparison.js");
+  const batch = makeBatch();
+  const unit = batch.unidades[0].conteudo;
+  const data = unit.response.data;
+  Object.assign(data, { selectionMode: "single", selectionCriterion: "correct",
+    options: ["Azul 8, verde 3, soma 11", "Azul 5, verde 3, soma 8", "Azul 8, verde 2, soma 10", "Azul 2, verde 9, soma 11"]
+      .map((text, i) => ({ id: "abcd"[i], text, kind: "text", feedback: "Confira as peças." })) });
+  const hint = numericalClue(unit);
+  assert.equal(hint.trecho, data.options[0].text);
+  const context = request(transportMaterial(batch));
+  context.resolucoes = { atividades: [{ posicao: 1, solucaoIndependente: { coincide: true }, indicioNumerico: hint }] };
+  assert.throws(() => checkResolution(context, { acao: "gravar" }), /posição 1/u);
+  checkResolution(context, { acao: "gravar", contestacoes: [
+    { posicao: 1, trecho: "Quanto resta", motivo: "O aluno precisa produzir e justificar a conta antes da escolha." }] });
+  const job = { extension: { elemento: "pratica", posicao: 1, motivo: "Confira." } };
+  await amendDraft(context, job, transportMaterial(batch), async req => {
+    assert.deepEqual(req.telas[0].indicioNumerico, hint);
+    assert.match(req.tarefa, /embaralha as opções/u);
+    return { recompor: true };
+  }, fits);
+  data.options.reverse();
+  assert.deepEqual(numericalClue(unit), hint);
+  data.answerIds = ["c"];
+  assert.equal(numericalClue(unit), undefined);
+  data.answerIds = ["a"];
+  data.options[0].text = "Azul 5, verde 3, soma 8";
+  assert.equal(numericalClue(unit), undefined);
+  data.options.forEach((o, i) => { o.text = "Lote 4, saldo " + [4, 5, 6, 5][i]; });
+  assert.equal(numericalClue(unit), undefined);
+  data.options.forEach((o, i) => { o.text = ["10 e 8", "12 e 3", "5 e 5", "10 e 3"][i]; });
+  assert.ok(numericalClue(unit));
+  data.selectionMode = "multiple";
+  assert.equal(numericalClue(unit), undefined);
+});
+
+test("uma aula em rascunho exige proposta de produção e uma aula salva aceita revisão", async () => {
+  const { parseCourseProposal } = await import("../../src/assist/courseAuthoring.js");
+  const map = [{ id: "x", number: 1, lesson: "l", lessonNumber: 1, title: "Estoque" }];
+  const request = "Termine a aula de estoque.";
+  const row = { courseId: "c", documents: [], question: { request, revision: 1 },
+    job: { id: "j", revision: 1, scope: "producao", material: makeBatch(), bound: map, documentIds: [],
+      design: { focus: "Estoque" } } };
+  const parse = (escopo, unidades) => parseCourseProposal({ texto: request, escopo, ate: "Um foco.",
+    comparacao: "Mesma aula.", pedidoExpresso: request, alcance: { tipo: "focos", numeros: [1] } },
+    row, { partes: [{ focos: [{ titulo: "Estoque", unidades }] }] }, map);
+  assert.throws(() => parse("revisao", 0), /Ainda não há aula salva/u);
+  assert.ok(parse("producao", 0).resumeDraft);
+  assert.equal(parse("revisao", 2).scope, "revisao");
+});
+
 test("a comparação conserva passagens citadas e evita recortes provocados por material alheio à aula", async () => {
   const batch = makeBatch();
   batch.explicacoes[0].conteudo.content.push(resource("p".repeat(111000)));

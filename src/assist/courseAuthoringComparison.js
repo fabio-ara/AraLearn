@@ -144,7 +144,35 @@ export async function confirmDifference(context, projected, send, replacing = fa
 
 export const CONFLICT_TASK = "Em conflitoDePratica, as tarefas repetem a oportunidade declarada ou as alternativas. Considere cada requisito separadamente. Consulte outrasPraticas antes de atribuir à dupla uma operação exercitada por outra atividade. Confira as tarefas nas posições indicadas. O mesmo requisito pode voltar em casos distintos. Verifique se os dados sustentam a solução e se cada operação declarada é exigida antes da resposta, inclusive justificar e separar o caso criado do que a obra sustenta quando exigido. Corrija a primeira tarefa deficiente com {acao:'completar',elemento:'pratica',posicao,motivo}. Se ambas falham, comece pela primeira. Preserve os requisitos exclusivos. Se uma competência sair, ela volta à produção. Só se as duas atividades já são válidas e distintas, identifique cada decisão com {acao:'distinguir',distincoes:[{posicao,trecho,oportunidade}]}, uma por tarefa. Copie em trecho uma passagem literal exclusiva da pergunta ou dos dados, nunca do título, das opções ou do retorno. Explique em oportunidade, até 240 caracteres, a decisão específica. Só há justificativa autônoma quando a instrução pede formulá-la antes de escolher e o retorno permite comparar as razões. Isso não exige escrita registrada a menos que solicitada. Distinguir a origem exige uma decisão sobre ela, não basta informar a origem. Mudar nomes, títulos, ordem ou rótulos não muda a decisão. Identifique o que o aluno precisa decidir de diferente. Use uma ação na raiz, sem listas de operações. Não acrescente outra posição para contornar o conflito.";
 
-export const READING_TASK = " Em loteEmEdicao, leia os componentes completos em ordem. Título, content, pergunta e opções chegam antes de responder. Gabarito, comentários de opções e feedback só chegam depois. Julgue o capítulo e as teorias como caminhos independentes. Para cada passo confira qual dificuldade ainda em aberto ele resolve. Verifique a origem e as condições de cada afirmação. Na prática derive a resposta dos dados efetivamente dados, sem completar a situação por suposição. Teste se cada decisão pedida faz falta para acertar. Tente também acertar só pelo título e pelas opções. Se o título dá a decisão, reescreva o título sem revelar o resultado. Se puder ignorar parte delas, separe as decisões ou faça uma decisão integrada que dependa de todas as condições. Não converta mera escolha em exigência de escrita. Se a prática exige aplicação nova, compare seus dados e pergunta com os exemplos já resolvidos em qualquer percurso. O aluno pode abrir a Explicação durante a tentativa. Se ela ou uma teoria já deu a resposta dessa mesma situação, não grave. Preserve o caso que o pedido ou a proposta reservou para o aluno e corrija o exemplo que o resolveu. Compartilhar uma regra, um resultado possível ou um conjunto de dados para OUTRA decisão não é antecipar a solução. Um pedido explícito de refazer o exemplo permite repeti-lo.";
+// Try to select a whole answer without the question, key or data. A
+// single repeated quantity or one common column is not a demonstration.
+function recurringAnswer(options) {
+  if (!Array.isArray(options) || options.length < 3 || !options.every(o => o && (!o.kind || o.kind === "text") && typeof o.text === "string")) return;
+  const rows = options.map(o => o.text.match(/(?<![\p{L}\p{N}_])[+−-]?\d+(?:[.,]\d+)?%?/gu) ?? []);
+  if (!rows[0].length || rows.some(row => row.length !== rows[0].length)) return;
+  const columns = rows[0].flatMap((_, i) => rows.some(row => row[i] !== rows[0][i]) ? [i] : []);
+  if (columns.length < 2) return;
+  const matches = rows.flatMap((row, i) => columns.every(c =>
+    rows.some((other, j) => i !== j && other[c] === row[c])) ? [i] : []);
+  return matches.length === 1 ? options[matches[0]] : undefined;
+}
+
+// A match is a hypothesis for inspection, never a prohibition on
+// repetition. A justified activity can survive a misleading pattern.
+export function numericalClue(unit) {
+  if (unit?.response?.package !== "aralearn.response.choice") return;
+  const { selectionMode, selectionCriterion, answerIds, options } = unit.response.data ?? {};
+  if (selectionMode !== "single" || selectionCriterion !== "correct" || answerIds?.length !== 1) return;
+  const guess = recurringAnswer(options);
+  if (guess?.id && guess.id === answerIds[0]) return {
+    trecho: guess.text,
+    motivo: "Sem consultar a pergunta nem os dados, uma única opção reúne números que aparecem, um a um, na mesma posição em outras opções. A escolha coincide com a chave. Verifique se essa regularidade permite dispensar a operação pedida. Altere uma condição e confira se a pista ainda escolhe a resposta anterior."
+  };
+}
+
+const OPTION_DISPLAY = " No estudo, o aplicativo embaralha as opções de escolha. A posição na lista de autoria e os identificadores internos não aparecem como pistas. Não peça para reordenar essa lista. Teste a resposta pelo que o estudante lê em qualquer ordem.";
+
+export const READING_TASK = " Em loteEmEdicao, leia os componentes completos em ordem. Título, content, pergunta e opções chegam antes de responder. Gabarito, comentários de opções e feedback só chegam depois. Julgue o capítulo e as teorias como caminhos independentes. Para cada passo confira qual dificuldade ainda em aberto ele resolve. Verifique a origem e as condições de cada afirmação. Na prática derive a resposta dos dados efetivamente dados, sem completar a situação por suposição. Teste se cada decisão pedida faz falta para acertar. Tente também acertar só pelo título e pelas opções. Se o título dá a decisão, reescreva o título sem revelar o resultado. Se puder ignorar parte delas, separe as decisões ou faça uma decisão integrada que dependa de todas as condições. Não converta mera escolha em exigência de escrita. Se a prática exige aplicação nova, compare seus dados e pergunta com os exemplos já resolvidos em qualquer percurso. O aluno pode abrir a Explicação durante a tentativa. Se ela ou uma teoria já deu a resposta dessa mesma situação, não grave. Preserve o caso que o pedido ou a proposta reservou para o aluno e corrija o exemplo que o resolveu. Compartilhar uma regra, um resultado possível ou um conjunto de dados para OUTRA decisão não é antecipar a solução. Um pedido explícito de refazer o exemplo permite repeti-lo." + OPTION_DISPLAY;
 
 // For drafting, preserve the edited unit and nearby complete examples. The
 // absolute index and explicit lookup remain available even for distant units.
@@ -197,7 +225,7 @@ function pieces(batch) {
 }
 
 const partialTask = "Compare somente as relações observáveis neste recorte da mesma versão. A posição capitulo identifica um recurso da Explicação, unidade.posicao indica a ordem original. Pode haver intervalos. Não suponha que o material ausente deste recorte falte no curso. Examine também a dependência entre as duas partes. Retorne {achados:[]} ou, para cada erro demonstrado, {achados:[{posicao,trecho,motivo}]}. Para o capítulo posicao é sempre 0, nunca o número do recurso. Para unidade use a posicao absoluta. Em trecho copie poucas palavras consecutivas da tela afetada e em motivo explique a falha específica e como corrigi-la. Não cite o texto da obra, das instruções ou do parecer do leitor no lugar do texto da aula. Não relate acertos como achados. " +
-  "Em questões, distinga o erro proposital de uma alternativa do erro da aula. Confira se a chave e o comentário de cada opção correspondem ao que ela de fato afirma. " +
+  "Em questões, distinga o erro proposital de uma alternativa do erro da aula. Confira se a chave e o comentário de cada opção correspondem ao que ela de fato afirma. Confira se o comentário resolve a dúvida e distingue a tentativa do resultado correto. " +
   "Confira se a presença ou ausência de uma marca nas opções basta para acertar sem consultar o caso. Não confunda uma solução pelos dados com um atalho. " +
   "Compare as condições de casos diferentes sem transferir fatos de um para o outro. Só exija coerência dos dados locais quando forem o mesmo caso. " +
   "Para cada problema registre uma vez a premissa que precisa mudar e em motivo indique os usos afetados. Não trate preferência de estilo como erro." + READING_TASK;
@@ -265,6 +293,21 @@ export function comparisonWindows(base, batch, fits) {
   return windows;
 }
 
+// A property name, package, ID or marking key is not a passage. Look
+// within a single field, including displayed code and later commentary.
+function hasPassage(part, quote) {
+  const includes = value => typeof value === "string" ? value.includes(quote) :
+    value && typeof value === "object" && Object.entries(value).some(([key, item]) =>
+      !/^(?:id|ids|package|version|kind|role)$|Ids?$/u.test(key) && includes(item));
+  const screen = part.unidade?.conteudo;
+  if (!screen) return includes([part.titulo, part.recurso]);
+  const data = screen.response?.data;
+  const response = screen.response?.package === "aralearn.response.choice"
+    ? [data?.question, data?.options?.map(o => [o.text, o.code, o.feedback])]
+    : screen.response;
+  return includes([screen.title, screen.content, response, screen.feedback]);
+}
+
 // Never silently reassign a criticism. A chapter resource number is not
 // a unit number. Accept it only if the quoted passage identifies exactly
 // that one chapter block, without any possible unit match.
@@ -272,8 +315,7 @@ export function locateFinding(parts, item) {
   const { posicao, trecho, motivo } = item ?? {};
   if (Number.isSafeInteger(posicao) && typeof trecho === "string" && trecho.trim() &&
       typeof motivo === "string" && motivo.trim()) {
-    const quoted = JSON.stringify(trecho).slice(1, -1);
-    const matches = parts.filter(p => JSON.stringify(p.unidade?.conteudo ?? [p.titulo, p.recurso]).includes(quoted));
+    const matches = parts.filter(p => hasPassage(p, trecho));
     if (matches.some(p => (p.unidade?.posicao ?? 0) === posicao)) return { posicao, trecho, motivo };
     if (matches.length === 1 && matches[0].capitulo === posicao) return { posicao: 0, trecho, motivo };
   }
@@ -382,7 +424,7 @@ export async function amendDraft(context, job, material, send, fits) {
     })).filter(f => f.campos.length);
     if (!fields.length || posicao !== target && !achados.length) continue;
     const data = item.conteudo.response?.data;
-    screens.push({ posicao, titulo: item.conteudo.title, achados,
+    screens.push({ posicao, titulo: item.conteudo.title, achados, indicioNumerico: numericalClue(item.conteudo),
       campos: fields.map((f, i) => [i + 1, f.resourceId, f.label, f.text]),
       corretas: data?.options?.filter(o => data.answerIds?.includes(o.id)).map(o => o.text) });
   }
@@ -394,10 +436,11 @@ export async function amendDraft(context, job, material, send, fits) {
     tarefa: "Corrija o problema principal e os demais achados confirmados destas telas juntos. Confira as premissas nas fontes e os usos derivados. " +
       "Um achado é uma hipótese. Preserve o que estiver correto. Revise também as consequências nos exemplos, tabelas, opções e comentários. " +
       "Cada caso tem seus próprios dados. Ao mudar uma premissa comum, resolva cada caso com os participantes, condições e valores dele. " +
-      "Preserve o erro que o estudante deve identificar em cada alternativa incorreta. Corrija o comentário se ele atribui à opção algo que ela não diz. " +
+      "Preserve um erro plausível nas alternativas incorretas. Refaça o comentário de cada opção alterada. Explique em linguagem direta onde a tentativa errou e como chegar à conclusão correta com os dados. Confira as contas e o sentido das frases. Não deixe a solução em aberto nem apresente o cálculo errado como orientação. " +
       "Confira se cada opção continua certa ou errada conforme a chave e se continua distinta das demais. " +
       "Oculte os dados e tente adivinhar a chave pelas opções finais. Teste tanto a presença quanto a ausência de uma marca, inclusive na combinação das corretas. " +
-      "Se isso revelar a solução, reconstrua os distratores com erros plausíveis que só os dados permitam distinguir. Não inverta a pista. " +
+      "Se isso revelar a solução, reconstrua os distratores com erros plausíveis que só os dados permitam distinguir. Não inverta a pista." + OPTION_DISPLAY +
+      " Se houver indicioNumerico, confira todos os valores das opções finais lado a lado. Quando a pista funcionar, mantenha os resultados do caso e refaça as opções incorretas e seus comentários até o padrão deixar de isolar a resposta. " +
       "Cada campo traz [número,recurso,rótulo,texto]. A posição 0 é a Explicação. A numeração dos campos recomeça em cada tela. " +
       "Retorne somente {trocas:[{posicao,campo,texto}]} com o texto final inteiro de cada campo alterado, uma única vez por campo. " +
       "Use os números da tela e do campo. Não devolva as telas nem transcreva campos inalterados. Preserve as decisões e o gabarito. " +
@@ -583,7 +626,8 @@ export async function readPractices(context, job, material, send, save) {
     } else delete record.transfer;
     retained[key] = record;
     all.push({ posicao: entry.posicao, semAlternativas: record.prior, solucaoIndependente: record.answer,
-      apoio: record.support, tarefasExclusivas: record.tasks, atalho: record.transfer?.result.problema });
+      apoio: record.support, tarefasExclusivas: record.tasks, atalho: record.transfer?.result.problema,
+      indicioNumerico: numericalClue(unit) });
   }
   job.resolutions = retained;
   context.resolucoes = { atividades: all };
@@ -593,6 +637,9 @@ export async function readPractices(context, job, material, send, save) {
   }
   if (all.some(item => item.atalho)) {
     context.tarefa += " Um leitor chegou à chave pelo atalho descrito. Preserve a operação e mude os dados e a conclusão em relação ao exemplo resolvido. Quando o caso da prática foi reservado pelo pedido, substitua o exemplo. Retire a pista ou separe a classificação de sua consequência. Só conteste demonstrando qual operação ainda é indispensável.";
+  }
+  if (all.some(a => a.indicioNumerico)) {
+    context.tarefa += " Teste o indicioNumerico sem ver os dados. Se revelar a chave, corrija a prática no lugar. A repetição por si só é permitida. Se o indício não se sustenta, demonstre com a tarefa real por que os dados são indispensáveis.";
   }
   const shortcut = all.find(a => a.solucaoIndependente.dispensaveis?.length);
   if (shortcut) {
@@ -610,7 +657,7 @@ export async function readPractices(context, job, material, send, save) {
 }
 
 function needsExplanation(entry) {
-  return entry.atalho || entry.tarefasExclusivas?.some(t => t.faltaFormulacao || t.faltaOutraAcao) ||
+  return entry.atalho || entry.indicioNumerico || entry.tarefasExclusivas?.some(t => t.faltaFormulacao || t.faltaOutraAcao) ||
     entry.solucaoIndependente.coincide !== true || entry.solucaoIndependente.distribuicao || entry.solucaoIndependente.dispensaveis?.length || entry.apoio && entry.apoio.parecer !== "responde";
 }
 
