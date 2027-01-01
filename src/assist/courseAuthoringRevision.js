@@ -21,6 +21,90 @@ export function revisionScreens(view) {
   };
 }
 
+// Each decision belongs to one screen and one premise. Reopen only
+// incomplete locations. A malformed quote must never erase a negative
+// decision, or make a different screen eligible for editing.
+function locatedDecision(screen, item) {
+  let trecho = item?.trecho;
+  // A sentence copied from the middle of a paragraph may start with a
+  // capital. Recover the original wording only for a long prose span.
+  if (typeof trecho === "string" && /^\p{Lu}\p{Ll}{2,}\s.{28}/u.test(trecho) && !containsPassage(screen, trecho)) {
+    trecho = trecho[0].toLocaleLowerCase("pt-BR") + trecho.slice(1);
+  }
+  if (text(trecho) && containsPassage(screen, trecho) && text(item.motivo) &&
+      ["corrigir", "preservar", "incerto"].includes(item.efeito)) {
+    return { numero: screen.numero, titulo: screen.title, trecho, motivo: item.motivo, efeito: item.efeito };
+  }
+}
+
+async function locateTrace(query, send) {
+  const decisions = new Map();
+  const error = () => Object.assign(invalid("Confira a premissa e cite uma passagem de cada tela para delimitar a correção."), { checkOnly: true });
+  let premise;
+  async function read(screens, correction) {
+    const prompt = { ...query, telas: screens, ...premise, ...(correction && { revisar: correction }),
+      tarefa: query.tarefa + " Use somente estes números de tela, sem renumerar: " + screens.map(s => s.numero).join(", ") + "." +
+        (premise ? " Mantenha a premissa e a contraprova da análise em curso. Devolva apenas {telas:[{numero,trecho,efeito,motivo}]}." :
+          " Devolva {premissa,contraprova,telas:[{numero,trecho,efeito,motivo}]}. Escreva a premissa e a contraprova em texto simples, uma frase em cada campo.") +
+        " Use numero inteiro e texto em trecho, efeito e motivo. Seja conciso." +
+        (correction ? " Faltou localizar uma decisão. Confira os dados originais. Em revisar estão apenas tentativas de localização, não são fontes. Preserve o efeito já indicado. Use um fragmento contínuo, sem reticências nem paráfrases. Se a tela é independente, cite o título literal." : "") };
+    let result;
+    try {
+      result = await send(prompt);
+    } catch (err) {
+      if (screens.length < 2 || !["assistance_input_too_large", "provider_output_incomplete"].includes(err.code)) throw err;
+      const middle = Math.ceil(screens.length / 2);
+      for (const group of [screens.slice(0, middle), screens.slice(middle)]) {
+        const stop = await read(group, correction?.filter(item => group.some(s => s.numero === item.numero)));
+        if (stop) return stop;
+      }
+      return;
+    }
+    if (text(result?.pendencia)) return { pendencia: result.pendencia };
+    if (!Array.isArray(result?.telas) || result.telas.some(item => !screens.some(s => s.numero === item?.numero)) ||
+        new Set(result.telas.map(item => item.numero)).size !== result.telas.length) throw error();
+    const missing = [];
+    for (const screen of screens) {
+      const item = result.telas.find(row => row.numero === screen.numero);
+      if (item?.efeito === "incerto" && text(item.motivo)) return { pendencia: item.motivo };
+      const decision = locatedDecision(screen, item);
+      if (!decision) {
+        missing.push(screen);
+        continue;
+      }
+      const prior = correction?.find(row => row.numero === screen.numero);
+      if (prior?.efeito && prior.efeito !== decision.efeito) throw error();
+      decisions.set(screen.numero, decision);
+    }
+    if (!premise) {
+      let { premissa, contraprova } = result;
+      if (!text(premissa) || !text(contraprova)) {
+        const summary = await send({ ...prompt, revisar: result.telas, premissa, contraprova,
+          tarefa: "Complete a análise das telas sem mudar as decisões em revisar. Elas são tentativas, não fontes. " +
+            "Explicite a condição em questão e um caso em que ela muda. Devolva apenas {premissa,contraprova} " +
+            "com uma frase em cada campo. Se faltar sustentação, indique {pendencia:string}." });
+        if (text(summary?.pendencia)) return { pendencia: summary.pendencia };
+        if (!text(premissa)) premissa = summary?.premissa;
+        if (!text(contraprova)) contraprova = summary?.contraprova;
+        if (!text(premissa) || !text(contraprova)) throw error();
+      }
+      premise = { premissa, contraprova };
+    }
+    if (missing.length) {
+      if (correction) throw error();
+      const prior = missing.map(({ numero }) => {
+        const { efeito, trecho, motivo } = result.telas.find(item => item.numero === numero) ?? {};
+        return { numero, trecho, motivo, efeito: ["corrigir", "preservar", "incerto"].includes(efeito) ? efeito : undefined };
+      });
+      return read(missing, prior);
+    }
+  }
+  const stop = await read(query.telas);
+  if (stop) return stop;
+  if (!premise || decisions.size !== query.telas.length) throw error();
+  return { ...premise, telas: query.telas.map(screen => decisions.get(screen.numero)) };
+}
+
 // A finding is attached to one reading, but the proposition that produced it
 // can occur anywhere in the focus. Bind the decision to each original screen
 // before opening the editor. Never infer write permission from that decision.
@@ -30,32 +114,16 @@ export async function traceFinding(view, repair, request, send, amendment = fals
     ...unidades.map((unit, i) => ({ ...unit, numero: i + 1 }))];
   const query = { etapa: "revisao", proximoPasso: { operacao: "rastrear_premissa" },
     achados: repair.motivos, fontes: repair.apoios, pedido: request, telas: screens,
-    tarefa: "Localize a causa dos achados sem fazer a edição. A tela 0 é a Explicação. Compare a regra com a fonte, as condições necessárias e as suficientes. Teste um caso em que só uma condição muda. Confira todos os usos, inclusive paráfrases, títulos, representações, exemplos resolvidos, perguntas, opções, chaves e comentários. Uma regra falsa exige corrigir a origem e cada consequência errada mesmo se a resposta marcada continua correta. Um lapso local não autoriza reescrever as demais telas. Uma alternativa falsa de propósito pode ser legítima. Distinga uma ressalva que de fato corrige a frase de uma contradição que ficou no texto. Devolva {premissa,contraprova,telas:[{numero,trecho,efeito,motivo}]}. Em cada tela copie uma passagem literal curta e decisiva ou o título para identificar uma lacuna. Use efeito 'corrigir' quando requer alteração, 'preservar' quando o uso é válido ou independente e 'incerto' se faltam dados. Justifique cada decisão. Inclua todas as telas uma vez." };
+    tarefa: "Localize a causa dos achados sem fazer a edição. Quando presente, a tela 0 é a Explicação. Compare a regra com a fonte, as condições necessárias e as suficientes. Teste um caso em que só uma condição muda. Confira todos os usos, inclusive paráfrases, títulos, representações, exemplos resolvidos, perguntas, opções, chaves e comentários. Uma regra falsa exige corrigir a origem e cada consequência errada mesmo se a resposta marcada continua correta. Um lapso local não autoriza reescrever as demais telas. Uma alternativa falsa de propósito pode ser legítima. Distinga uma ressalva que de fato corrige a frase de uma contradição que ficou no texto. Em cada tela copie uma passagem literal curta e decisiva ou o título para identificar uma lacuna. Use efeito 'corrigir' quando requer alteração, 'preservar' quando o uso é válido ou independente e 'incerto' se faltam dados. Justifique cada decisão. Inclua todas as telas uma vez." };
   if (amendment) {
     query.proximoPasso.operacao = "conferir_emenda";
     query.hipotese = repair.premissa;
     query.caso = repair.contraprova;
     query.tarefa += " Estas são as telas propostas após a emenda. Procure cada consequência da premissa, inclusive exemplos que ainda a contradigam. Uma ressalva nova não conserta outro exemplo. Se a falha não subsistir, preserve as telas e justifique pela nova regra e pelo caso.";
   }
-  const result = await send(query);
-  const error = "Confira a premissa e cite uma passagem de cada tela para delimitar a correção.";
-  if (!text(result?.premissa) || !text(result.contraprova) || !Array.isArray(result.telas) ||
-      result.telas.length !== screens.length) throw invalid(error);
-  const changes = [];
-  for (const screen of screens) {
-    const item = result.telas.find(entry => entry?.numero === screen.numero);
-    // A sentence quoted from the middle of a paragraph may start with
-    // a capital. Recover the original wording only for a long prose span.
-    let trecho = item?.trecho;
-    if (typeof trecho === "string" && /^\p{Lu}\p{Ll}{2,}\s.{28}/u.test(trecho) && !containsPassage(screen, trecho)) {
-      trecho = trecho[0].toLocaleLowerCase("pt-BR") + trecho.slice(1);
-    }
-    if (!text(trecho) || !containsPassage(screen, trecho) || !text(item.motivo) ||
-        !["corrigir", "preservar", "incerto"].includes(item.efeito)) throw invalid(error);
-    if (item.efeito === "incerto") return { pendencia: item.motivo };
-    if (item.efeito === "corrigir") changes.push({ numero: screen.numero, titulo: screen.title,
-      trecho, motivo: item.motivo });
-  }
+  const result = await locateTrace(query, send);
+  if (result.pendencia) return result;
+  const changes = result.telas.flatMap(({ efeito, ...item }) => efeito === "corrigir" ? [item] : []);
   if (!changes.length && amendment) return { verificada: true };
   if (!changes.length) return { pendencia: "A releitura não confirmou o reparo. " + result.contraprova };
   const chapter = changes.some(item => item.numero === 0);
@@ -70,8 +138,14 @@ export async function checkAmendment(changes, repair, request, send) {
   const view = { explicacoes: changes.explicacoes,
     studyUnits: (changes.correcoes ?? []).map(item => ({ studyUnit: item.conteudo })) };
   const result = await traceFinding(view, repair, request, send, true);
-  if (!result.verificada) throw invalid(result.pendencia || "A emenda ainda deixa a dificuldade em " +
-    result.usos.map(item => "“" + item.titulo + "” (" + item.trecho + "). " + item.motivo).join(" "));
+  if (result.verificada) return;
+  if (result.pendencia) throw invalid(result.pendencia);
+  const labels = result.usos.map(item => item.numero ? changes.correcoes[item.numero - 1].unidade :
+    changes.explicacoes[0].microssequencia);
+  throw Object.assign(invalid("A emenda ainda deixa a dificuldade em " +
+    result.usos.map(item => "“" + item.titulo + "” (" + item.trecho + "). " + item.motivo).join(" ")), {
+    amendmentTargets: labels.every(Boolean) ? labels : undefined
+  });
 }
 
 // Give each table a row index for repeated values. It describes only the

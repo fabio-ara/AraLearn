@@ -1,5 +1,5 @@
 import { advance, canAmendChapter, canDivideChapter, canRecheckPractice, fingerprint, halt, observe, repairLocation, recordUsage, reviewCheckpoint, stalled } from "./courseAuthoringProgress.js";
-import { amendDraft, chapterIssue, draftFindings, readPractices, checkQuestionScope, checkResolution, teachingRepair, FOCUS_BUDGET, fitsFocus, fitDraft, compareFocus, reviewExtension, distinguishPractices, confirmDifference } from "./courseAuthoringComparison.js";
+import { amendDraft, FIX_CLUES, chapterIssue, draftFindings, readPractices, checkQuestionScope, checkResolution, teachingRepair, FOCUS_BUDGET, fitsFocus, fitDraft, compareFocus, reviewExtension, distinguishPractices, confirmDifference } from "./courseAuthoringComparison.js";
 import { bindUnitGuide, designRequest, checkReusedDesign, designBatch, settleDesign, confirmedIdeas, confirmedRequirements, unitContext, refineRepresentations } from "./courseAuthoringPath.js";
 import { requestedProgramme, bindReadings, pendingBranch, checkNewBranch, resolveOutline, developLesson, finishPlan, nextLesson, planRequest, FOCUS_SCOPE } from "./courseAuthoringPlanning.js";
 import { beginChapterSections, teachingBasis, writeChapter } from "./courseAuthoringGuide.js";
@@ -1229,6 +1229,8 @@ export async function runCourseTurn({ row, api, config, active, signal, save, cr
           const targets = job.repair?.alterar?.unidades;
           context.camposEditaveis = await repairFields(targets?.length ?
             studyUnits.filter(item => targets.includes(item.studyUnit?.title)) : studyUnits, repairLinks);
+          if (context.camposEditaveis.some(item => item.indicioNumerico || item.extensao) ||
+              job.repair.motivos?.some(item => item.dimension === "representation")) context.tarefa += FIX_CLUES;
           if (!job.repair?.revisaoSolicitada) context.leituraDoReparo.telaSalva = { studyUnits };
         }
         if (!requestedGuides.length) {
@@ -1265,13 +1267,14 @@ export async function runCourseTurn({ row, api, config, active, signal, save, cr
         } else if (job.correction && (compact || job.repair?.alterar?.estrutura && !requestedGuides.length || restricted)) {
           screenEdit = await repairScreens(repairContext.telaSalva, job.repair?.alterar ?? job.reviewLimit, compact && !restricted);
           context.telasEditaveis = screenEdit.telas;
-          if (compact && screenEdit.telas.length > 1) {
+          if (compact && (screenEdit.telas.length > 1 || !restricted && screenEdit.telas[0]?.papel === "practice")) {
             const basis = await fingerprint([row.thread, row.courseId, job.id, job.revision, profile, job.pair, job.bound,
               job.request, job.mandate, job.edition, job.reviewLimit, job.repair, screenEdit.telas]);
             if (job.screenDraft?.basis !== basis) job.screenDraft = { basis, parts: [] };
             screenDraft = job.screenDraft;
           }
           context.tarefa = "Siga o pedido confirmado, não a paráfrase do revisor se ela divergir da fonte ou do pedido. Se foi solicitado retirar uma generalização ambígua, remova-a de todas as telas e desenvolva diretamente os exemplos concretos. Se houver passagem solicitada literalmente, localize-a na obra e reproduza-a sem paráfrase. Elimine as expressões de reparo.alterar.retirar, se houver. Inclua ao menos uma mudança necessária em CADA tela de telasEditaveis. Confira uma por uma antes de enviar. Para editar campos devolva {mudancas:[{campo,valor}]} com os números de campo de telasEditaveis e os novos valores completos. Preserve os demais campos. Cada posição é global, sem reiniciar por tela. Não inclua em mudancas campos inalterados, objetos nem as telas inteiras. Preserve as respostas indicadas em corretas pela posição a partir de 1. As opções são embaralhadas no estudo. Para propriedades com opcoes, copie uma delas. Uma mesma propriedade pode cumprir mais de uma função se o catálogo admitir. Confira todas as ocorrências nas telas afetadas. Aplique cada afirmação geral ao exemplo nos dois sentidos, inclusive a cada marca da representação. Em tabelasOriginais, a contagem literal considera a coluna inteira antes da alteração. Confira o que cada coluna de fato mede e quantos valores diferentes ela contém. Verifique o contraste pedido com cada contagemLiteral antes de escrever o comentário. Cruze as linhas do subconjunto pedido. Não suponha a causa do erro do aluno. Selecione o que o aluno precisa fazer e quando. Os comentários só ficam disponíveis depois da resposta. O aplicativo confere as passagens e recompõe o conteúdo.";
+          if (!screenDraft && !restricted && screenEdit.telas.some(t => t.papel === "practice")) context.tarefa += FIX_CLUES;
           if (job.repair?.premissa) {
             context.tarefa += " Corrija a premissa indicada em reparo e todos os usos afetados. Teste o caso de reparo.contraprova em cada um deles. Substitua a afirmação errada em vez de contradizê-la no fim. Assegure que nenhum título, representação, opção ou comentário ainda dependa dela.";
           }

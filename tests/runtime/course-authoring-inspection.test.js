@@ -68,6 +68,57 @@ test("a leitura independe da chave e dos comentários e o confronto recebe a ver
   }
 });
 
+test("a tentativa não vê as pistas da chave e a revisão recupera os indícios depois de salvar", async () => {
+  const { choiceSignals } = await import("../../src/assist/courseAuthoringComparison.js");
+  const { repairScreens } = await import("../../src/assist/courseAuthoringInspection.js");
+  const units = ["Viveiro", "Estufa"].map(title => {
+    const unit = { ...exercise(), title, content: [paragraph("Há oito mudas e chegam mais três.")] };
+    Object.assign(unit.response.data, {
+      question: "Quantas mudas havia, chegaram e ficaram ao todo?",
+      options: ["8, mais 3, totalizando 11 mudas", "5, mais 3, total 8", "8, mais 2, total 10", "2, mais 9, total 11"]
+        .map((text, i) => ({ id: "abcd"[i], text, feedback: "Compare com o estoque." }))
+    });
+    return unit;
+  });
+  const [unit, other] = units;
+  const [hint] = choiceSignals(units);
+  assert.equal(hint.indicioNumerico.trecho, unit.response.data.options[0].text);
+  assert.deepEqual(hint.extensao.caracteres, unit.response.data.options.map(o => o.text.length));
+  assert.equal(choiceSignals([unit])[0].extensao, undefined);
+  const changed = structuredClone(other);
+  changed.response.data.answerIds = ["b"];
+  assert.deepEqual(choiceSignals([unit, changed]).map(s => s?.extensao), [undefined, undefined]);
+  changed.response.data.answerIds = ["a"];
+  changed.response.data.options[1].text = "x".repeat(hint.extensao.caracteres[0]);
+  assert.equal(choiceSignals([unit, changed])[0].extensao, undefined);
+
+  const basis = { targetKind: "study_unit", targetId: "u0",
+    studyUnits: units.map((content, i) => ({ id: "u" + i, content })) };
+  const { screen } = projectLearnerView(basis);
+  const before = [], after = [];
+  const reading = await inspectScreen({ ...options, call: async () => ({ revision: 13, context: { ...first, tela: screen } }),
+    send: wire(before, { leitura: { trecho: unit.response.data.question, origem: "tela",
+      apoio: unit.content[0].data.text, interpretacao: "8, 3 e 11", premissa: "Somar as entradas." } }) });
+  assert.doesNotMatch(JSON.stringify(before), /indicios|indicioNumerico|extensao|answerIds|feedback/u);
+  const review = { revisaoPedagogica: { etapa: "confronto" }, referencia: "atual", alvo: { unidade: 1 },
+    leitura: reading.args.leitura, auditoriaPedagogica: { basis, units: [{ observation: { response: true } }] } };
+  await inspectScreen({ ...options, call: async () => ({ revision: 13, context: review }),
+    send: wire(after, { pendencia: "Controle." }) });
+  assert.deepEqual(JSON.parse(after[0][1].content).indicios, hint);
+  const { telas } = await repairScreens({ studyUnits: units.map(studyUnit => ({ studyUnit })) },
+    { unidades: units.map(u => u.title) });
+  assert.deepEqual(telas[0].extensao, hint.extensao);
+  assert.deepEqual(telas[0].indicioNumerico, hint.indicioNumerico);
+  const corrections = units.map(conteudo => ({ unidade: conteudo.title, conteudo }));
+  const previousChoices = units.map(u => ({ unidade: u.title, aplicacao: { praticas: [{ requisito: 1 }] } }));
+  const state = { correction: "Soma", previousChoices, request: "Confira o total." };
+  const index = { ideias: [], requisitos: ["Somar as mudas"], ordem: [] };
+  await assert.rejects(previewApplication(state, index, corrections, async ctx => {
+    assert.deepEqual(ctx.indicios, units.map(u => ({ unidade: u.title, ...hint })));
+    return { pendencia: "Resolvida sem os dados." };
+  }), /Resolvida sem os dados/u);
+});
+
 test("uma emenda de duas telas usa campos da versão relida e conserva chave, referências e identificação", async () => {
   const { repairScreens } = await import("../../src/assist/courseAuthoringInspection.js");
   const practice = exercise();

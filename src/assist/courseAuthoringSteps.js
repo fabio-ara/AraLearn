@@ -291,7 +291,9 @@ function setPath(target, segments, value, copied = new Set()) {
 
 function contextLists(context) {
   const lists = [];
+  const trace = ["rastrear_premissa", "conferir_emenda"].includes(context.proximoPasso?.operacao);
   for (const [key, value] of Object.entries(context)) {
+    if (trace && ["telas", "fontes", "achados", "revisar"].includes(key)) continue;
     // The editor divides authorized screens at whole-screen boundaries.
     // A generic list preview could hide fields or already accepted changes.
     if (forbiddenKeys.has(key) || key === "telasEditaveis" || key === "mudancasPreparadas") continue;
