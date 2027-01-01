@@ -198,13 +198,22 @@ function pieces(batch) {
 
 const partialTask = "Compare somente as relações observáveis neste recorte da mesma versão. A posição capitulo identifica um recurso da Explicação, unidade.posicao indica a ordem original. Pode haver intervalos. Não suponha que o material ausente deste recorte falte no curso. Examine também a dependência entre as duas partes. Retorne {achados:[]} ou, para cada erro demonstrado, {achados:[{posicao,trecho,motivo}]}. Para o capítulo posicao é sempre 0, nunca o número do recurso. Para unidade use a posicao absoluta. Em trecho copie poucas palavras consecutivas da tela afetada e em motivo explique a falha específica e como corrigi-la. Não cite o texto da obra, das instruções ou do parecer do leitor no lugar do texto da aula. Não relate acertos como achados. " +
   "Em questões, distinga o erro proposital de uma alternativa do erro da aula. Confira se a chave e o comentário de cada opção correspondem ao que ela de fato afirma. " +
+  "Confira se a presença ou ausência de uma marca nas opções basta para acertar sem consultar o caso. Não confunda uma solução pelos dados com um atalho. " +
   "Compare as condições de casos diferentes sem transferir fatos de um para o outro. Só exija coerência dos dados locais quando forem o mesmo caso. " +
   "Para cada problema registre uma vez a premissa que precisa mudar e em motivo indique os usos afetados. Não trate preferência de estilo como erro." + READING_TASK;
 
 function segmentContext(base, parts) {
   const tarefa = base.contestacao ? partialTask +
     " Reexamine a crítica contestada à luz do trecho e da justificativa em contestacao. Verifique os fatos por conta própria." : partialTask;
-  return { ...base, tarefa, recorte: { partes: parts } };
+  // A blind solution is evidence about its own screen. A correction on a
+  // different screen shouldn't invalidate a clean reading of this pair.
+  const request = { ...base, tarefa, recorte: { partes: parts } };
+  if (base.resolucoes?.atividades) {
+    const positions = new Set(parts.flatMap(p => p.unidade ? [p.unidade.posicao] : []));
+    request.resolucoes = { ...base.resolucoes,
+      atividades: base.resolucoes.atividades.filter(a => positions.has(a.posicao)) };
+  }
+  return request;
 }
 
 // Each pair of blocks occurs in at least one request, including the
@@ -212,7 +221,7 @@ function segmentContext(base, parts) {
 export function comparisonWindows(base, batch, fits) {
   const blocks = pieces(batch);
   const groups = [];
-  const baseline = bytes(segmentContext(base, []));
+  const baseline = bytes({ ...segmentContext(base, []), resolucoes: base.resolucoes });
   const soft = Math.max(0, (FOCUS_BUDGET - baseline) / 2);
   let group = [], used = 0;
   for (const block of blocks) {
@@ -346,6 +355,12 @@ export async function chapterIssue(comparison, material, quote) {
   return { evidence: ["capitulo", position + 1, field.path], attempt: field.text };
 }
 
+// Only the criticisms travel to the editor across mandates. Neither
+// approval nor a prior inspection can be inferred from this list.
+export function draftFindings(comparison) {
+  return comparison?.pending ?? comparison?.reviews?.flatMap(r => r?.checked ?? []) ?? [];
+}
+
 // A finding on a long draft should not require another transcription of the
 // chapter. Let the author edit existing text on the affected screens together.
 // Only the ordinary composition path may accept the result for another review.
@@ -356,7 +371,7 @@ export async function amendDraft(context, job, material, send, fits) {
   if (!Number.isSafeInteger(target) || !entries[target]?.conteudo || edit.antesDe != null) return;
   const { listCourseSourceOccurrenceTargets } = await import("../domain/courseSourceOccurrences.js");
   const { amendTextFields } = await import("./courseAuthoringInspection.js");
-  const findings = job.comparison?.reviews?.flatMap(r => r?.checked ?? []) ?? [];
+  const findings = draftFindings(job.comparison);
   const screens = [];
   for (const posicao of new Set([target, ...findings.map(f => f.posicao)])) {
     const item = entries[posicao];
@@ -380,7 +395,9 @@ export async function amendDraft(context, job, material, send, fits) {
       "Um achado é uma hipótese. Preserve o que estiver correto. Revise também as consequências nos exemplos, tabelas, opções e comentários. " +
       "Cada caso tem seus próprios dados. Ao mudar uma premissa comum, resolva cada caso com os participantes, condições e valores dele. " +
       "Preserve o erro que o estudante deve identificar em cada alternativa incorreta. Corrija o comentário se ele atribui à opção algo que ela não diz. " +
-      "Confira se cada opção continua certa ou errada conforme a chave e se continua distinta das demais. Evite pistas de vocabulário, tamanho ou notação. " +
+      "Confira se cada opção continua certa ou errada conforme a chave e se continua distinta das demais. " +
+      "Oculte os dados e tente adivinhar a chave pelas opções finais. Teste tanto a presença quanto a ausência de uma marca, inclusive na combinação das corretas. " +
+      "Se isso revelar a solução, reconstrua os distratores com erros plausíveis que só os dados permitam distinguir. Não inverta a pista. " +
       "Cada campo traz [número,recurso,rótulo,texto]. A posição 0 é a Explicação. A numeração dos campos recomeça em cada tela. " +
       "Retorne somente {trocas:[{posicao,campo,texto}]} com o texto final inteiro de cada campo alterado, uma única vez por campo. " +
       "Use os números da tela e do campo. Não devolva as telas nem transcreva campos inalterados. Preserve as decisões e o gabarito. " +
@@ -477,6 +494,16 @@ export async function compareFocus(context, job, send, fits, save) {
       ? "Há achados pendentes. Responda {acao:'completar',elemento:'capitulo'|'teoria'|'pratica',posicao,trecho,motivo}. Copie trecho do achado principal. Se o achado é da posição 0 corrija o capítulo e omita posicao. Se é de unidade indique exatamente sua posição existente. Não transfira o achado para outra tela. Se o diagnóstico não se sustenta, peça nova verificação com {acao:'pendencia',texto} e fundamente a divergência."
       : tarefa) };
   if (!fits(decision)) throw tooLarge("A síntese completa das leituras ainda não cabe na decisão.");
+  // A disputed blind solution requires a literal citation from the task.
+  // The table of contents and the reader's account are not the task.
+  if (!findings.size && base.resolucoes?.atividades?.length) {
+    const pending = base.resolucoes.atividades.filter(needsExplanation);
+    const unidades = batch.unidades.filter(u => pending.some(a => a.posicao === u.posicao))
+      .map(u => ({ posicao: u.posicao, conteudo: u.conteudo }));
+    if (unidades.length && fits({ ...decision, atividadesEmDiscussao: unidades })) {
+      decision.atividadesEmDiscussao = unidades;
+    }
+  }
   const choice = await send(decision);
   if (findings.size && choice.acao === "pendencia" && typeof choice.texto === "string" && choice.texto.trim()) {
     state.contestacao = choice.texto;

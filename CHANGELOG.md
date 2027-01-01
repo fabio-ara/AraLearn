@@ -7,6 +7,13 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.160] - 2027-01-01
+
+### Corrigido
+
+- Ao ajustar o pedido de uma aula em andamento, a autoria recupera as passagens a corrigir junto com o rascunho e confere o resultado de novo.
+- Em aulas extensas, uma mudança na análise de uma prática deixa de invalidar por si só a leitura de trechos que não incluem essa atividade.
+
 ## [0.0.159] - 2026-12-31
 
 ### Corrigido

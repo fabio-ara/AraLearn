@@ -1,5 +1,5 @@
 import { advance, canAmendChapter, canDivideChapter, canRecheckPractice, fingerprint, halt, observe, repairLocation, recordUsage, reviewCheckpoint, stalled } from "./courseAuthoringProgress.js";
-import { amendDraft, chapterIssue, readPractices, checkQuestionScope, checkResolution, teachingRepair, FOCUS_BUDGET, fitsFocus, fitDraft, compareFocus, reviewExtension, distinguishPractices, confirmDifference } from "./courseAuthoringComparison.js";
+import { amendDraft, chapterIssue, draftFindings, readPractices, checkQuestionScope, checkResolution, teachingRepair, FOCUS_BUDGET, fitsFocus, fitDraft, compareFocus, reviewExtension, distinguishPractices, confirmDifference } from "./courseAuthoringComparison.js";
 import { bindUnitGuide, designRequest, checkReusedDesign, designBatch, settleDesign, confirmedIdeas, confirmedRequirements, unitContext, refineRepresentations } from "./courseAuthoringPath.js";
 import { requestedProgramme, bindReadings, pendingBranch, checkNewBranch, resolveOutline, developLesson, finishPlan, nextLesson, planRequest, FOCUS_SCOPE } from "./courseAuthoringPlanning.js";
 import { beginChapterSections, teachingBasis, writeChapter } from "./courseAuthoringGuide.js";
@@ -315,6 +315,10 @@ export async function acceptCourseProposal(row, id, api) {
       const missing = material.unidades.find(item => item.conteudo?.role === "practice" && !item.aplicacaoPedagogica);
       if (missing) job.extension = { elemento: "pratica", posicao: missing.posicao,
         motivo: "A atividade está sem vínculo com o plano. Confira os requisitos e as fontes. Conserve a operação que falta e evite repetir as demais." };
+      if (!missing && extension && extension.antesDe == null && !bindingFaults?.length) {
+        const pending = draftFindings(row.job.comparison);
+        if (pending.length) job.comparison = { pending: structuredClone(pending) };
+      }
       const { issues = [], costs = {} } = row.job.progress ?? {};
       job.progress = { reads: [], ...structuredClone({ issues, costs }), tokens: 0 };
       if (bindingFaults?.length) job.progress.refusal = {
@@ -1773,7 +1777,7 @@ export async function runCourseTurn({ row, api, config, active, signal, save, cr
           reviewPreviousChoices(reapplyContext, job.request, rejected ? job.notes.at(-1)?.resultado : undefined);
         const amend = direct && composing && !compare && !job.readUnit && !job.readChapter &&
           job.material && job.extension && (job.extension.elemento === "capitulo" ||
-            job.extension.posicao && job.comparison?.reviews?.some(r => r?.checked?.length));
+            job.extension.posicao && draftFindings(job.comparison).length);
         if (amend) job.attemptedTextRepair = true;
         let choice = reviewEnd ?? planChoice ?? resumeApplication ?? (queued || undefined) ??
           unindexedAttachment(context.anexoAtual, sources) ?? (checkSaved ? { acao: "responder", texto: "Conferir." } : context.anexoAtual ? await send({
