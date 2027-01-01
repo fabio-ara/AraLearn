@@ -1685,8 +1685,7 @@ function confrontationPages(request, limit) {
     const studyUnits = basis.studyUnits.map((entry, i) => seen(i) ? entry : other);
     const dependencies = basis.dependencies?.map(item => {
       if (!item.explanation || selected.has(item)) return item;
-      const { explanation, ...rest } = item;
-      return { ...rest, foraDesteTrecho: true };
+      return { ...item, explanation: undefined, foraDesteTrecho: true };
     });
     const sources = citations?.flatMap(item => {
       if (!item.links?.length) return [item];
