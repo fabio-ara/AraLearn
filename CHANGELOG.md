@@ -7,6 +7,14 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.161] - 2027-01-01
+
+### Corrigido
+
+- A autoria distingue a continuação de um rascunho da revisão de uma aula já salva.
+- Ao revisar perguntas, a IA considera o embaralhamento das opções no estudo. Identificadores internos deixam de valer como citações da tela.
+- A revisão verifica se a combinação de valores nas alternativas revela a resposta sem consultar os dados da atividade.
+
 ## [0.0.160] - 2027-01-01
 
 ### Corrigido
