@@ -125,6 +125,64 @@ test("o editor recusa um campo fora do recorte, troca duplicada e alteração da
   assert.deepEqual(material, backup);
 });
 
+test("retomar preserva os achados nas telas certas sem herdar aprovações, respostas ou achados fora do texto", async () => {
+  const { parseCourseProposal, acceptCourseProposal } = await import("../../src/assist/courseAuthoring.js");
+  const { material, job, view } = editing();
+  const map = [{ id: "a", number: 1, lesson: "l", lessonNumber: 1, title: "Estoque" }];
+  const checked = [...job.comparison.reviews[0].checked, { posicao: 2, trecho: "Outra mercadoria", motivo: "Inexistente." }];
+  const extension = { elemento: "teoria", posicao: 1, motivo: "Revisar os totais." };
+  const course = { courseId: "c", revision: 8 };
+  const row = { courseId: "c", title: "Curso", objective: "Estudar", documents: [], history: [], draft: "", staged: [],
+    question: { revision: 8, request: view.pedido }, job: { id: "j", revision: 8, scope: "producao", bound: map, extension,
+      documentIds: [], design: { focus: "Estoque" }, material, resolutions: { exemplo: true },
+      comparison: { version: "anterior", reviews: [{ checked }, { checked: [] }], reusable: [{ checked: [] }] } } };
+  row.proposal = parseCourseProposal({ escopo: "producao", texto: view.pedido, comparacao: "Ajustar o rascunho.",
+    ate: "Até o fim do foco", pedidoExpresso: view.pedido, alcance: { tipo: "focos", numeros: [1] } }, row, undefined, map);
+  delete row.question;
+  await acceptCourseProposal(row, row.proposal.id, { getCourse: async () => course });
+  assert.equal(row.job.resolutions, undefined);
+  assert.deepEqual(row.job.comparison, { pending: checked });
+  checked.length = 0;
+  await amendDraft(view, row.job, material, async req => {
+    assert.deepEqual(req.telas.map(t => [t.posicao, t.achados.length]), [[1, 1], [0, 1]]);
+    assert.equal(JSON.stringify(req).includes("Outra mercadoria"), false);
+    return { recompor: true };
+  }, fits);
+});
+
+test("um novo parecer cego só reabre pares que contêm a atividade e chega inteiro à decisão", async () => {
+  const batch = makeBatch();
+  batch.explicacoes[0].conteudo.content.push(...Array.from({ length: 8 }, (_, i) => resource(i + "x".repeat(37000))));
+  const view = request(batch), job = { revision: 2 };
+  const atividades = batch.unidades.map(u => ({ posicao: u.posicao, solucaoIndependente: { coincide: true } }));
+  view.resolucoes = { atividades };
+  let reads = 0, affected = 0, decisions = 0;
+  const judge = async req => {
+    if (!req.recorte) {
+      decisions++;
+      assert.deepEqual(req.resolucoes.atividades, atividades);
+      if (decisions === 2) assert.deepEqual(req.atividadesEmDiscussao,
+        [{ posicao: 1, conteudo: batch.unidades[0].conteudo }]);
+      return { acao: "completar" };
+    }
+    const positions = req.recorte.partes.flatMap(p => p.unidade ? [p.unidade.posicao] : []);
+    assert.deepEqual(req.resolucoes.atividades.map(a => a.posicao), positions);
+    reads++;
+    if (positions.includes(1)) affected++;
+    else assert.equal(decisions, 0);
+    return { achados: [] };
+  };
+  await compareFocus(view, job, judge, fits, async () => {});
+  assert.ok(affected > 0 && affected < reads);
+  const required = affected;
+  job.comparison = { reusable: job.comparison.reviews };
+  atividades[0].solucaoIndependente.coincide = false;
+  reads = 0;
+  await compareFocus(view, job, judge, fits, async () => {});
+  assert.equal(reads, required);
+  assert.equal(decisions, 2);
+});
+
 test("após a emenda só se reutilizam pares limpos com entradas, revisão e modelo idênticos", async () => {
   const batch = makeBatch();
   batch.explicacoes[0].conteudo.content.push(...Array.from({ length: 8 }, (_, i) => resource(i + "x".repeat(37000))));
