@@ -292,7 +292,9 @@ function setPath(target, segments, value, copied = new Set()) {
 function contextLists(context) {
   const lists = [];
   for (const [key, value] of Object.entries(context)) {
-    if (forbiddenKeys.has(key)) continue;
+    // The editor divides authorized screens at whole-screen boundaries.
+    // A generic list preview could hide fields or already accepted changes.
+    if (forbiddenKeys.has(key) || key === "telasEditaveis" || key === "mudancasPreparadas") continue;
     if (Array.isArray(value)) lists.push({ path: key, segments: [key], list: value });
     else if (key === "indiceConfirmado" && value && typeof value === "object" && !Array.isArray(value)) {
       for (const [child, items] of Object.entries(value)) {

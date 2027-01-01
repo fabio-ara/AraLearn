@@ -7,6 +7,12 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.164] - 2027-01-01
+
+### Corrigido
+
+- A revisão de uma aula extensa pode ajustar o capítulo e recompor práticas na mesma emenda. O aplicativo conserva os vínculos com o plano, divide a leitura por telas inteiras quando necessário e confere o conjunto antes de salvar.
+
 ## [0.0.163] - 2027-01-01
 
 ### Corrigido

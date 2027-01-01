@@ -665,6 +665,34 @@ test("a troca vazia pede nova composição só da tela autorizada, sem gravar a 
   assert.equal(f.calls.some(c => c.name === "aplicar_correcoes"), false);
 });
 
+test("a releitura estrutural extensa entrega os campos inteiros do recorte sem reenviar o planejamento", async () => {
+  const f = fixture({ count: 3 });
+  const row = await f.accepted(focus, "revisao", true);
+  const previous = f.api.requestCourseApi;
+  f.api.requestCourseApi = async (path, request) => {
+    const result = await previous(path, request);
+    if (path.endsWith("/preparar_revisao")) result.context = {
+      explicacoes: [{ microssequencia: "Registro", proposta: "Contexto curricular. ".repeat(10000),
+        conteudo: content("Abertura"), reconciliacao: [{ recurso: 1, trecho: "Trecho", ideias: [1] }] }],
+      studyUnits: ["Tela 0", "Tela 1"].map(title => ({ studyUnit: { title, role: "theory", ...content(title) } }))
+    };
+    return result;
+  };
+  const alterar = { capitulo: true, unidades: ["Tela 0"], estrutura: true, recompor: true };
+  Object.assign(row.job, { correction: "Registro", reviewLimit: { capitulo: true, unidades: ["Tela 0"] },
+    repair: { foco: "Registro", falha: { alvo: "Registro" }, alterar, revisaoSolicitada: true } });
+  await f.run(row, [context => {
+    assert.equal(context.leituraDoReparo, undefined);
+    assert.equal(context.camposEditaveis, undefined);
+    assert.deepEqual(context.telasEditaveis.map(item => item.titulo), ["Registro", "Tela 0"]);
+    assert.deepEqual(context.telasEditaveis.map(item => item.campos.map(field => field.valor)),
+      [["Abertura", "Trecho"], ["Tela 0", "Trecho"]]);
+    assert.match(context.tarefa, /correcoes:/u);
+    return pause;
+  }]);
+  assert.equal(f.calls.some(c => c.name === "aplicar_correcoes"), false);
+});
+
 test("a correção direta do guia é restrita ao reparo solicitado, sem aceitar outra operação, curso ou alvo", async () => {
   const f = fixture({ count: 3 });
   const row = await f.accepted(focus);

@@ -1252,12 +1252,19 @@ export async function runCourseTurn({ row, api, config, active, signal, save, cr
           context.tarefa += " Confira em reparo.exigencias a decisão pedida antes e depois da emenda. Mantenha a condição decisiva mesmo quando outro caso daria a mesma resposta. Confira título, dados, pergunta e retornos entre si. Se precisar trocar o tipo de resposta, consulte primeiro {acao:'guia',componentes:['id exato de respostas']}. Preserve a operação original, os dados, a ordem, os vínculos e os componentes adequados. Use o contrato do pacote, inclusive em data. Para decidir, peça só a decisão. Para comparar uma razão própria, peça ao aluno que a formule antes de consultar opções e dê critérios no retorno. Se o usuário exigir entrega de texto livre, indique em {acao:'pendencia',texto} o que o recurso permite e a decisão necessária.";
         }
         const restricted = job.edition?.somenteRetornos || job.edition?.somenteTitulos;
-        if (job.correction && job.repair?.alterar?.recompor && !restricted) {
+        // A saved chapter can carry a reconciliation record much larger
+        // than the teaching. Keep the record locally, even when the first
+        // reading anticipated a structural edit. A unit can still be
+        // recomposed when the change cannot be expressed as field edits.
+        const compact = job.correction && job.repair?.alterar && !fitsFocus({
+          leituraDoReparo: context.leituraDoReparo, reparo: context.reparo, pedido: context.pedido, tarefa: context.tarefa
+        }, COURSE_TURN_PREFIX, studyModelBudget(config).requestBytes);
+        if (job.correction && job.repair?.alterar?.recompor && !restricted && !compact) {
           context.tarefa += " Refaça a composição pedida com aplicar_correcoes. Entregue os recursos efetivamente disponíveis ao aluno, na ordem e na quantidade solicitadas. Confira se os dados de cada recurso sustentam a pergunta, o gabarito e cada comentário. Não anuncie como presente um recurso ausente. Preserve os demais componentes e vínculos.";
-        } else if (job.correction && (job.repair?.alterar?.estrutura && !requestedGuides.length || restricted)) {
-          screenEdit = await repairScreens(repairContext.telaSalva, job.repair?.alterar ?? job.reviewLimit);
+        } else if (job.correction && (compact || job.repair?.alterar?.estrutura && !requestedGuides.length || restricted)) {
+          screenEdit = await repairScreens(repairContext.telaSalva, job.repair?.alterar ?? job.reviewLimit, compact && !restricted);
           context.telasEditaveis = screenEdit.telas;
-          context.tarefa = "Siga o pedido confirmado, não a paráfrase do revisor se ela divergir da fonte ou do pedido. Se foi solicitado retirar uma generalização ambígua, remova-a de todas as telas e desenvolva diretamente os exemplos concretos. Se houver passagem solicitada literalmente, localize-a na obra e reproduza-a sem paráfrase. Elimine as expressões de reparo.alterar.retirar, se houver. Inclua ao menos uma mudança necessária em CADA tela de telasEditaveis. Confira uma por uma antes de enviar. Devolva somente {mudancas:[{campo,valor}]} com os números de campo de telasEditaveis e os novos valores completos. Preserve os demais campos. Cada posição é global, sem reiniciar por tela. Não reenvie campos inalterados, objetos nem as telas inteiras. Para propriedades com opcoes, copie uma delas. Uma mesma propriedade pode cumprir mais de uma função se o catálogo admitir. Confira todas as ocorrências nas telas afetadas. Aplique cada afirmação geral ao exemplo nos dois sentidos, inclusive a cada marca da representação. Em tabelasOriginais, a contagem literal considera a coluna inteira antes da alteração. Confira o que cada coluna de fato mede e quantos valores diferentes ela contém. Verifique o contraste pedido com cada contagemLiteral antes de escrever o comentário. Cruze as linhas do subconjunto pedido. Não suponha a causa do erro do aluno. Selecione o que o aluno precisa fazer e quando. Os comentários só ficam disponíveis depois da resposta. O aplicativo confere as passagens e recompõe o conteúdo. Se precisar mudar componentes, gabarito, vínculos de ensino ou outra estrutura ausente, consulte {acao:'guia',operacoes:['aplicar_correcoes']}.";
+          context.tarefa = "Siga o pedido confirmado, não a paráfrase do revisor se ela divergir da fonte ou do pedido. Se foi solicitado retirar uma generalização ambígua, remova-a de todas as telas e desenvolva diretamente os exemplos concretos. Se houver passagem solicitada literalmente, localize-a na obra e reproduza-a sem paráfrase. Elimine as expressões de reparo.alterar.retirar, se houver. Inclua ao menos uma mudança necessária em CADA tela de telasEditaveis. Confira uma por uma antes de enviar. Para editar campos devolva {mudancas:[{campo,valor}]} com os números de campo de telasEditaveis e os novos valores completos. Preserve os demais campos. Cada posição é global, sem reiniciar por tela. Não inclua em mudancas campos inalterados, objetos nem as telas inteiras. Preserve as respostas indicadas em corretas pela posição a partir de 1. As opções são embaralhadas no estudo. Para propriedades com opcoes, copie uma delas. Uma mesma propriedade pode cumprir mais de uma função se o catálogo admitir. Confira todas as ocorrências nas telas afetadas. Aplique cada afirmação geral ao exemplo nos dois sentidos, inclusive a cada marca da representação. Em tabelasOriginais, a contagem literal considera a coluna inteira antes da alteração. Confira o que cada coluna de fato mede e quantos valores diferentes ela contém. Verifique o contraste pedido com cada contagemLiteral antes de escrever o comentário. Cruze as linhas do subconjunto pedido. Não suponha a causa do erro do aluno. Selecione o que o aluno precisa fazer e quando. Os comentários só ficam disponíveis depois da resposta. O aplicativo confere as passagens e recompõe o conteúdo.";
           if (job.repair?.premissa) {
             context.tarefa += " Corrija a premissa indicada em reparo e todos os usos afetados. Teste o caso de reparo.contraprova em cada um deles. Substitua a afirmação errada em vez de contradizê-la no fim. Assegure que nenhum título, representação, opção ou comentário ainda dependa dela.";
           }
@@ -1273,9 +1280,18 @@ export async function runCourseTurn({ row, api, config, active, signal, save, cr
             context.tarefa += " Complete somente as telas restantes em telasEditaveis. As mudancasPreparadas serão incluídas pelo aplicativo. Não as repita.";
           }
           delete context.leituraDoReparo;
-          delete context.recursosDeReparo;
-          context.contratos = [];
-          context.guias = [];
+          delete context.camposEditaveis;
+          if (compact && !restricted) {
+            context.tarefa += " Use os campos existentes sempre que bastarem. Se a tarefa pede produção própria, solicite-a antes da consulta às respostas e ofereça critérios de conferência no retorno. Não atribua correção automática à escrita livre. Excepcionalmente, se uma unidade exigir nova estrutura ou chave, em vez de editar seus campos inclua no mesmo objeto correcoes:[{unidade,conteudo}], com o título anterior em unidade e a unidade corrigida inteira em conteudo. Não misture os dois modos na mesma unidade. Mantenha mudancas para as outras telas. Se todas as unidades forem refeitas e não houver capítulo, use mudancas:[].";
+            if (!requestedGuides.length) delete context.recursosDeReparo;
+          } else delete context.recursosDeReparo;
+          if (!restricted && !requestedGuides.length) {
+            context.tarefa += " Se precisar consultar a estrutura ou os vínculos de ensino, peça {acao:'guia',operacoes:['aplicar_correcoes']}.";
+          }
+          if (!compact || !requestedGuides.length) {
+            context.contratos = [];
+            context.guias = [];
+          }
         }
         if (job.correction && job.reviewLimit) {
           context.telasAutorizadas = job.reviewLimit;
@@ -1933,7 +1949,10 @@ export async function runCourseTurn({ row, api, config, active, signal, save, cr
           // Keep validated fields only for the lifetime of this exact reread.
           // Only a complete set goes through citations, checks and the write.
           try {
-            choice = screenEdit.apply(choice.mudancas, repairContext.partial);
+            if (Object.keys(choice).some(name => !["mudancas", "correcoes"].includes(name))) {
+              throw invalid("Envie somente as mudanças das telas indicadas.");
+            }
+            choice = screenEdit.apply(choice.mudancas, repairContext.partial, choice.correcoes);
           } catch (error) {
             if (error.partial) repairContext.partial = error.partial;
             throw error;
