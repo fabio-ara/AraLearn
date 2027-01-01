@@ -148,13 +148,23 @@ export const CONFLICT_TASK = "Em conflitoDePratica, as tarefas repetem a oportun
 // single repeated quantity or one common column is not a demonstration.
 function recurringAnswer(options) {
   if (!Array.isArray(options) || options.length < 3 || !options.every(o => o && (!o.kind || o.kind === "text") && typeof o.text === "string")) return;
-  const rows = options.map(o => o.text.match(/(?<![\p{L}\p{N}_])[+−-]?\d+(?:[.,]\d+)?%?/gu) ?? []);
+  const quantity = /(?<![\p{L}\p{N}_])[+−-]?\d+(?:[.,]\d+)?%?/gu;
+  const rows = options.map(o => o.text.match(quantity) ?? []);
   if (!rows[0].length || rows.some(row => row.length !== rows[0].length)) return;
   const columns = rows[0].flatMap((_, i) => rows.some(row => row[i] !== rows[0][i]) ? [i] : []);
-  if (columns.length < 2) return;
+  const mixed = columns.length === 1;
+  if (mixed) {
+    // Both the wording with quantities hidden and the number must
+    // vary. A repeated value in a uniform phrase is still a tie.
+    const wording = options.map(o => JSON.stringify(o.text.split(quantity)));
+    if (new Set(wording).size === 1) return;
+    columns.push(rows[0].length);
+    rows.forEach((row, i) => row.push(wording[i]));
+  }
+  if (!columns.length) return;
   const matches = rows.flatMap((row, i) => columns.every(c =>
     rows.some((other, j) => i !== j && other[c] === row[c])) ? [i] : []);
-  return matches.length === 1 ? options[matches[0]] : undefined;
+  if (matches.length === 1) return { option: options[matches[0]], mixed };
 }
 
 // A match is a hypothesis for inspection, never a prohibition on
@@ -164,9 +174,12 @@ export function numericalClue(unit) {
   const { selectionMode, selectionCriterion, answerIds, options } = unit.response.data ?? {};
   if (selectionMode !== "single" || selectionCriterion !== "correct" || answerIds?.length !== 1) return;
   const guess = recurringAnswer(options);
-  if (guess?.id && guess.id === answerIds[0]) return {
-    trecho: guess.text,
-    motivo: "Sem consultar a pergunta nem os dados, uma única opção reúne números que aparecem, um a um, na mesma posição em outras opções. A escolha coincide com a chave. Verifique se essa regularidade permite dispensar a operação pedida. Altere uma condição e confira se a pista ainda escolhe a resposta anterior."
+  if (guess?.option.id && guess.option.id === answerIds[0]) return {
+    trecho: guess.option.text,
+    motivo: (guess.mixed
+      ? "Ao ocultar os números, uma frase se repete. Só uma opção combina uma frase repetida com um valor também repetido na mesma posição."
+      : "Sem consultar a pergunta nem os dados, uma única opção reúne números que aparecem, um a um, na mesma posição em outras opções.") +
+      " A escolha coincide com a chave. Verifique se essa regularidade permite dispensar a operação pedida. Altere uma condição e confira se a pista ainda escolhe a resposta anterior."
   };
 }
 

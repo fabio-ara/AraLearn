@@ -7,6 +7,14 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.167] - 2027-01-01
+
+### Corrigido
+
+- A revisão de contas confere se a explicação de uma alternativa rejeita o erro de propósito. Uma frase falsa em uma opção incorreta podia gerar um pedido indevido de correção.
+- Os comentários preservam a referência à alternativa mesmo quando uma das opções não tem comentário. Em células com várias frases, a conferência pode localizar uma frase inteira na linha indicada.
+- A revisão também verifica se uma expressão e uma quantidade repetidas, juntas, permitem escolher a resposta sem resolver o exercício.
+
 ## [0.0.166] - 2027-01-01
 
 ### Corrigido

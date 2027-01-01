@@ -1483,7 +1483,12 @@ function confirmsCell(blocks, { bloco, linha, base }) {
   }
   if (!Number.isSafeInteger(bloco) || !Number.isSafeInteger(linha) || linha < 1 || bloco < 1) return false;
   const table = blocks[bloco - 1];
-  return table?.package === "aralearn.resource.table" && table.data.rows[linha - 1]?.includes(base);
+  if (table?.package !== "aralearn.resource.table") return false;
+  // A narrative cell can contain several observations. Match an entire
+  // sentence in that cell, never a substring of a quantity or condition.
+  return table.data.rows[linha - 1]?.some(value => value === base ||
+    typeof value === "string" && /[.!?]$/u.test(base) &&
+      value.split(/(?<=[.!?])\s+(?=\p{Lu})/u).includes(base));
 }
 
 // A correct solution does not rule out a false exception elsewhere in a
@@ -1494,9 +1499,12 @@ export async function checkFeedback(unit, citations, send, siblings = [], reject
   // A table or a diagram makes one assertion through its related fields.
   // Preserve coordinates and labels, but keep option feedback independent.
   const targets = listCourseSourceOccurrenceTargets(unit);
-  const comments = targets.filter(item => item.slot === "response" && /(?:^|\.)feedback$/u.test(item.path))
-    .map(item => item.text).filter(text => text.trim());
-  const options = comments.length;
+  const returns = targets.filter(item => item.slot === "response" && /(?:^|\.)feedback$/u.test(item.path) && item.text.trim());
+  const comments = returns.map(item => item.text);
+  const positions = returns.map(item => {
+    const match = /^options\[(\d+)\]\.feedback$/u.exec(item.path);
+    return match && Number(match[1]) + 1;
+  });
   for (const block of unit.feedback ?? []) {
     const fields = targets.filter(item => item.slot === "feedback" && item.resourceId === block.id);
     const text = fields.length === 1 ? fields[0].text : fields.map(item => item.path + " = " + item.text).join("\n");
@@ -1527,9 +1535,10 @@ export async function checkFeedback(unit, citations, send, siblings = [], reject
     } : unit.response.data, posicoesDoGabarito: textChoice(unit.response) && unit.response.data.options.flatMap((o, i) =>
       unit.response.data.answerIds.includes(o.id) ? [i + 1] : []),
     comentarios: comments.map((texto, index) => ({ numero: index + 1, texto,
-      origem: index < options ? "alternativa" : "retorno geral" })),
-    tarefa: "As posições do gabarito contam a partir de 1 na lista de alternativas. Se faltar uma premissa, consulte o apoio pertinente em disponiveis com {consultar:[numero]}. Confira os valores de cada registro, inclusive em hipóteses, e refaça as buscas com os critérios alegados. Para cada comentário, escreva em positivo a relação autorizada pela fonte e as condições. Explicite em positivo o que o autor endossa. Quando condena uma associação, verifique se a fonte exige ou proíbe justamente essa associação. Uma crítica a uma combinação correta é falsa. Inclua exemplos e afirmações laterais. O distrator não é uma afirmação do autor. Não confunda possibilidade com garantia, nem a falta de menção a um exemplo com contradição. Examine o comentário inteiro. Use sequencia para conferir remissões a outras atividades deste foco. Verifique se o comentário contradiz a si mesmo ou se considera correta uma escolha que o gabarito rejeita, e vice-versa. Confira o critério da pergunta. Nos quadros, confronte os valores de cada linha com os cabeçalhos e os dados do caso. Rótulos isolados não afirmam uma regra. Responda {analise:[{numero,regra,afirmacao,estado,trecho,base,correcao}]}, uma entrada por número em ordem. Use estado confere, contradicao, sem_apoio ou ambiguo. Em afirmacao enumere todas as afirmações do comentário, inclusive o que vem antes de uma ressalva. Não resuma só a conclusão. Em regra indique o que decorre dos dados. Se uma das afirmações conflitar com outra, marque contradicao mesmo se a conclusão e a marcação estiverem certas. Para contradicao ou sem_apoio, copie em trecho até 140 caracteres literais do comentário e em base um fragmento literal da fonte, da pergunta, de outro comentário ou de uma passagem separada do próprio comentário que o contradiz. Em correcao demonstre em até 400 caracteres o erro ou a garantia indevida nesse caso. Se o sentido for ambíguo, diga o que ficou indeterminado em correcao. Se confere, omita trecho, base e correcao." };
-  if (query.tabelasOriginais?.length) query.tarefa += " Antes de julgar a conclusão, confira cada detalhe que o comentário atribui a um registro, mesmo quando esse detalhe não muda o resultado. Uma afirmação repetida em um parágrafo não confirma o que há na tabela. Para cada registro citado, transcreva em regra o número de linha e todos os valores da linha original, respeitando os cabeçalhos. Não combine valores de linhas diferentes. Se um dado do comentário diverge da tabela, marque contradicao. Acrescente bloco e linha como inteiros no objeto do comentário e copie em base o valor literal da célula que contradiz o trecho. Identifique em correcao a linha, o campo e o conflito. Não confunda a situação observada com uma hipótese de mudança.";
+      origem: index < returns.length ? "alternativa" : "retorno geral",
+      ...(positions[index] && { alternativa: positions[index] }) })),
+    tarefa: "As posições do gabarito e o campo alternativa contam a partir de 1 na lista de alternativas. O número do comentário pode ser diferente. Se faltar uma premissa, consulte o apoio pertinente em disponiveis com {consultar:[numero]}. Confira os valores de cada registro, inclusive em hipóteses, e refaça as buscas com os critérios alegados. Para cada comentário, escreva em positivo a relação autorizada pela fonte e as condições. Explicite em positivo o que o autor endossa. Quando condena uma associação, verifique se a fonte exige ou proíbe justamente essa associação. Uma crítica a uma combinação correta é falsa. Inclua exemplos e afirmações laterais. O distrator não é uma afirmação do autor. Não confunda possibilidade com garantia, nem a falta de menção a um exemplo com contradição. Examine o comentário inteiro. Use sequencia para conferir remissões a outras atividades deste foco. Verifique se o comentário contradiz a si mesmo ou se considera correta uma escolha que o gabarito rejeita, e vice-versa. Confira o critério da pergunta. Nos quadros, confronte os valores de cada linha com os cabeçalhos e os dados do caso. Rótulos isolados não afirmam uma regra. Responda {analise:[{numero,regra,afirmacao,estado,trecho,base,correcao}]}, uma entrada por número em ordem. Use estado confere, contradicao, sem_apoio ou ambiguo. Em afirmacao enumere em frases breves todas as afirmações do comentário, inclusive o que vem antes de uma ressalva. Evite transcrever o comentário. Não resuma só a conclusão. Em regra indique o que decorre dos dados. Se uma das afirmações conflitar com outra, marque contradicao mesmo se a conclusão e a marcação estiverem certas. Para contradicao ou sem_apoio, copie em trecho até 140 caracteres literais do comentário e em base um fragmento literal da fonte, da pergunta, de outro comentário ou de uma passagem separada do próprio comentário que o contradiz. Em correcao demonstre em até 400 caracteres o erro ou a garantia indevida nesse caso. Se o sentido for ambíguo, diga o que ficou indeterminado em correcao. Se confere, omita trecho, base e correcao." };
+  if (query.tabelasOriginais?.length) query.tarefa += " Antes de julgar a conclusão, confira cada detalhe que o comentário atribui a um registro, mesmo quando esse detalhe não muda o resultado. Uma afirmação repetida em um parágrafo não confirma o que há na tabela. Leia a linha inteira sob seus cabeçalhos. Para cada registro citado, identifique em regra o número da linha, o campo e o dado pertinente. Não copie a linha inteira nem repita a tabela. Não combine valores de linhas diferentes. Se um dado do comentário diverge da tabela, marque contradicao. Acrescente bloco e linha como inteiros no objeto do comentário e copie em base o valor literal da célula que contradiz o trecho. Identifique em correcao a linha, o campo e o conflito. Não confunda a situação observada com uma hipótese de mudança.";
   let answer, sources;
   const checked = [];
   let lastFinding;
@@ -1608,23 +1617,83 @@ export async function checkFeedback(unit, citations, send, siblings = [], reject
   return errors;
 }
 
+// A number in a proposed answer is not necessarily asserted by the author.
+// Only a quote unique to a rejected option can be discharged by its own
+// explanation. Never discard a finding on the key, data, or feedback here.
+async function checkRejectedCalculations(unit, fields, errors, send) {
+  const { options, answerIds } = unit.response.data;
+  const doubts = errors.flatMap(({ trecho, correcao }, index) => {
+    const matches = fields.filter(item => item.text.includes(trecho));
+    if (matches.length !== 1 || matches[0].slot !== "response") return [];
+    const position = /^options\[(\d+)\]\.(?:text|code)$/u.exec(matches[0].path);
+    if (!position) return [];
+    const i = Number(position[1]);
+    const option = options[i];
+    if (!option?.feedback?.trim() || answerIds.includes(option.id)) return [];
+    return [{ numero: index + 1, alternativa: i + 1, trecho, objecao: correcao }];
+  });
+  if (!doubts.length) return errors;
+  const result = await send({ etapa: "revisao", proximoPasso: { operacao: "conferir_distratores" },
+    atividade: { unidade: unit, objecoes: doubts },
+    tarefa: "Cada objeção cita uma opção fora do gabarito. As posições começam em 1. Refaça a conta com os dados e o recorte do comando. " +
+      "Confira se a chave, a alternativa e o comentário dela estão de acordo. Considere também perguntas negativas e a escolha da melhor resposta. " +
+      "Use distrator somente se a opção deve ser rejeitada e o comentário explica corretamente o motivo. " +
+      "Use erro se a chave rejeita uma resposta válida, se a alternativa induz ambiguidade ou se o retorno ensina algo falso. " +
+      "Em caso de dúvida use incerto. Devolva {decisoes:[{numero,estado,apoio,motivo}]} em ordem, uma por objeção. " +
+      "Em apoio copie uma passagem literal decisiva do comentário da própria opção. Em motivo justifique o confronto." },
+  COURSE_TURN_PREFIX + " Confira o papel da afirmação na atividade. Não altere o material.");
+  const decisions = result?.decisoes;
+  if (!Array.isArray(decisions) || decisions.length !== doubts.length) {
+    throw invalid("Confira cada objeção com o comentário da alternativa correspondente.");
+  }
+  const resolved = new Set();
+  for (const [i, { numero, alternativa }] of doubts.entries()) {
+    const item = decisions[i];
+    const original = options[alternativa - 1].feedback;
+    if (item?.numero !== numero || !["distrator", "erro"].includes(item.estado) ||
+        typeof item.motivo !== "string" || !item.motivo.trim() ||
+        typeof item.apoio !== "string" || !item.apoio.trim() || !original.includes(item.apoio)) {
+      throw invalid("Localize no comentário da alternativa " + alternativa + " o que ele ensina sobre a conta.");
+    }
+    if (item.estado === "distrator") {
+      if (original !== item.apoio && options.some((other, j) =>
+        j !== alternativa - 1 && other.feedback?.includes(item.apoio))) {
+        throw invalid("Cite uma passagem que identifique o comentário desta alternativa.");
+      }
+      resolved.add(numero);
+    }
+  }
+  return errors.filter((_, i) => !resolved.has(i + 1));
+}
+
 // A global critique can overlook a wrong calculation in a single comment.
 // Give that operation a separate read without the rest of the review protocol.
 export async function checkCalculations(unit, send) {
   if (!unit?.response) return;
   // Package versions (e.g. 1.0.0) and option IDs are not quantities.
   const { listCourseSourceOccurrenceTargets } = await import("../domain/courseSourceOccurrences.js");
-  const text = listCourseSourceOccurrenceTargets(unit).map(item => item.text).join("\n");
-  if (!/(?:\d+[.,]\d+|[=÷×%]|média|soma|calcule|converta|total de|dobro|metade)/iu.test(text)) return;
+  const fields = listCourseSourceOccurrenceTargets(unit);
+  if (!fields.some(item => /(?:\d+[.,]\d+|[=÷×%]|média|soma|calcule|converta|total de|dobro|metade)/iu.test(item.text))) return;
+  const { options, answerIds } = unit.response.data;
+  const choice = unit.response.package === "aralearn.response.choice" && Array.isArray(options) && Array.isArray(answerIds);
+  const instruction = choice
+    ? " As opções são propostas a julgar. O comando e answerIds indicam o que selecionar. Refaça também as contas dos distratores. " +
+      "Uma afirmação falsa que se deve rejeitar não é defeito do ensino. Verifique o comentário da própria opção antes de apontar o erro. " +
+      "Se o comentário endossa o erro, cite o trecho do comentário. Confira também se a chave aceita uma resposta inválida ou recusa uma válida."
+    : "";
   const answer = await send({ etapa: "revisao", leituraAtual: {
     revisaoPedagogica: { etapa: "confronto" }, unidade: unit
-  }, tarefa: "Confira apenas as quantidades da tarefa e dos retornos. Refaça cada conta pelos dados originais, incluindo exemplos em comentários. Para cada quantidade identifique o grupo, o intervalo pedido, todos os valores que entram e o divisor. O recorte deve delimitar a população usada nas duas condições. Procure todos os registros do mesmo grupo, inclusive os que não foram mencionados. Dizer qual dado entrou na conta não justifica omitir outros do grupo. Se o texto não identifica o recorte, compare com o grupo inteiro e registre em erros a ambiguidade demonstrada, mesmo que a aritmética isolada esteja correta. Respeite recortes explícitos, como um intervalo ou subconjunto delimitado. Não alegue erro se não puder demonstrá-lo. Nunca inclua cálculos corretos em erros. Responda {calculos:[{recorte,valores,resultado}],erros:[{trecho,correcao}]} com listas vazias se não houver. Em erros cite literalmente o fragmento incorreto de até 140 caracteres e demonstre a discrepância." },
+  }, tarefa: "Confira apenas as quantidades da tarefa e dos retornos. Refaça cada conta pelos dados originais, incluindo exemplos em comentários. Para cada quantidade identifique o grupo, o intervalo pedido, todos os valores que entram e o divisor. O recorte deve delimitar a população usada nas duas condições. Procure todos os registros do mesmo grupo, inclusive os que não foram mencionados. Dizer qual dado entrou na conta não justifica omitir outros do grupo. Se o texto não identifica o recorte, compare com o grupo inteiro e registre em erros a ambiguidade demonstrada, mesmo que a aritmética isolada esteja correta. Respeite recortes explícitos, como um intervalo ou subconjunto delimitado. Não alegue erro se não puder demonstrá-lo. Nunca inclua cálculos corretos em erros. Responda {calculos:[{recorte,valores,resultado}],erros:[{trecho,correcao}]} com listas vazias se não houver. Em erros cite literalmente o fragmento incorreto de até 140 caracteres e demonstre a discrepância." + instruction },
   COURSE_TURN_PREFIX + " Confira cálculos de uma unidade de estudo. Use somente os dados exibidos. Responda sem ações.");
   if (!Array.isArray(answer.erros) || !Array.isArray(answer.calculos) ||
       answer.erros.some(item => typeof item?.correcao !== "string" || !item.correcao.trim() ||
         typeof item.trecho !== "string" || !item.trecho.trim() ||
-        !text.includes(item.trecho))) {
+        !fields.some(field => field.text.includes(item.trecho)))) {
     throw invalid("A conferência numérica requer a passagem literal e a demonstração do erro.");
+  }
+  if (choice && answer.erros.length) {
+    const erros = await checkRejectedCalculations(unit, fields, answer.erros, send);
+    return { ...answer, erros };
   }
   return answer;
 }
@@ -2023,9 +2092,9 @@ export async function inspectScreen({ call, envelope, send, guard, target, focus
       (studyUnits ?? []).slice(0, screen.alvo.unidade - 1).map(item => item.content), request);
     const shortcut = transfer && await reuse("transferencia", [subject, transfer],
       () => testTransfer(unit, transfer, send));
-    const calculations = await reuse("calculos", subject, () => checkCalculations(unit, send));
+    const calculations = await reuse("calculos", [subject, "alternativas"], () => checkCalculations(unit, send));
     const errors = calculations?.erros.length ? calculations.erros :
-      await reuse("comentarios", [subject, rejection, citations, studyUnits?.map(({ content }) =>
+      await reuse("comentarios", [subject, "linhas", rejection, citations, studyUnits?.map(({ content }) =>
         [content?.title, content?.response?.data?.question])], () => checkFeedback(unit, citations, send, studyUnits, rejection));
     if (shortcut?.problema) {
       judgment.parecer = { outcome: "needs_attention", findings: [
