@@ -170,6 +170,7 @@ function buildCourseTurnRequest({ configuration, sessionId, system, context, usa
     !wireContext.curso && !wireContext.proximoPasso?.operacao && wireContext.anexos?.length > 1;
   const expanded = configuration.providerId !== "opencode-go" &&
     (compareDocuments || ["planejamento", "producao"].includes(wireContext.etapa) ||
+     wireContext.proximoPasso?.operacao === "editar_tela" ||
      wireContext.leituraAtual?.revisaoPedagogica?.etapa === "confronto" ||
      interrupted);
   // A long reasoning response can leave too little room for a complete

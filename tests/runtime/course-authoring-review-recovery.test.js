@@ -436,6 +436,30 @@ test("um vínculo técnico pendente sem localização só é substituído após 
       apoios: texto.includes("trecho estável") ? [{ trecho: "trecho estável", passagem: 1 }] : [] })) };
   };
   const resolved = await run(none, assess);
+  const asked = [];
+  let missing;
+  const resumed = await run(none, ctx => {
+    asked.push(ctx.campos.map(field => field.campo));
+    if (missing) return { campos: [missing] };
+    const { campos } = assess(ctx);
+    missing = campos[1];
+    return { campos: campos.filter(row => row !== missing) };
+  });
+  assert.deepEqual(asked[1], [2]);
+  assert.equal(asked.length, 2);
+  assert.deepEqual(resumed, resolved);
+  for (const subset of [[1, 1], [2, 1], [0], [999]]) {
+    await assert.rejects(run(none, ctx => {
+      const first = assess(ctx).campos[0];
+      return { campos: subset.map(campo => ({ ...first, campo })) };
+    }), { checkOnly: true });
+  }
+  let attempts = 0;
+  await assert.rejects(run(none, () => {
+    attempts++;
+    return { campos: [{ campo: 1, motivo: "Regra incorreta.", apoios: [{ pendencia: "Exceção sem fonte." }] }] };
+  }), /Exceção sem fonte/u);
+  assert.equal(attempts, 1);
   assert.equal(resolved.length, 1);
   assert.equal(resolved[0].relacao, "supported_by");
   assert.equal(resolved[0].vinculo, 1);

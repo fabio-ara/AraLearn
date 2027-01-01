@@ -588,7 +588,7 @@ export async function previewApplication(job, index, corrections, send, savedUni
     "O gabarito e cada comentário são hipóteses a conferir pelos dados. Este confronto não substitui a leitura independente da tela salva. " +
     "Uma resposta igual por coincidência não comprova a operação. A consulta direta vale quando for a meta. " +
     "Delimite a decisão pela oportunidade desta unidade e pelo pedido. Não exija testar todos os casos da regra geral em uma pergunta. " +
-    "Se houver contradição ou perda, devolva apenas {pendencia:string} com o ponto a reparar. Senão, devolva {conferidas:[{unidade,trecho,motivo,desempenhos}]} em ordem, com o título anterior em unidade. " +
+    "Se houver contradição ou perda, devolva {pendencia:string,unidades:[...]} com o ponto a reparar e os títulos anteriores de todas as unidades afetadas. Senão, devolva {conferidas:[{unidade,trecho,motivo,desempenhos}]} em ordem, com o título anterior em unidade. " +
     "Em trecho copie a pergunta inteira da prática ou uma frase literal da teoria atual. Em motivo explique o que o estudante precisa decidir ou aprende. " +
     "Use desempenhos:[] para teoria. Na prática, escreva uma lista só com a palavra 'exigido' uma vez por requisito comprovado, sem explicações dentro da lista. Registre a justificativa em motivo. Se o caso pede outra descrição, inclua também alterar:true junto de conferidas. Nunca dispense a conferência.";
   const theoryOnly = changes.every(item => item.conteudo?.role === "theory" && !item.conteudo.response) &&
@@ -672,7 +672,9 @@ export async function previewApplication(job, index, corrections, send, savedUni
     // Each phrasing of the same unresolved review must count against
     // the existing retry guard for these saved targets and revision.
     throw Object.assign(invalid("Repare a proposta antes de gravar. " + result.pendencia.trim().slice(0, 600)), {
-      amendmentTargets: changes.map(item => item.unidade).sort()
+      amendmentTargets: Array.isArray(result.unidades) && result.unidades.length &&
+        result.unidades.every(title => changes.some(change => change.unidade === title)) ?
+        [...new Set(result.unidades)].sort() : changes.map(item => item.unidade).sort()
     });
   }
   if (!Array.isArray(result?.conferidas) || result.conferidas.length !== changes.length ||
@@ -1113,6 +1115,73 @@ export async function proposeScreenEdits(context, send) {
   return { mudancas, ...(correcoes.length && { correcoes }) };
 }
 
+// These are local proposals. Neither a completed screen nor a resumed
+// proposal is permission to write. Apply the whole set to the reread and
+// run the normal source, component and teaching checks on every attempt.
+export async function editSavedScreens(context, editor, draft, send, mark) {
+  const screens = editor.telas;
+  const parts = draft.parts;
+  for (const [i, screen] of screens.entries()) {
+    const prior = parts[i];
+    if (prior?.answer && !prior.reason) {
+      editor.apply(prior.answer.mudancas, null, prior.answer.correcoes, i);
+      continue;
+    }
+    await mark("Preparando a correção de “" + screen.titulo + "” (" + (i + 1) + " de " + screens.length + ")");
+    const scope = screen.capitulo
+      ? "É o capítulo de consulta. Explique o porquê da regra e confira sua aplicação no exemplo. Teste cada generalização com outro caso. Verifique se a condição basta e, separadamente, se é necessária. Não transforme uma condição suficiente em exigência. Preserve a autonomia deste percurso. Não transporte para o capítulo instruções sobre responder, olhar alternativas, comparar com o gabarito ou usar os controles de uma atividade. Edite apenas campos."
+      : (screen.papel === "practice"
+        ? "É uma prática. Confira pergunta, dados, chave e comentários. Não entregue a conclusão no título, em pistas verbais ou por eliminação sem o caso. Se a tarefa pede produção própria, solicite-a antes da consulta às respostas e ofereça critérios de conferência no retorno. Não atribua correção automática à escrita livre."
+        : "É uma unidade de ensino. Explique a premissa necessária sem depender da leitura do capítulo ou antecipar a resposta de uma atividade.");
+    const replace = editor.allowReplacement && !screen.capitulo
+      ? " Use os campos existentes sempre que bastarem. Só se outra estrutura ou chave for indispensável, responda {mudancas:[],correcoes:[{unidade,conteudo}]}, com o título anterior em unidade e a unidade corrigida inteira em conteudo."
+      : "";
+    const request = { ...context, proximoPasso: { operacao: "editar_tela" },
+      reparo: { ...context.reparo, alterar: { ...context.reparo.alterar,
+        capitulo: screen.capitulo, unidades: screen.capitulo ? [] : [screen.titulo] } },
+      telasEditaveis: [screen], tentativaAnterior: prior?.answer, recusa: prior?.reason,
+      tarefa: context.tarefa + " Esta etapa trata só de “" + screen.titulo + "”. " +
+        "As outras telas do pedido são tratadas separadamente. Use apenas os números globais da tela fornecida. " +
+        scope + replace + " " +
+        "Devolva a alteração completa desta tela em relação ao original. Se houver tentativaAnterior, corrija a causa da recusa e preserve os ajustes válidos." };
+    // A cut in a single response can be recovered independently. Feedback
+    // for a different screen must not be interpreted as an instruction.
+    const notes = context.resultados?.filter(item => item.operacao !== "recusa");
+    if (notes?.length) request.resultados = notes;
+    else delete request.resultados;
+    const answer = await send(request);
+    if (["pendencia", "guia", "original", "pagina"].includes(answer.acao)) return answer;
+    if (Object.keys(answer).some(name => !["mudancas", "correcoes"].includes(name))) {
+      throw invalid("Devolva somente mudancas ou a unidade completa em correcoes.");
+    }
+    if (answer.mudancas == null && Array.isArray(answer.correcoes)) answer.mudancas = [];
+    editor.apply(answer.mudancas, null, answer.correcoes, i);
+    parts[i] = { answer: structuredClone(answer) };
+  }
+  await mark("Conferindo em conjunto as correções de “" + context.reparo.foco + "”");
+  return structuredClone({ mudancas: parts.flatMap(part => part.answer.mudancas),
+    correcoes: parts.flatMap(part => part.answer.correcoes ?? []) });
+}
+
+export function reopenScreenEdits(draft, screens, error, checked) {
+  let indexes = screens.flatMap((screen, i) => !draft.parts[i]?.answer || draft.parts[i].reason ? [i] : []);
+  if (indexes.length) indexes = [indexes[0]];
+  else {
+    // A malformed check says nothing about the proposed wording.
+    if (error.checkOnly || ["provider_output_incomplete", "provider_structured_output_invalid"].includes(error.code)) return;
+    indexes = screens.flatMap((screen, i) => {
+      if (checked) return (screen.capitulo ? checked.microssequencia : checked.unidade) === screen.titulo ? [i] : [];
+      return error.amendmentTargets?.includes(screen.titulo) ? [i] : [];
+    });
+    // An unlocated cross-screen issue requires a new look at the entire set.
+    if (!indexes.length) indexes = screens.map((_, i) => i);
+  }
+  for (const i of indexes) {
+    (draft.parts[i] ??= {}).reason = error.message;
+  }
+  return indexes;
+}
+
 export async function repairScreens(view, targets, allowReplacement = false) {
   const { RESOURCE_PACKAGE_REGISTRY } = await import("../resources/catalog/resourceCatalog.js");
   const fields = [];
@@ -1164,15 +1233,16 @@ export async function repairScreens(view, targets, allowReplacement = false) {
       ...(feedback && { feedback }), ...(topics && { topics }) } }));
   }
   return {
+    allowReplacement,
     telas: entries.map(({ entry, title, before, start, end }) => {
       const choice = entry.conteudo.response;
       const data = choice?.package === "aralearn.response.choice" && choice.data;
-      return { titulo: title, capitulo: Boolean(before),
+      return { titulo: title, capitulo: Boolean(before), ...(!before && { papel: entry.conteudo.role }),
         ...(Array.isArray(data?.answerIds) && { corretas: data.options.flatMap((option, i) => data.answerIds.includes(option.id) ? [i + 1] : []) }),
         tabelasOriginais: rowMatches(entry.conteudo.content, true),
         campos: fields.slice(start, end).map(item => item.public) };
     }),
-    apply(changes, partial, replacements = []) {
+    apply(changes, partial, replacements = [], preview) {
       if (!Array.isArray(changes) || changes.some(item => !item || typeof item !== "object")) {
         throw invalid("Envie a lista de mudanças por número de campo.");
       }
@@ -1184,7 +1254,7 @@ export async function repairScreens(view, targets, allowReplacement = false) {
         const title = replacement?.unidade;
         const selected = entries.find(item => !item.before && item.title === title);
         if (!allowReplacement || targets.somenteTitulos || targets.somenteRetornos || !selected ||
-            !replacement.conteudo || whole.has(selected) ||
+            !replacement.conteudo || whole.has(selected) || preview != null && entries[preview] !== selected ||
             Object.keys(replacement).some(key => !["unidade", "conteudo"].includes(key))) {
           throw invalid("Somente uma unidade autorizada pode ser recomposta uma vez.");
         }
@@ -1193,7 +1263,8 @@ export async function repairScreens(view, targets, allowReplacement = false) {
       const touched = new Map();
       for (const { campo, valor } of [...partial?.prepared ?? [], ...changes]) {
         const field = Number.isSafeInteger(campo) && fields[campo - 1];
-        if (!field || touched.has(campo) || typeof valor !== typeof field.public.valor ||
+        if (!field || preview != null && !(campo > entries[preview].start && campo <= entries[preview].end) ||
+            touched.has(campo) || typeof valor !== typeof field.public.valor ||
             (typeof valor === "string" && !valor.trim()) || (field.public.opcoes && !field.public.opcoes.includes(valor))) {
           throw invalid("Informe o novo valor de cada campo uma vez, pelo número de campo e no tipo indicado.");
         }
@@ -1208,6 +1279,7 @@ export async function repairScreens(view, targets, allowReplacement = false) {
         touched.set(campo, valor);
       }
       const missing = entries.flatMap((entry, i) => {
+        if (preview != null && preview !== i) return [];
         const changed = fields.slice(entry.start, entry.end).some(field => touched.has(field.public.campo));
         if (changed && whole.has(entry)) throw invalid("Não edite campos e substitua a mesma unidade.");
         return changed || whole.has(entry) ? [] : [i];
@@ -1217,6 +1289,7 @@ export async function repairScreens(view, targets, allowReplacement = false) {
         if (touched.size && !whole.size) error.partial = { missing, prepared: Array.from(touched, ([campo, valor]) => ({ campo, valor })) };
         throw error;
       }
+      if (preview != null) return;
       for (const [campo, valor] of touched) {
         const field = fields[campo - 1];
         field.parent[field.key] = valor;
