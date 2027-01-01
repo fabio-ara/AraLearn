@@ -1090,25 +1090,30 @@ export async function proposeScreenEdits(context, send) {
   try {
     return await send(context);
   } catch (error) {
-    if (error.code !== "provider_output_incomplete" || screens.length < 2) throw error;
+    if (!["provider_output_incomplete", "assistance_input_too_large"].includes(error.code) || screens.length < 2) throw error;
   }
   const middle = Math.ceil(screens.length / 2);
-  const mudancas = [];
+  const mudancas = [], correcoes = [];
   for (const group of [screens.slice(0, middle), screens.slice(middle)]) {
     const answer = await proposeScreenEdits({ ...context, telasEditaveis: group,
-      tarefa: context.tarefa + " Esta fração usa a numeração global. Mude apenas os campos desta lista de telas." }, send);
-    if (answer.acao === "pendencia") return answer;
+      tarefa: context.tarefa + " Esta fração usa a numeração global. Mude apenas as telas desta lista." }, send);
+    if (["pendencia", "guia", "original", "pagina"].includes(answer.acao)) return answer;
     const allowed = new Set(group.flatMap(screen => screen.campos.map(field => field.campo)));
-    if (!Array.isArray(answer.mudancas) || !answer.mudancas.length ||
-        answer.mudancas.some(change => !allowed.has(change?.campo))) {
+    const titles = new Set(group.filter(screen => !screen.capitulo).map(screen => screen.titulo));
+    if (Object.keys(answer).some(name => !["mudancas", "correcoes"].includes(name)) ||
+        !Array.isArray(answer.mudancas) || !Array.isArray(answer.correcoes ?? []) ||
+        !answer.mudancas.length && !answer.correcoes?.length ||
+        answer.mudancas.some(change => !allowed.has(change?.campo)) ||
+        answer.correcoes?.some(change => !change?.unidade || !titles.has(change.unidade))) {
       throw invalid("Confira os campos da fração de telas indicada.");
     }
     mudancas.push(...answer.mudancas);
+    correcoes.push(...answer.correcoes ?? []);
   }
-  return { mudancas };
+  return { mudancas, ...(correcoes.length && { correcoes }) };
 }
 
-export async function repairScreens(view, targets) {
+export async function repairScreens(view, targets, allowReplacement = false) {
   const { RESOURCE_PACKAGE_REGISTRY } = await import("../resources/catalog/resourceCatalog.js");
   const fields = [];
   const entries = [];
@@ -1159,12 +1164,31 @@ export async function repairScreens(view, targets) {
       ...(feedback && { feedback }), ...(topics && { topics }) } }));
   }
   return {
-    telas: entries.map(({ entry, title, before, start, end }) => ({ titulo: title, capitulo: Boolean(before),
-      tabelasOriginais: rowMatches(entry.conteudo.content, true),
-      campos: fields.slice(start, end).map(item => item.public) })),
-    apply(changes, partial) {
+    telas: entries.map(({ entry, title, before, start, end }) => {
+      const choice = entry.conteudo.response;
+      const data = choice?.package === "aralearn.response.choice" && choice.data;
+      return { titulo: title, capitulo: Boolean(before),
+        ...(Array.isArray(data?.answerIds) && { corretas: data.options.flatMap((option, i) => data.answerIds.includes(option.id) ? [i + 1] : []) }),
+        tabelasOriginais: rowMatches(entry.conteudo.content, true),
+        campos: fields.slice(start, end).map(item => item.public) };
+    }),
+    apply(changes, partial, replacements = []) {
       if (!Array.isArray(changes) || changes.some(item => !item || typeof item !== "object")) {
         throw invalid("Envie a lista de mudanças por número de campo.");
+      }
+      // A complete unit is subject to the same target, package, key and
+      // citation checks as a replacement sent via aplicar_correcoes.
+      const whole = new Map();
+      if (!Array.isArray(replacements)) throw invalid("Informe as unidades inteiras em uma lista.");
+      for (const replacement of replacements) {
+        const title = replacement?.unidade;
+        const selected = entries.find(item => !item.before && item.title === title);
+        if (!allowReplacement || targets.somenteTitulos || targets.somenteRetornos || !selected ||
+            !replacement.conteudo || whole.has(selected) ||
+            Object.keys(replacement).some(key => !["unidade", "conteudo"].includes(key))) {
+          throw invalid("Somente uma unidade autorizada pode ser recomposta uma vez.");
+        }
+        whole.set(selected, replacement);
       }
       const touched = new Map();
       for (const { campo, valor } of [...partial?.prepared ?? [], ...changes]) {
@@ -1183,11 +1207,14 @@ export async function repairScreens(view, targets) {
         }
         touched.set(campo, valor);
       }
-      const missing = entries.flatMap(({ start, end }, i) =>
-        fields.slice(start, end).some(field => touched.has(field.public.campo)) ? [] : [i]);
+      const missing = entries.flatMap((entry, i) => {
+        const changed = fields.slice(entry.start, entry.end).some(field => touched.has(field.public.campo));
+        if (changed && whole.has(entry)) throw invalid("Não edite campos e substitua a mesma unidade.");
+        return changed || whole.has(entry) ? [] : [i];
+      });
       if (missing.length) {
         const error = invalid("Faltou alterar “" + entries[missing[0]].title + "”. Complete as telas que faltam.");
-        if (touched.size) error.partial = { missing, prepared: Array.from(touched, ([campo, valor]) => ({ campo, valor })) };
+        if (touched.size && !whole.size) error.partial = { missing, prepared: Array.from(touched, ([campo, valor]) => ({ campo, valor })) };
         throw error;
       }
       for (const [campo, valor] of touched) {
@@ -1195,8 +1222,9 @@ export async function repairScreens(view, targets) {
         field.parent[field.key] = valor;
       }
       const args = { correcoes: [] };
-      for (const { entry, before } of entries) {
-        if (!before) args.correcoes.push(entry);
+      for (const screen of entries) {
+        const { entry, before } = screen;
+        if (!before) args.correcoes.push(whole.get(screen) ?? entry);
         else {
           // Only a declaration covering a whole field can follow a whole
           // field replacement. Keep partial quotes for literal validation.

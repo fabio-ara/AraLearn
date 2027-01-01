@@ -105,6 +105,57 @@ test("uma emenda de duas telas usa campos da versão relida e conserva chave, re
   assert.deepEqual(view, saved);
 });
 
+test("a emenda extensa divide somente entre telas e reúne a unidade recomposta e os vínculos do capítulo", async () => {
+  const { repairScreens, proposeScreenEdits } = await import("../../src/assist/courseAuthoringInspection.js");
+  const practice = exercise();
+  practice.content = [paragraph("Dados da bússola. ".repeat(350))];
+  practice.response.data.answerIds = ["b"];
+  const text = "Observe o sinal. ".repeat(400);
+  const chapter = { microssequencia: "Orientação", conteudo: { title: "Rumo", content: [paragraph(text)] },
+    reconciliacao: [{ recurso: 1, trecho: text, papel: "introduced", ideias: [3] }] };
+  const view = { explicacoes: [chapter], studyUnits: [{ studyUnit: practice }] };
+  const targets = { capitulo: true, unidades: [practice.title], recompor: true };
+  const { telas, apply } = await repairScreens(view, targets, true);
+  assert.deepEqual(telas[1].corretas, [2]);
+  const context = { tarefa: "Reveja as duas telas.", telasEditaveis: telas };
+  const calls = [];
+  const change = { campo: telas[0].campos.find(f => f.valor === text).campo, valor: "Confira o sinal." };
+  const replacement = { unidade: practice.title, conteudo: exercise() };
+  const answer = await proposeScreenEdits(context, async part => {
+    const sent = fitCourseContext(part, 11000);
+    assert.equal(sent.contextoParcial, undefined);
+    assert.equal(sent.telasEditaveis.length, 1);
+    calls.push(...sent.telasEditaveis);
+    return calls.length === 1 ? { mudancas: [change] } : { mudancas: [], correcoes: [replacement] };
+  });
+  assert.deepEqual(calls, telas);
+  const command = apply(answer.mudancas, undefined, answer.correcoes);
+  assert.deepEqual(command.argumentos.correcoes, [replacement]);
+  assert.equal(command.argumentos.explicacoes[0].reconciliacao[0].trecho, change.valor);
+  assert.equal(chapter.reconciliacao[0].trecho, text);
+  assert.deepEqual(practice.response.data.answerIds, ["b"]);
+  for (const wrong of [{ correcoes: [replacement], mudancas: [] }, { mudancas: [{ campo: telas[1].campos[0].campo, valor: "Vento" }] }]) {
+    await assert.rejects(proposeScreenEdits(context, async part => {
+      fitCourseContext(part, 11000);
+      return wrong;
+    }), { code: "invalid_turn" });
+  }
+  const stop = { acao: "pendencia", texto: "Confira a fonte." };
+  assert.deepEqual(await proposeScreenEdits(context, async part => {
+    fitCourseContext(part, 11000);
+    return part.telasEditaveis[0].capitulo ? { mudancas: [change] } : stop;
+  }), stop);
+  const mixed = { campo: telas[1].campos[0].campo, valor: "Vento" };
+  for (const [fields, replacements] of [[[change], [{ ...replacement, unidade: "Fora" }]],
+    [[change, mixed], [replacement]], [[change], [replacement, replacement]]]) {
+    assert.throws(() => apply(fields, undefined, replacements), { code: "invalid_turn" });
+  }
+  for (const restriction of ["somenteTitulos", "somenteRetornos"]) {
+    const limited = await repairScreens(view, { ...targets, [restriction]: true }, true);
+    assert.throws(() => limited.apply([change], undefined, [replacement]), { code: "invalid_turn" });
+  }
+});
+
 test("o capítulo relocaliza o atributo quando a legenda perde ou recebe o mesmo termo", async () => {
   const { repairScreens } = await import("../../src/assist/courseAuthoringInspection.js");
   for (const included of [true, false]) {
