@@ -436,6 +436,8 @@ export async function amendDraft(context, job, material, send, fits) {
     tarefa: "Corrija o problema principal e os demais achados confirmados destas telas juntos. Confira as premissas nas fontes e os usos derivados. " +
       "Um achado é uma hipótese. Preserve o que estiver correto. Revise também as consequências nos exemplos, tabelas, opções e comentários. " +
       "Cada caso tem seus próprios dados. Ao mudar uma premissa comum, resolva cada caso com os participantes, condições e valores dele. " +
+      "Se a decisão exige combinar resultados, tente escolher tendo só um deles. Se bastar, crie alternativas plausíveis que exijam verificar também os demais. " +
+      "Para cada erro atribuído ao aluno, execute o procedimento descrito no comentário. Ele precisa produzir exatamente o resultado da opção incorreta antes de você explicar a solução certa. " +
       "Preserve um erro plausível nas alternativas incorretas. Refaça o comentário de cada opção alterada. Explique em linguagem direta onde a tentativa errou e como chegar à conclusão correta com os dados. Confira as contas e o sentido das frases. Não deixe a solução em aberto nem apresente o cálculo errado como orientação. " +
       "Confira se cada opção continua certa ou errada conforme a chave e se continua distinta das demais. " +
       "Oculte os dados e tente adivinhar a chave pelas opções finais. Teste tanto a presença quanto a ausência de uma marca, inclusive na combinação das corretas. " +
@@ -539,7 +541,14 @@ export async function compareFocus(context, job, send, fits, save) {
   if (!fits(decision)) throw tooLarge("A síntese completa das leituras ainda não cabe na decisão.");
   // A disputed blind solution requires a literal citation from the task.
   // The table of contents and the reader's account are not the task.
-  if (!findings.size && base.resolucoes?.atividades?.length) {
+  if (findings.size) {
+    const requested = [...findings.values()];
+    const screens = pieces(batch).filter(part => requested.some(item =>
+      (part.unidade?.posicao ?? 0) === item.posicao && hasPassage(part, item.trecho)));
+    if (screens.length && fits({ ...decision, telasEmDiscussao: screens })) {
+      decision.telasEmDiscussao = screens;
+    }
+  } else if (base.resolucoes?.atividades?.length) {
     const pending = base.resolucoes.atividades.filter(needsExplanation);
     const unidades = batch.unidades.filter(u => pending.some(a => a.posicao === u.posicao))
       .map(u => ({ posicao: u.posicao, conteudo: u.conteudo }));
@@ -675,16 +684,18 @@ export function checkResolution(context, choice, projected = context.loteEmEdica
   }
 }
 
-function teachingBasis(sources, reason) {
+// The wording being challenged is evidence of what the lesson says,
+// never evidence that the claim is true.
+function teachingBasis(sources, reason, teoriaEmEdicao) {
   return { etapa: "revisao", proximoPasso: { operacao: "verificar_base" },
-    proposta: reason, passagens: sources,
-    tarefa: "Só examine o que a proposta recomenda acrescentar ao ensino. É uma regra geral ou convenção que precisaria ter sido dada pela obra? Responda {tipo,regra,trecho}. Se a proposta apenas muda a exposição, organiza, distingue ou explica o que já se ensina sem acrescentar uma regra, tipo 'editorial'. Se pretende acrescentar uma regra, leia as passagens e formule em regra a relação EXATA que precisa ter apoio. Use tipo 'fundamentada' e copie em trecho a frase literal da passagem que afirma essa relação se encontrada. Se falta a informação necessária para a associação exata, tipo 'sem_base'. A proposta é a hipótese a verificar. Não serve de fonte." };
+    proposta: reason, passagens: sources, teoriaEmEdicao,
+    tarefa: "Compare a proposta com o texto atual em teoriaEmEdicao, quando disponível. Examine só o que ela acrescentaria. Corrigir o referente de uma frase, uma conta ou uma consequência lógica dos dados já fornecidos não introduz por si só uma norma. O texto da aula não é fonte. É uma regra geral ou convenção que precisaria ter sido dada pela obra? Responda {tipo,regra,trecho}. Se a proposta apenas muda a exposição, organiza, distingue ou explica o que já se ensina sem acrescentar uma regra, tipo 'editorial'. Se pretende acrescentar uma regra, leia as passagens e formule em regra a relação EXATA que precisa ter apoio. Use tipo 'fundamentada' e copie em trecho a frase literal da passagem que afirma essa relação se encontrada. Se falta a informação necessária para a associação exata, tipo 'sem_base'. A proposta é a hipótese a verificar. Não serve de fonte." };
 }
 
-function teachingConflict(sources, examples, reason) {
+function teachingConflict(sources, examples, reason, teoriaEmEdicao) {
   return { etapa: "revisao", proximoPasso: { operacao: "examinar_premissa" },
-    proposta: reason, fontes: sources, atividades: examples,
-    tarefa: "O revisor propõe mudar a teoria. Verifique se isso transformaria uma regra inventada pela prática em matéria da aula. Diferencie uma ocorrência inventada para exercitar da convenção geral necessária para resolvê-la. Se a prática pressupõe ou declara como geral uma regra ausente das fontes, corrija primeiro essa prática. Responda {decisao:'pratica',posicao,trecho,motivo}, citando em trecho a frase literal da atividade que exige a regra indevida. Em motivo explicite o limite da obra e como resolver sem criar a regra. Se a regra está na obra, ou se a proposta só melhora o ensino sem criar uma convenção, responda {decisao:'ensino',motivo}. Não atribua à obra os dados de um exemplo. Se as passagens forem insuficientes para distinguir os dois casos indique pendencia." };
+    proposta: reason, fontes: sources, atividades: examples, teoriaEmEdicao,
+    tarefa: "O revisor propõe mudar a teoria. Verifique se isso transformaria uma regra inventada pela prática em matéria da aula. Diferencie uma ocorrência inventada para exercitar da convenção geral necessária para resolvê-la. Se a prática pressupõe ou declara como geral uma regra ausente das fontes, corrija primeiro essa prática. Responda {decisao:'pratica',posicao,trecho,motivo}, citando em trecho a frase literal da atividade que exige a regra indevida. Em motivo explicite o limite da obra e como resolver sem criar a regra. Se a obra dá a regra, responda {decisao:'ensino',tipo:'fundamentada',trecho,motivo}, citando a passagem literal de fontes. Se a proposta só corrige a exposição sem acrescentar uma regra, responda {decisao:'ensino',tipo:'editorial',trecho,motivo}, copiando a passagem problemática de teoriaEmEdicao. Explique como a correção decorre do que já está dado. A aula e os exemplos não fundamentam uma regra. Não atribua à obra os dados de um exemplo. Se as passagens forem insuficientes para distinguir os dois casos indique pendencia." };
 }
 
 async function checkExtraPractice(context, material, send, fits, job) {
@@ -825,7 +836,9 @@ export async function teachingRepair(proposal, context, material, send, fits, jo
   const sources = context.biblioteca.flatMap(book => book.trechos?.map(item => item.trecho) ?? [])
     .filter(value => typeof value === "string" && value.trim());
   if (!sources.length) return proposal;
-  const query = teachingBasis(sources, proposal.motivo);
+  const theory = material.unidades.find(u => u.posicao === proposal.posicao && u.conteudo?.role === "theory")?.conteudo;
+  const query = teachingBasis(sources, proposal.motivo, theory);
+  if (theory && !fits(query)) delete query.teoriaEmEdicao;
   // The ordinary large-document review uses the complete pairs in their
   // windows. A partial source cannot establish that a convention is absent.
   if (!fits(query)) return proposal;
@@ -835,12 +848,21 @@ export async function teachingRepair(proposal, context, material, send, fits, jo
       result.trecho.trim() && sources.some(text => text.includes(result.trecho))) return proposal;
   const issue = "Confira a regra proposta na obra antes de mudar a teoria. Se a premissa foi criada para o exercício, reveja o exercício sem convertê-la em regra geral.";
   if (result?.tipo !== "sem_base") throw invalid(issue);
-  const check = teachingConflict(sources, examples, proposal.motivo);
+  const check = teachingConflict(sources, examples, proposal.motivo, theory);
+  if (theory && !fits(check)) delete check.teoriaEmEdicao;
   if (!fits(check)) throw invalid(issue);
   const next = await send(check);
+  // A second reader can dispute the first reader's classification. Require
+  // evidence from the right surface. This only allows a draft correction.
+  if (next?.decisao === "ensino" && typeof next.motivo === "string" && next.motivo.trim() &&
+      typeof next.trecho === "string" && next.trecho.trim().length >= 4) {
+    if (next.tipo === "fundamentada" && quotedIn(sources, next.trecho)) return proposal;
+    if (next.tipo === "editorial" && check.teoriaEmEdicao &&
+        hasPassage({ unidade: { conteudo: theory } }, next.trecho)) return proposal;
+  }
   const entry = examples.find(item => item.posicao === next?.posicao);
   if (next?.decisao !== "pratica" || !entry || typeof next.trecho !== "string" || !next.trecho.trim() ||
       typeof next.motivo !== "string" || !next.motivo.trim() ||
-      !JSON.stringify(entry.conteudo).includes(JSON.stringify(next.trecho).slice(1, -1))) throw invalid(issue);
+      !hasPassage({ unidade: entry }, next.trecho)) throw invalid(issue);
   return { elemento: "pratica", posicao: entry.posicao, motivo: next.motivo };
 }

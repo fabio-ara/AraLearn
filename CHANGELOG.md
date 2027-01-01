@@ -7,6 +7,13 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.162] - 2027-01-01
+
+### Corrigido
+
+- A revisão compara a correção proposta com o trecho da aula. Ao distinguir um ajuste na explicação de uma regra nova, exige evidência no texto correspondente.
+- Na edição de atividades, a IA confere se o erro descrito em cada comentário leva ao resultado da opção e se basta resolver uma parte da tarefa para acertar.
+
 ## [0.0.161] - 2027-01-01
 
 ### Corrigido
