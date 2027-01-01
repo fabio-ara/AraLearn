@@ -351,6 +351,99 @@ test("revisão de um foco reúne páginas de unidades com fragmentos próprios e
     { code: "course_revision_conflict" });
 });
 
+test("a revisão extensa das unidades conserva a prática e suas fontes sem depender do capítulo opcional", async () => {
+  const explanation = { content: [paragraph("O livro alega que o azul indica o norte. ".repeat(5000))] };
+  const unit = { position: 1, content: { role: "theory", content: [paragraph("Azul indica o sul.")] } };
+  const sibling = { position: 2, content: exercise(), application: { rule: "Usar a legenda." } };
+  const link = { occurrences: [{ quote: "Azul indica o sul." }], anchors: [{ selector: { exact: "Manual da bússola" } }] };
+  const citations = [{ targetKind: "microsequence_explanation", targetTitle: "Rumos", links: [{ text: "Mapa" }] },
+    { targetKind: "study_unit", targetTitle: "Rumos", links: [link] }];
+  const view = { referencia: "versão", alvo: { unidade: 1 }, leitura: { trecho: "Azul indica o sul." },
+    revisaoPedagogica: { etapa: "confronto" }, auditoriaPedagogica: { basis: {
+      microsequence: { title: "Rumos", explanation }, studyUnits: [unit, sibling], citations
+    } } };
+  const previous = [{ posicao: 3, conteudo: ["Os pontos cardeais."] }];
+  const calls = [];
+  const run = () => inspectScreen({ ...options, bases: previous, call: async () => ({ revision: 13, context: view }),
+    send: wire(calls, { confronto: "A regra é legível.", parecer: { outcome: "consistent", verified: true } }) });
+  await run();
+  assert.equal(calls.length, 1);
+  const request = JSON.parse(calls[0].at(-1).content);
+  assert.deepEqual(request.ensinoAnterior, previous);
+  const basis = request.leituraAtual.auditoriaPedagogica.basis;
+  assert.deepEqual(basis.studyUnits, [unit, sibling]);
+  assert.deepEqual(basis.microsequence, { title: "Rumos" });
+  assert.deepEqual(basis.citations, [citations[1]]);
+  assert.equal(view.auditoriaPedagogica.basis.microsequence.explanation, explanation);
+  unit.content.content.push(paragraph("Ímã ".repeat(40000)));
+  await assert.rejects(run(), { code: "assistance_input_too_large" });
+  assert.equal(calls.length, 1);
+});
+
+test("a consulta compara todos os grupos e não aprova após interrupção ou conflito na última prática", async () => {
+  const { reviewCheckpoint } = await import("../../src/assist/courseAuthoringProgress.js");
+  const chapter = "O sinal azul indica o sul.";
+  const link = { anchors: [{ selector: { exact: "Carta do porto" } }], occurrences: [{ quote: chapter }] };
+  const studyUnits = Array.from({ length: 5 }, (_, i) => ({ position: i + 1, content: { role: "theory",
+    content: [paragraph("Trajeto " + i + " 🧭 ".repeat(6000))] } }));
+  studyUnits.push({ position: 6, content: exercise() });
+  const view = { referencia: "atual", alvo: { consulta: true }, leitura: { trecho: chapter },
+    revisaoPedagogica: { etapa: "confronto" }, auditoriaPedagogica: { basis: {
+      targetKind: "microsequence_explanation", microsequence: { title: "Carta náutica", explanation: { content: [paragraph(chapter)] } }, studyUnits,
+      citations: [{ targetKind: "microsequence_explanation", targetTitle: "Carta náutica", links: [link] }]
+    }, units: studyUnits.map(unit => ({ number: unit.position })) } };
+  const original = structuredClone(view);
+  let job = { id: "novo", revision: 13, pair: { model: "m" } };
+  const positions = new Set();
+  let source = 0;
+  const run = mode => inspectScreen({ ...options, call: async () => ({ revision: 13, context: view }),
+    reuse: reviewCheckpoint(job, ["conversa", "curso"], async () => {}),
+    send: async page => {
+      assert.equal(fitCourseContext(page).contextoParcial, undefined);
+      const { basis, units } = page.leituraAtual.auditoriaPedagogica;
+      assert.deepEqual(basis.microsequence.explanation.content, [paragraph(chapter)]);
+      if (basis.citations.length) {
+        assert.deepEqual(basis.citations[0].links, [link]);
+        source++;
+      }
+      for (const [index, item] of basis.studyUnits.entries()) {
+        if (item.foraDesteTrecho) {
+          assert.equal(units[index].foraDesteTrecho, true);
+          continue;
+        }
+        assert.equal(item.position, index + 1);
+        assert.equal(units[index].number, item.position);
+        positions.add(item.position);
+      }
+      const last = basis.studyUnits.at(-1).content;
+      if (last) {
+        assert.equal(last.antesDaResposta.response.pergunta, "Que direção seguir?");
+        assert.equal(last.depoisDaResposta.comentarios.length, 2);
+        if (mode === "interromper") throw new Error("Interrupção");
+        if (mode === "conflito") return { confronto: "Há conflito com o exercício.", parecer: {
+          outcome: "needs_attention", findings: [{ dimension: "alignment", reason: "A legenda está invertida." }]
+        } };
+        if (mode === "incompleto") return { confronto: "Li.", parecer: { outcome: "consistent" } };
+      }
+      return { confronto: "A legenda confere.", parecer: { outcome: "consistent", verified: true,
+        evidence: last ? [chapter, "Que direção seguir?", "Comentário A."] : [chapter] } };
+    } });
+  await assert.rejects(run("interromper"), /Interrupção/);
+  job = structuredClone(job);
+  await assert.rejects(run("incompleto"), { code: "invalid_turn" });
+  const negative = await run("conflito");
+  assert.equal(negative.args.parecer.outcome, "needs_attention");
+  assert.equal(negative.repair.motivos[0].reason, "A legenda está invertida.");
+  assert.equal(source, 1);
+  assert.deepEqual([...positions], [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(view, original);
+  job = { ...job, id: "outra", progress: {} };
+  const result = await run("confere");
+  assert.equal(result.args.parecer.outcome, "consistent");
+  assert.deepEqual(result.args.parecer.evidence, [chapter, "Que direção seguir?", "Comentário A."]);
+  assert.deepEqual(view, original);
+});
+
 test("o confronto de uma tela longa mantém os casos, respostas e aplicações sem duplicar os retornos das irmãs", async () => {
   const { fitCourseContext } = await import("../../src/assist/courseAuthoringSteps.js");
   const content = { title: "O exemplo", content: [{ data: { text: "Premissa" } }],

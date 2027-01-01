@@ -7,6 +7,12 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.163] - 2027-01-01
+
+### Corrigido
+
+- A revisão de aulas extensas separa o percurso das unidades da consulta ao capítulo quando necessário. A conferência em grupos mantém juntos o exercício e os comentários, preserva os vínculos com as fontes e retoma do ponto interrompido.
+
 ## [0.0.162] - 2027-01-01
 
 ### Corrigido

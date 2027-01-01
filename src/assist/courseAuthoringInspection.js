@@ -1,3 +1,5 @@
+import { fitsFocus } from "./courseAuthoringComparison.js";
+import { studyModelBudget } from "../domain/studyModelBudgets.js";
 import { containsPassage } from "./courseAuthoringRevision.js";
 import { explanationReconciliationTargets, locateExplanationPassage } from "../domain/courseExplanationReconciliation.js";
 import { canonicalAuthoringValue } from "../domain/courseAuthoringBasis.js";
@@ -1650,8 +1652,87 @@ export async function dependencyTeaching(plan, focusId, loadUnits, budget = 3200
   return { bases, omitted: introduced.size - bases.length };
 }
 
+// On a long focus, keep the target whole. The chapter has its own
+// inspection against the units. It cannot supply missing learner teaching.
+function confrontationPages(request, limit) {
+  const screen = request.leituraAtual;
+  const audit = screen?.auditoriaPedagogica;
+  const basis = audit?.basis;
+  const target = screen?.alvo?.unidade;
+  const fits = page => fitsFocus(page, reader, limit);
+  if (!basis?.studyUnits || !basis.microsequence || !target && !screen.alvo?.consulta ||
+      request.proximoPasso?.operacao !== "registrar_inspecao" || fits(request)) return [request];
+
+  const { explanation, ...heading } = basis.microsequence;
+  const unitsOnly = Boolean(target && explanation);
+  const citations = unitsOnly ? basis.citations?.filter(item => item.targetKind !== "microsequence_explanation" ||
+    item.targetTitle !== heading.title) : basis.citations;
+  const route = unitsOnly ? " A Explicação facultativa e suas fontes são confrontadas com as unidades em leitura própria. Aqui verifique o ensino das unidades sem recorrer a ela." : "";
+  const current = { ...basis, microsequence: unitsOnly ? heading : basis.microsequence, citations };
+  const build = (data, units, teaching, scope) => ({ ...request, tarefa: request.tarefa + route + scope,
+    ensinoAnterior: teaching, leituraAtual: { ...screen, auditoriaPedagogica: { ...audit, units, basis: data } } });
+  const full = build(current, audit.units, request.ensinoAnterior, "");
+  if (fits(full)) return [full];
+
+  // Keep global indexes, complete practices, source links (including all
+  // occurrences and anchors) and whole teaching units. A boundary can
+  // separate peers, never a question from its feedback or a quote from
+  // the supporting passage. Plan every page before paying for any call.
+  const scope = " Esta comparação cobre o alvo inteiro e um grupo de materiais relacionados. A decisão deste pedido vale só para esse grupo. Confira cada relação visível com o alvo. As posições são as originais. Itens foraDesteTrecho, fontes e premissas de outros grupos são conferidos à parte. Não conclua ausência pelo recorte. Se depender de uma passagem que não vê, indique pendencia. Na consulta cite tarefa e retorno se houver prática neste grupo.";
+  const other = { foraDesteTrecho: true };
+  const page = selected => {
+    const seen = i => i + 1 === target || selected.has(basis.studyUnits[i]);
+    const studyUnits = basis.studyUnits.map((entry, i) => seen(i) ? entry : other);
+    const dependencies = basis.dependencies?.map(item => {
+      if (!item.explanation || selected.has(item)) return item;
+      return { ...item, explanation: undefined, foraDesteTrecho: true };
+    });
+    const sources = citations?.flatMap(item => {
+      if (!item.links?.length) return [item];
+      const links = item.links.filter(link => selected.has(link));
+      return links.length ? [{ ...item, links }] : [];
+    });
+    return build({ ...current, studyUnits, dependencies, citations: sources },
+      audit.units?.map((unit, i) => seen(i) ? unit : other),
+      request.ensinoAnterior?.filter(item => selected.has(item)), scope);
+  };
+  const siblings = basis.studyUnits.filter((_, i) => i + 1 !== target);
+  const parts = [...(request.ensinoAnterior ?? []), ...(basis.dependencies ?? []).filter(item => item.explanation),
+    ...(citations ?? []).flatMap(item => item.links ?? []), ...siblings];
+  const tooLarge = () => Object.assign(new Error("O alvo e uma passagem necessária ainda excedem a janela de revisão."), {
+    code: "assistance_input_too_large"
+  });
+  const groups = [];
+  let group = new Set();
+  for (const item of parts) {
+    const next = new Set(group).add(item);
+    if (fits(page(next))) {
+      group = next;
+      continue;
+    }
+    if (!group.size) throw tooLarge();
+    groups.push(group);
+    group = new Set([item]);
+    if (!fits(page(group))) throw tooLarge();
+  }
+  if (!fits(page(group))) throw tooLarge();
+  groups.push(group);
+  // First cover every item. Spend spare space on earlier teaching,
+  // without opening more requests solely to repeat it.
+  return groups.map(items => {
+    const through = siblings.findIndex(item => items.has(item));
+    for (let i = through - 1; i >= 0; i--) {
+      const unit = siblings[i];
+      if (unit.content?.role !== "theory" || unit.content.response) continue;
+      items.add(unit);
+      if (!fits(page(items))) items.delete(unit);
+    }
+    return page(items);
+  });
+}
+
 export async function inspectScreen({ call, envelope, send, guard, target, focusArgs, guidance, rejection, request, limit, changes,
-  prior = [], bases = [], omitted = 0, schedule, reuse = (_step, _data, run) => run() }) {
+  prior = [], bases = [], omitted = 0, schedule, requestBytes = studyModelBudget().requestBytes, reuse = (_step, _data, run) => run() }) {
   const focus = { ...focusArgs ?? { microssequencia: target }, percurso: true };
   let view = await readInspection(call, envelope, focus, guard);
   const stage = view?.revisaoPedagogica?.etapa;
@@ -1750,8 +1831,8 @@ export async function inspectScreen({ call, envelope, send, guard, target, focus
     leituraAtual: current, ensinoAnterior: stage === "leitura" && !view.consultaFacultativa ? teaching :
       previous.length ? previous : undefined,
     recusaAnterior: rejection && "Orientação ao revisor sobre uma resposta recusada. Não faz parte da aula. " + rejection };
-  const judge = async () => {
-    const request = tableReview(reviewPayload(review));
+  const requests = confrontationPages(tableReview(reviewPayload(review)), requestBytes);
+  const judge = async request => {
     const value = await send(request, reader);
     checkTables(request, value);
     if (stage === "confronto" && value.parecer && (!["consistent", "needs_attention", "human_preference_retained"].includes(value.parecer.outcome) ||
@@ -1760,10 +1841,37 @@ export async function inspectScreen({ call, envelope, send, guard, target, focus
         !value.confronto.trim() || value.leitura || !screen.leitura?.trecho)) {
       throw invalid("Faltam a leitura, o confronto ou o parecer.");
     }
+    if (requests.length > 1 && !value.pendencia && value.parecer.outcome !== "needs_attention" &&
+        (value.parecer.outcome !== "consistent" || value.parecer.verified !== true || value.parecer.findings?.length)) {
+      throw invalid("Confira o grupo inteiro antes de declarar consistência.");
+    }
+    if (requests.length > 1 && !value.pendencia && value.parecer.outcome === "consistent") {
+      // Resolve citations before caching, including pages whose verdict
+      // will not supply the final report. Use original, not shuffled, data.
+      const audit = screen.auditoriaPedagogica;
+      const visible = request.leituraAtual.auditoriaPedagogica.basis.studyUnits;
+      const group = audit.basis.studyUnits.filter((_, i) => !visible[i].foraDesteTrecho);
+      const source = screen.alvo.consulta ? { ...screen, auditoriaPedagogica: {
+        ...audit, basis: { ...audit.basis, studyUnits: group }
+      } } : screen;
+      return { ...value, parecer: await localizeReport(source, value.parecer, send) };
+    }
     return value;
   };
-  const judgment = stage === "confronto" && observation?.response && !gap ?
-    await reuse("confronto", [reader, tableReview(reviewPayload(review)), observation], judge) : await judge();
+  // A single contradiction blocks a positive report. On success use
+  // evidence from a page containing a practice, checked against the
+  // unabridged server projection below. Interrupted pages can resume.
+  let judgment;
+  for (const part of requests) {
+    const result = requests.length > 1 || stage === "confronto" && observation?.response && !gap ?
+      await reuse("confronto", [reader, part, observation], () => judge(part)) : await judge(part);
+    if (result.pendencia || result.parecer?.outcome !== "consistent") {
+      judgment = result;
+      break;
+    }
+    if (!judgment || screen.alvo?.consulta && part.leituraAtual.auditoriaPedagogica?.basis?.studyUnits?.some(
+      unit => unit.content?.antesDaResposta || unit.content?.response)) judgment = result;
+  }
   if (typeof judgment.pendencia === "string" && judgment.pendencia.trim()) return { stage: "pendencia", text: judgment.pendencia };
   if (stage === "leitura") {
     if (!judgment.leitura || judgment.parecer || judgment.confronto) throw invalid("Envie somente a leitura inicial.");
