@@ -7,6 +7,13 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.168] - 2027-01-01
+
+### Corrigido
+
+- Ao revisar uma atividade escrita, a autoria volta às decisões confirmadas na conversa para distinguir autocorreção de entrega obrigatória. Corrigir outra parte da aula podia fazer a revisão perder essa distinção.
+- Para aceitar a escrita pessoal, a revisão confere a orientação anterior à escolha e os critérios disponíveis depois da tentativa. A escolha de uma alternativa não comprova a produção do texto.
+
 ## [0.0.167] - 2027-01-01
 
 ### Corrigido
