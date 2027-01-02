@@ -3,7 +3,8 @@ import test from "node:test";
 import { checkAmendment, traceFinding } from "../../src/assist/courseAuthoringRevision.js";
 import { transferCheck, testTransfer } from "../../src/assist/courseAuthoringTransfer.js";
 import { advance, reviewCheckpoint } from "../../src/assist/courseAuthoringProgress.js";
-import { checkRepairEffect, checkRepairSources, inspectScreen, verifyReread } from "../../src/assist/courseAuthoringInspection.js";
+import { checkRepairEffect, checkRepairSources, inspectScreen, verifyReread, rereadFocus } from "../../src/assist/courseAuthoringInspection.js";
+import { fitCourseContext, fitCourseRequest } from "../../src/assist/courseAuthoringSteps.js";
 
 const paragraph = (text, id = "p") => ({
   id, package: "aralearn.resource.paragraph", version: "1.0.0", data: { text }
@@ -624,4 +625,59 @@ test("a releitura de um campo perdido exige nova evidência compatível sem refa
     { ...yes, trecho: "Retorno reservado" }, { ...yes, trecho: "Norte" }]) {
     await assert.rejects(run(no), { code: "invalid_turn" });
   }
+});
+
+test("a releitura mantém a tela intermediária com as citações e mede as aspas no transporte", async () => {
+  const unit = choiceUnit();
+  const context = { etapa: "revisao", proximoPasso: { operacao: "reler" },
+    capitulo: { content: [paragraph("As referências de caminho.")] },
+    unidades: Array.from({ length: 7 }, (_, i) => ({ ...unit, title: "Rota " + i,
+      content: Array.from({ length: 14 }, (_, j) => paragraph("Marco " + i + " à esquerda. " + "á".repeat(960), "p" + j)) })) };
+  const system = "Releia cada tela.";
+  const limit = 224 * 1024;
+  const old = fitCourseContext(context);
+  assert.ok(old.unidades.length < context.unidades.length);
+  let calls = 0;
+  await rereadFocus({ limit, send: (input, prompt) => {
+    calls++;
+    assert.equal(prompt, system);
+    assert.equal(fitCourseRequest(input, prompt, limit), context);
+  } }, context, system);
+  assert.equal(calls, 1);
+  const escaped = { ...context, pedido: '"'.repeat(13000) };
+  assert.throws(() => fitCourseRequest(escaped, system, limit), { code: "assistance_input_too_large" });
+});
+
+test("a revisão grande confronta as telas distantes, preserva citações e conserva todos os alvos", async () => {
+  const limit = 224 * 1024;
+  const batch = Array.from({ length: 6 }, (_, i) => ({ ...choiceUnit(), id: "u" + i,
+    title: "Rota " + i, content: Array.from({ length: 20 }, (_, j) => paragraph("Marco " + i + " à esquerda. " + "á".repeat(1100), "p" + j)) }));
+  const chapter = { title: "Caminhos", content: [paragraph("A trilha começa aqui.")] };
+  const context = { etapa: "revisao", proximoPasso: { operacao: "reler" }, capitulo: chapter, unidades: batch };
+  const job = { id: "um", revision: 8 };
+  const reuse = reviewCheckpoint(job, ["conversa", "curso"], async () => {});
+  const seen = [];
+  const run = (positions, fault) => rereadFocus({ limit, reuse, send(input, prompt) {
+    assert.equal(fitCourseRequest(input, prompt, limit), input);
+    if (input.proximoPasso.operacao === "reunir_releitura") {
+      return { decisao: "corrigir", motivo: "Falta o marco.", alterar: { corrigirExplicacao: false, posicoes: positions } };
+    }
+    const units = input.partes.flatMap(p => p.unidade ? [p.unidade] : []);
+    const numbers = units.map(u => u.posicao);
+    seen.push(numbers);
+    return { motivo: "Conferi os marcos.", corrigir: fault === "fora" ? [7] : numbers.filter(n => n === 4),
+      capitulo: "A trilha começa", unidades: units.map(u => ({
+        trecho: "Marco " + (u.posicao - 1) + " à esquerda.", pergunta: "Qual alternativa usa",
+        retorno: fault === "falso" ? "Sul" : "Retorno reservado do sul." })) };
+  } }, context, "Leia a aula.");
+  for (const fault of ["fora", "falso"]) await assert.rejects(run([4], fault), { code: "invalid_turn" });
+  await assert.rejects(run([]), { code: "invalid_turn" });
+  const count = seen.length;
+  const answer = await run([4]);
+  assert.equal(seen.length, count);
+  assert.ok(seen.some(nums => nums.includes(1) && nums.includes(6)));
+  assert.deepEqual(answer.unidades.map(t => t.trecho), batch.map((_, i) => "Marco " + i + " à esquerda."));
+  const change = await verifyReread({ explicacoes: [{ conteudo: chapter }],
+    studyUnits: batch.map(studyUnit => ({ studyUnit })) }, answer, batch.map(u => u.id), assert.fail);
+  assert.deepEqual(change.unidades, [batch[3].title]);
 });

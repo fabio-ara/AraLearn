@@ -10,8 +10,8 @@ import { inferCourseTurn, COURSE_FOCAL_CHECK, COURSE_TURN_PREFIX, authoringProfi
 import { applicationEvidence, confrontHeadings, planningEvidence, compositionEvidence, describeDocument, unindexedAttachment, clarifySupport, selectPassages, registerPassages, requireSourceLocators, citeDocumentPassages, courseBibliography, documentWindows, windowCitations, linkCourseDocument, readStoredDocument, storedExcerpts, supplyPlannedExcerpts, restoreCourseTexts } from "./courseAuthoringDocuments.js";
 
 import { allowedTarget, bindTargets, checkDeferredLessons, checkLessonCount, checkRequestedDivision, checkExistingPaths, nextPlannedWork, courseReach, mapTargets, plannedLessons, resolveTargets, scopeLabel, targetArgs, unproducedDependencies, reviewedFocus, availablePart, verifyProduction } from "./courseAuthoringScope.js";
-import { editSavedScreens, reopenScreenEdits, proposeScreenEdits, savedApplication, dependencyTeaching, repairCommand, previewApplication, reviewPreviousChoices, reviewHistory, reviewSchedule, verifyReread, checkRepairTargets, checkRepairEffect, repairScreens, unresolvedTask, recurringFinding, amendUnit, repairFields, readRepairSources, checkRepairFields, verifyChoices, checkReapplication, checkRepairSources, inspectScreen, readInspection, repairUnitTitles, editableChapter } from "./courseAuthoringInspection.js";
-import { separateDraftIds, CHAPTER_REFERENCES, chapterBindingFault, locationRequest, locationTask, locatePassages, misplacedAnchors, localCitationFaults, classifyChapter, chapterReview, checkResourceSlots, assembleFocus, checkDraftProgression, completeInsertion, composeContext, describeRepresentations, representationRepair, requireRepresentations, transportMaterial, singleDraft, sourceChoices, replaceOccurrences, focusComponents, focusDecision, classifyRequirement, describeFocus, fitCourseContext, getCourseContextPage, prepareFocus, nextProductionStep, existingDesign, retainResult, summarizeProduction } from "./courseAuthoringSteps.js";
+import { editSavedScreens, reopenScreenEdits, proposeScreenEdits, savedApplication, dependencyTeaching, repairCommand, previewApplication, reviewPreviousChoices, reviewHistory, reviewSchedule, rereadFocus, verifyReread, checkRepairTargets, checkRepairEffect, repairScreens, unresolvedTask, recurringFinding, amendUnit, repairFields, readRepairSources, checkRepairFields, verifyChoices, checkReapplication, checkRepairSources, inspectScreen, readInspection, repairUnitTitles, editableChapter } from "./courseAuthoringInspection.js";
+import { separateDraftIds, CHAPTER_REFERENCES, chapterBindingFault, locationRequest, locationTask, locatePassages, misplacedAnchors, localCitationFaults, classifyChapter, chapterReview, checkResourceSlots, assembleFocus, checkDraftProgression, completeInsertion, composeContext, describeRepresentations, representationRepair, requireRepresentations, transportMaterial, singleDraft, sourceChoices, replaceOccurrences, focusComponents, focusDecision, classifyRequirement, describeFocus, fitCourseRequest, getCourseContextPage, prepareFocus, nextProductionStep, existingDesign, retainResult, summarizeProduction } from "./courseAuthoringSteps.js";
 
 const SOURCE_SCOPE = " Use cabecalho para localizar a seção ou identificar o conteúdo exigido num programa. Para afirmar o que a obra ensina, use apenas o texto. Os termos de somenteNosCabecalhos não ocorrem no corpo desta passagem. Confira possíveis paráfrases e outras passagens. Não atribua à fonte uma explicação que só o título sugere. Não inclua os temas sem apoio na proposta ou no mapa por iniciativa própria. Se o pedido ou a ementa os exigir, mantenha-os como pendências. Distinga conhecimentos externos e exemplos criados do que o documento ensina. Uma aplicação nova pode combinar condições explícitas de arquivos diferentes. Se a conclusão decorre dessas condições, demonstre-a. Não peça que o estudante forneça o exemplo resolvido, nem liste assuntos opcionais como lacunas. Pergunte só pela premissa indispensável que não puder obter. Preserve todos os objetivos pedidos.";
 
@@ -427,15 +427,7 @@ export async function runCourseTurn({ row, api, config, active, signal, save, cr
     if (row.courseId && (await checkedCourse(api, row.courseId)).revision !== job.revision) throw revisionError();
     guard();
     const limit = studyModelBudget(config).requestBytes;
-    let budget = FOCUS_BUDGET;
-    let fitted = fitCourseContext(context, budget);
-    // The provider embeds serialized JSON inside a second JSON string.
-    // Quotes, newlines and backslashes cost extra bytes on the wire.
-    while (size([system, JSON.stringify(fitted)]) + 1024 > limit) {
-      budget = Math.floor(size(fitted) * 0.8);
-      if (!budget) throw invalid("A página não coube no pedido.");
-      fitted = fitCourseContext(context, budget);
-    }
+    const fitted = fitCourseRequest(context, system, limit);
     if (context.ensinoAnterior && fitted.ensinoAnterior !== context.ensinoAnterior) {
       return { pendencia: "É preciso conferir o ensino anterior completo para revisar esta unidade." };
     }
@@ -1391,7 +1383,8 @@ export async function runCourseTurn({ row, api, config, active, signal, save, cr
             const expected = (await loadCorrectionUnits(api, row.courseId, job.revision))
               .filter(unit => unit.parentId === next.id).map(unit => unit.entityId);
             const { revisionScreens } = await import("./courseAuthoringRevision.js");
-            const answer = await send({ etapa: "revisao", pedido: job.request, mandato: job.mandate,
+            const answer = await rereadFocus({ send, reuse, limit: studyModelBudget(config).requestBytes }, {
+              etapa: "revisao", pedido: job.request, mandato: job.mandate,
               ...(pendingRepair && { pendenciaDeRevisao: status.falha }),
               proximoPasso: { operacao: "reler", unidades: expected.length,
                 titulos: view.studyUnits?.map(item => item.studyUnit.title),
