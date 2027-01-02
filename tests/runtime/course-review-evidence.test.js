@@ -681,3 +681,32 @@ test("a revisão grande confronta as telas distantes, preserva citações e cons
     studyUnits: batch.map(studyUnit => ({ studyUnit })) }, answer, batch.map(u => u.id), assert.fail);
   assert.deepEqual(change.unidades, [batch[3].title]);
 });
+
+test("a prova de escrita identifica campos inteiros sem misturar instrução, alternativa e comentário", async () => {
+  const { checkPractice, checkWriting } = await import("../../src/assist/courseAuthoringInspection.js");
+  const instruction = "Escreva o roteiro em seu caderno antes de escolher uma opção.";
+  const check = "Verifique se indicou o destino e justificou o caminho pela legenda.";
+  const decision = "Vou escrever no caderno e conferir a resposta.";
+  const history = [{ role: "user", text: decision }, { role: "assistant", decision: "Aceita" }];
+  const observation = { title: "Roteiros", response: true, question: "Qual percurso se aplica?",
+    studentContent: [{ text: instruction }, { text: "O mapa tem quatro caminhos." }],
+    alternatives: [{ text: "Caminho vermelho.", feedback: check }], feedback: ["Confira sua anotação.", check] };
+  const ev = { meta: "registrarTexto", caso: "aplicacao", variacao: "Com outra legenda, o caminho muda." };
+  const proof = { registro: "pessoal", numero: 1, trecho: decision, motivo: "Escrita para autocorreção." };
+  const run = (overrides = {}, input = ev) => checkWriting(input, observation, [], history, async query => {
+    const data = query.consulta;
+    return { ...proof, campoAntes: data.antes.conteudo[0].campo, campoDepois: data.depois[1].campo, ...overrides };
+  });
+  const received = await run();
+  assert.equal(received.antes, instruction);
+  assert.equal(received.depois, check);
+  assert.equal(received.variacao, ev.variacao);
+  assert.equal(checkPractice(observation, received, true), undefined);
+  assert.equal(checkPractice(observation, await run({ campoDepois: "D3" }), true), undefined);
+  for (const invalid of [{ campoAntes: "D1" }, { campoDepois: "A2" }, { campoDepois: ["D2", "D3"] },
+    { campoDepois: "D4", depois: check }, { campoAntes: null }, { campoDepois: "Caminho vermelho." }]) {
+    assert.ok(checkPractice(observation, await run(invalid), true));
+  }
+  assert.ok(checkPractice(observation, await run({}, { ...ev, variacao: "" }), true));
+  await assert.rejects(run({ trecho: "Nunca confirmado." }), { code: "invalid_turn" });
+});
