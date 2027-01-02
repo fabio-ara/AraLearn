@@ -7,6 +7,12 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.169] - 2027-01-01
+
+### Corrigido
+
+- Ao revisar uma aula, uma citação que não aparecia no texto salvo podia interromper o pedido inteiro. Agora a autoria relê o campo em questão e confere se a decisão continua compatível com ele. Se faltar uma citação literal ou houver dúvida sobre a decisão, a revisão fica pendente.
+
 ## [0.0.168] - 2027-01-01
 
 ### Corrigido

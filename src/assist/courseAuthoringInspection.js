@@ -1038,8 +1038,24 @@ export async function verifyReread(view, answer, expected, send, request = "") {
     const result = await send({ etapa: "revisao", proximoPasso: { operacao: "relocalizar_releitura" },
       posicao: position, campo: name, passagemProposta: selection[name], passagens: passages,
       tarefa: "Localize a passagem que você quis citar. Retorne só {trecho} com uma frase literal curta, de pelo menos três palavras consecutivas de uma passagem ou a passagem breve inteira. Se o texto não corresponder, responda {reler:true}." });
-    if (result.reler || !cites(result.trecho, passages)) throw invalid(issue);
-    selection[name] = result.trecho;
+    if (result.pendencia) throw invalid(issue);
+    if (!result.reler && cites(result.trecho, passages)) {
+      selection[name] = result.trecho;
+      return;
+    }
+    // A title or a sentence from another screen cannot be relocated.
+    // Ask for one new read of this field, without suggesting a quotation.
+    // A change of judgment still requires reviewing the whole focus.
+    if (result.reler !== true && !result.trecho?.trim?.()) throw invalid(issue);
+    const fresh = await send({ etapa: "revisao", proximoPasso: { operacao: "reler_campo" },
+      posicao: position, campo: name, passagens: passages, pedido: request,
+      decisao: answer.decisao, motivo: answer.motivo, alterar: answer.alterar,
+      tarefa: "Releia o campo salvo por inteiro. A citação anterior foi descartada. Confira se este campo contradiz a decisão ou seu motivo. Considere só o que depende deste campo. Se houver contradição ou dúvida, responda {pendencia:string}. Se a decisão continuar compatível, responda {compativel:true,trecho:string}. Em trecho copie literalmente o início de uma das passagens, com pelo menos três palavras consecutivas ou a passagem breve inteira. Nunca use o título ou texto de outra tela. Não altere a decisão nem os alvos." });
+    if (fresh.pendencia || fresh.reler || fresh.compativel !== true || !cites(fresh.trecho, passages)) {
+      throw invalid("Confira de novo " + (position ? "a unidade " + position : "o capítulo") +
+        ". A releitura do campo " + name + " não confirmou a citação e a decisão em conjunto.");
+    }
+    selection[name] = fresh.trecho;
   };
   await check("capitulo", answer, visible(chapter, "content"));
   for (const [i, unit] of units.entries()) {

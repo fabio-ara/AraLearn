@@ -3,7 +3,7 @@ import test from "node:test";
 import { checkAmendment, traceFinding } from "../../src/assist/courseAuthoringRevision.js";
 import { transferCheck, testTransfer } from "../../src/assist/courseAuthoringTransfer.js";
 import { advance, reviewCheckpoint } from "../../src/assist/courseAuthoringProgress.js";
-import { checkRepairEffect, checkRepairSources, inspectScreen } from "../../src/assist/courseAuthoringInspection.js";
+import { checkRepairEffect, checkRepairSources, inspectScreen, verifyReread } from "../../src/assist/courseAuthoringInspection.js";
 
 const paragraph = (text, id = "p") => ({
   id, package: "aralearn.resource.paragraph", version: "1.0.0", data: { text }
@@ -586,4 +586,42 @@ test("uma ressalva nova ainda exige confirmar os exemplos derivados antes da gra
       error.amendmentTargets?.length === 1 && error.amendmentTargets[0] === "Passeio");
   changes.explicacoes[0].conteudo.content[1].data.text = "Logo, " + fixed;
   await checkAmendment(changes, repair, "Ensine a regra.", review);
+});
+
+test("a releitura de um campo perdido exige nova evidência compatível sem refazer o pedido", async () => {
+  const unit = { ...choiceUnit(), id: "u" };
+  const view = { explicacoes: [{ conteudo: { content: [paragraph("Um caminho no mapa.")] } }],
+    studyUnits: [{ studyUnit: unit }] };
+  const read = { decisao: "corrigir", motivo: "Falta justificar o desvio.", capitulo: "Um caminho no mapa.",
+    alterar: { corrigirExplicacao: false, posicoes: [1], estrutura: false },
+    unidades: [{ trecho: "O quadro registra", pergunta: "Qual alternativa usa", retorno: "Um caminho no mapa." }] };
+  const run = async (fresh, first = { reler: true }) => {
+    let calls = 0;
+    const copy = structuredClone(read);
+    const change = await verifyReread(view, copy, ["u"], async ctx => {
+      assert.equal(ctx.posicao, 1);
+      assert.equal(ctx.campo, "retorno");
+      assert.ok(ctx.passagens.includes("Retorno reservado do sul."));
+      assert.ok(!ctx.passagens.includes("Norte"));
+      if (++calls === 1) return first;
+      assert.equal(calls, 2);
+      assert.equal(ctx.proximoPasso.operacao, "reler_campo");
+      assert.equal(ctx.passagemProposta, undefined);
+      assert.equal(ctx.pedido, "Confira o desvio.");
+      assert.equal(ctx.motivo, read.motivo);
+      return fresh;
+    }, "Confira o desvio.");
+    assert.equal(calls, 2);
+    assert.equal(copy.unidades[0].retorno, fresh.trecho);
+    assert.deepEqual(copy.alterar, read.alterar);
+    assert.deepEqual(change, { capitulo: false, unidades: [unit.title], estrutura: false });
+  };
+  const yes = { compativel: true, trecho: "Retorno reservado do sul." };
+  await run(yes);
+  await run(yes, { trecho: "Texto de outra tela." });
+  for (const no of [{ ...yes, pendencia: "Há contradição." }, { ...yes, compativel: false }, { ...yes, reler: true },
+    { trecho: yes.trecho }, { ...yes, trecho: "Um caminho no mapa." }, { ...yes, trecho: "O quadro registra" },
+    { ...yes, trecho: "Retorno reservado" }, { ...yes, trecho: "Norte" }]) {
+    await assert.rejects(run(no), { code: "invalid_turn" });
+  }
 });
