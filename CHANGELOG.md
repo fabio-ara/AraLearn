@@ -7,6 +7,13 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.171] - 2027-01-02
+
+### Corrigido
+
+- Ao conferir a escrita com autocorreção, o revisor identifica a instrução e o comentário pelo campo da atividade salva. A conferência recupera os textos nesses campos e evita que uma transcrição longa ou a junção de parágrafos interrompa o trabalho.
+- A revisão distingue uma instrução ausente, um retorno sem referência válida e a falta de uma verificação da tarefa com dados diferentes.
+
 ## [0.0.170] - 2027-01-01
 
 ### Corrigido
