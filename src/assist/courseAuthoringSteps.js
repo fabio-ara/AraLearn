@@ -536,6 +536,27 @@ export function getCourseContextPage(context, lista, pagina) {
   };
 }
 
+// A decision about every saved screen cannot use a list preview. Count
+// escaped strings in the actual request before splitting the reading.
+export function fitsCourseRequest(context, system, limit) {
+  return bytes([system, JSON.stringify(context)]) + 1024 <= limit;
+}
+
+export function fitCourseRequest(context, system, limit) {
+  if (["reler", "reler_recorte", "reunir_releitura", "examinar", "reler_campo", "relocalizar_releitura"]
+    .includes(context.proximoPasso?.operacao)) {
+    if (fitsCourseRequest(context, system, limit)) return context;
+    throw Object.assign(new Error("A leitura ainda não cabe com as telas completas."), { code: "assistance_input_too_large" });
+  }
+  let fitted = fitCourseContext(context);
+  while (!fitsCourseRequest(fitted, system, limit)) {
+    const budget = Math.floor(bytes(fitted) * 0.8);
+    if (!budget) throw invalid("A página não coube no pedido.");
+    fitted = fitCourseContext(context, budget);
+  }
+  return fitted;
+}
+
 export function fitCourseContext(context, limit = 178 * 1024) {
   const reduced = { ...context };
   if (bytes(reduced) <= limit) return reduced;

@@ -1,10 +1,10 @@
-import { CHECK_CLUES, FIX_CLUES, choiceSignals, fitsFocus } from "./courseAuthoringComparison.js";
+import { CHECK_CLUES, FIX_CLUES, choiceSignals, comparisonWindows, fitsFocus } from "./courseAuthoringComparison.js";
 import { studyModelBudget } from "../domain/studyModelBudgets.js";
 import { containsPassage } from "./courseAuthoringRevision.js";
 import { explanationReconciliationTargets, locateExplanationPassage } from "../domain/courseExplanationReconciliation.js";
 import { canonicalAuthoringValue } from "../domain/courseAuthoringBasis.js";
 import { numberedRows, rowMatches } from "./courseAuthoringRevision.js";
-import { COURSE_TURN_PREFIX } from "./courseAuthoringProvider.js";
+import { COURSE_FOCAL_CHECK, COURSE_TURN_PREFIX } from "./courseAuthoringProvider.js";
 
 const invalid = message => Object.assign(new Error(message), { code: "invalid_turn" });
 const stale = () => Object.assign(new Error("A leitura mudou. Releia a versão atual."), { code: "course_revision_conflict" });
@@ -1009,15 +1009,68 @@ export async function localizeReport(screen, report, send) {
   return { ...report, evidence: answer.evidence };
 }
 
+// The ordinary read needs one decision and one quotation per field.
+// For longer lessons use the same overlapping groups as the comparison
+// before publication. Never ask one group to speak for an unseen screen.
+export async function rereadFocus({ send, reuse, limit }, context, system) {
+  const { fitsCourseRequest } = await import("./courseAuthoringSteps.js");
+  if (fitsCourseRequest(context, system, limit)) return send(context, system);
+  const { capitulo, unidades, proximoPasso, ...base } = context;
+  const batch = { explicacoes: [{ conteudo: capitulo }],
+    unidades: unidades.map((conteudo, i) => ({ posicao: i + 1, conteudo })) };
+  const page = parts => ({ ...base, proximoPasso: { operacao: "reler_recorte" }, partes: parts,
+    tarefa: "Releia as partes desta mesma aula à luz do pedido. Confira regras, exemplos, tarefas, respostas, comentários e aplicações entre as partes visíveis. Não deduza ausência pelo recorte. Os recursos de capitulo pertencem a uma só Explicação, as unidades têm posições absolutas. Responda {capitulo:string,unidades:[{trecho,pergunta,retorno}],motivo:string,corrigir:[números]}. Copie uma frase curta de content de cada unidade visível na ordem e uma de um recurso do capítulo se presente. Nas atividades cite também a pergunta e o comentário. Use pelo menos três palavras consecutivas ou o campo breve inteiro em cada citação. Em motivo explique o resultado concreto. Em corrigir liste apenas posições visíveis que exigem ajuste, 0 para o capítulo, ou [] se nenhuma. Na dúvida responda {pendencia:string}." });
+  const windows = comparisonWindows(base, batch,
+    item => fitsCourseRequest(page(item.recorte.partes), COURSE_FOCAL_CHECK, limit));
+  const readings = [], targets = new Set(), evidence = { unidades: [] };
+  for (const parts of windows) {
+    const query = page(parts);
+    const blocks = parts.filter(p => p.capitulo);
+    const positions = parts.flatMap(p => p.unidade ? [p.unidade.posicao] : []);
+    const reading = await reuse("reler_recorte", [COURSE_FOCAL_CHECK, query], async () => {
+      const value = await send(query, COURSE_FOCAL_CHECK);
+      if (value.pendencia) return value;
+      if (!value.motivo?.trim?.() || !Array.isArray(value.corrigir) ||
+          value.corrigir.some(n => n === 0 ? !blocks.length : !positions.includes(n))) {
+        throw invalid("Confira as posições do recorte e justifique a leitura.");
+      }
+      await checkRereadQuotes(blocks.length ? { content: blocks.map(p => p.recurso) } : null,
+        positions.map(n => unidades[n - 1]), value);
+      return value;
+    });
+    if (reading.pendencia) return reading;
+    if (blocks.length) evidence.capitulo ??= reading.capitulo;
+    positions.forEach((n, i) => { evidence.unidades[n - 1] ??= reading.unidades[i]; });
+    for (const n of reading.corrigir) targets.add(n);
+    readings.push({ recursos: blocks.map(p => p.capitulo), unidades: positions,
+      motivo: reading.motivo, corrigir: reading.corrigir });
+  }
+  const answer = await send({ ...base, proximoPasso: { ...proximoPasso, operacao: "reunir_releitura" },
+    leituras: readings,
+    tarefa: "Consolide as leituras da aula e preserve todos os ajustes indicados. Use {decisao:'manter'|'corrigir',motivo,alterar:{corrigirExplicacao:boolean,posicoes:[números],estrutura:boolean}}. A posição 0 marca o capítulo, use só corrigirExplicacao para ele. Use estrutura para mudanças além dos campos de texto. Se a pessoa pediu para retirar expressões literais de todas as telas, copie-as do pedido em alterar.retirar. Na dúvida ou em conflito, use {pendencia:string}." }, COURSE_FOCAL_CHECK);
+  if (answer.pendencia) return answer;
+  const selected = answer.decisao === "corrigir" && Array.isArray(answer.alterar?.posicoes)
+    ? [...answer.alterar.posicoes, ...(answer.alterar.corrigirExplicacao ? [0] : [])] : [];
+  if (selected.length !== targets.size || [...targets].some(n => !selected.includes(n))) {
+    throw invalid("A decisão precisa preservar os alvos das leituras confirmadas.");
+  }
+  return { ...answer, ...evidence };
+}
+
 // A new review of a previously inspected focus can legitimately end without
 // a write. Require a fresh read of both paths, including the task and return.
 // This never creates an inspection or replaces a pending learner pass.
 export async function verifyReread(view, answer, expected, send, request = "") {
-  const { listCourseSourceOccurrenceTargets } = await import("../domain/courseSourceOccurrences.js");
   const chapter = view.explicacoes?.[0]?.conteudo;
   const units = view.studyUnits?.map(item => item.studyUnit);
   if (view.explicacoes?.length !== 1 || !chapter || !units?.length || units.length !== expected.length ||
       !expected.every(id => units.some(unit => unit?.id === id))) throw stale();
+  await checkRereadQuotes(chapter, units, answer, send, request);
+  return rereadDecision(answer, units, request);
+}
+
+async function checkRereadQuotes(chapter, units, answer, send, request) {
+  const { listCourseSourceOccurrenceTargets } = await import("../domain/courseSourceOccurrences.js");
   const cites = (value, texts) => {
     if (typeof value !== "string") return false;
     const quote = value.trim();
@@ -1029,7 +1082,10 @@ export async function verifyReread(view, answer, expected, send, request = "") {
     .filter(item => item.slot === slot || slot === "feedback" && item.slot === "response" &&
       /(?:^|\.)feedback$/u.test(item.path)).map(item => item.text);
   const issue = "Cite ao menos três palavras consecutivas ou o texto breve inteiro de cada campo visível. Confira o conteúdo do capítulo e de cada unidade em ordem. Para cada prática cite também a pergunta e o retorno.";
-  if (!Array.isArray(answer.unidades) || answer.unidades.length !== units.length) throw invalid(issue);
+  if (!Array.isArray(answer.unidades) || answer.unidades.length !== units.length) {
+    throw invalid("Cite as " + units.length + " unidades na ordem. Recebi " +
+      (Array.isArray(answer.unidades) ? answer.unidades.length : "uma resposta sem a lista de") + " unidades.");
+  }
   const check = async (name, selection, passages, position) => {
     if (cites(selection?.[name], passages)) return;
     if (!send || !selection || typeof selection[name] !== "string" || !selection[name].trim() || !passages.length) {
@@ -1057,7 +1113,7 @@ export async function verifyReread(view, answer, expected, send, request = "") {
     }
     selection[name] = fresh.trecho;
   };
-  await check("capitulo", answer, visible(chapter, "content"));
+  if (chapter) await check("capitulo", answer, visible(chapter, "content"));
   for (const [i, unit] of units.entries()) {
     const selection = answer.unidades[i];
     await check("trecho", selection, visible(unit, "content"), i + 1);
@@ -1079,6 +1135,9 @@ export async function verifyReread(view, answer, expected, send, request = "") {
     await check("pergunta", selection, question ? [question] : visible(unit, "response"), i + 1);
     await check("retorno", selection, visible(unit, "feedback"), i + 1);
   }
+}
+
+function rereadDecision(answer, units, request) {
   if (!["manter", "corrigir"].includes(answer.decisao) || typeof answer.motivo !== "string" || !answer.motivo.trim()) {
     throw invalid("Justifique a decisão de manter ou corrigir à luz do pedido e das duas rotas.");
   }

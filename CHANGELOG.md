@@ -7,6 +7,13 @@ feita. Para compreender o produto vigente, comece pelo [mapa da
 documentação](docs/README.md); o [glossário técnico](docs/glossario-tecnico.md)
 explica os termos usados na implementação atual.
 
+## [0.0.170] - 2027-01-01
+
+### Corrigido
+
+- Ao reler uma aula extensa, a autoria podia omitir uma tela intermediária e depois exigir uma citação dela. Agora verifica o tamanho do pedido com todos os campos e inclui a aula inteira quando ela cabe.
+- Se a revisão exigir mais de uma leitura, a autoria compara trechos em conjunto, confere as citações e verifica se a decisão preservou todas as correções apontadas.
+
 ## [0.0.169] - 2027-01-01
 
 ### Corrigido
