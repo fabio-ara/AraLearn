@@ -468,6 +468,63 @@ test("controles de inspeção sobrevivem só enquanto a revisão mantém suas en
   assert.deepEqual(calls, { registrar_inspecao: 3, conferir_comentarios: 2, resolver_sem_recurso: 2, verificar_pratica: 3 });
 });
 
+test("a revisão distingue escrita pessoal de entrega sem transformar seleção em prova da redação", async () => {
+  const unit = reuseUnit();
+  const before = "Anote sua justificativa no caderno antes de ver as alternativas.";
+  const after = "Confira se identificou a cor da seta e explicou a regra da legenda.";
+  const statement = "Formular uma justificativa por escrito para a direção escolhida.";
+  unit.content.push(paragraph(before, "instrucao"));
+  unit.feedback[0].data.text = after;
+  const observation = { title: unit.title, response: true, question: unit.response.data.question,
+    studentContent: [{ text: before }], requirements: [{ statement }], feedback: [after] };
+  const view = { referencia: "ref", revisaoPedagogica: { etapa: "confronto" },
+    leitura: { trecho: before, interpretacao: "Rumo sul", premissa: "A cor da seta", origem: "tela" },
+    alvo: { unidade: 1 }, auditoriaPedagogica: { units: [{ observation }], basis: {
+      studyUnits: [{ content: unit }], citations: []
+    } } };
+  const asked = "Vou escrever no caderno e comparar minha justificativa por conta própria.";
+  const earlier = "Quero entregar o texto pela plataforma.";
+  const accept = { role: "assistant", text: "Uma proposta de atividade", decision: "Aceita" };
+  const history = [{ role: "user", text: earlier }, accept,
+    { role: "user", text: asked, files: ["foto-privada.png"] }, accept,
+    { role: "user", text: "Proposta descartada" }, { ...accept, decision: "Recusada" },
+    { role: "user", text: "Revise a outra questão." }, accept];
+  const intention = { registro: "pessoal", numero: 2, trecho: asked, motivo: "O aluno autorizou a autocorreção.",
+    antes: before, depois: after };
+  const evidence = { meta: "registrarTexto", caso: "aplicacao", variacao: "Com uma legenda diferente, o rumo pode mudar." };
+  const testRun = (decision, inline = false) => inspectScreen({
+    call: async () => ({ revision: 5, context: structuredClone(view) }),
+    envelope: { revision: 5, courseId: "curso" }, guard: () => {}, target: "Caminho", history,
+    guidance: { operations: [{ name: "registrar_inspecao", inputSchema: {} }], guides: [] },
+    limit: { unidades: ["Outra prática"] },
+    send: async query => {
+      const op = query.proximoPasso.operacao;
+      if (op === "conferir_registro") {
+        assert.deepEqual(query.consulta.pedidos.map(p => p.texto), [earlier, asked, "Revise a outra questão."]);
+        assert.deepEqual(query.consulta.requisitos, [{ statement }]);
+        assert.doesNotMatch(JSON.stringify(query), /foto-privada|descartada|Uma proposta/u);
+        return decision;
+      }
+      assert.equal(JSON.stringify(query).includes(asked), false);
+      if (op === "registrar_inspecao") return { confronto: "O percurso usa a legenda.",
+        parecer: { outcome: "consistent", verified: true }, ...(inline && { desempenho: evidence }) };
+      if (op === "conferir_comentarios") return { analise: query.comentarios.map(({ numero }) => ({ numero, estado: "confere" })) };
+      if (op === "resolver_sem_recurso") return { conclusao: "Falta o quadro.", pistas: [] };
+      assert.equal(op, "verificar_pratica");
+      return { desempenho: evidence };
+    }
+  });
+  for (const inline of [true, false]) {
+    assert.equal((await testRun(intention, inline)).args.parecer.outcome, "consistent");
+    for (const registro of ["exigido", "insuficiente", "incerto"]) {
+      const result = await testRun({ registro, motivo: "Falta conferir o texto." }, inline);
+      assert.deepEqual(result, { stage: "pendencia", text: "Falta conferir o texto." });
+    }
+    assert.equal((await testRun({ ...intention, depois: "Citação inventada." }, inline)).stage, "incompleta");
+    await assert.rejects(testRun({ ...intention, numero: 1 }, inline), { code: "invalid_turn" });
+  }
+});
+
 test("revisão invalida citação removida e não aceita reenvio idêntico como reparo", () => {
   const citation = [{
     tipo: "study_unit",

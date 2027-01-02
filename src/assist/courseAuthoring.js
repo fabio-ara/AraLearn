@@ -1471,7 +1471,7 @@ export async function runCourseTurn({ row, api, config, active, signal, save, cr
             const recovered = through && projection.bases.some(item => item.posicao === through);
             readingBases = { focusId, through, recovered, ...projection };
           }
-          const step = await inspectScreen({ call, envelope: args(), send, guard, reuse, target, guidance: reviewGuides,
+          const step = await inspectScreen({ call, envelope: args(), send, guard, reuse, target, guidance: reviewGuides, history: row.history,
             requestBytes: studyModelBudget(config).requestBytes, limit: job.reviewLimit, changes: job.reviewChanges,
             bases: readingBases.bases, omitted: readingBases.omitted + (job.priorOmitted && !readingBases.recovered ? 1 : 0),
             focusArgs: reviewArgs(target), prior: readingBases.recovered ? [] : job.prior, request: job.request, schedule: reviewSchedule(index, target),
